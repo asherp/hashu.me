@@ -40,8 +40,39 @@
           <div class="op-tile-value">{{ price.usdt_per_pih }} per PiH</div>
         </div>
       </div>
+      <div v-if="hasPriceSource" class="q-mb-md">
+        <q-btn-toggle
+          v-model="source"
+          no-caps
+          unelevated
+          toggle-color="primary"
+          :options="sourceOptions"
+          data-testid="price-source"
+        />
+        <div class="text-body2 op-muted q-mt-sm" data-testid="price-note">
+          {{ priceNote }}
+        </div>
+      </div>
       <div class="row q-col-gutter-md items-end">
-        <div class="col-12 col-sm-6">
+        <div v-if="hasPriceSource" class="col-12 col-sm-6">
+          <q-input
+            v-model.number="fixed"
+            outlined
+            dense
+            type="number"
+            step="any"
+            min="0"
+            :suffix="fixedUnit.label"
+            :label="source === 'fixed' ? 'Fixed price' : 'Fallback price'"
+            :hint="
+              source === 'fixed'
+                ? 'Every rail sells at this price, no markup'
+                : 'Used while the market has no fresh price'
+            "
+            data-testid="fixed-input"
+          />
+        </div>
+        <div v-if="source !== 'fixed'" class="col-12 col-sm-6">
           <q-input
             v-model.number="markup"
             outlined
@@ -90,7 +121,27 @@
 import { defineComponent, type PropType } from "vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
-import { fmtSats } from "../format";
+import { fmtSats, chosenUnit } from "../format";
+import { DISPLAY_UNITS, TIH_PER_PIH, displayUnitLabel } from "src/js/hashu";
+
+/** The unit the fixed price is typed in: the chosen hash unit (PiH for
+ * TiH, the mine's own price unit), in msat below a sat per unit. */
+function priceUnit(): { label: string; msatPerPih: number } {
+  let u = chosenUnit();
+  if (u === "TiH") u = "PiH";
+  const tih = DISPLAY_UNITS[u];
+  const msat = u === "PiH";
+  // msat per PiH for one of the typed amount.
+  const msatPerPih = ((msat ? 1 : 1000) * TIH_PER_PIH) / tih;
+  return {
+    label: `${msat ? "msat" : "sats"}/${displayUnitLabel(u)}`,
+    msatPerPih,
+  };
+}
+
+function round(v: number): number {
+  return Number(v.toPrecision(6));
+}
 
 export default defineComponent({
   name: "ControlsTab",
@@ -101,7 +152,13 @@ export default defineComponent({
   emits: ["changed"],
   data() {
     const c = this.snap.op?.mint?.controls || {};
+    const u = priceUnit();
     return {
+      source: (c.price_source as string) || "market",
+      fixed:
+        c.fixed_msat_per_pih != null
+          ? round(c.fixed_msat_per_pih / u.msatPerPih)
+          : (null as number | null),
       markup: (c.markup_bps ?? 0) / 100,
       heat: c.heat_j_per_th ?? 30,
       busy: "",
@@ -114,14 +171,71 @@ export default defineComponent({
     price(): any {
       return this.snap.op?.mint?.price || {};
     },
+    hasPriceSource(): boolean {
+      return this.controls.price_source != null;
+    },
+    fixedUnit() {
+      return priceUnit();
+    },
+    sourceOptions(): any[] {
+      return [
+        {
+          label: "Market + markup",
+          value: "market",
+          disable: !this.controls.market,
+        },
+        { label: "Fixed price", value: "fixed" },
+      ];
+    },
+    /** The typed fixed price in msat per PiH, or null if empty. */
+    fixedMsat(): number | null {
+      const v = Number(this.fixed);
+      return this.fixed == null || (this.fixed as any) === "" || !(v > 0)
+        ? null
+        : v * this.fixedUnit.msatPerPih;
+    },
+    priceNote(): string {
+      const c = this.controls;
+      const name =
+        c.market === "mrr"
+          ? "MiningRigRentals"
+          : c.market === "esplora"
+          ? "recent blocks"
+          : null;
+      const m =
+        c.market_msat_per_pih != null
+          ? `${(
+              c.market_msat_per_pih / this.fixedUnit.msatPerPih
+            ).toLocaleString(undefined, { maximumSignificantDigits: 4 })} ${
+              this.fixedUnit.label
+            }`
+          : null;
+      if (!name) return "This mine has no market source (HASHU_PRICE=fixed).";
+      return this.source === "fixed"
+        ? `Selling at your fixed price. The market (${name}) is ${
+            m ?? "unavailable"
+          } right now.`
+        : `Following ${name}${
+            m ? ` at ${m} before markup` : ", which has no fresh price now"
+          }. Quotes already issued keep their price.`;
+    },
     paused(): boolean {
       return !!this.controls.issuance_paused;
     },
     dirty(): boolean {
+      const c = this.controls;
+      const fixedChanged =
+        this.hasPriceSource &&
+        (this.fixedMsat == null
+          ? false
+          : c.fixed_msat_per_pih == null ||
+            Math.abs(this.fixedMsat - c.fixed_msat_per_pih) >
+              1e-6 * c.fixed_msat_per_pih);
       return (
-        Math.round(Number(this.markup) * 100) !==
-          (this.controls.markup_bps ?? 0) ||
-        Number(this.heat) !== this.controls.heat_j_per_th
+        Math.round(Number(this.markup) * 100) !== (c.markup_bps ?? 0) ||
+        Number(this.heat) !== c.heat_j_per_th ||
+        (this.hasPriceSource && this.source !== c.price_source) ||
+        fixedChanged
       );
     },
   },
@@ -161,14 +275,23 @@ export default defineComponent({
         .onOk(go);
     },
     save() {
-      this.send(
-        {
-          markup_bps: Math.round(Number(this.markup) * 100),
-          heat_j_per_th: Number(this.heat),
-        },
-        "save",
-        "Saved"
-      );
+      const body: any = {
+        markup_bps: Math.round(Number(this.markup) * 100),
+        heat_j_per_th: Number(this.heat),
+      };
+      if (this.hasPriceSource) {
+        if (this.source === "fixed" && this.fixedMsat == null) {
+          this.$q.notify({
+            type: "negative",
+            message: "Enter a fixed price first",
+            position: "top",
+          });
+          return;
+        }
+        body.price_source = this.source;
+        if (this.fixedMsat != null) body.fixed_msat_per_pih = this.fixedMsat;
+      }
+      this.send(body, "save", "Saved");
     },
   },
 });
