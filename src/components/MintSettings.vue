@@ -68,18 +68,28 @@
             </transition>
 
             <!-- Top right more_vert icon -->
+            <!-- A 48px button, not a bare 21px icon: near misses used to land
+                 on the card, which activates the mint / toggles epochs. -->
             <div class="more-vert-icon">
-              <q-icon
-                name="more_vert"
+              <q-btn
+                flat
+                round
+                icon="more_vert"
                 data-testid="mint-details"
-                @click.stop="showMintInfo(mint)"
+                aria-label="Mint details"
                 color="white"
-                class="cursor-pointer"
-                size="1.3rem"
+                class="more-vert-btn"
+                @click.stop="showMintInfo(mint)"
+                @mousedown.stop
+                @touchstart.stop
+                @keydown.enter.stop
               />
             </div>
             <div class="full-width" style="position: relative">
-              <div class="row items-center q-pa-md">
+              <div
+                class="row items-center q-pa-md"
+                style="padding-right: 48px"
+              >
                 <div class="col">
                   <div class="row items-center">
                     <MintInfoContainer
@@ -981,8 +991,15 @@ export default defineComponent({
 /* More vert icon positioning */
 .more-vert-icon {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 0;
+  right: 0;
   z-index: 10;
+}
+.more-vert-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 0.95rem;
 }
 </style>
