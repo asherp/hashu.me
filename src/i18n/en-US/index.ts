@@ -564,7 +564,7 @@ export default {
       hashu_unit: {
         title: "Hash unit",
         description:
-          "Unit for showing hashrate voucher amounts. Vouchers are counted in TiH (2^40 hashes); this only changes how amounts are shown.",
+          "Unit for showing hash voucher amounts. Vouchers are counted in TiH (2^40 hashes); this only changes how amounts are shown.",
         auto_scale: {
           toggle: "Auto scale",
           description:
@@ -785,7 +785,7 @@ export default {
   },
   WelcomeSlide1: {
     title: "Welcome to app.hashu.io",
-    text: "app.hashu.io is a free and open-source wallet for Chaumian hashrate vouchers. Each voucher is a claim on hashes (TiH, 2^40 hashes) that you can point at any mining pool.",
+    text: "app.hashu.io is a free and open-source wallet for Chaumian hash vouchers. Each voucher is a claim on hashes (TiH, 2^40 hashes) that you can point at any mining pool.",
     actions: {
       more: {
         label: "Click to learn more",
@@ -908,7 +908,7 @@ export default {
   },
   WelcomeMintSetup: {
     title: "Add mints",
-    text: "Mints issue hashrate vouchers and route hashrate to your pool when you redeem them. Hashu's own mint is added for you; you can add other Hashu mints below.",
+    text: "Mints issue hash vouchers and route hashrate to your pool when you redeem them. Hashu's own mint is added for you; you can add other Hashu mints below.",
     sections: {
       your_mints: "Your mints",
     },

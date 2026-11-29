@@ -8,7 +8,7 @@ import {
 /**
  * Hashu defaults for the hashu.me fork of Cashu.me.
  *
- * Hashu mints issue Chaumian hashrate vouchers in the `tih` unit:
+ * Hashu mints issue Chaumian hash vouchers in the `tih` unit:
  * 1 TiH (tebihash) = 2^40 hashes. Amounts stay integer TiH in proofs,
  * tokens and amount inputs; the wallet can *display* them in a larger
  * unit, the way Cashu wallets show sats as BTC.
