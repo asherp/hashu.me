@@ -17,6 +17,7 @@ import {
   tihToDisplay,
   tihToSats,
   invoiceSats,
+  minTihForSats,
   UNIT_TIH,
 } from "src/js/hashu";
 
@@ -161,6 +162,25 @@ describe("invoiceSats", () => {
     expect(invoiceSats(10240, 600)).toBe(6);
     // tiny purchases still bill 1 sat
     expect(invoiceSats(1024, 1)).toBe(1);
+  });
+});
+
+describe("minTihForSats", () => {
+  it("finds the smallest order the on-chain minimum allows", () => {
+    // 10,000 sats at 1,000 sats/PiH: 10,239 TiH bills 9,999.02 sats,
+    // which rounds up to 10,000; 10,238 TiH bills 9,999.
+    expect(minTihForSats(10_000, 1_000_000)).toBe(10_239);
+    expect(invoiceSats(10_239, 1_000_000)).toBe(10_000);
+    expect(invoiceSats(10_238, 1_000_000)).toBe(9_999);
+    // 600 msat/PiH (live price): rounding up to whole sats
+    const t = minTihForSats(10_000, 600);
+    expect(invoiceSats(t, 600)).toBeGreaterThanOrEqual(10_000);
+    expect(invoiceSats(t - 1, 600)).toBeLessThan(10_000);
+  });
+
+  it("is 0 without a minimum or a price", () => {
+    expect(minTihForSats(0, 600)).toBe(0);
+    expect(minTihForSats(10_000, 0)).toBe(0);
   });
 });
 

@@ -1,7 +1,7 @@
 <template>
   <BottomSheet
     v-model="showAddMintDialogLocal"
-    :title="$t('AddMintDialog.title')"
+    :title="$t(cashu ? 'AddMintDialog.cashu.title' : 'AddMintDialog.title')"
     @enter="addMintLocal"
   >
     <div class="q-px-lg">
@@ -43,7 +43,11 @@
           :aria-hidden="messageState !== 'description'"
         >
           <span class="message-muted">{{
-            $t("AddMintDialog.description")
+            $t(
+              cashu
+                ? "AddMintDialog.cashu.description"
+                : "AddMintDialog.description"
+            )
           }}</span>
         </p>
       </div>
@@ -107,7 +111,13 @@
         :loading="addMintBlocking"
         :disable="addMintDisabled"
       >
-        {{ $t("AddMintDialog.actions.add_mint.label") }}
+        {{
+          $t(
+            cashu
+              ? "AddMintDialog.cashu.add"
+              : "AddMintDialog.actions.add_mint.label"
+          )
+        }}
         <template v-slot:loading>
           <q-spinner class="q-mr-sm" />
           <span>{{ $t("AddMintDialog.actions.add_mint.in_progress") }}</span>
@@ -170,6 +180,8 @@ export default defineComponent({
     };
 
     const mintUrl = computed(() => props.addMintData.url);
+    // hashu.me: a regular Cashu mint (Add Cashu mint), not a Hashu mine.
+    const cashu = computed(() => props.addMintData.kind === "cashu");
 
     // Mirrors the exact-match duplicate check in the mints store
     const mintAlreadyAdded = computed(() =>
@@ -265,6 +277,7 @@ export default defineComponent({
     });
 
     return {
+      cashu,
       addMintLocal,
       showAddMintDialogLocal,
       mintUrl,

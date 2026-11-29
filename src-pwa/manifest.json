@@ -1,7 +1,7 @@
 {
   "name": "Hashu",
   "short_name": "Hashu",
-  "description": "A wallet for Chaumian hashrate vouchers.",
+  "description": "A wallet for Chaumian hash vouchers.",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#000000",

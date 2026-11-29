@@ -30,7 +30,9 @@
               :class="$q.dark.isActive ? 'text-white' : 'text-black'"
             >
               {{
-                isOnchain
+                isHashuOnchain
+                  ? "Buy with Bitcoin on-chain"
+                  : isOnchain
                   ? "Receive On-chain"
                   : isBolt12 && !showNpubCashPreview
                   ? "Receive Bolt12"
@@ -76,6 +78,13 @@
               filter-mint-operation="mint"
               :balance-text="hashuSupplyText"
             />
+            <div
+              v-if="isHashuOnchain && showAmountInput"
+              class="q-mt-sm text-caption text-grey-6 text-center"
+              data-testid="onchain-buy-note"
+            >
+              {{ onchainBuyNote }}
+            </div>
             <EpochPicker
               v-if="!isOnchain && !isBolt12 && activeUnit === 'tih'"
               v-model="buyEpoch"
@@ -173,7 +182,9 @@
               :hashu-label="hashuDisplay ? hashuDisplay.label : ''"
               :hashu-buy="isHashuBuy"
               @update:hashu-buffer="(v: string) => (hashuBuffer = v)"
-              :enabled="!isOnchain || !createInvoiceButtonBlocked"
+              :enabled="
+                !isOnchain || isHashuOnchain || !createInvoiceButtonBlocked
+              "
               :muted="showOnchainAmountWarning"
               :show-fiat-conversion="!showOnchainAmountWarning"
               @enter="requestMintButton"
@@ -327,6 +338,7 @@ import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
 import EpochPicker from "src/components/EpochPicker.vue";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
@@ -352,6 +364,7 @@ import {
   UNIT_TIH,
   displayUnitLabel,
   isDisplayUnit,
+  minTihForSats,
 } from "src/js/hashu";
 
 /** "1 PiH (1,024 TiH)" for whole PiH, else "500 TiH". */
@@ -431,8 +444,46 @@ export default defineComponent({
     isOnchain(): boolean {
       return this.invoiceData.type === PaymentMethod.Onchain;
     },
+    /**
+     * hashu.me: on-chain on a Hashu (TiH) mint buys vouchers for a fixed
+     * amount (NUT-04 `onchain` with an amount), unlike Cashu.me's
+     * amountless NUT-26 deposit address.
+     */
+    isHashuOnchain(): boolean {
+      return this.isOnchain && this.activeUnit === UNIT_TIH;
+    },
+    /** The mint's on-chain rail from /checkout/api/info, if it said. */
+    hashuOnchainInfo(): {
+      network: string;
+      confirmations: number;
+      minSats: number;
+    } | null {
+      if (!this.isHashuOnchain) return null;
+      return usePriceStore().hashuOnchain[this.activeMintUrl] || null;
+    },
+    /** Smallest on-chain order in TiH: the mint's minimum in sats at its
+     * price. 0 when either is unknown (the mint still checks). */
+    onchainMinTih(): number {
+      const info = this.hashuOnchainInfo;
+      if (!info) return 0;
+      return minTihForSats(
+        info.minSats,
+        usePriceStore().msatPerPihForMint(this.activeMintUrl)
+      );
+    },
+    onchainBuyNote(): string {
+      const info = this.hashuOnchainInfo;
+      const k = info?.confirmations || 1;
+      const conf = k === 1 ? "1 confirmation" : `${k} confirmations`;
+      const nf = new Intl.NumberFormat(navigator.language);
+      const min = info?.minSats
+        ? `Orders start at ${nf.format(info.minSats)} sats. `
+        : "";
+      return `${min}Pay from any Bitcoin wallet. Your vouchers arrive after ${conf}.`;
+    },
     showAmountInput(): boolean {
       if (this.showNpubCashPreview) return false;
+      if (this.isHashuOnchain) return true;
       if (this.isOnchain)
         return (
           this.onchainAddAmount ||
@@ -542,7 +593,7 @@ export default defineComponent({
       return null;
     },
     onchainAmountError(): string {
-      if (!this.isOnchain) return "";
+      if (!this.isOnchain || this.isHashuOnchain) return "";
       return onchainDepositAmountError(
         onchainDepositAmountInBaseUnits(
           Number(this.invoiceData.amount),
@@ -560,7 +611,11 @@ export default defineComponent({
     },
     /** hashu.me: Lightning on a Hashu (TiH) mint buys vouchers. */
     isHashuBuy(): boolean {
-      return !this.isOnchain && !this.isBolt12 && this.activeUnit === UNIT_TIH;
+      return (
+        (!this.isOnchain || this.isHashuOnchain) &&
+        !this.isBolt12 &&
+        this.activeUnit === UNIT_TIH
+      );
     },
     /**
      * hashu.me: on a Hashu buy the line under the mint shows what the mint
@@ -592,12 +647,15 @@ export default defineComponent({
     buyLimits(): { min: number; max: number | null } {
       const limits = mintPaymentMethodLimits(
         this.activeMint,
-        PaymentMethod.Bolt11,
+        this.isHashuOnchain ? PaymentMethod.Onchain : PaymentMethod.Bolt11,
         "mint",
         this.activeUnit
       );
+      const min =
+        limits?.minAmount != null ? Number(limits.minAmount) : TIH_PER_PIH;
       return {
-        min: limits?.minAmount != null ? Number(limits.minAmount) : TIH_PER_PIH,
+        // On-chain also has the mint's minimum in sats (fees).
+        min: Math.max(min, this.isHashuOnchain ? this.onchainMinTih : 0),
         max: limits?.maxAmount != null ? Number(limits.maxAmount) : null,
       };
     },
@@ -639,7 +697,10 @@ export default defineComponent({
       if (!this.isHashuBuy) return "";
       const amount = Number(this.invoiceData.amount) || 0;
       const { min, max } = this.buyLimits;
-      if (amount < min) return `Minimum purchase is ${formatBuyLimit(min)}`;
+      if (amount < min)
+        return this.isHashuOnchain && min === this.onchainMinTih
+          ? `On-chain minimum is ${formatBuyLimit(min)}`
+          : `Minimum purchase is ${formatBuyLimit(min)}`;
       if (max != null && amount > max)
         return `Maximum purchase is ${formatBuyLimit(max)}`;
       return "";
@@ -658,6 +719,14 @@ export default defineComponent({
     },
     canCreate(): boolean {
       if (this.activeMintErrored) return false;
+      if (this.isHashuOnchain)
+        return (
+          this.onchainSupported &&
+          !this.createInvoiceButtonBlocked &&
+          !this.globalMutexLock &&
+          !this.buyAmountError &&
+          Number(this.invoiceData.amount) > 0
+        );
       if (this.isOnchain)
         return (
           this.onchainSupported &&
@@ -676,6 +745,7 @@ export default defineComponent({
       if (this.isBolt12) {
         return this.showReusableQuote ? "New Offer" : "Create Offer";
       }
+      if (this.isHashuOnchain) return "Get address";
       if (this.isOnchain) {
         return this.showReusableQuote ? "Create New Address" : "Create Address";
       }
@@ -878,6 +948,10 @@ export default defineComponent({
       if (!this.canCreate) {
         return;
       }
+      if (this.isHashuOnchain) {
+        await this.requestHashuOnchain();
+        return;
+      }
       if (this.isOnchain && this.showReusableQuote) {
         this.onchainAddAmount = true;
         this.invoiceData.amount = "";
@@ -967,6 +1041,26 @@ export default defineComponent({
         this.createInvoiceButtonBlocked = false;
       }
     },
+    /** hashu.me: open an on-chain order for TiH at a Hashu mint. */
+    async requestHashuOnchain() {
+      try {
+        this.showNumericKeyboard = false;
+        this.createInvoiceButtonBlocked = true;
+        const amount = Math.floor(Number(this.invoiceData.amount) || 0);
+        const wallet = await this.activeWallet(true);
+        await useHashuOnchainStore().requestQuote(
+          useWalletStore(),
+          wallet,
+          amount
+        );
+        this.showCreateInvoiceDialog = false;
+        this.showInvoiceDetails = true;
+      } catch (e) {
+        console.log("#### requestHashuOnchain", e);
+      } finally {
+        this.createInvoiceButtonBlocked = false;
+      }
+    },
     async onCopyReusableOffer() {
       if (this.activeMintErrored) {
         return;
@@ -1025,6 +1119,11 @@ export default defineComponent({
     },
     refreshReusableOnchainQuote() {
       if (!this.showCreateInvoiceDialog || !this.isOnchain) return;
+      if (this.isHashuOnchain) {
+        // Every Hashu order gets its own address and amount: none to reuse.
+        this.checkedReusableOnchainQuote = null;
+        return;
+      }
       this.checkingReusableOnchainQuote = false;
       this.checkedReusableOnchainQuote =
         this.findReusableOnchainQuotes()[0] || null;

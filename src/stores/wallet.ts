@@ -51,8 +51,12 @@ import {
   checkOutgoingInvoiceGeneric,
   clearMeltChangeOutputData,
   finalizePaidMeltInvoice,
+  heldByMintError,
+  isTokenPendingError,
   meltGeneric,
+  releaseMintLockedProofs,
   setMeltChangeOutputData,
+  syncProofStates,
 } from "./walletMelt";
 
 import _ from "underscore";
@@ -711,10 +715,10 @@ export const useWalletStore = defineStore("wallet", {
       const proofsStore = useProofsStore();
       const uIStore = useUiStore();
       await uIStore.lockMutex(mutexPriority);
+      let candidates: WalletProof[] = [];
       try {
-        const spendableProofs: Proof[] = toProofs(
-          this.spendableProofs(proofs, amount)
-        );
+        candidates = this.spendableProofs(proofs, amount);
+        const spendableProofs: Proof[] = toProofs(candidates);
 
         let keepProofs: ProofLike[] = [];
         let sendProofs: ProofLike[] = [];
@@ -784,6 +788,25 @@ export const useWalletStore = defineStore("wallet", {
         return { keepProofs, sendProofs };
       } catch (error: any) {
         console.error(error);
+        if (isTokenPendingError(error) && candidates.length) {
+          // Some of these vouchers are held by the mint for a melt the
+          // wallet lost track of (a redemption still running). Set them
+          // aside so the balance is right; they come back, or drop out
+          // as spent, when that melt ends.
+          let held = 0;
+          try {
+            held = (await syncProofStates(wallet, candidates)).pending;
+          } catch {
+            // can't tell which: show the mint's own error below
+          }
+          if (held > 0) {
+            throw heldByMintError(
+              this.t("wallet.notifications.vouchers_held_by_mint", {
+                amount: uIStore.formatCurrency(held, wallet.unit),
+              })
+            );
+          }
+        }
         notifyApiError(error);
         throw error;
       } finally {
@@ -946,6 +969,7 @@ export const useWalletStore = defineStore("wallet", {
       }
     },
     meltGeneric: meltGeneric,
+    releaseMintLockedProofs: releaseMintLockedProofs,
     // hashu.me: redeem TiH vouchers as hashrate to a pool
     meltQuoteHashrate: meltQuoteHashrate,
     redeemToPool: redeemToPool,

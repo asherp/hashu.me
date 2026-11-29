@@ -2,12 +2,7 @@
   <q-card class="q-ma-lg bg-dark q-pa-md">
     <q-card-section>
       <div class="row items-center justify-center">
-        <q-icon
-          color="primary"
-          class="q-pb-md"
-          name="account_balance"
-          size="50px"
-        />
+        <PickaxeIcon :size="50" class="text-primary q-mb-md" />
       </div>
       <div class="row items-center justify-center">
         <div class="text-h6">{{ $t("NoMintWarnBanner.title") }}</div>
@@ -26,7 +21,19 @@
           @click="handleAddMintClick"
         />
       </div>
-      <div class="row items-center justify-center q-pt-md">
+      <div class="row items-center justify-center q-pt-sm">
+        <q-btn
+          flat
+          rounded
+          no-caps
+          color="grey-5"
+          size="sm"
+          data-testid="connect-cashu-mint"
+          :label="$t('NoMintWarnBanner.actions.add_cashu_mint.label')"
+          @click="handleAddCashuMintClick"
+        />
+      </div>
+      <div class="row items-center justify-center q-pt-sm">
         <q-btn
           outline
           rounded
@@ -47,9 +54,11 @@ import { mapWritableState } from "pinia";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { EventBus } from "../js/eventBus";
 import { sumProofAmounts } from "src/js/proofs";
+import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 
 export default defineComponent({
   name: "NoMintWarnBanner",
+  components: { PickaxeIcon },
   mixins: [windowMixin],
   props: {
     proofs: Array,
@@ -90,6 +99,11 @@ export default defineComponent({
       this.expandHistory = true;
       this.tab = "mints";
       EventBus.emit("scrollToAddMintDiv");
+    },
+    handleAddCashuMintClick: function () {
+      this.expandHistory = true;
+      this.tab = "mints";
+      EventBus.emit("scrollToAddCashuMintDiv");
     },
   },
 });

@@ -69,6 +69,8 @@ export default {
       fee: " (fee: {fee})",
       could_not_request_mint: "Could not request vouchers",
       invoice_still_pending: "Invoice still pending",
+      vouchers_held_by_mint:
+        "The mine is holding {amount} of your vouchers for a redemption that is still running. They are set aside until it ends, so try again with the rest.",
       paid_lightning: "Paid {amount} via Lightning",
       payment_pending_refresh: "Payment pending. Refresh invoice manually.",
       sent: "Sent {amount}",
@@ -562,7 +564,7 @@ export default {
       hashu_unit: {
         title: "Hash unit",
         description:
-          "Unit for showing hashrate voucher amounts. Vouchers are counted in TiH (2^40 hashes); this only changes how amounts are shown.",
+          "Unit for showing hash voucher amounts. Vouchers are counted in TiH (2^40 hashes); this only changes how amounts are shown.",
         auto_scale: {
           toggle: "Auto scale",
           description:
@@ -675,6 +677,9 @@ export default {
       add_mint: {
         label: "@:global.actions.add_mint.label",
       },
+      add_cashu_mint: {
+        label: "Or connect a Cashu mint",
+      },
       receive: {
         label: "Receive Hashes",
       },
@@ -783,7 +788,7 @@ export default {
   },
   WelcomeSlide1: {
     title: "Welcome to app.hashu.io",
-    text: "app.hashu.io is a free and open-source wallet for Chaumian hashrate vouchers. Each voucher is a claim on hashes (TiH, 2^40 hashes) that you can point at any mining pool.",
+    text: "app.hashu.io is a free and open-source wallet for Chaumian hash vouchers. Each voucher is a claim on hashes (TiH, 2^40 hashes) that you can point at any mining pool.",
     actions: {
       more: {
         label: "Click to learn more",
@@ -906,7 +911,7 @@ export default {
   },
   WelcomeMintSetup: {
     title: "Add mines",
-    text: "Mines issue hashrate vouchers and route hashrate to your pool when you redeem them. Hashu's own mine is added for you; you can add other Hashu mines below.",
+    text: "Mines issue hash vouchers and route hashrate to your pool when you redeem them. Hashu's own mine is added for you; you can add other Hashu mines below.",
     sections: {
       your_mints: "Connected mines",
     },
@@ -1055,7 +1060,7 @@ export default {
     add: {
       title: "Add mine",
       description:
-        "Enter the URL of a Hashu mine (any Cashu mint works) to connect to it. This wallet is not affiliated with any mine.",
+        "Enter the URL of a Hashu mine to connect to it. Mines sell hashrate as vouchers you redeem at your pool. This wallet is not affiliated with any mine.",
       inputs: {
         nickname: {
           placeholder: "Nickname (e.g. Testnet)",
@@ -1068,6 +1073,16 @@ export default {
         },
         scan: {
           label: "Scan QR Code",
+        },
+      },
+    },
+    add_cashu: {
+      title: "Add Cashu mint",
+      description:
+        "Also use a regular Cashu mint, for sats or another unit? Connect it here and its balance sits next to your hashes. This wallet is not affiliated with any mint.",
+      actions: {
+        add: {
+          label: "Add mint",
         },
       },
     },
@@ -1216,6 +1231,10 @@ export default {
   },
   RedeemPoolDialog: {
     title: "Redeem to pool",
+    held_by_mint:
+      "{amount} more is held by the mine for a redemption still running. It comes back, or is used up, when that ends.",
+    started_closed:
+      "Redemption started. Follow it in the Redemptions tab; its change comes back when it ends.",
     from: "From",
     details: {
       pool: "Pool",
@@ -1933,6 +1952,12 @@ export default {
     },
   },
   AddMintDialog: {
+    cashu: {
+      title: "Do you trust this mint?",
+      description:
+        "Connect to this Cashu mint only if you trust it. It holds what you deposit there and can stop running at any time.",
+      add: "Add mint",
+    },
     title: "Do you trust this mine?",
     description:
       "Connect to this mine only if you trust it. Mines can stop running at any time.",

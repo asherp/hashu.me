@@ -62,6 +62,7 @@ const h = vi.hoisted(() => {
     addOnchainQuoteToChecker: vi.fn(),
     addOutgoingTokenToChecker: vi.fn(),
     removeOutgoingInvoiceFromChecker: vi.fn(),
+    addOutgoingInvoiceToChecker: vi.fn(),
     mintQuoteIsClaimed: vi.fn(() => false),
     waitForMintQuoteRelease: vi.fn(async () => {}),
   };
@@ -97,6 +98,12 @@ const h = vi.hoisted(() => {
   const keychainMintToCacheDTO = vi.fn(() => ({ cache: "dto" }));
   const keychainCacheToMintDTO = vi.fn(() => ({ keysets: [], keys: [] }));
   const walletKeychainUpdated = vi.fn(() => () => {});
+  class HttpResponseErrorMock extends Error {
+    constructor(message, status) {
+      super(message);
+      this.status = status;
+    }
+  }
   class StaleKeysetErrorMock extends Error {
     constructor(repaired) {
       super("stale keyset");
@@ -142,6 +149,7 @@ const h = vi.hoisted(() => {
   }
 
   return {
+    HttpResponseErrorMock,
     notify,
     notifyApiError,
     notifyError,
@@ -226,7 +234,9 @@ vi.mock("@cashu/cashu-ts", () => ({
     cacheToMintDTO: (...args) => h.keychainCacheToMintDTO(...args),
   },
   StaleKeysetError: h.StaleKeysetErrorMock,
-  CheckStateEnum: { SPENT: "SPENT" },
+  CheckStateEnum: { SPENT: "SPENT", PENDING: "PENDING", UNSPENT: "UNSPENT" },
+  HttpResponseError: h.HttpResponseErrorMock,
+  isMintOperationError: (e) => e?.name === "MintOperationError",
   MeltQuoteState: { PAID: "PAID", PENDING: "PENDING", UNPAID: "UNPAID" },
   MintQuoteState: { PAID: "PAID", ISSUED: "ISSUED", PENDING: "PENDING" },
   createEphemeralCounterSource: (initial) => {
@@ -1872,6 +1882,176 @@ describe("wallet store", () => {
     );
 
     expect(h.uiStore.unlockMutex).toHaveBeenCalledTimes(2);
+  });
+
+  describe("melts the mint may still be taking", () => {
+    const proofs = [{ id: "00aa", amount: 6000, secret: "s1" }];
+    const quote = {
+      quote: "hash-q",
+      amount: 1024,
+      fee_reserve: 4976,
+      state: "UNPAID",
+      expiry: 0,
+      request: "{}",
+      payment_preimage: null,
+    };
+    function mintWalletWith(completeMelt, states) {
+      return {
+        mint: { mintUrl: "https://mint-a.example" },
+        unit: "tih",
+        keysetId: "00aa",
+        prepareMelt: vi.fn(async () => ({
+          method: "hashrate",
+          inputs: proofs,
+          outputData: [],
+          keysetId: "00aa",
+          quote,
+        })),
+        completeMelt,
+        checkProofsStates: vi.fn(async (ps) =>
+          ps.map((_, i) => ({ state: states[i] }))
+        ),
+      };
+    }
+    beforeEach(() => {
+      const wallet = useWalletStore();
+      wallet.invoiceHistory = [];
+      vi.spyOn(wallet, "send").mockResolvedValue({
+        keepProofs: [],
+        sendProofs: proofs,
+      });
+    });
+
+    it("keeps the redemption when the melt request gets no answer", async () => {
+      // The quote check can run before the mint has taken the inputs, so
+      // it reads UNPAID while the melt is in fact going through.
+      const wallet = useWalletStore();
+      const mintWallet = mintWalletWith(
+        vi.fn(async () => {
+          throw new TypeError("Load failed");
+        }),
+        ["PENDING"]
+      );
+      await expect(
+        wallet.meltGeneric(
+          proofs,
+          { ...quote },
+          mintWallet,
+          true,
+          vi.fn(async () => ({ ...quote, state: "UNPAID" })),
+          "hashrate"
+        )
+      ).rejects.toThrow("Load failed");
+
+      expect(h.proofsStore.setReserved).not.toHaveBeenCalledWith(proofs, false);
+      expect(wallet.invoiceHistory.map((i) => i.quote)).toEqual(["hash-q"]);
+      expect(
+        h.transactionWorkerStore.addOutgoingInvoiceToChecker
+      ).toHaveBeenCalledWith("hash-q");
+    });
+
+    it("sets aside inputs another melt holds when the mint says Token Pending", async () => {
+      const wallet = useWalletStore();
+      const tokenPending = Object.assign(new Error("Token Pending"), {
+        name: "MintOperationError",
+        code: 11002,
+      });
+      const mintWallet = mintWalletWith(
+        vi.fn(async () => {
+          throw tokenPending;
+        }),
+        ["PENDING"]
+      );
+      await expect(
+        wallet.meltGeneric(
+          proofs,
+          { ...quote },
+          mintWallet,
+          true,
+          vi.fn(async () => ({ ...quote, state: "UNPAID" })),
+          "hashrate"
+        )
+      ).rejects.toMatchObject({ notified: true });
+
+      expect(h.proofsStore.setReserved).toHaveBeenCalledWith(
+        proofs,
+        true,
+        "mint-locked"
+      );
+      expect(h.proofsStore.setReserved).not.toHaveBeenCalledWith(proofs, false);
+      expect(wallet.invoiceHistory).toEqual([]);
+    });
+
+    it("gives inputs back when the mint refused the melt and holds none", async () => {
+      const wallet = useWalletStore();
+      const refused = Object.assign(new Error("Quote expired"), {
+        name: "MintOperationError",
+        code: 20007,
+      });
+      const mintWallet = mintWalletWith(
+        vi.fn(async () => {
+          throw refused;
+        }),
+        ["UNSPENT"]
+      );
+      await expect(
+        wallet.meltGeneric(
+          proofs,
+          { ...quote },
+          mintWallet,
+          true,
+          vi.fn(async () => ({ ...quote, state: "UNPAID" })),
+          "hashrate"
+        )
+      ).rejects.toThrow("Quote expired");
+
+      expect(h.proofsStore.setReserved).toHaveBeenCalledWith(proofs, false);
+      expect(wallet.invoiceHistory).toEqual([]);
+    });
+
+    it("waits before treating a fresh unpaid melt as failed", async () => {
+      const wallet = useWalletStore();
+      h.mintsStore.mints = [
+        {
+          url: "https://mint-a.example",
+          keysets: [{ id: "00aa", unit: "tih" }],
+        },
+      ];
+      const entry = (date) => ({
+        quote: "hash-q",
+        amount: -6000,
+        request: "{}",
+        date,
+        status: "pending",
+        mint: "https://mint-a.example",
+        unit: "tih",
+        type: "hashrate",
+      });
+      h.proofsStore.getProofsForQuote.mockResolvedValue(proofs);
+      const mintWallet = mintWalletWith(vi.fn(), ["PENDING"]);
+      vi.spyOn(wallet, "mintWallet").mockResolvedValue(mintWallet);
+      const check = vi.fn(async () => ({ ...quote, state: "UNPAID" }));
+
+      wallet.invoiceHistory = [entry(new Date().toISOString())];
+      await expect(
+        wallet.checkOutgoingInvoiceGeneric("hash-q", false, check)
+      ).rejects.toThrow();
+      expect(wallet.invoiceHistory).toHaveLength(1);
+      expect(h.proofsStore.setReserved).not.toHaveBeenCalled();
+
+      // Later, still UNPAID: the melt never took. Inputs another melt
+      // holds stay set aside instead of going back to the balance.
+      wallet.invoiceHistory = [
+        entry(new Date(Date.now() - 10 * 60_000).toISOString()),
+      ];
+      await wallet.checkOutgoingInvoiceGeneric("hash-q", false, check);
+      expect(wallet.invoiceHistory).toEqual([]);
+      expect(h.proofsStore.setReserved).toHaveBeenCalledWith(
+        proofs,
+        true,
+        "mint-locked"
+      );
+    });
   });
 
   it("forwards the silent flag and mutex priority through meltInvoiceData", async () => {

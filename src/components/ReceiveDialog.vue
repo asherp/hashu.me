@@ -98,7 +98,13 @@
                 <BitcoinIcon :size="24" />
               </div>
               <div class="col q-ml-md">
-                <div class="text-body1 text-weight-medium">On-chain</div>
+                <div class="text-body1 text-weight-medium">
+                  {{
+                    activeUnit === "tih"
+                      ? "Buy with Bitcoin on-chain"
+                      : "On-chain"
+                  }}
+                </div>
               </div>
             </div>
           </div>
