@@ -1,7 +1,7 @@
 {
   "name": "cashu",
   "version": "0.0.1",
-  "description": "Wallet for Chaumian hashrate vouchers",
+  "description": "Wallet for Chaumian hash vouchers",
   "productName": "app.hashu.io",
   "author": "Hashu",
   "private": true,
