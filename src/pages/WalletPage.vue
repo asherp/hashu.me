@@ -276,6 +276,7 @@ import {
 } from "lucide-vue-next";
 
 import { useMigrationsStore } from "src/stores/migrations";
+import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
 declare const GIT_COMMIT: string;
@@ -735,6 +736,9 @@ export default {
 
     // reconnect all websockets
     this.checkPendingTransactions();
+
+    // hashu.me: keep checking on-chain orders left open when the app closed.
+    useHashuOnchainStore().start(useWalletStore());
   },
 };
 </script>

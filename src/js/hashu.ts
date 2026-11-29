@@ -184,6 +184,20 @@ export function invoiceSats(tih: number | bigint, msatPerPih: number): number {
 }
 
 /**
+ * Smallest TiH order whose price (`invoiceSats`) reaches `minSats`: the
+ * on-chain minimum of a Hashu mint, which it sets in sats. 0 when there
+ * is no minimum or no price.
+ */
+export function minTihForSats(minSats: number, msatPerPih: number): number {
+  if (!(minSats > 1) || !(msatPerPih > 0)) return 0;
+  let tih = Math.floor(((minSats - 1) * 1000 * TIH_PER_PIH) / msatPerPih) + 1;
+  // Float rounding: settle on the exact boundary.
+  while (tih > 1 && invoiceSats(tih - 1, msatPerPih) >= minSats) tih--;
+  while (invoiceSats(tih, msatPerPih) < minSats) tih++;
+  return tih;
+}
+
+/**
  * A mint's msat-per-PiH price as sats per terahash-day, the way miners
  * and hashrate markets usually quote it.
  */
@@ -240,6 +254,13 @@ export type HashuMintPrice = {
   encrypted_pools_only?: boolean | null;
   capacity_ends_ms?: number | null;
   delivery?: MintDelivery | null;
+  /** On-chain rail (NUT-04 method `onchain`); null when the mint has it
+   * off. `min_sats` is the smallest order the mint takes. */
+  onchain?: {
+    network?: string;
+    confirmations?: number;
+    min_sats?: number;
+  } | null;
 };
 
 /**

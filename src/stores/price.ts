@@ -50,6 +50,13 @@ export const usePriceStore = defineStore("price", {
     // Mints that test a pool before a redemption (pool-check API). Not
     // persisted.
     hashuPoolCheck: {} as Record<string, boolean>,
+    // On-chain rail of each Hashu mint (`onchain` in /checkout/api/info):
+    // network, confirmations and the smallest order in sats. Missing when
+    // the mint has the rail off. Not persisted.
+    hashuOnchain: {} as Record<
+      string,
+      { network: string; confirmations: number; minSats: number }
+    >,
     // What each Hashu mint can sell now, for the buy amount slider. Not
     // persisted: stock moves with every sale. availableTih null = the mint
     // does not cap sales by capacity.
@@ -133,6 +140,21 @@ export const usePriceStore = defineStore("price", {
             Math.floor(Number(data?.max_fallback_pools) || 0)
           ),
         };
+        const oc = data?.onchain;
+        const onchain = { ...this.hashuOnchain };
+        if (oc && typeof oc === "object") {
+          onchain[mintUrl] = {
+            network: String(oc.network || ""),
+            confirmations: Math.max(
+              1,
+              Math.floor(Number(oc.confirmations) || 1)
+            ),
+            minSats: Math.max(0, Math.floor(Number(oc.min_sats) || 0)),
+          };
+        } else {
+          delete onchain[mintUrl];
+        }
+        this.hashuOnchain = onchain;
         if (data && typeof data === "object" && "available_tih" in data) {
           const av = data.available_tih;
           this.hashuStock = {

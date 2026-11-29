@@ -419,6 +419,9 @@ export const useTransactionWorkerStore = defineStore("transactionWorker", {
         return age <= this.maxAge && invoice.amount >= 0;
       }
       if (invoice.type === PaymentMethod.OnchainSubpayment) return false;
+      // hashu.me: on-chain Hashu orders have their own checker
+      // (stores/hashuOnchain.ts); the bolt11 path would ask the wrong URL.
+      if (invoice.type === PaymentMethod.HashuOnchain) return false;
       return invoice.status === "pending" && invoice.amount > 0;
     },
 
