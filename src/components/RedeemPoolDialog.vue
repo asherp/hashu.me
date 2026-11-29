@@ -43,6 +43,20 @@
             }}
           </div>
         </div>
+        <div
+          v-if="heldByMint > 0"
+          class="row no-wrap items-start text-warning text-caption"
+          data-testid="redeem-held"
+        >
+          <q-icon name="lock_clock" size="16px" class="q-mr-xs" />
+          <div class="col">
+            {{
+              $t("RedeemPoolDialog.held_by_mint", {
+                amount: formatCurrency(heldByMint, "tih"),
+              })
+            }}
+          </div>
+        </div>
         <div class="text-grey-5 text-body2">
           {{ $t("RedeemPoolDialog.text") }}
         </div>
@@ -423,6 +437,9 @@ import { defineComponent } from "vue";
 import { mapActions, mapState, mapWritableState } from "pinia";
 import axios from "axios";
 import { MeltQuoteState } from "@cashu/cashu-ts";
+import { notifySuccess } from "src/js/notify";
+import { useProofsStore } from "src/stores/proofs";
+import { MINT_LOCKED } from "src/stores/walletMelt";
 import {
   X as XIcon,
   Pause as PauseIcon,
@@ -467,7 +484,7 @@ import {
   type RedemptionEntry,
   type RedemptionProgress,
 } from "src/js/hashu-redeem";
-import { TIH_PER_PIH, formatTih, isDisplayUnit } from "src/js/hashu";
+import { TIH_PER_PIH, UNIT_TIH, formatTih, isDisplayUnit } from "src/js/hashu";
 
 const POLL_MS = 5000;
 /** How often the open form refreshes the mint's hashrate and queue. */
@@ -713,6 +730,23 @@ export default defineComponent({
     },
     balance(): number {
       return Number(this.activeBalance) || 0;
+    },
+    /** Vouchers the mint holds for a redemption the wallet lost track of
+     * (set aside after a "Token Pending"); not part of the balance. */
+    heldByMint(): number {
+      const mint = useMintsStore().mints.find(
+        (m) => m.url === this.activeMintUrl
+      );
+      const ids = new Set(
+        (mint?.keysets ?? [])
+          .filter((k: any) => k.unit === UNIT_TIH)
+          .map((k: any) => k.id)
+      );
+      return useProofsStore()
+        .proofs.filter(
+          (p) => p.reserved && p.quote === MINT_LOCKED && ids.has(p.id)
+        )
+        .reduce((sum, p) => sum + Number(p.amount), 0);
     },
     amountError(): string {
       const a = this.amountTih;
@@ -988,6 +1022,12 @@ export default defineComponent({
           fallbackPools: this.sentFallbacks,
           stopKey: this.hashuRedeemerControls[this.activeMintUrl] === true,
         });
+        if (!this.showRedeemPoolDialog) {
+          // Closed while it was starting. It runs on, the wallet keeps
+          // checking it and takes its change back when it ends.
+          notifySuccess(this.$t("RedeemPoolDialog.started_closed"));
+          return;
+        }
         this.quoteId = res.quote.quote;
         this.trackedMint = this.activeMintUrl;
         this.started = true;

@@ -164,6 +164,10 @@ export const useTransactionWorkerStore = defineStore("transactionWorker", {
 
     maxSingleBolt11QuotesToCheckOnStartup: 10,
     maxOutgoingPaymentsToCheckOnStartup: 10,
+    // Vouchers the mint holds for a melt the wallet lost track of are
+    // checked this often, to free or drop them once it ends.
+    mintLockCheckInterval: 60_000,
+    lastMintLockCheck: 0,
   }),
 
   actions: {
@@ -532,6 +536,11 @@ export const useTransactionWorkerStore = defineStore("transactionWorker", {
 
     async processTransactions(walletStore?: any, prioritizeBatch = false) {
       const activeWalletStore = walletStore ?? useWalletStore();
+      const now = Date.now();
+      if (now - this.lastMintLockCheck >= this.mintLockCheckInterval) {
+        this.lastMintLockCheck = now;
+        void activeWalletStore.releaseMintLockedProofs?.().catch(() => {});
+      }
       const settingsStore = useSettingsStore();
       const checkIncoming = settingsStore.periodicallyCheckIncomingInvoices;
       const checkOutgoing = settingsStore.checkSentTokens;

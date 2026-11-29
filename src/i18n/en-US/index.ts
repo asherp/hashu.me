@@ -69,6 +69,8 @@ export default {
       fee: " (fee: {fee})",
       could_not_request_mint: "Could not request mint",
       invoice_still_pending: "Invoice still pending",
+      vouchers_held_by_mint:
+        "The mint is holding {amount} of your vouchers for a redemption that is still running. They are set aside until it ends, so try again with the rest.",
       paid_lightning: "Paid {amount} via Lightning",
       payment_pending_refresh: "Payment pending. Refresh invoice manually.",
       sent: "Sent {amount}",
@@ -1216,6 +1218,10 @@ export default {
   },
   RedeemPoolDialog: {
     title: "Redeem to pool",
+    held_by_mint:
+      "{amount} more is held by the mint for a redemption still running. It comes back, or is used up, when that ends.",
+    started_closed:
+      "Redemption started. Follow it in the Redemptions tab; its change comes back when it ends.",
     from: "From",
     details: {
       pool: "Pool",
