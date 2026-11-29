@@ -193,6 +193,7 @@ import {
 } from "lucide-vue-next";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 import { PaymentMethod, UnifiedTransactionType } from "src/stores/walletTypes";
+import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { mintQuoteForHistoryInvoice } from "src/js/invoice-history";
 import { UNIT_TIH } from "src/js/hashu";
 
@@ -388,6 +389,9 @@ export default defineComponent({
     },
 
     getDefaultLabel(transaction) {
+      if (transaction.method === PaymentMethod.HashuOnchain) {
+        return this.$t("HistoryTable.row.labels.purchased");
+      }
       if (transaction.type === UnifiedTransactionType.Onchain) {
         return "On-chain";
       }
@@ -431,6 +435,8 @@ export default defineComponent({
           // For outgoing ecash transactions, check spendable status
           this.checkTokenSpendable(transaction);
         }
+      } else if (transaction.method === PaymentMethod.HashuOnchain) {
+        useHashuOnchainStore().check(useWalletStore(), transaction.quote, true);
       } else if (transaction.type === UnifiedTransactionType.Onchain) {
         if (transaction.amount < 0) {
           this.checkOutgoingInvoice(transaction.quote, true);
@@ -506,6 +512,12 @@ export default defineComponent({
       this.invoiceData = invoice;
       this.showInvoiceDetails = true;
       if (invoice.status === "pending") {
+        if (invoice.method === PaymentMethod.HashuOnchain) {
+          const store = useHashuOnchainStore();
+          store.check(useWalletStore(), invoice.quote, false);
+          store.start(useWalletStore());
+          return;
+        }
         if (
           invoice.method === PaymentMethod.Onchain ||
           invoice.method === PaymentMethod.OnchainSubpayment
@@ -576,7 +588,8 @@ export default defineComponent({
           ...invoice,
           type:
             paymentMethod === PaymentMethod.Onchain ||
-            paymentMethod === PaymentMethod.OnchainSubpayment
+            paymentMethod === PaymentMethod.OnchainSubpayment ||
+            paymentMethod === PaymentMethod.HashuOnchain
               ? UnifiedTransactionType.Onchain
               : UnifiedTransactionType.Lightning,
           method: paymentMethod,

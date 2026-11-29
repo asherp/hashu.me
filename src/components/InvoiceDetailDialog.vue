@@ -29,7 +29,9 @@
               style="font-size: 1rem"
             >
               {{
-                isBolt12
+                isHashuOnchain
+                  ? "Bitcoin on-chain"
+                  : isBolt12
                   ? "Lightning Bolt12"
                   : isOnchain
                   ? "On-chain"
@@ -95,10 +97,16 @@
                     size="xs"
                     class="q-mr-xs"
                   />
-                  {{ invoiceData.request }}
+                  {{
+                    isHashuOnchain ? hashuOnchainAddress : invoiceData.request
+                  }}
                 </div>
                 <OnchainDepositLimits
-                  v-if="isOnchain && invoiceData.status !== 'paid'"
+                  v-if="
+                    isOnchain &&
+                    !isHashuOnchain &&
+                    invoiceData.status !== 'paid'
+                  "
                   class="q-mt-md"
                   :mint-url="invoiceData.mint"
                   :unit="invoiceData.unit"
@@ -107,8 +115,16 @@
             </div>
 
             <q-card-section class="q-pa-sm">
+              <div v-if="isHashuOnchain" class="row justify-center q-pt-md">
+                <div
+                  class="col-12 col-sm-11 col-md-8 q-px-md"
+                  style="max-width: 600px"
+                >
+                  <HashuOnchainOrder :invoice="invoiceData" />
+                </div>
+              </div>
               <div
-                v-if="invoiceData?.mintQuote"
+                v-else-if="invoiceData?.mintQuote"
                 class="row justify-center q-pt-md"
               >
                 <div
@@ -184,6 +200,8 @@ import { useWorkersStore } from "src/stores/workers";
 import MeltQuoteInformation from "src/components/MeltQuoteInformation.vue";
 import MintQuoteInformation from "src/components/MintQuoteInformation.vue";
 import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
+import HashuOnchainOrder from "src/components/HashuOnchainOrder.vue";
+import { bip21Address } from "src/stores/hashuOnchain";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { onchainDepositQrValue } from "src/js/onchain";
 // type hint for global mixin
@@ -197,6 +215,7 @@ export default defineComponent({
     MeltQuoteInformation,
     MintQuoteInformation,
     OnchainDepositLimits,
+    HashuOnchainOrder,
   },
   props: {},
   data: function () {
@@ -238,6 +257,7 @@ export default defineComponent({
       if (this.copyButtonCopied) {
         return "Copied";
       }
+      if (this.isHashuOnchain) return "Copy address";
       return this.$t("InvoiceDetailDialog.invoice.actions.copy.label");
     },
     isBolt12(): boolean {
@@ -248,13 +268,31 @@ export default defineComponent({
         (this.invoiceData as any).method === PaymentMethod.Bolt12Subpayment
       );
     },
+    /** hashu.me: an on-chain order for TiH from a Hashu mint. */
+    isHashuOnchain(): boolean {
+      // History rows carry the payment method in `method` (their `type`
+      // is the row kind), a new order in `type`.
+      return (
+        this.invoiceData.type === PaymentMethod.HashuOnchain ||
+        (this.invoiceData as any).method === PaymentMethod.HashuOnchain
+      );
+    },
+    hashuOnchainAddress(): string {
+      return (
+        (this.invoiceData.mintQuote as any)?.address ||
+        bip21Address(this.invoiceData.request)
+      );
+    },
     isOnchain(): boolean {
       return (
+        this.invoiceData.type === PaymentMethod.HashuOnchain ||
         this.invoiceData.type === PaymentMethod.Onchain ||
         this.invoiceData.type === PaymentMethod.OnchainSubpayment
       );
     },
     qrValue(): string {
+      // A Hashu order's request is already a BIP-21 URI with the amount.
+      if (this.isHashuOnchain) return this.invoiceData.request;
       return this.isOnchain
         ? onchainDepositQrValue(
             this.invoiceData.request,
@@ -278,7 +316,9 @@ export default defineComponent({
   },
   methods: {
     onCopyBolt11: async function () {
-      const request = this.invoiceData?.request;
+      const request = this.isHashuOnchain
+        ? this.hashuOnchainAddress
+        : this.invoiceData?.request;
       if (request) {
         try {
           await copyToClipboard(request);
