@@ -129,7 +129,8 @@ export async function redeemToPool(
     if (latest.state === MeltQuoteState.PAID) {
       return { quote, request, state: MeltQuoteState.PAID };
     }
-    notifyApiError(error, "Redemption failed");
+    if (!(error as any)?.notified)
+      notifyApiError(error as Error, "Redemption failed");
     throw error;
   } finally {
     this.payInvoiceData.input.request = "";

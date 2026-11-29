@@ -10,6 +10,9 @@ import {
   type ProofLike,
   Wallet,
   type AmountLike,
+  CheckStateEnum,
+  HttpResponseError,
+  isMintOperationError,
 } from "@cashu/cashu-ts";
 import {
   notify,
@@ -76,6 +79,121 @@ export type CheckOutgoingMeltQuoteFn = (
 >;
 
 const proofsStore = useProofsStore();
+
+/** Quote tag for vouchers the mint holds pending for a melt this wallet
+ * no longer tracks (it answered "Token Pending" when we spent them).
+ * They stay reserved until a later check sees them freed or spent. */
+export const MINT_LOCKED = "mint-locked";
+
+/** How long a melt the mint doesn't show yet may still be on its way. A
+ * quote checked while the melt request is in flight reads UNPAID, so the
+ * vouchers are only given back once the melt is older than this. */
+export const MELT_GRACE_MS = 2 * 60_000;
+
+/** The mint said the inputs are already pending in another operation. */
+export function isTokenPendingError(error: any): boolean {
+  return (
+    error?.code === 11002 ||
+    /token (is )?pending/i.test(String(error?.message ?? ""))
+  );
+}
+
+/** Say that the mint holds some of the vouchers a payment tried to use
+ * (for a melt the wallet lost track of), and return the error to throw.
+ * Marked as already shown, so callers don't toast it again. */
+export function heldByMintError(message: string): Error {
+  const error: any = new Error(message);
+  error.notified = true;
+  notifyWarning(message);
+  return error;
+}
+
+/** The mint answered the melt request with a refusal, so it did not take
+ * the inputs. A network error, timeout or 5xx leaves that unknown: the
+ * mint may still be working on the request. */
+export function meltRefused(error: any): boolean {
+  if (isMintOperationError(error)) return true;
+  if (error instanceof HttpResponseError) {
+    return (
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 408 &&
+      error.status !== 429
+    );
+  }
+  return false;
+}
+
+/**
+ * Bring `proofs` in line with what the mint says about them: unspent ones
+ * are freed, spent ones removed, and ones the mint holds pending (in a
+ * melt still running) stay reserved under {@link MINT_LOCKED}. Throws, and
+ * changes nothing, when the mint can't be asked.
+ */
+export async function syncProofStates(
+  wallet: Wallet,
+  proofs: WalletProof[]
+): Promise<{ unspent: number; pending: number; spent: number }> {
+  const counts = { unspent: 0, pending: 0, spent: 0 };
+  if (!proofs.length) return counts;
+  const states = await wallet.checkProofsStates(
+    proofs.map(({ reserved, quote, ...rest }) => rest) as any
+  );
+  const unspent: WalletProof[] = [];
+  const pending: WalletProof[] = [];
+  const spent: WalletProof[] = [];
+  proofs.forEach((p, i) => {
+    const state = states[i]?.state;
+    if (state === CheckStateEnum.SPENT) spent.push(p);
+    else if (state === CheckStateEnum.PENDING) pending.push(p);
+    else unspent.push(p);
+  });
+  if (unspent.length) await proofsStore.setReserved(unspent, false);
+  if (pending.length) await proofsStore.setReserved(pending, true, MINT_LOCKED);
+  if (spent.length) await proofsStore.removeProofs(spent);
+  counts.unspent = proofsStore.sumProofs(unspent);
+  counts.pending = proofsStore.sumProofs(pending);
+  counts.spent = proofsStore.sumProofs(spent);
+  return counts;
+}
+
+/** Check vouchers set aside as {@link MINT_LOCKED}: free or drop them once
+ * the melt holding them has ended. Quiet; a failed check waits for the
+ * next one. */
+export async function releaseMintLockedProofs(this: any): Promise<void> {
+  const locked = (proofsStore.proofs as WalletProof[]).filter(
+    (p) => p.reserved && p.quote === MINT_LOCKED
+  );
+  if (!locked.length) return;
+  const mints = useMintsStore().mints;
+  const groups = new Map<
+    string,
+    { mint: string; unit: string; proofs: WalletProof[] }
+  >();
+  for (const p of locked) {
+    const mint = mints.find((m: any) =>
+      m.keysets?.some((k: any) => k.id === p.id)
+    );
+    const keyset = mint?.keysets?.find((k: any) => k.id === p.id);
+    if (!mint || !keyset) continue;
+    const key = `${mint.url} ${keyset.unit}`;
+    const g = groups.get(key) ?? {
+      mint: mint.url,
+      unit: keyset.unit,
+      proofs: [],
+    };
+    g.proofs.push(p);
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    try {
+      const wallet = await this.mintWallet(g.mint, g.unit);
+      await syncProofStates(wallet, g.proofs);
+    } catch (error) {
+      console.warn("could not check vouchers held by the mint", error);
+    }
+  }
+}
 
 function amountToNumber(value: AmountLike | undefined): number {
   if (value === undefined) return 0;
@@ -161,6 +279,7 @@ export async function meltGeneric(
   const amount = quote.amount + quote.fee_reserve;
 
   let sendProofs: ProofLike[] = [];
+  let meltSent = false;
   try {
     const { sendProofs: _sendProofs } = await this.send(
       proofs,
@@ -176,7 +295,7 @@ export async function meltGeneric(
     }
   } catch (error: any) {
     console.error(error);
-    if (!silent) notifyApiError(error, "Payment failed");
+    if (!silent && !error?.notified) notifyApiError(error, "Payment failed");
     throw error;
   }
 
@@ -196,6 +315,7 @@ export async function meltGeneric(
     }
     let data;
     let paidMeltQuote: AppMeltQuote | null = null;
+
     try {
       data = await this.retryOnceOnRecoverableError(
         mintWallet.keysetId,
@@ -208,6 +328,7 @@ export async function meltGeneric(
             { keysetId: mintWallet.keysetId }
           );
           await this.setMeltChangeOutputData(quote.quote, preview.outputData);
+          meltSent = true;
           return await mintWallet.completeMelt(
             preview,
             undefined,
@@ -281,9 +402,44 @@ export async function meltGeneric(
       // notify(this.t("wallet.notifications.payment_pending_refresh"));
       throw error;
     }
-    await proofsStore.setReserved(sendProofs, false);
+    if (meltSent && !meltRefused(error)) {
+      // No answer from the mint (network error, timeout, 5xx): the melt
+      // may still arrive there after the check above. Keep the payment
+      // and its vouchers; the background checker settles it, and gives
+      // the vouchers back only once the mint has clearly not taken them.
+      console.error(error);
+      this.payInvoiceData.show = false;
+      useTransactionWorkerStore().addOutgoingInvoiceToChecker?.(quote.quote);
+      throw error;
+    }
+    // Refused, or never sent: this quote didn't take the inputs. Ask the
+    // mint about them rather than assume: inputs held by another melt
+    // ("Token Pending") must stay out of the spendable balance.
+    let held = 0;
+    try {
+      // On "Token Pending", check the rest of the balance too: the melt
+      // holding these may hold others the wallet still counts.
+      const secrets = new Set(sendProofs.map((p) => p.secret));
+      const toCheck = isTokenPendingError(error)
+        ? [
+            ...(sendProofs as WalletProof[]),
+            ...proofs.filter((p) => !p.reserved && !secrets.has(p.secret)),
+          ]
+        : (sendProofs as WalletProof[]);
+      held = (await syncProofStates(mintWallet, toCheck)).pending;
+    } catch {
+      await proofsStore.setReserved(sendProofs, false);
+    }
     await this.removeOutgoingInvoiceFromHistory(quote.quote);
+    useTransactionWorkerStore().removeOutgoingInvoiceFromChecker?.(quote.quote);
     console.error(error);
+    if (held > 0 && isTokenPendingError(error)) {
+      throw heldByMintError(
+        this.t("wallet.notifications.vouchers_held_by_mint", {
+          amount: uIStore.formatCurrency(held, mintWallet.unit),
+        })
+      );
+    }
     if (!silent) notifyApiError(error, "Payment failed");
     throw error;
   } finally {
@@ -320,7 +476,15 @@ export async function checkOutgoingInvoiceGeneric(
       }
       throw new Error("invoice not paid yet.");
     } else if (meltQuote.state == MeltQuoteState.UNPAID) {
-      await useProofsStore().setReserved(proofs, false);
+      // A melt whose request is still on its way reads UNPAID too. Give
+      // it time before treating it as failed.
+      const age = Date.now() - Date.parse(invoice.date);
+      if (Number.isFinite(age) && age < MELT_GRACE_MS) {
+        throw new Error("Not at the mint yet; checking again shortly.");
+      }
+      // Its vouchers go back by what the mint says about them: ones
+      // another melt holds stay set aside, spent ones are dropped.
+      await syncProofStates(mintWallet, proofs);
       await this.removeOutgoingInvoiceFromHistory(quote);
       useTransactionWorkerStore().removeOutgoingInvoiceFromChecker?.(quote);
       notifyWarning(this.t("wallet.notifications.lightning_payment_failed"));
