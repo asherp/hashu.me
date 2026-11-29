@@ -425,7 +425,7 @@
             </div>
             <div class="detail-value text-right">
               <template v-if="mintEta.kind === 'eta'">
-                {{ formatDuration(mintEta.seconds) }}
+                {{ hideBalance ? "****" : formatDuration(mintEta.seconds) }}
                 <div class="text-caption text-grey-6">
                   {{
                     $t("MintDetailsDialog.details.eta.caption", {
@@ -694,6 +694,7 @@ import {
   parseMintNostrContact,
 } from "src/js/mint-nostr";
 import { usePriceStore } from "src/stores/price";
+import { useUiStore } from "src/stores/ui";
 import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 
 // Mints that get no reviews row (local and test mints).
@@ -829,6 +830,7 @@ export default defineComponent({
       return result;
     },
     ...mapState(usePriceStore, ["hashuDelivery", "hashuPrices"]),
+    ...mapState(useUiStore, ["hideBalance"]),
     ...mapState(useMintRecommendationsStore, ["recommendations"]),
     recommendation() {
       return (this.recommendations as any[]).find(
