@@ -117,6 +117,7 @@
           :model-value="Number(amountTih) || 0"
           :min="minTih"
           :max="balance"
+          :mask-max="hideBalance"
           :disable="balance < minTih"
           testid="redeem-amount-slider"
           @update:model-value="(v: number) => (amountTih = v)"
@@ -532,6 +533,7 @@ export default defineComponent({
       "showRedeemPoolDialog",
       "redeemPoolQuote",
     ]),
+    ...mapState(useUiStore, ["hideBalance"]),
     ...mapState(useMintsStore, ["activeMintUrl", "activeBalance", "mints"]),
     /** The mint this sheet redeems from: the redemption's own when
      * reopened from the Redemptions tab, else the active mint. */
@@ -758,7 +760,7 @@ export default defineComponent({
       }
       if (a > this.balance) {
         return this.$t("RedeemPoolDialog.inputs.amount.too_much", {
-          balance: formatTih(this.balance, navigator.language),
+          balance: this.formatCurrency(this.balance, "tih"),
         });
       }
       return "";

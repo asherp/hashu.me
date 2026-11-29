@@ -64,6 +64,8 @@ export default defineComponent({
     /** Shown but not draggable (e.g. a balance under the minimum). */
     disable: { type: Boolean, default: false },
     testid: { type: String, default: "buy-amount-slider" },
+    /** Show "****" for the max (when max is the hidden wallet balance). */
+    maskMax: { type: Boolean, default: false },
   },
   emits: ["update:modelValue"],
   data() {
@@ -89,6 +91,7 @@ export default defineComponent({
       return formatTih(this.min, navigator.language, this.unit);
     },
     maxLabel(): string {
+      if (this.maskMax) return "**** (max)";
       return `${formatTih(this.max, navigator.language, this.unit)} (max)`;
     },
     ariaText(): string {

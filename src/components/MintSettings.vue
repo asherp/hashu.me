@@ -155,7 +155,11 @@
                         <TimerIcon :size="14" class="q-mr-xs hashrate-icon" />{{
                           $t("MintSettings.eta_label")
                         }}
-                        {{ formatDuration(mintEta(mint).seconds) }}
+                        {{
+                          hideBalance
+                            ? "****"
+                            : formatDuration(mintEta(mint).seconds)
+                        }}
                       </span>
                       <q-tooltip>
                         {{ $t("MintSettings.eta_tooltip") }}
@@ -576,7 +580,7 @@ export default defineComponent({
     ...mapState(useMintRecommendationsStore, ["recommendations"]),
     ...mapState(useWorkersStore, ["invoiceWorkerRunning"]),
     ...mapWritableState(useMintsStore, ["addMintData", "showAddMintDialog"]),
-    ...mapState(useUiStore, ["tickerShort"]),
+    ...mapState(useUiStore, ["tickerShort", "hideBalance"]),
     ...mapState(useSwapStore, ["swapAmountData"]),
     ...mapState(usePriceStore, ["hashuDelivery", "hashuPrices"]),
     ...mapWritableState(useSwapStore, ["swapBlocking"]),

@@ -160,6 +160,7 @@ export default defineComponent({
   },
   methods: {
     amount(tih: number): string {
+      if (useUiStore().hideBalance) return "****";
       return formatTih(
         tih,
         navigator.language,

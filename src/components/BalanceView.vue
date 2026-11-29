@@ -407,6 +407,8 @@ export default defineComponent({
       // hashu.me: under TiH this is what the vouchers cost at the mint's
       // price, in the Monetary unit setting (sat, ₿, BTC, msat).
       if (this.isTihUnit(unit)) {
+        // Derived from the balance, so it hides with it.
+        if (this.hideBalance) return "≈ ****";
         return `≈ ${formatSats(
           Math.round(val),
           this.money,
