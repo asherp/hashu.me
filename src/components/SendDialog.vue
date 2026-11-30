@@ -102,6 +102,31 @@
           </div>
 
           <div
+            v-if="buyHashesTarget"
+            class="action-row"
+            role="button"
+            tabindex="0"
+            data-testid="send-buy-hashes-option"
+            @click="showBuyHashes"
+            @keydown.enter.prevent="showBuyHashes"
+            @keydown.space.prevent="showBuyHashes"
+          >
+            <div class="row items-center no-wrap">
+              <div class="icon-circle">
+                <HashuLogoIcon :size="24" />
+              </div>
+              <div class="col q-ml-md">
+                <div class="text-body1 text-weight-medium">
+                  {{ $t("SendDialog.actions.buy_hashes.label") }}
+                </div>
+                <div class="text-caption text-grey-5">
+                  {{ $t("SendDialog.actions.buy_hashes.caption") }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
             v-if="canSendOnchain"
             class="action-row"
             role="button"
@@ -146,6 +171,13 @@ import {
 } from "lucide-vue-next";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 import { isShareUnit } from "src/js/hashpool";
+import {
+  isBuySourceUnit,
+  paysLightningFrom,
+  sellsTihOverLightning,
+} from "src/js/buy-hashes";
+import { DEFAULT_MINT_URL } from "src/js/hashu";
+import { useBuyHashesStore } from "src/stores/buyHashes";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { notifyWarning } from "src/js/notify";
 import {
@@ -231,6 +263,24 @@ export default defineComponent({
           )
       );
     },
+    /**
+     * hashu.me: sats or msat here can buy hashes at a Hashu mine, by paying
+     * its buy invoice from this mine (one way). The Hashu mine to buy at,
+     * Hashu's own first, or "" when this doesn't apply.
+     */
+    buyHashesTarget: function (): string {
+      const unit = this.activeUnit as string;
+      if (!isBuySourceUnit(unit)) return "";
+      const mints = this.mints as any[];
+      const here = mints.find((m) => m.url === this.activeMintUrl);
+      if (!here || !paysLightningFrom(here, unit)) return "";
+      const targets = mints
+        .filter((m) => m.url !== this.activeMintUrl)
+        .filter((m) => sellsTihOverLightning(m))
+        .map((m) => m.url);
+      if (targets.includes(DEFAULT_MINT_URL)) return DEFAULT_MINT_URL;
+      return targets[0] || "";
+    },
     canSendOnchain: function (): boolean {
       return Boolean(
         firstMintSupportingPaymentMethods(
@@ -246,6 +296,14 @@ export default defineComponent({
   methods: {
     ...mapActions(useMintsStore, ["selectMintUrl"]),
     ...mapActions(useCameraStore, ["closeCamera", "showCamera"]),
+    showBuyHashes: function () {
+      this.showSendDialog = false;
+      useBuyHashesStore().open(
+        this.activeMintUrl as string,
+        this.activeUnit as string,
+        this.buyHashesTarget
+      );
+    },
     showRedeemPool: function () {
       this.showSendDialog = false;
       this.showRedeemPoolDialog = true;
