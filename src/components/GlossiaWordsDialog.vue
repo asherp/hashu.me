@@ -12,11 +12,7 @@
         <q-btn v-close-popup flat round dense icon="close" color="grey" />
       </div>
       <p class="text-grey-5 text-caption q-mb-sm">{{ description }}</p>
-      <div
-        ref="box"
-        class="words-text"
-        data-testid="token-words"
-      >
+      <div ref="box" class="words-text" data-testid="token-words">
         <GlossiaWords :text="words" />
       </div>
       <q-btn

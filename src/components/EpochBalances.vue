@@ -161,11 +161,7 @@ export default defineComponent({
   methods: {
     amount(tih: number): string {
       if (useUiStore().hideBalance) return "****";
-      return formatTih(
-        tih,
-        navigator.language,
-        useSettingsStore().hashuUnit
-      );
+      return formatTih(tih, navigator.language, useSettingsStore().hashuUnit);
     },
     icon(status: EpochStatus): string {
       return {

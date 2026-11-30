@@ -1,13 +1,14 @@
 $themes: (
   // Hashu brand: hashu.io orange (#f7931a) on the site's near-black.
-  "hashu": (
-    primary: #f7931a,
-    secondary: #e0820c,
-    dark: #111110,
-    info: #1a1a19,
-    marginal-bg: #111110,
-    marginal-text: #fff,
-  ),
+  "hashu":
+    (
+      primary: #f7931a,
+      secondary: #e0820c,
+      dark: #111110,
+      info: #1a1a19,
+      marginal-bg: #111110,
+      marginal-text: #fff,
+    ),
   "classic": (
     primary: #935af5,
     secondary: #b45af5,
@@ -79,7 +80,7 @@ $themes: (
     info: #1b1b1b,
     marginal-bg: #000,
     marginal-text: rgb(255, 255, 255),
-  ),
+  )
 );
 @each $theme, $colors in $themes {
   @each $name, $color in $colors {
