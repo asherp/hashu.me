@@ -1215,7 +1215,31 @@ export default {
       hashrate: {
         label: "Redeem to pool",
       },
+      buy_hashes: {
+        label: "Buy hashes",
+        caption: "Pay a Hashu mine from these sats",
+      },
     },
+  },
+  BuyHashesDialog: {
+    title: "Buy hashes",
+    intro:
+      "Spend sats held at this mine on hash vouchers from a Hashu mine. This mine pays the Hashu mine's Lightning invoice. Hashes can't be turned back into sats here.",
+    from: "From",
+    to: "Buy at",
+    spend: "Spend",
+    max: "Max",
+    estimate: "About {amount} before the Lightning fee",
+    you_get: "You get",
+    you_pay: "You pay",
+    at_most: "at most {sats} sat",
+    fee_note:
+      "Includes this mine's Lightning fee reserve. Whatever it doesn't use comes back as change.",
+    review: "Review",
+    back: "Back",
+    buy: "Buy",
+    close: "Close",
+    done: "Bought {amount}.",
   },
   FallbackPools: {
     title: "Backup pools",
