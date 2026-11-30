@@ -17,13 +17,13 @@ test.beforeEach(async ({ request }) => {
   await rentCapacity(request);
 });
 
-async function buy(wallet: WalletPage, tih: number) {
+async function buy(wallet: WalletPage, tih: number, submit = true) {
   await wallet.openReceive("lightning");
   await expect(
     wallet.page.locator(".dialog-header", { hasText: "Buy with Lightning" })
   ).toBeVisible();
   await wallet.enterAmount(tih);
-  await wallet.page.getByTestId("create-payment-request").click();
+  if (submit) await wallet.page.getByTestId("create-payment-request").click();
 }
 
 test("connects to a Hashu mine by its address and shows its price", async ({
@@ -36,7 +36,10 @@ test("connects to a Hashu mine by its address and shows its price", async ({
   await expect(wallet.balance).toHaveText(/^\s*0 TiH\s*$/);
   // The mine is named by its address; its own name ("Hashu") is secondary.
   await expect(page.getByText(`Mine: 127.0.0.1:8088`)).toBeVisible();
-  await expect(page.getByText("600 msat/PiH").first()).toBeVisible();
+  // 600 msat/PiH, the mine's price, per TiH.
+  await expect(page.getByTestId("balance-hashprice")).toContainText(
+    "0.586 msat/TiH"
+  );
 });
 
 test("buys TiH over Lightning and keeps them across a reload", async ({
@@ -57,9 +60,9 @@ test("buys TiH over Lightning and keeps them across a reload", async ({
 test("refuses to buy less than the mine's minimum", async ({ page }) => {
   const wallet = new WalletPage(page);
   await wallet.onboard(HASHU_URL);
-  await buy(wallet, 512);
-  // Nothing bought: the mine sells 1 PiH (1,024 TiH) at least.
-  await expect(wallet.balance).toHaveText(/^\s*0 TiH\s*$/);
+  await buy(wallet, 512, false);
+  // The mine sells 1 PiH (1,024 TiH) at least: no invoice for less.
+  await expect(page.getByTestId("create-payment-request")).toBeDisabled();
 });
 
 test("redeems to a pool, and the change comes back when the mine settles", async ({
@@ -79,7 +82,7 @@ test("redeems to a pool, and the change comes back when the mine settles", async
   await page.getByTestId("pool-worker").fill(name);
   // Below the mine's minimum: refused before anything is spent.
   await page.getByTestId("redeem-amount").fill("512");
-  await expect(page.getByTestId("redeem-below-min")).toBeVisible();
+  await expect(page.getByTestId("redeem-submit")).toBeDisabled();
   await page.getByTestId("redeem-amount").fill("2048");
   await page.getByTestId("redeem-submit").click();
   await expect(page.getByTestId("redeem-status")).toBeVisible();

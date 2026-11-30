@@ -42,3 +42,4 @@ Makefile
 
 # OCR files copied from node_modules on install (scripts/copy-ocr-assets.mjs)
 /public/ocr
+coverage/

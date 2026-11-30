@@ -1,4 +1,4 @@
-// A Stratum V1 pool for the Hashu mine in the browser tests: it takes any
+// A Stratum V1 pool for the Hashu mine in the browser tests (run.mjs starts it): it takes any
 // worker, sends one job at a tiny difficulty, and accepts every share.
 // The mine's own rig (the `hashu mine` test miner) mines through the mine
 // to here, so the mine has hashrate and takes redemptions.

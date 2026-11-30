@@ -44,6 +44,13 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
+// The Hashu mine's upstream pool, on the host (see docker-compose.yml).
+const pool = spawn(process.execPath, ["test/e2e/hashu/pool.mjs"], {
+  stdio: "inherit",
+  env: { ...process.env, POOL_PORT: "3340" },
+});
+process.once("exit", () => pool.kill());
+
 let exitCode = 1;
 try {
   const stackCode = await run(
@@ -72,6 +79,7 @@ try {
   console.error(error);
   await run("docker", composeArgs("logs", "--no-color")).catch(() => {});
 } finally {
+  pool.kill();
   await cleanup();
 }
 

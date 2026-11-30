@@ -100,7 +100,9 @@ services:
       # Published on loopback only (below).
       - --control-allow-open
       - --upstream
-      - stratum+tcp://pool:3333
+      # The stand-in pool (test/e2e/hashu/pool.mjs), which run.mjs starts
+      # on the host.
+      - stratum+tcp://host.docker.internal:3340
       - --price
       - fixed
       - --msat-per-pih
@@ -114,10 +116,11 @@ services:
     ports:
       - "127.0.0.1:8088:8088"
       - "127.0.0.1:3334:3334"
+    extra_hosts:
+      - host.docker.internal:host-gateway
     tmpfs:
-      - /data
-    depends_on:
-      - pool
+      # The image runs as a non-root user.
+      - /data:mode=1777
 
   # The mine's own rig: hashu's test miner, through the mine to the pool.
   # A mine with no rig online takes no redemptions.
@@ -134,9 +137,3 @@ services:
     restart: on-failure
     depends_on:
       - hashu
-
-  pool:
-    image: node:24-alpine
-    command: ["node", "/pool/pool.mjs"]
-    volumes:
-      - ./hashu/pool.mjs:/pool/pool.mjs:ro

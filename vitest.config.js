@@ -22,6 +22,14 @@ export default defineConfig({
       "src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
       "test/vitest/__tests__/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
     ],
+    // `npm run test:coverage`: line coverage of the app's own code.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{js,ts,vue}"],
+      exclude: ["src/**/__tests__/**", "src/i18n/**", "**/*.d.ts"],
+      reporter: ["text-summary", "json-summary"],
+      reportsDirectory: "coverage",
+    },
   },
   plugins: [
     vue({

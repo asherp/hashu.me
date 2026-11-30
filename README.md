@@ -7,6 +7,7 @@
 
 [![Build](https://github.com/cashubtc/cashu.me/actions/workflows/build.yaml/badge.svg)](https://github.com/cashubtc/cashu.me/actions/workflows/build.yaml)
 [![Tests](https://github.com/cashubtc/cashu.me/actions/workflows/test.yml/badge.svg)](https://github.com/cashubtc/cashu.me/actions/workflows/test.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/asherp/hashu.me/badges/coverage.json)](https://github.com/asherp/hashu.me/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 
 [Cashu protocol](https://cashu.space) &middot; [Documentation](https://docs.cashu.space)
