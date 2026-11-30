@@ -28,11 +28,11 @@
             {{ $t("RedeemPoolDialog.from") }}
           </div>
           <div class="col ellipsis">
-            <span class="text-weight-medium">{{ sheetMintName }}</span>
+            <span class="text-weight-medium">{{ sheetMintHost }}</span>
             <span
               v-if="sheetMintHost !== sheetMintName"
               class="text-grey-5 q-ml-xs"
-              >{{ sheetMintHost }}</span
+              >{{ sheetMintName }}</span
             >
           </div>
           <div v-if="true" class="text-grey-5 text-caption q-ml-sm">
@@ -165,11 +165,11 @@
             {{ $t("RedeemPoolDialog.from") }}
           </div>
           <div class="col ellipsis">
-            <span class="text-weight-medium">{{ sheetMintName }}</span>
+            <span class="text-weight-medium">{{ sheetMintHost }}</span>
             <span
               v-if="sheetMintHost !== sheetMintName"
               class="text-grey-5 q-ml-xs"
-              >{{ sheetMintHost }}</span
+              >{{ sheetMintName }}</span
             >
           </div>
         </div>
@@ -627,6 +627,7 @@ export default defineComponent({
     },
     sheetMintName(): string {
       const m = (this.mints as any[]).find((x) => x.url === this.sheetMintUrl);
+      // Shown after the host: the user's nickname, else the mine's own name.
       return m?.nickname || m?.info?.name || this.sheetMintHost;
     },
     ...mapState(usePriceStore, [

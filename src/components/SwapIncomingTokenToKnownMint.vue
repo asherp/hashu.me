@@ -77,10 +77,13 @@
           <!-- Mint Info -->
           <div class="col text-left">
             <div class="swap-mint-name">
-              {{ sourceMintInfo?.nickname || sourceMintInfo?.shorturl }}
-            </div>
-            <div class="swap-mint-url text-grey-6">
               {{ sourceMintInfo?.shorturl }}
+            </div>
+            <div
+              v-if="sourceMintInfo?.nickname"
+              class="swap-mint-url text-grey-6"
+            >
+              {{ sourceMintInfo?.nickname }}
             </div>
           </div>
         </div>

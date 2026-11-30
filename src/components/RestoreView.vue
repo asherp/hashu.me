@@ -158,16 +158,15 @@
                     </q-avatar>
 
                     <div class="mint-info-container">
-                      <!-- Mint Name -->
+                      <!-- Domain first; the name is self-reported -->
+                      <div class="mint-name">
+                        {{ mintDomain(mint.url) }}
+                      </div>
                       <div
                         v-if="mint.nickname || mint.info?.name"
-                        class="mint-name"
+                        class="text-grey-6 mint-url"
                       >
                         {{ mint.nickname || mint.info?.name }}
-                      </div>
-                      <!-- Mint URL -->
-                      <div class="text-grey-6 mint-url">
-                        {{ mint.url }}
                       </div>
                     </div>
                   </div>
@@ -243,6 +242,7 @@
 </template>
 
 <script lang="ts">
+import { mintDomain } from "src/js/wallet-helpers";
 import { defineComponent } from "vue";
 import { mapActions, mapState, mapWritableState } from "pinia";
 import { useMintsStore, MintClass } from "src/stores/mints";
@@ -360,6 +360,7 @@ export default defineComponent({
     },
   },
   methods: {
+    mintDomain,
     ...mapActions(useRestoreStore, ["restoreMint"]),
     ...mapActions(useUiStore, ["pasteFromClipboard"]),
     mintClass(mint) {
