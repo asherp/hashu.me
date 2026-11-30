@@ -27,7 +27,7 @@ import { computed, defineComponent, onBeforeUnmount, ref, watch } from "vue";
 
 import token from "src/js/token";
 import GlossiaWords from "src/components/GlossiaWords.vue";
-import { getShortUrl } from "src/js/wallet-helpers";
+import { mintDomain } from "src/js/wallet-helpers";
 import { useMintsStore } from "src/stores/mints";
 import { useUiStore } from "src/stores/ui";
 
@@ -91,8 +91,8 @@ export default defineComponent({
 
     const mintName = computed(() => {
       if (!mintUrl.value) return "";
-      const mint = mintsStore.mints.find((m) => m.url === mintUrl.value);
-      return mint?.info?.name || getShortUrl(mintUrl.value);
+      // The domain, not the mine's self-reported name (spoofable).
+      return mintDomain(mintUrl.value);
     });
 
     const truncatedTokenString = computed(() => {

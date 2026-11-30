@@ -156,7 +156,7 @@
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
-import { getShortUrl } from "src/js/wallet-helpers";
+import { mintDomain } from "src/js/wallet-helpers";
 import { mapState, mapWritableState, mapActions } from "pinia";
 import { useMintsStore } from "src/stores/mints";
 import { useSettingsStore } from "src/stores/settings";
@@ -275,11 +275,8 @@ export default defineComponent({
     activeMintLabel: function () {
       const mintClass = this.activeMint();
 
-      return (
-        mintClass.mint.nickname ||
-        mintClass.mint.info?.name ||
-        getShortUrl(this.activeMintUrl)
-      );
+      // The domain, not the mine's self-reported name (spoofable).
+      return mintDomain(mintClass.mint.url || this.activeMintUrl);
     },
     getBalance: function () {
       return sumProofAmounts(this.activeProofs.flat());

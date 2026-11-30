@@ -43,7 +43,6 @@
             <div class="col text-left mint-info-section">
               <div class="mint-name-label">
                 {{
-                  chosenMint?.nickname ||
                   chosenMint?.shorturl ||
                   placeholder ||
                   $t("ChooseMint.placeholder")
@@ -106,7 +105,7 @@
             <!-- Mint Info -->
             <div class="col text-left">
               <div class="mint-option-name">
-                {{ mint.nickname || mint.shorturl }}
+                {{ mint.shorturl }}
               </div>
               <div v-if="showBalances" class="mint-option-balance">
                 <span v-if="!mint.errored" class="text-grey-6">

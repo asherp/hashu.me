@@ -19,4 +19,13 @@ function getShortUrl(url) {
   return url;
 }
 
-export { getShortUrl };
+// hashu.me: how a mine is named on screen. A mine reports its own name
+// (NUT-06), and any mine can claim "Hashu", so the wallet leads with the
+// domain it actually talks to: the URL without scheme or trailing slash,
+// shortened like getShortUrl when it is very long.
+function mintDomain(url) {
+  if (!url) return "";
+  return getShortUrl(String(url).replace(/\/+$/, ""));
+}
+
+export { getShortUrl, mintDomain };

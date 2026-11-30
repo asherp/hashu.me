@@ -27,7 +27,17 @@
               <building-icon v-else size="36" />
             </q-avatar>
             <div class="mint-name q-mb-xs">
-              {{ mintData.info?.name || "Mint" }}
+              {{ mintDomain(mintData.url) }}
+            </div>
+            <!-- Self-reported (NUT-06), so it follows the domain. -->
+            <div
+              v-if="
+                mintData.info?.name &&
+                mintData.info.name !== mintDomain(mintData.url)
+              "
+              class="text-grey-6 q-mb-xs"
+            >
+              {{ mintData.info.name }}
             </div>
 
             <!-- QR Code Icon -->
@@ -657,6 +667,7 @@
 </template>
 
 <script lang="ts">
+import { mintDomain } from "src/js/wallet-helpers";
 import { defineComponent } from "vue";
 import { mapActions, mapState, mapWritableState } from "pinia";
 import VueQrcode from "@chenfengyuan/vue-qrcode";
@@ -885,6 +896,7 @@ export default defineComponent({
     },
   },
   methods: {
+    mintDomain,
     isNostrProfileRow(contactInfo) {
       return (
         contactInfo.method === "nostr" &&

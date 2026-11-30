@@ -50,10 +50,10 @@
               />
             </q-avatar>
             <div class="mint-info">
-              <div class="mint-name">
+              <div class="mint-name">{{ mintDomain(mint.url) }}</div>
+              <div v-if="mint.nickname || mint.info?.name" class="mint-url">
                 {{ mint.nickname || mint.info?.name }}
               </div>
-              <div class="mint-url">{{ mint.url }}</div>
             </div>
           </div>
         </div>
@@ -113,6 +113,7 @@
 </template>
 
 <script lang="ts">
+import { mintDomain } from "src/js/wallet-helpers";
 import { computed, ref, watch, onMounted } from "vue";
 import { useWelcomeStore } from "src/stores/welcome";
 import { useRestoreStore } from "src/stores/restore";
@@ -197,6 +198,7 @@ export default {
     });
 
     return {
+      mintDomain,
       welcome,
       restore,
       mints,

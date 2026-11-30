@@ -31,14 +31,19 @@
     </q-avatar>
 
     <div class="mint-info-container">
-      <div v-if="name" class="mint-name">{{ name }}</div>
-      <div class="text-grey-6 mint-url">{{ url }}</div>
+      <!-- hashu.me: the domain leads. A mine's name is self-reported (any
+           mine can call itself "Hashu"), so it only follows, smaller. -->
+      <div class="mint-name" data-testid="mint-domain">{{ domain }}</div>
+      <div v-if="name && name !== domain" class="text-grey-6 mint-url">
+        {{ name }}
+      </div>
     </div>
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent } from "vue";
+import { mintDomain } from "src/js/wallet-helpers";
 
 export default defineComponent({
   name: "MintInfoContainer",
@@ -56,6 +61,9 @@ export default defineComponent({
     };
   },
   computed: {
+    domain(): string {
+      return mintDomain(this.url);
+    },
     fallbackIconSize(): string {
       // pick a slightly smaller icon inside the avatar
       const n = parseInt(String(this.avatarSize).replace(/px$/, "")) || 34;
