@@ -77,3 +77,66 @@ services:
       timeout: 2s
       retries: 40
       start_period: 5s
+
+  # A Hashu mine, as asherp/hashu builds it, so the wallet is tested against
+  # the mine it ships with: fake Lightning, a fixed price of 600 msat/PiH,
+  # and its own rig (below) mining through it to a stand-in pool. Bump the
+  # digest to test against a newer mine.
+  hashu:
+    image: ghcr.io/asherp/hashu@sha256:5795f9207a92ca9421bd273904d29eb3f0f7c4c5cfb58661c0a55640ab3dcf5c
+    command:
+      - mint
+      - run
+      - --data-dir
+      - /data
+      - --listen
+      - 0.0.0.0:8088
+      - --mint-url
+      - http://127.0.0.1:8088
+      - --stratum-bind
+      - 0.0.0.0:3333
+      - --control-bind
+      - 0.0.0.0:3334
+      # Published on loopback only (below).
+      - --control-allow-open
+      - --upstream
+      - stratum+tcp://pool:3333
+      - --price
+      - fixed
+      - --msat-per-pih
+      - "600"
+      - --lightning
+      - fake
+      - --nostr-relays
+      - ""
+    environment:
+      RUST_LOG: warn
+    ports:
+      - "127.0.0.1:8088:8088"
+      - "127.0.0.1:3334:3334"
+    tmpfs:
+      - /data
+    depends_on:
+      - pool
+
+  # The mine's own rig: hashu's test miner, through the mine to the pool.
+  # A mine with no rig online takes no redemptions.
+  hashu-rig:
+    image: ghcr.io/asherp/hashu@sha256:5795f9207a92ca9421bd273904d29eb3f0f7c4c5cfb58661c0a55640ab3dcf5c
+    command:
+      - mine
+      - --upstream
+      - stratum+tcp://hashu:3333
+      - --user
+      - operator.rig1
+    environment:
+      RUST_LOG: warn
+    restart: on-failure
+    depends_on:
+      - hashu
+
+  pool:
+    image: node:24-alpine
+    command: ["node", "/pool/pool.mjs"]
+    volumes:
+      - ./hashu/pool.mjs:/pool/pool.mjs:ro
