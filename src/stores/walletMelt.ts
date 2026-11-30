@@ -480,7 +480,7 @@ export async function checkOutgoingInvoiceGeneric(
       // it time before treating it as failed.
       const age = Date.now() - Date.parse(invoice.date);
       if (Number.isFinite(age) && age < MELT_GRACE_MS) {
-        throw new Error("Not at the mint yet; checking again shortly.");
+        throw new Error("Not at the mine yet; checking again shortly.");
       }
       // Its vouchers go back by what the mint says about them: ones
       // another melt holds stay set aside, spent ones are dropped.

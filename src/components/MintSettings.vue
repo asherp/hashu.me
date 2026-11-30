@@ -1,6 +1,6 @@
 <template>
   <AddMintDialog
-    :addMintData="addMintData"
+    :addMintData="cashuDialogData || addMintData"
     :showAddMintDialog="showAddMintDialog"
     @update:showAddMintDialog="showAddMintDialog = $event"
     :addMintBlocking="addMintBlocking"
@@ -346,6 +346,55 @@
       </div>
     </div>
 
+    <!-- hashu.me: a regular Cashu mint (sats or other units), added
+         separately from Hashu mines so the two read as different things. -->
+    <div class="q-pt-lg q-px-md" ref="addCashuMintDiv">
+      <div class="add-mint-container">
+        <div class="section-divider q-mb-md">
+          <div class="divider-line"></div>
+          <div class="divider-text">
+            {{ $t("MintSettings.add_cashu.title") }}
+          </div>
+          <div class="divider-line"></div>
+        </div>
+
+        <div
+          class="add-mint-description q-mb-lg text-left"
+          style="color: rgba(255, 255, 255, 0.7)"
+        >
+          {{ $t("MintSettings.add_cashu.description") }}
+        </div>
+
+        <div class="add-mint-inputs">
+          <q-input
+            rounded
+            outlined
+            data-testid="add-cashu-mint-url"
+            v-model="cashuMintUrl"
+            placeholder="https://"
+            @keydown.enter.prevent="addCashuMint"
+            class="q-mb-md mint-input url-input"
+          />
+        </div>
+
+        <div class="add-mint-actions">
+          <div class="row justify-between items-center q-mt-xs">
+            <q-btn
+              flat
+              data-testid="add-cashu-mint"
+              :disable="cashuMintUrl.length === 0"
+              @click="cashuMintUrl.length > 0 ? addCashuMint() : null"
+              class="text-white"
+              :class="{ 'text-grey-7': cashuMintUrl.length === 0 }"
+            >
+              <q-icon name="add" size="20px" class="q-mr-sm" />
+              <span>{{ $t("MintSettings.add_cashu.actions.add.label") }}</span>
+            </q-btn>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Swap section (hidden on Hashu, see MULTI_MINT_SWAPS_ENABLED) -->
 
     <div v-if="multiMintSwaps" class="section-divider q-mb-md q-px-md">
@@ -513,6 +562,7 @@ export default defineComponent({
   props: {},
   setup() {
     const addMintDiv = ref(null);
+    const addCashuMintDiv = ref(null);
 
     const scrollToAddMintDiv = () => {
       if (addMintDiv.value) {
@@ -533,23 +583,38 @@ export default defineComponent({
       mintsStore.mints.forEach((m) => priceStore.fetchHashuInfo(m.url));
     let hashrateTimer: ReturnType<typeof setInterval> | undefined;
 
+    const scrollToAddCashuMintDiv = () => {
+      if (addCashuMintDiv.value) {
+        const rect = addCashuMintDiv.value.getBoundingClientRect();
+        window.scrollTo({
+          top: window.scrollY + rect.top,
+          behavior: "smooth",
+        });
+      }
+    };
+
     onMounted(() => {
       EventBus.on("scrollToAddMintDiv", scrollToAddMintDiv);
+      EventBus.on("scrollToAddCashuMintDiv", scrollToAddCashuMintDiv);
       refreshHashrates();
       hashrateTimer = setInterval(refreshHashrates, 60_000);
     });
 
     onBeforeUnmount(() => {
       EventBus.off("scrollToAddMintDiv", scrollToAddMintDiv);
+      EventBus.off("scrollToAddCashuMintDiv", scrollToAddCashuMintDiv);
       clearInterval(hashrateTimer);
     });
     return {
       addMintDiv,
+      addCashuMintDiv,
     };
   },
   data: function () {
     return {
       discoveringMints: false,
+      cashuMintUrl: "",
+      cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
       swapData: {
@@ -599,6 +664,10 @@ export default defineComponent({
     },
   },
   watch: {
+    // The Cashu mint form's dialog data lives only while the dialog is open.
+    showAddMintDialog(open) {
+      if (!open) this.cashuDialogData = null;
+    },
     mints: {
       immediate: true,
       handler(mints) {
@@ -651,7 +720,7 @@ export default defineComponent({
       let data = null;
       try {
         const res = await fetch(
-          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`
+          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`,
         );
         if (res.ok) {
           const json = await res.json();
@@ -777,11 +846,33 @@ export default defineComponent({
       this.addMintData.url = this.addMintData.url.replace(/\/$/, "");
       this.showAddMintDialog = true;
     },
+    addCashuMint: function () {
+      // Its own data for the shared trust dialog, so the Add mine field
+      // above stays as it was.
+      let url = this.cashuMintUrl.trim();
+      if (!url.match(/^[a-zA-Z]+:\/\//)) url = "https://" + url;
+      if (!this.validateMintUrl(url)) {
+        notifyError(
+          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url"),
+        );
+        return;
+      }
+      const urlObj = new URL(url);
+      urlObj.hostname = urlObj.hostname.toLowerCase();
+      this.cashuDialogData = {
+        url: urlObj.toString().replace(/\/$/, ""),
+        nickname: "",
+        kind: "cashu",
+      };
+      this.cashuMintUrl = "";
+      this.showAddMintDialog = true;
+    },
     addMintInternal: function (mintToAdd, verbose) {
       this.addingMint = true;
       try {
         this.addMint(mintToAdd, verbose);
-        this.addMintData = { url: "", nickname: "" };
+        if (mintToAdd?.kind !== "cashu")
+          this.addMintData = { url: "", nickname: "" };
       } finally {
         this.addingMint = false;
       }
