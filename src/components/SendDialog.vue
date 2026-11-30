@@ -40,6 +40,7 @@
             <div class="row items-center no-wrap">
               <div class="icon-circle">
                 <HashuLogoIcon v-if="activeUnit === 'tih'" :size="24" />
+                <PickaxeIcon v-else-if="activeIsShares" :size="24" />
                 <CoinsIcon v-else :size="24" />
               </div>
               <div class="col q-ml-md">
@@ -47,6 +48,8 @@
                   {{
                     activeUnit === "tih"
                       ? $t("SendDialog.actions.ecash.label")
+                      : activeIsShares
+                      ? $t("SendDialog.actions.ecash.shares_label")
                       : $t("SendDialog.actions.ecash.other_label")
                   }}
                 </div>
@@ -142,6 +145,7 @@ import {
   Bitcoin as BitcoinIcon,
 } from "lucide-vue-next";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
+import { isShareUnit } from "src/js/hashpool";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { notifyWarning } from "src/js/notify";
 import {
@@ -171,6 +175,10 @@ export default defineComponent({
   },
   computed: {
     ...mapState(useMintsStore, ["mints", "activeMintUrl", "activeUnit"]),
+    /** Hashpool mining shares (one unit per epoch), not vouchers or sats. */
+    activeIsShares: function (): boolean {
+      return isShareUnit(this.activeUnit);
+    },
     ...mapWritableState(useUiStore, [
       "showInvoiceDetails",
       "tab",

@@ -12,6 +12,7 @@ import { SafeArea } from "capacitor-plugin-safe-area";
 import { useSettingsStore } from "stores/settings";
 import { usePriceStore } from "stores/price";
 import { formatBigIntCurrency } from "src/js/format-currency";
+import { formatShares, isShareUnit } from "src/js/hashpool";
 window.LOCALE = "en";
 // window.EventHub = new Vue();
 
@@ -163,6 +164,8 @@ window.windowMixin = {
           isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT
         );
       }
+      // hashu.me: Hashpool mining shares, one unit per epoch.
+      if (isShareUnit(currency)) return formatShares(value, window.LOCALE);
       if (typeof value === "bigint") {
         return formatBigIntCurrency(
           value,

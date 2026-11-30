@@ -1,4 +1,5 @@
 import { UNIT_TIH, formatTih } from "src/js/hashu";
+import { formatShares, isShareUnit } from "src/js/hashpool";
 import { formatSats, toMoney, type Money, type MoneyUnit } from "src/js/money";
 
 /** Format integer Cashu amounts without converting large values to numbers. */
@@ -13,6 +14,7 @@ export function formatBigIntCurrency(
   if (currency === "sat") return formatSats(value, toMoney(money), locale);
   if (currency === "msat") return `${numberFormat.format(value)} msat`;
   if (currency === UNIT_TIH) return formatTih(value, locale);
+  if (isShareUnit(currency)) return formatShares(value, locale);
 
   try {
     const formatter = new Intl.NumberFormat(locale, {

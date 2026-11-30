@@ -120,6 +120,9 @@
                           )
                         }}
                       </span>
+                      <q-tooltip v-if="isShareUnit(unit)">
+                        {{ shareDescription(mint.url, unit) }}
+                      </q-tooltip>
                     </div>
                     <div
                       v-if="mintHashrate(mint.url) !== null"
@@ -527,6 +530,8 @@ import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 import MintInfoContainer from "./MintInfoContainer.vue";
 import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { useHashpoolStore } from "src/stores/hashpool";
+import { isShareUnit } from "src/js/hashpool";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -674,6 +679,7 @@ export default defineComponent({
         (mints || []).forEach((m) => {
           this.loadReliability(m.url);
           useEpochsStore().refresh(m.url);
+          useHashpoolStore().refresh(m.url);
         });
       },
     },
@@ -686,6 +692,11 @@ export default defineComponent({
   },
   methods: {
     formatHashrate,
+    isShareUnit,
+    /** "Epoch 13 · mining now" for a Hashpool mining-share unit. */
+    shareDescription(mintUrl, unit) {
+      return useHashpoolStore().describe(mintUrl, unit, this.$i18n.locale);
+    },
     formatDuration,
     /** A Hashu mint (redeems TiH as hashrate, NUT-05 method "hashrate")
      * where the wallet holds TiH it can spend now. unitBalance leaves out
