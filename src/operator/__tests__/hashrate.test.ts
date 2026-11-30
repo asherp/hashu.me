@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { slotRates, type WorkSample } from "src/operator/hashrate";
+import {
+  rigWork,
+  slotRates,
+  type RigWorkSample,
+  type WorkSample,
+} from "src/operator/hashrate";
 
 // 1 s samples; a share of `d` hashes accepted at each time in `shares`.
 function series(fromS: number, toS: number, shares: [number, number][]) {
@@ -42,5 +47,51 @@ describe("slotRates", () => {
     const pts = slotRates(s, 15_000, 15_000);
     const work = pts.reduce((a, [, r]) => a + r * 15, 0);
     expect(work).toBe(s[s.length - 1].total_hashes);
+  });
+});
+
+describe("rigWork", () => {
+  const name = (u: string) =>
+    u.includes(".") ? u.slice(u.indexOf(".") + 1) : u;
+  // 1 s samples, rig a every 10 s, rig b every 20 s from t=100.
+  function rigSamples(toS: number) {
+    const out: RigWorkSample[] = [];
+    const rigs: Record<string, number> = {};
+    let total = 0;
+    for (let t = 0; t <= toS; t++) {
+      if (t % 10 === 0) {
+        rigs["acct.a"] = (rigs["acct.a"] || 0) + 1e12;
+        total += 1e12;
+      }
+      if (t >= 100 && t % 20 === 0) {
+        rigs["other.b"] = (rigs["other.b"] || 0) + 4e12;
+        total += 4e12;
+      }
+      out.push({ t_ms: t * 1000, total_hashes: total, rigs: { ...rigs } });
+    }
+    return out;
+  }
+
+  it("stacks rigs to the total on the same slots", () => {
+    const s = rigSamples(600);
+    const total = slotRates(s, 15_000, 60_000);
+    const work = rigWork(s, name);
+    expect([...work.keys()].sort()).toEqual(["a", "b"]);
+    const a = slotRates(work.get("a")!, 15_000, 60_000);
+    const b = slotRates(work.get("b")!, 15_000, 60_000);
+    expect(a.map(([t]) => t)).toEqual(total.map(([t]) => t));
+    expect(b.map(([t]) => t)).toEqual(total.map(([t]) => t));
+    total.forEach(([, r], i) => expect(a[i][1] + b[i][1]).toBeCloseTo(r, -3));
+    expect(b[0][1]).toBe(0);
+  });
+
+  it("adds users sharing a rig name and survives a counter reset", () => {
+    const s: RigWorkSample[] = [
+      { t_ms: 0, total_hashes: 0, rigs: { "x.r": 5, "y.r": 1 } },
+      { t_ms: 1000, total_hashes: 0, rigs: { "x.r": 8, "y.r": 2 } },
+      { t_ms: 2000, total_hashes: 0, rigs: { "x.r": 2, "y.r": 2 } },
+    ];
+    const w = rigWork(s, name).get("r")!;
+    expect(w.map((p) => p.total_hashes)).toEqual([0, 4, 6]);
   });
 });
