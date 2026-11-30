@@ -5,6 +5,8 @@ import {
   defaultStratum,
   deriveMinerKey,
   fetchMintableQuotes,
+  hashpoolMintFromPoolId,
+  hashpoolPoolId,
   lookupSignature,
   mintableAmount,
   movedCounters,
@@ -12,6 +14,7 @@ import {
   payoutMsat,
   stratumUser,
 } from "src/js/hashpool-miner";
+import { isStratumUrl, resolvePoolUrl } from "src/js/hashu-redeem";
 
 const WORDS =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -150,5 +153,22 @@ describe("paid epoch payout", () => {
       })
     ).toEqual({ spent_total: 3000, paid_msat: 45000 });
     expect(movedCounters({ detail: "other" })).toBeNull();
+  });
+});
+
+describe("redeeming to a Hashpool mine", () => {
+  it("round-trips the pool choice id", () => {
+    const id = hashpoolPoolId(MINT);
+    expect(id).toBe("hashpool:https://mint.hashpool.dev");
+    expect(hashpoolMintFromPoolId(id)).toBe(MINT);
+    expect(hashpoolMintFromPoolId("braiins")).toBe("");
+    expect(hashpoolMintFromPoolId(undefined)).toBe("");
+  });
+
+  it("sends the filled-in stratum address to the mine", () => {
+    const { host, port } = defaultStratum(MINT);
+    const url = `stratum+tcp://${host}:${port}`;
+    expect(resolvePoolUrl(hashpoolPoolId(MINT), url)).toBe(url);
+    expect(isStratumUrl(url)).toBe(true);
   });
 });

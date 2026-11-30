@@ -10,6 +10,16 @@
       :label="$t('RedeemPoolDialog.inputs.pool.label')"
       data-testid="pool-select"
     />
+    <div
+      v-if="hashpoolMintUrl"
+      class="text-grey-5 text-caption"
+      data-testid="pool-hashpool-note"
+    >
+      {{ $t("RedeemPoolDialog.hashpool_note", { mine: hashpoolHost }) }}
+      <span v-if="hashpoolError" class="text-negative">{{
+        hashpoolError
+      }}</span>
+    </div>
     <q-input
       v-if="hashuPoolId === otherPoolId"
       v-model="hashuPoolUrl"
@@ -56,7 +66,12 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
+import { mapState, mapWritableState } from "pinia";
+import { useMintsStore } from "src/stores/mints";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { isHashpoolMintInfo } from "src/js/hashpool";
+import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
+import { getShortUrl } from "src/js/wallet-helpers";
 import { useSettingsStore } from "src/stores/settings";
 import {
   OTHER_POOL_ID,
@@ -79,7 +94,37 @@ export default defineComponent({
     mintUrl: { type: String, default: "" },
   },
   data() {
-    return { otherPoolId: OTHER_POOL_ID };
+    return { otherPoolId: OTHER_POOL_ID, hashpoolError: "" };
+  },
+  watch: {
+    // A Hashpool mine fills in its stratum address and this wallet's
+    // mining login, so the redeemed hashrate earns shares for this wallet.
+    hashuPoolId: {
+      immediate: true,
+      async handler(id: string, oldId?: string) {
+        const mintUrl = hashpoolMintFromPoolId(id);
+        if (!mintUrl) {
+          // Leaving Hashpool: don't send this wallet's mining key elsewhere.
+          if (hashpoolMintFromPoolId(oldId)) {
+            this.hashuPoolUrl = "";
+            this.hashuWorkerName = "";
+            this.hashuWorkerPassword = "";
+            this.hashpoolError = "";
+          }
+          return;
+        }
+        try {
+          const s = await useHashpoolMinerStore().stratum(mintUrl);
+          if (this.hashuPoolId !== id) return;
+          this.hashuPoolUrl = `stratum+tcp://${s.host}:${s.port}`;
+          this.hashuWorkerName = s.user;
+          this.hashuWorkerPassword = s.password;
+          this.hashpoolError = "";
+        } catch (e: any) {
+          this.hashpoolError = e?.message || String(e);
+        }
+      },
+    },
   },
   computed: {
     ...mapWritableState(useSettingsStore, [
@@ -88,8 +133,28 @@ export default defineComponent({
       "hashuWorkerName",
       "hashuWorkerPassword",
     ]),
+    ...mapState(useMintsStore, ["mints"]),
+    /** Hashpool mines in this wallet: redeem there, shares come back here. */
+    hashpoolOptions(): { label: string; value: string }[] {
+      return (this.mints as any[])
+        .filter((m) => isHashpoolMintInfo(m.info))
+        .map((m) => ({
+          label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
+            mine: getShortUrl(m.url),
+          }),
+          value: hashpoolPoolId(m.url),
+        }));
+    },
+    /** The Hashpool mine the chosen pool belongs to, if it is one. */
+    hashpoolMintUrl(): string {
+      return hashpoolMintFromPoolId(this.hashuPoolId);
+    },
+    hashpoolHost(): string {
+      return this.hashpoolMintUrl ? getShortUrl(this.hashpoolMintUrl) : "";
+    },
     poolOptions() {
       return [
+        ...this.hashpoolOptions,
         ...POOL_PRESETS.map((p) => ({ label: p.name, value: p.id })),
         {
           label: this.$t("RedeemPoolDialog.inputs.other_pool"),

@@ -209,3 +209,15 @@ export function movedCounters(
   );
   return m ? { spent_total: Number(m[1]), paid_msat: Number(m[2]) } : null;
 }
+
+/** Pool choice id for redeeming to a Hashpool mine in this wallet. */
+export function hashpoolPoolId(mintUrl: string): string {
+  return `hashpool:${mintUrl}`;
+}
+
+/** The Hashpool mine a pool choice id names, else "". */
+export function hashpoolMintFromPoolId(poolId: string | undefined): string {
+  return poolId?.startsWith("hashpool:")
+    ? poolId.slice("hashpool:".length)
+    : "";
+}
