@@ -17,6 +17,7 @@ import {
 import { Clipboard } from "@capacitor/clipboard";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import { formatBigIntCurrency } from "src/js/format-currency";
+import { formatShares, isShareUnit } from "src/js/hashpool";
 
 import ts from "typescript";
 import { useSettingsStore } from "./settings";
@@ -180,6 +181,8 @@ export const useUiStore = defineStore("ui", {
           isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT
         );
       }
+      // hashu.me: Hashpool mining shares, one unit per epoch.
+      if (isShareUnit(currency)) return formatShares(value, navigator.language);
       if (typeof value === "bigint") {
         return formatBigIntCurrency(
           value,

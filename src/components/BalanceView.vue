@@ -74,6 +74,9 @@
                         })
                       }}
                     </q-tooltip>
+                    <q-tooltip v-else-if="isShareUnit(unit)">
+                      {{ $t("BalanceView.shares_tooltip") }}
+                    </q-tooltip>
                     <q-tooltip v-else>
                       1 BTC =
                       {{
@@ -166,6 +169,8 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import AnimatedNumber from "src/components/AnimatedNumber.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { useHashpoolStore } from "src/stores/hashpool";
+import { compareShareUnits, isShareUnit } from "src/js/hashpool";
 import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
 import { formatSats } from "src/js/money";
 import { sumProofAmounts } from "src/js/proofs";
@@ -251,6 +256,11 @@ export default defineComponent({
       return uniqueUnits.sort((a, b) => {
         if (a.toLowerCase() === "sat") return -1;
         if (b.toLowerCase() === "sat") return 1;
+        // Hashpool mining shares follow, newest epoch first.
+        const sa = isShareUnit(a);
+        const sb = isShareUnit(b);
+        if (sa !== sb) return sa ? 1 : -1;
+        if (sa) return compareShareUnits(a, b);
         return a.localeCompare(b);
       });
     },
@@ -298,6 +308,8 @@ export default defineComponent({
       immediate: true,
       handler(url: string, previous?: string) {
         if (url) useEpochsStore().refresh(url);
+        // Hashpool mints: which epochs are mining, waiting or paid.
+        if (url) useHashpoolStore().refresh(url);
         // The price is fetched on mount; refetch it when the mint changes.
         if (previous !== undefined) this.fetchHashuPrice(url);
       },
@@ -338,6 +350,7 @@ export default defineComponent({
     unitLabel(unit: string) {
       const normalizedUnit = unit.toLowerCase();
       if (normalizedUnit === "sat") return "BTC";
+      if (isShareUnit(unit)) return this.shareDescription(unit);
       return unitName(unit);
     },
     totalBalanceForUnit(unit: string) {
@@ -360,6 +373,17 @@ export default defineComponent({
     },
     activeBalanceForUnit(unit: string) {
       return this.activeMint().unitBalance(unit);
+    },
+    /** "Epoch 13 · mining now" for a Hashpool share unit. */
+    shareDescription(unit: string) {
+      return useHashpoolStore().describe(
+        this.activeMintUrl,
+        unit,
+        navigator.language
+      );
+    },
+    isShareUnit(unit: string) {
+      return isShareUnit(unit);
     },
     isTihUnit(unit: string) {
       return unit.toLowerCase() === UNIT_TIH;
@@ -395,12 +419,25 @@ export default defineComponent({
     },
     showSecondaryBalance(unit: string) {
       if (this.isTihUnit(unit)) return this.msatPerPih > 0;
+      if (isShareUnit(unit)) return true;
       return (
         Boolean(this.bitcoinPriceForUnit(unit)) &&
         (this.isSatUnit(unit) || this.isFiatUnit(unit))
       );
     },
     formatSecondary(val: number, unit: string) {
+      // hashu.me: under Hashpool shares, the epoch and its state, plus
+      // roughly what they swap for once the pool's payout has landed.
+      if (isShareUnit(unit)) {
+        const about = this.shareDescription(unit);
+        if (!(val > 0)) return about;
+        if (this.hideBalance) return `${about} · ≈ ****`;
+        return `${about} · ≈ ${formatSats(
+          Math.round(val),
+          this.money,
+          navigator.language
+        )}`;
+      }
       // hashu.me: under TiH this is what the vouchers cost at the mint's
       // price, in the Monetary unit setting (sat, ₿, BTC, msat).
       if (this.isTihUnit(unit)) {
@@ -416,6 +453,13 @@ export default defineComponent({
     },
     secondaryBalanceValue(unit: string) {
       const balance = this.totalBalanceForUnit(unit);
+      if (isShareUnit(unit)) {
+        // sats, from the msat estimate
+        return (
+          useHashpoolStore().estimateMsat(this.activeMintUrl, unit, balance) /
+          1000
+        );
+      }
       if (this.isTihUnit(unit)) {
         return Math.round(tihToSats(balance, this.msatPerPih));
       }

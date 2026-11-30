@@ -1,0 +1,200 @@
+/**
+ * Hashpool mints (vnprc/hashpool), shown next to Hashu mines.
+ *
+ * A Hashpool mint pays miners for their shares in "ehash": Cashu proofs in
+ * one unit per daily mining epoch, named `hash_<pool key>_<epoch id>`.
+ * When the pool's payout for an epoch lands, the mint publishes that
+ * epoch's pot at `GET /v1/ehash/epochs`, and holders swap the epoch's
+ * shares for msat ecash at the same mint, pro rata to the pot.
+ *
+ * These are not Hashu vouchers: an amount is a difficulty-weighted share
+ * count, not a number of hashes, so the wallet never converts it to TiH.
+ * The wallet calls them "mining shares".
+ */
+
+/** Every Hashpool epoch unit starts with this. */
+export const SHARE_UNIT_PREFIX = "hash_";
+
+/** NUT-04 method a Hashpool mint issues shares with. */
+export const HASHPOOL_MINT_METHOD = "ehash";
+
+/** True for a Hashpool epoch unit (`hash_<pool key>_<epoch id>`). */
+export function isShareUnit(unit: string | undefined | null): boolean {
+  return (unit || "").toLowerCase().startsWith(SHARE_UNIT_PREFIX);
+}
+
+export type ShareUnit = {
+  /** Pool key, hex, as it appears in the unit. */
+  poolKey: string;
+  /** Epoch id: unix seconds × 2^20 plus a counter. */
+  id: number;
+  /** When the epoch began, if the id decodes to a plausible time. */
+  startedAt: Date | null;
+};
+
+/**
+ * Split a Hashpool unit into pool key and epoch id. The id's upper bits
+ * are the epoch's start in unix seconds (id / 2^20), as the Hashpool
+ * wallet reads them.
+ */
+export function parseShareUnit(unit: string): ShareUnit | null {
+  const m = /^hash_([0-9a-f]+)_(\d+)$/i.exec(unit || "");
+  if (!m) return null;
+  const id = Number(m[2]);
+  if (!Number.isSafeInteger(id)) return null;
+  const seconds = Math.floor(id / 2 ** 20);
+  return {
+    poolKey: m[1].toLowerCase(),
+    id,
+    startedAt: seconds >= 1e9 ? new Date(seconds * 1000) : null,
+  };
+}
+
+/** A mint is a Hashpool mint when it issues shares with method `ehash`. */
+export function isHashpoolMintInfo(info: any): boolean {
+  const methods = info?.nuts?.[4]?.methods;
+  return (
+    Array.isArray(methods) &&
+    methods.some((m: any) => m?.method === HASHPOOL_MINT_METHOD)
+  );
+}
+
+/** One epoch, as `GET /v1/ehash/epochs` lists it. */
+export type HashpoolEpoch = {
+  unit: string;
+  /** 1, 2, 3, … in the order the pool opened them. */
+  number: number;
+  state?: string;
+  /** Shares the mint issued in this epoch; null while it is open. */
+  issued_total: number | null;
+  /** Shares already swapped for msat. */
+  spent_total: number | null;
+  /** The epoch's payout in sats; null until it lands. */
+  pot_sats: number | null;
+  /** msat already paid out of the pot. */
+  paid_msat: number | null;
+  /** Unix seconds the epoch closed; null while it is open. */
+  settled_at: number | null;
+};
+
+/** Where an epoch is in its life, as the wallet shows it. */
+export type EpochStage = "mining" | "waiting" | "paid";
+
+/**
+ * Mining while the epoch is open, waiting once it closed but before the
+ * pool's payout landed, paid once the mint has a pot to swap against.
+ */
+export function epochStage(epoch: HashpoolEpoch): EpochStage {
+  if (epoch.pot_sats != null && epoch.paid_msat != null) return "paid";
+  if (epoch.settled_at == null) return "mining";
+  return "waiting";
+}
+
+function isNumOrNull(v: unknown): boolean {
+  return v === null || v === undefined || typeof v === "number";
+}
+
+/** Keep only well-formed rows; a bad row is dropped, not trusted. */
+export function parseEpochs(body: any): HashpoolEpoch[] | null {
+  if (!body || !Array.isArray(body.epochs)) return null;
+  return body.epochs
+    .filter(
+      (e: any) =>
+        e &&
+        typeof e.unit === "string" &&
+        isShareUnit(e.unit) &&
+        Number.isSafeInteger(e.number) &&
+        isNumOrNull(e.issued_total) &&
+        isNumOrNull(e.spent_total) &&
+        isNumOrNull(e.pot_sats) &&
+        isNumOrNull(e.paid_msat) &&
+        isNumOrNull(e.settled_at)
+    )
+    .map((e: any) => ({
+      unit: e.unit,
+      number: e.number,
+      state: typeof e.state === "string" ? e.state : undefined,
+      issued_total: e.issued_total ?? null,
+      spent_total: e.spent_total ?? null,
+      pot_sats: e.pot_sats ?? null,
+      paid_msat: e.paid_msat ?? null,
+      settled_at: e.settled_at ?? null,
+    }));
+}
+
+export function epochsUrl(mintUrl: string): string {
+  return `${mintUrl.replace(/\/+$/, "")}/v1/ehash/epochs`;
+}
+
+/** The mint's epoch list, or null if it can't be read. */
+export async function fetchHashpoolEpochs(
+  mintUrl: string,
+  fetcher: typeof fetch = fetch
+): Promise<HashpoolEpoch[] | null> {
+  try {
+    const res = await fetcher(epochsUrl(mintUrl), {
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    return parseEpochs(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+export function epochForUnit(
+  unit: string,
+  epochs: HashpoolEpoch[] | undefined | null
+): HashpoolEpoch | undefined {
+  return epochs?.find((e) => e.unit === unit);
+}
+
+/**
+ * Roughly what `amount` shares of a paid epoch swap for, in msat: their
+ * share of the pot. The mint's exact figure also depends on what was
+ * already swapped (rounding), so this is an estimate. 0 until paid.
+ */
+export function estimateShareMsat(
+  epoch: HashpoolEpoch | undefined,
+  amount: number
+): number {
+  if (!epoch || epochStage(epoch) !== "paid") return 0;
+  const issued = epoch.issued_total ?? 0;
+  if (issued <= 0 || amount <= 0) return 0;
+  return Math.floor((amount * (epoch.pot_sats ?? 0) * 1000) / issued);
+}
+
+/** "Epoch 13", or the start date when the mint doesn't list the epoch. */
+export function epochLabel(
+  unit: string,
+  epochs: HashpoolEpoch[] | undefined | null,
+  locale?: string
+): string {
+  const epoch = epochForUnit(unit, epochs);
+  if (epoch) return `Epoch ${epoch.number.toLocaleString(locale)}`;
+  const started = parseShareUnit(unit)?.startedAt;
+  if (started) {
+    return `Epoch of ${started.toLocaleDateString(locale, {
+      month: "short",
+      day: "numeric",
+    })}`;
+  }
+  return "Epoch";
+}
+
+/** "1,234 shares" (one share is "1 share"). */
+export function formatShares(value: number | bigint, locale?: string): string {
+  const n = new Intl.NumberFormat(locale).format(value);
+  const one = typeof value === "bigint" ? value === 1n : value === 1;
+  return `${n} ${one ? "share" : "shares"}`;
+}
+
+/**
+ * Newest epoch first, so the open epoch leads and older ones follow.
+ * Units that don't parse sort last.
+ */
+export function compareShareUnits(a: string, b: string): number {
+  const ia = parseShareUnit(a)?.id ?? -1;
+  const ib = parseShareUnit(b)?.id ?? -1;
+  return ib - ia;
+}

@@ -762,6 +762,8 @@ export default {
   BalanceView: {
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
+    shares_tooltip:
+      "Mining shares from a Hashpool mine. Each epoch has its own unit. They turn into sats when the pool's payout for that epoch lands.",
     mintUrl: {
       label: "Mine",
     },
@@ -1203,6 +1205,7 @@ export default {
       ecash: {
         label: "Hashes",
         other_label: "Ecash",
+        shares_label: "Mining shares",
         error_no_mints: "No mines available",
       },
       lightning: {
@@ -1433,6 +1436,7 @@ export default {
       ecash: {
         label: "Hashes",
         other_label: "Ecash",
+        shares_label: "Mining shares",
         error_no_mints: "No mines available",
       },
       lightning: {

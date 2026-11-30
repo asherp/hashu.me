@@ -24,6 +24,14 @@
               class="transaction-icon"
               data-testid="history-hashes-icon"
             />
+            <PickaxeIcon
+              v-else-if="
+                isEcashTransaction(transaction) &&
+                isShareTransaction(transaction)
+              "
+              class="transaction-icon"
+              data-testid="history-shares-icon"
+            />
             <CoinsIcon
               v-else-if="isEcashTransaction(transaction)"
               class="transaction-icon"
@@ -196,6 +204,7 @@ import { PaymentMethod, UnifiedTransactionType } from "src/stores/walletTypes";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { mintQuoteForHistoryInvoice } from "src/js/invoice-history";
 import { UNIT_TIH } from "src/js/hashu";
+import { isShareUnit } from "src/js/hashpool";
 
 export default defineComponent({
   name: "HistoryTable",
@@ -420,6 +429,11 @@ export default defineComponent({
     /** Hashu vouchers (TiH), as opposed to sats or another mint unit. */
     isTihTransaction(transaction) {
       return (transaction.unit || "").toLowerCase() === UNIT_TIH;
+    },
+
+    /** Hashpool mining shares (a `hash_…` epoch unit). */
+    isShareTransaction(transaction) {
+      return isShareUnit(transaction.unit);
     },
 
     getTransactionLabel(transaction) {
