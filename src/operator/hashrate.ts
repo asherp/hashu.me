@@ -50,3 +50,44 @@ export function slotRates(
   }
   return out;
 }
+
+/** A sample as `/api/hashrate` sends it: total plus each Stratum user's work. */
+export type RigWorkSample = WorkSample & { rigs?: Record<string, number> };
+
+/**
+ * Cumulative work per rig name, one point per sample so every rig's
+ * series has the same times as the total (and `slotRates` gives aligned
+ * slots). Users sharing a rig name (the part after the first dot) add up.
+ * A user's counter that drops was reset and counts from zero; a user new
+ * to the series starts from 0 at the sample before it shows up.
+ */
+export function rigWork(
+  samples: RigWorkSample[],
+  nameOf: (user: string) => string
+): Map<string, WorkSample[]> {
+  const raw: Record<string, number> = {};
+  const cum = new Map<string, number>();
+  const out = new Map<string, WorkSample[]>();
+  samples.forEach((s, i) => {
+    for (const [user, v] of Object.entries(s.rigs || {})) {
+      const prev = raw[user];
+      raw[user] = v;
+      // In the first sample a user's work so far is history, not a slot.
+      const dw = i === 0 ? 0 : prev == null ? v : v >= prev ? v - prev : v;
+      const name = nameOf(user);
+      if (!out.has(name)) {
+        // Zero up to here, so the rig's series starts with the others.
+        out.set(
+          name,
+          samples.slice(0, i).map((p) => ({ t_ms: p.t_ms, total_hashes: 0 }))
+        );
+        cum.set(name, 0);
+      }
+      if (dw > 0) cum.set(name, (cum.get(name) || 0) + dw);
+    }
+    for (const [name, series] of out) {
+      series.push({ t_ms: s.t_ms, total_hashes: cum.get(name) || 0 });
+    }
+  });
+  return out;
+}

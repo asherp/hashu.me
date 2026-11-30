@@ -16,8 +16,17 @@
         :y2="g.y"
         class="op-chart-grid"
       />
-      <path :d="area" class="op-chart-area" />
-      <path :d="path" class="op-chart-line" />
+      <template v-if="bands.length">
+        <path
+          v-for="b in bands"
+          :key="b.name"
+          :d="b.d"
+          class="op-chart-band"
+          :style="{ fill: b.color }"
+        />
+      </template>
+      <path v-else :d="area" class="op-chart-area" />
+      <path :d="path" class="op-chart-line" :class="{ total: bands.length }" />
     </svg>
     <div v-else class="op-chart-empty op-muted text-caption">
       Collecting hashrate…
@@ -35,15 +44,37 @@
       <span>{{ spanMin }} min ago</span>
       <span>now</span>
     </div>
+    <ul
+      v-if="path && bands.length"
+      class="op-chart-legend text-caption"
+      aria-label="Rigs"
+      data-testid="chart-legend"
+    >
+      <li v-for="b in bands.slice().reverse()" :key="b.name">
+        <span class="op-chart-sw" :style="{ background: b.color }" />
+        <span class="op-chart-nm">{{ b.name }}</span>
+      </li>
+    </ul>
   </div>
 </template>
 
 <script lang="ts">
-import { defineComponent, type PropType } from "vue";
-import { fmtRate } from "../format";
-import { slotRates, type WorkSample } from "../hashrate";
+import { defineComponent, markRaw, type PropType } from "vue";
+import { fmtRate, rigName } from "../format";
+import { rigWork, slotRates, type RigWorkSample } from "../hashrate";
 
-type Sample = WorkSample;
+type Sample = RigWorkSample;
+
+/** Colour slots for rig bands, as on the web dashboard; later rigs share Other. */
+const RIG_SLOTS = 7;
+const SLOT_MS = 15_000;
+const AVG_MS = 60_000;
+
+interface Band {
+  name: string;
+  color: string;
+  vals: number[];
+}
 
 export default defineComponent({
   name: "HashrateChart",
@@ -52,7 +83,13 @@ export default defineComponent({
     spanMs: { type: Number, default: 30 * 60_000 },
   },
   data() {
-    return { W: 600, H: 160 };
+    // Rigs keep the colour they first got while the chart is open, so a
+    // rig going away never repaints the others.
+    return {
+      W: 600,
+      H: 160,
+      slots: markRaw({}) as Record<string, number>,
+    };
   },
   computed: {
     spanMin(): number {
@@ -63,10 +100,55 @@ export default defineComponent({
       if (!last) return [];
       // Fixed 15 s slots with a trailing 1 min average: drawn points
       // never move when new shares come in.
-      return slotRates(this.samples, 15_000, 60_000, last.t_ms - this.spanMs);
+      return slotRates(this.samples, SLOT_MS, AVG_MS, last.t_ms - this.spanMs);
+    },
+    /**
+     * Each rig's rate on the same slots as the total, bottom-up in colour
+     * order. Empty when the mint sends no per-rig work (older mints).
+     */
+    rigRates(): Band[] {
+      const last = this.samples[this.samples.length - 1];
+      if (!last || !this.points.length) return [];
+      const from = last.t_ms - this.spanMs;
+      const own: { name: string; k: number; vals: number[] }[] = [];
+      let other: number[] | null = null;
+      let otherN = 0;
+      const work = rigWork(this.samples, rigName);
+      for (const name of [...work.keys()].sort((a, b) => a.localeCompare(b))) {
+        const r = slotRates(work.get(name)!, SLOT_MS, AVG_MS, from);
+        if (r.length !== this.points.length || !r.some(([, v]) => v > 0))
+          continue;
+        const vals = r.map(([, v]) => v);
+        const k = this.slotOf(name);
+        if (k >= 0) own.push({ name, k, vals });
+        else {
+          otherN++;
+          other = other ? other.map((v, i) => v + vals[i]) : vals;
+        }
+      }
+      const bands: Band[] = own
+        .sort((a, b) => a.k - b.k)
+        .map((x) => ({
+          name: x.name,
+          color: `var(--op-rig-${x.k + 1})`,
+          vals: x.vals,
+        }));
+      if (other)
+        bands.push({
+          name: `Other (${otherN} rigs)`,
+          color: "var(--op-rig-other)",
+          vals: other,
+        });
+      return bands;
     },
     max(): number {
-      const m = Math.max(0, ...this.points.map(([, r]) => r));
+      const top = this.points.map(([, r], i) =>
+        Math.max(
+          r,
+          this.rigRates.reduce((a, b) => a + (b.vals[i] || 0), 0)
+        )
+      );
+      const m = Math.max(0, ...top);
       if (!m) return 1;
       const mag = 10 ** Math.floor(Math.log10(m));
       return Math.ceil((m * 1.1) / mag) * mag;
@@ -86,6 +168,22 @@ export default defineComponent({
             this.xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")
         : "";
     },
+    /** Stacked rig bands: each fills between the rigs below and itself. */
+    bands(): { name: string; color: string; d: string }[] {
+      const xs = this.xy.map(([x]) => x.toFixed(1));
+      if (!xs.length) return [];
+      const y = (v: number) =>
+        (this.H - (v / this.max) * (this.H - 4)).toFixed(1);
+      const below = xs.map(() => 0);
+      return this.rigRates.map((b) => {
+        const top = below.map((v, i) => v + (b.vals[i] || 0));
+        let d = "M" + xs.map((x, i) => `${x},${y(top[i])}`).join("L");
+        for (let i = xs.length - 1; i >= 0; i--)
+          d += `L${xs[i]},${y(below[i])}`;
+        top.forEach((v, i) => (below[i] = v));
+        return { name: b.name, color: b.color, d: d + "Z" };
+      });
+    },
     area(): string {
       if (!this.xy.length) return "";
       const first = this.xy[0];
@@ -101,10 +199,48 @@ export default defineComponent({
       }));
     },
   },
+  methods: {
+    slotOf(name: string): number {
+      if (name in this.slots) return this.slots[name];
+      const used = new Set(Object.values(this.slots));
+      let k = -1;
+      for (let i = 0; i < RIG_SLOTS; i++)
+        if (!used.has(i)) {
+          k = i;
+          break;
+        }
+      // `slots` is raw (not reactive): assigning while computing must
+      // not re-trigger the computed that asked.
+      this.slots[name] = k;
+      return k;
+    },
+  },
 });
 </script>
 
 <style lang="scss">
+/* Rig band colours, the same as the web operator dashboard. */
+.operator-app,
+.op-chart {
+  --op-rig-1: #2a78d6;
+  --op-rig-2: #eb6834;
+  --op-rig-3: #1baf7a;
+  --op-rig-4: #eda100;
+  --op-rig-5: #e87ba4;
+  --op-rig-6: #008300;
+  --op-rig-7: #6250d6;
+  --op-rig-other: #a8a59f;
+}
+body.body--dark .op-chart {
+  --op-rig-1: #3987e5;
+  --op-rig-2: #d95926;
+  --op-rig-3: #199e70;
+  --op-rig-4: #c98500;
+  --op-rig-5: #d55181;
+  --op-rig-6: #0ca30c;
+  --op-rig-7: #9085e9;
+  --op-rig-other: #6f6c66;
+}
 .op-chart {
   position: relative;
   svg {
@@ -117,6 +253,40 @@ export default defineComponent({
     stroke: var(--q-primary);
     stroke-width: 2;
     vector-effect: non-scaling-stroke;
+  }
+  .op-chart-line.total {
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  .op-chart-band {
+    stroke: none;
+    opacity: 0.85;
+  }
+  .op-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+  }
+  .op-chart-sw {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex: none;
+  }
+  .op-chart-nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 22ch;
   }
   .op-chart-area {
     fill: var(--q-primary);
