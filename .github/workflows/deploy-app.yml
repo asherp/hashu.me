@@ -1,0 +1,35 @@
+# Ship each merge to main to app.hashu.io: start asherp/hashu's images
+# workflow with wallet_only, which builds only the caddy image (this app
+# and the operator app are baked into it) and recreates only the caddy
+# container on the server. The mint and miners keep running.
+#
+# Needs the HASHU_DEPLOY_TOKEN secret: a fine-grained token with access to
+# asherp/hashu only and "Actions: Read and write". The server side is in
+# asherp/hashu deploy/README.md ("Deploying wallet merges automatically").
+
+name: deploy app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    # Forks have neither the token nor the server.
+    if: github.repository == 'asherp/hashu.me'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start a wallet-only images run in asherp/hashu
+        env:
+          GH_TOKEN: ${{ secrets.HASHU_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::set the HASHU_DEPLOY_TOKEN secret (see the comment at the top of this workflow)"
+            exit 1
+          fi
+          gh workflow run images.yml -R asherp/hashu --ref main -f wallet_only=true
+          echo "Started: https://github.com/asherp/hashu/actions/workflows/images.yml"
