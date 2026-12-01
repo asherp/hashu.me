@@ -22,7 +22,13 @@
           "
         >
           <q-icon name="search" size="20px" class="q-mr-sm" />
-          <span>{{ $t("MintSettings.discover.actions.discover.label") }}</span>
+          <span>{{
+            $t(
+              kindKey
+                ? `MintSettings.discover_kind.${kindKey}.title`
+                : "MintSettings.discover.actions.discover.label"
+            )
+          }}</span>
           <template v-slot:loading>
             <q-spinner class="on-left" />
             {{ $t("MintSettings.discover.actions.discover.in_progress") }}
@@ -37,9 +43,12 @@
           <q-item-section>
             <q-item-label overline>
               {{
-                $t("MintSettings.discover.recommendations.overline", {
-                  length: discoverList.length,
-                })
+                $t(
+                  kindKey
+                    ? `MintSettings.discover_kind.${kindKey}.found`
+                    : "MintSettings.discover.recommendations.overline",
+                  { length: discoverList.length }
+                )
               }}
             </q-item-label>
             <q-item-label caption>
@@ -128,6 +137,7 @@ import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 import { useMintsStore, MintClass } from "src/stores/mints";
 import MintInfoContainer from "./MintInfoContainer.vue";
 import { notifyError, notifySuccess } from "src/js/notify";
+import { accountKind, isAccountKind } from "src/js/account-kind";
 
 export default defineComponent({
   name: "MintDiscovery",
@@ -135,6 +145,9 @@ export default defineComponent({
   props: {
     infoTimeoutMs: { type: Number, default: 5000 },
     autoDiscover: { type: Boolean, default: false },
+    // hashu.me: only this kind of account ("mines", "pools", "mints");
+    // "" lists every kind.
+    kind: { type: String, default: "" },
     allowCreateReview: { type: Boolean, default: true },
   },
   setup(props) {
@@ -147,9 +160,20 @@ export default defineComponent({
     const recommendations = computed(() => recsStore.recommendations);
     const isExistingMint = (url: string) =>
       mints.mints.some((m) => m.url === url);
+    // Not yet added and reachable, of any kind.
+    const candidates = computed(() =>
+      recommendations.value.filter((r) => !isExistingMint(r.url) && !r.error)
+    );
+    // hashu.me: a recommendation's kind shows once its info has loaded;
+    // until then it stays, dimmed with a spinner, at the bottom.
+    const matchesKind = (url: string) => {
+      if (!isAccountKind(props.kind)) return true;
+      const info = recsStore.getHttpInfoForUrl(url);
+      return !info || accountKind(info) === props.kind;
+    };
     const discoverList = computed(() =>
-      recommendations.value
-        .filter((r) => !isExistingMint(r.url) && !r.error)
+      candidates.value
+        .filter((r) => matchesKind(r.url))
         .sort((a, b) => {
           const aFetching = isFetchingMintInfo(a.url);
           const bFetching = isFetchingMintInfo(b.url);
@@ -179,7 +203,7 @@ export default defineComponent({
     };
 
     const fetchMintInfoForDiscovered = async () => {
-      const targets = discoverList.value
+      const targets = candidates.value
         .filter((rec) => !fetchingMintInfo.value.has(rec.url))
         .map((rec) => rec.url);
       targets.forEach((u) => fetchingMintInfo.value.add(u));
@@ -190,7 +214,7 @@ export default defineComponent({
         (defineComponent as any).props?.infoTimeoutMs?.default ?? 5000
       );
     };
-    watch(discoverList, () => fetchMintInfoForDiscovered(), {
+    watch(candidates, () => fetchMintInfoForDiscovered(), {
       immediate: true,
     });
 
@@ -233,6 +257,7 @@ export default defineComponent({
     };
 
     return {
+      kindKey: computed(() => (isAccountKind(props.kind) ? props.kind : "")),
       discovering,
       discover,
       discoverList,

@@ -3,10 +3,22 @@
     <div class="page-content q-px-md">
       <div class="section-header q-mb-md">
         <div class="divider-line"></div>
-        <div class="divider-text">{{ $t("MintSettings.discover.title") }}</div>
+        <div class="divider-text">
+          {{
+            $t(
+              kind
+                ? `MintSettings.discover_kind.${kind}.title`
+                : "MintSettings.discover.title"
+            )
+          }}
+        </div>
         <div class="divider-line"></div>
       </div>
-      <MintDiscovery :autoDiscover="true" :allowCreateReview="false" />
+      <MintDiscovery
+        :autoDiscover="true"
+        :allowCreateReview="false"
+        :kind="kind"
+      />
     </div>
   </div>
 </template>
@@ -14,10 +26,18 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import MintDiscovery from "src/components/MintDiscovery.vue";
+import { isAccountKind } from "src/js/account-kind";
 
 export default defineComponent({
   name: "MintDiscoveryPage",
   components: { MintDiscovery },
+  computed: {
+    /** hashu.me: ?kind=mines|pools|mints from an Accounts section. */
+    kind(): string {
+      const k = this.$route.query.kind;
+      return isAccountKind(k) ? k : "";
+    },
+  },
 });
 </script>
 

@@ -13,246 +13,413 @@
       <q-list padding>
         <!-- <q-item-label header>Your mints</q-item-label> -->
         <!-- MINT CARDS -->
-        <div v-for="mint in mints" :key="mint.url" class="q-px-md">
-          <q-item
-            data-testid="mint-card"
-            :active="mint.url == activeMintUrl"
-            active-class="text-weight-bold text-primary"
-            clickable
-            @click="onCardClick(mint)"
-            class="mint-card q-mb-md cursor-pointer"
-            :style="{
-              'border-radius': '10px',
-              border:
-                mint.url == activeMintUrl
-                  ? '1px solid var(--q-primary) !important'
-                  : '1px solid rgba(128, 128, 128, 0.2) !important',
-              padding: '0px',
-              position: 'relative',
-            }"
-            :loading="mint.url == activatingMintUrl"
+        <!-- hashu.me: the Accounts tab groups cards as Mines (Hashu, sell
+             hash vouchers), Pools (Hashpool, pay ehash) and Mints (plain
+             Cashu mints). Every section shows, even empty, with its own
+             Add and Discover for that kind. -->
+        <template v-for="group in mintGroups" :key="group.key">
+          <div
+            class="mint-group-header text-overline text-grey-6 q-px-md q-pb-xs"
+            :class="{ 'q-pt-md': group.key !== 'mines' }"
+            :data-testid="`mint-group-${group.key}`"
           >
-            <!-- hourglass spinner if mint is being activated -->
-            <transition
-              appear
-              enter-active-class="animated fadeIn"
-              leave-active-class="animated fadeOut"
-              name="fade"
+            {{ $t(`MintSettings.groups.${group.key}`) }}
+          </div>
+          <div
+            v-if="!group.mints.length"
+            class="text-caption text-grey-6 q-px-md q-pb-sm"
+            :data-testid="`mint-group-empty-${group.key}`"
+          >
+            {{ $t(`MintSettings.groups.empty.${group.key}`) }}
+          </div>
+          <div v-for="mint in group.mints" :key="mint.url" class="q-px-md">
+            <q-item
+              data-testid="mint-card"
+              :active="mint.url == activeMintUrl"
+              active-class="text-weight-bold text-primary"
+              clickable
+              @click="onCardClick(mint)"
+              class="mint-card q-mb-md cursor-pointer"
+              :style="{
+                'border-radius': '10px',
+                border:
+                  mint.url == activeMintUrl
+                    ? '1px solid var(--q-primary) !important'
+                    : '1px solid rgba(128, 128, 128, 0.2) !important',
+                padding: '0px',
+                position: 'relative',
+              }"
+              :loading="mint.url == activatingMintUrl"
             >
-              <q-spinner
-                v-if="mint.url == activatingMintUrl"
-                color="white"
-                size="1.3rem"
-                class="mint-loading-spinner"
-              />
-            </transition>
-            <transition
-              appear
-              enter-active-class="animated fadeIn"
-              leave-active-class="animated fadeOut"
-              name="fade"
-            >
-              <div
-                v-if="mint.url != activatingMintUrl && mint.errored"
-                class="error-badge"
+              <!-- hourglass spinner if mint is being activated -->
+              <transition
+                appear
+                enter-active-class="animated fadeIn"
+                leave-active-class="animated fadeOut"
+                name="fade"
               >
-                <q-badge
-                  color="red"
-                  outline
-                  class="q-mr-xs q-mt-sm text-weight-bold"
+                <q-spinner
+                  v-if="mint.url == activatingMintUrl"
+                  color="white"
+                  size="1.3rem"
+                  class="mint-loading-spinner"
+                />
+              </transition>
+              <transition
+                appear
+                enter-active-class="animated fadeIn"
+                leave-active-class="animated fadeOut"
+                name="fade"
+              >
+                <div
+                  v-if="mint.url != activatingMintUrl && mint.errored"
+                  class="error-badge"
                 >
-                  {{ $t("MintSettings.error_badge") }}
-                  <q-icon name="error" class="q-ml-xs" size="xs" />
-                </q-badge>
-              </div>
-            </transition>
+                  <q-badge
+                    color="red"
+                    outline
+                    class="q-mr-xs q-mt-sm text-weight-bold"
+                  >
+                    {{ $t("MintSettings.error_badge") }}
+                    <q-icon name="error" class="q-ml-xs" size="xs" />
+                  </q-badge>
+                </div>
+              </transition>
 
-            <!-- Top right more_vert icon -->
-            <!-- A 48px button, not a bare 21px icon: near misses used to land
+              <!-- Top right more_vert icon -->
+              <!-- A 48px button, not a bare 21px icon: near misses used to land
                  on the card, which activates the mint / toggles epochs. -->
-            <div class="more-vert-icon">
-              <q-btn
-                flat
-                round
-                icon="more_vert"
-                data-testid="mint-details"
-                aria-label="Mint details"
-                color="white"
-                class="more-vert-btn"
-                @click.stop="showMintInfo(mint)"
-                @mousedown.stop
-                @touchstart.stop
-                @keydown.enter.stop
-              />
-            </div>
-            <div class="full-width" style="position: relative">
-              <div class="row items-center q-pa-md" style="padding-right: 48px">
-                <div class="col">
-                  <div class="row items-center">
-                    <MintInfoContainer
-                      :iconUrl="getMintIconUrl(mint)"
-                      :name="mint.nickname || mint.info?.name"
-                      :url="mint.url"
+              <div class="more-vert-icon">
+                <q-btn
+                  flat
+                  round
+                  icon="more_vert"
+                  data-testid="mint-details"
+                  aria-label="Mint details"
+                  color="white"
+                  class="more-vert-btn"
+                  @click.stop="showMintInfo(mint)"
+                  @mousedown.stop
+                  @touchstart.stop
+                  @keydown.enter.stop
+                />
+              </div>
+              <div class="full-width" style="position: relative">
+                <div
+                  class="row items-center q-pa-md"
+                  style="padding-right: 48px"
+                >
+                  <div class="col">
+                    <div class="row items-center">
+                      <MintInfoContainer
+                        :iconUrl="getMintIconUrl(mint)"
+                        :name="mint.nickname || mint.info?.name"
+                        :url="mint.url"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  class="row items-center justify-between q-pb-md q-pl-lg q-pr-md"
+                >
+                  <div class="col-12 col-sm">
+                    <!-- Currency units with regular text styling -->
+                    <div class="row q-gutter-x-sm">
+                      <div
+                        v-for="chip in balanceChips(mint)"
+                        :key="chip.key"
+                        class="currency-unit-badge"
+                        :data-testid="`mint-balance-${chip.key}`"
+                      >
+                        <span class="currency-unit-text">
+                          {{ chip.text }}
+                        </span>
+                        <q-tooltip v-if="chip.tooltip">
+                          {{ chip.tooltip }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintHashrate(mint.url) !== null"
+                        class="currency-unit-badge"
+                        data-testid="mint-hashrate"
+                      >
+                        <span class="currency-unit-text">
+                          <PickaxeIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{
+                            formatHashrate(
+                              mintHashrate(mint.url),
+                              hashuUnit,
+                              $i18n.locale
+                            )
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.hashrate_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintHashprice(mint.url)"
+                        class="currency-unit-badge"
+                        data-testid="mint-hashprice"
+                      >
+                        <span class="currency-unit-text">
+                          <TagIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+                            mintHashprice(mint.url)
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.price_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintEta(mint).kind === 'eta'"
+                        class="currency-unit-badge"
+                        data-testid="mint-redeem-eta"
+                      >
+                        <span class="currency-unit-text">
+                          <TimerIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ $t("MintSettings.eta_label") }}
+                          {{
+                            hideBalance
+                              ? "****"
+                              : formatDuration(mintEta(mint).seconds)
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.eta_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- hashu.me: below the chips on a phone, beside them wider -->
+                  <div
+                    v-if="messageTargetFor(mint) || canRedeemAt(mint)"
+                    class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
+                  >
+                    <q-btn
+                      v-if="messageTargetFor(mint)"
+                      rounded
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      class="q-px-sm q-mr-sm"
+                      data-testid="mint-message"
+                      @click.stop="openMessages(mint)"
+                    >
+                      <MessageCircleIcon :size="18" class="q-mr-xs" />
+                      <span>{{ $t("MintSettings.message.label") }}</span>
+                      <q-badge
+                        v-if="messageUnread(mint)"
+                        floating
+                        rounded
+                        color="primary"
+                        text-color="black"
+                        data-testid="mint-message-unread"
+                        >{{ messageUnread(mint) }}</q-badge
+                      >
+                      <q-tooltip>{{
+                        $t("MintSettings.message.tooltip")
+                      }}</q-tooltip>
+                    </q-btn>
+                    <q-btn
+                      v-if="canRedeemAt(mint)"
+                      rounded
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      class="q-px-sm q-mr-sm"
+                      data-testid="mint-redeem"
+                      @click.stop="redeemAt(mint)"
+                    >
+                      <PickaxeIcon :size="18" class="q-mr-xs" />
+                      <span>{{ $t("MintSettings.redeem.label") }}</span>
+                      <q-tooltip>{{
+                        $t("MintSettings.redeem.tooltip")
+                      }}</q-tooltip>
+                    </q-btn>
+                  </div>
+                </div>
+                <!-- hashu.me: the mint's vouchers by difficulty epoch; a
+                   click on the card opens and closes them -->
+                <template v-if="hasEpochs(mint)">
+                  <div
+                    v-if="mint.url === expandedMintUrl"
+                    class="q-px-sm q-pb-sm"
+                    @click.stop
+                  >
+                    <HashpoolEpochShares
+                      v-if="isHashpool(mint)"
+                      :mint-url="mint.url"
+                    />
+                    <EpochBalances v-else :mint-url="mint.url" embedded />
+                  </div>
+                  <div class="row justify-center mint-card-expand">
+                    <q-icon
+                      :name="
+                        mint.url === expandedMintUrl
+                          ? 'expand_less'
+                          : 'expand_more'
+                      "
+                      size="sm"
+                      color="grey-6"
+                      data-testid="mint-epochs-toggle"
                     />
                   </div>
-                </div>
+                </template>
               </div>
-
+            </q-item>
+          </div>
+          <!-- This section's Add form, opened by its Add button -->
+          <div
+            v-if="addingKind === group.key"
+            class="q-px-md q-pb-sm"
+            :ref="(el) => setAddFormRef(group.key, el)"
+          >
+            <div class="add-mint-container">
               <div
-                class="row items-center justify-between q-pb-md q-pl-lg q-pr-md"
+                class="add-mint-description q-mb-md text-left"
+                style="color: rgba(255, 255, 255, 0.7)"
               >
-                <div class="col-12 col-sm">
-                  <!-- Currency units with regular text styling -->
-                  <div class="row q-gutter-x-sm">
-                    <div
-                      v-for="chip in balanceChips(mint)"
-                      :key="chip.key"
-                      class="currency-unit-badge"
-                      :data-testid="`mint-balance-${chip.key}`"
-                    >
-                      <span class="currency-unit-text">
-                        {{ chip.text }}
-                      </span>
-                      <q-tooltip v-if="chip.tooltip">
-                        {{ chip.tooltip }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintHashrate(mint.url) !== null"
-                      class="currency-unit-badge"
-                      data-testid="mint-hashrate"
-                    >
-                      <span class="currency-unit-text">
-                        <PickaxeIcon
-                          :size="14"
-                          class="q-mr-xs hashrate-icon"
-                        />{{
-                          formatHashrate(
-                            mintHashrate(mint.url),
-                            hashuUnit,
-                            $i18n.locale
-                          )
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.hashrate_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintHashprice(mint.url)"
-                      class="currency-unit-badge"
-                      data-testid="mint-hashprice"
-                    >
-                      <span class="currency-unit-text">
-                        <TagIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-                          mintHashprice(mint.url)
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.price_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintEta(mint).kind === 'eta'"
-                      class="currency-unit-badge"
-                      data-testid="mint-redeem-eta"
-                    >
-                      <span class="currency-unit-text">
-                        <TimerIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-                          $t("MintSettings.eta_label")
-                        }}
-                        {{
-                          hideBalance
-                            ? "****"
-                            : formatDuration(mintEta(mint).seconds)
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.eta_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                  </div>
-                </div>
-                <!-- hashu.me: below the chips on a phone, beside them wider -->
-                <div
-                  v-if="messageTargetFor(mint) || canRedeemAt(mint)"
-                  class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
+                {{ $t(`MintSettings.add_account.${group.key}.description`) }}
+              </div>
+              <template v-if="group.key === 'mines'">
+                <q-input
+                  rounded
+                  outlined
+                  autofocus
+                  data-testid="add-mint-url"
+                  v-model="addMintData.url"
+                  placeholder="https://"
+                  @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
+                  ref="mintInput"
+                  class="q-mb-md mint-input url-input"
+                />
+                <q-input
+                  rounded
+                  outlined
+                  data-testid="add-mint-nickname"
+                  v-model="addMintData.nickname"
+                  :placeholder="
+                    $t('MintSettings.add.inputs.nickname.placeholder')
+                  "
+                  @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
+                  ref="mintNicknameInput"
+                  class="mint-input"
+                />
+              </template>
+              <q-input
+                v-else
+                rounded
+                outlined
+                autofocus
+                :data-testid="
+                  group.key === 'pools' ? 'add-pool-url' : 'add-cashu-mint-url'
+                "
+                v-model="otherMintUrl"
+                placeholder="https://"
+                @keydown.enter.prevent="addOtherMint(group.key)"
+                class="mint-input url-input"
+              />
+              <div class="row justify-between items-center q-mt-xs">
+                <q-btn
+                  v-if="group.key === 'mines'"
+                  flat
+                  no-caps
+                  :disable="addMintData.url.length === 0"
+                  @click="
+                    addMintData.url.length > 0
+                      ? sanitizeMintUrlAndShowAddDialog()
+                      : null
+                  "
+                  class="text-white"
+                  :class="{ 'text-grey-7': addMintData.url.length === 0 }"
                 >
+                  <q-icon name="add" size="20px" class="q-mr-sm" />
+                  <span>{{ $t("MintSettings.add_account.mines.add") }}</span>
+                </q-btn>
+                <q-btn
+                  v-else
+                  flat
+                  no-caps
+                  :data-testid="
+                    group.key === 'pools' ? 'add-pool' : 'add-cashu-mint'
+                  "
+                  :disable="otherMintUrl.length === 0"
+                  @click="
+                    otherMintUrl.length > 0 ? addOtherMint(group.key) : null
+                  "
+                  class="text-white"
+                  :class="{ 'text-grey-7': otherMintUrl.length === 0 }"
+                >
+                  <q-icon name="add" size="20px" class="q-mr-sm" />
+                  <span>{{
+                    $t(`MintSettings.add_account.${group.key}.add`)
+                  }}</span>
+                </q-btn>
+                <div>
                   <q-btn
-                    v-if="messageTargetFor(mint)"
-                    rounded
-                    outline
-                    dense
+                    v-if="group.key === 'mines'"
+                    flat
                     no-caps
-                    color="primary"
-                    class="q-px-sm q-mr-sm"
-                    data-testid="mint-message"
-                    @click.stop="openMessages(mint)"
+                    @click="showCamera"
+                    class="text-white"
                   >
-                    <MessageCircleIcon :size="18" class="q-mr-xs" />
-                    <span>{{ $t("MintSettings.message.label") }}</span>
-                    <q-badge
-                      v-if="messageUnread(mint)"
-                      floating
-                      rounded
-                      color="primary"
-                      text-color="black"
-                      data-testid="mint-message-unread"
-                      >{{ messageUnread(mint) }}</q-badge
-                    >
-                    <q-tooltip>{{
-                      $t("MintSettings.message.tooltip")
-                    }}</q-tooltip>
+                    <q-icon name="qr_code" size="20px" class="q-mr-sm" />
+                    <span>{{ $t("MintSettings.add.actions.scan.label") }}</span>
                   </q-btn>
                   <q-btn
-                    v-if="canRedeemAt(mint)"
-                    rounded
-                    outline
-                    dense
+                    flat
                     no-caps
-                    color="primary"
-                    class="q-px-sm q-mr-sm"
-                    data-testid="mint-redeem"
-                    @click.stop="redeemAt(mint)"
+                    class="text-grey-6"
+                    data-testid="add-account-cancel"
+                    @click="addingKind = ''"
                   >
-                    <PickaxeIcon :size="18" class="q-mr-xs" />
-                    <span>{{ $t("MintSettings.redeem.label") }}</span>
-                    <q-tooltip>{{
-                      $t("MintSettings.redeem.tooltip")
-                    }}</q-tooltip>
+                    {{ $t("global.actions.cancel.label") }}
                   </q-btn>
                 </div>
               </div>
-              <!-- hashu.me: the mint's vouchers by difficulty epoch; a
-                   click on the card opens and closes them -->
-              <template v-if="hasEpochs(mint)">
-                <div
-                  v-if="mint.url === expandedMintUrl"
-                  class="q-px-sm q-pb-sm"
-                  @click.stop
-                >
-                  <HashpoolEpochShares
-                    v-if="isHashpool(mint)"
-                    :mint-url="mint.url"
-                  />
-                  <EpochBalances v-else :mint-url="mint.url" embedded />
-                </div>
-                <div class="row justify-center mint-card-expand">
-                  <q-icon
-                    :name="
-                      mint.url === expandedMintUrl
-                        ? 'expand_less'
-                        : 'expand_more'
-                    "
-                    size="sm"
-                    color="grey-6"
-                    data-testid="mint-epochs-toggle"
-                  />
-                </div>
-              </template>
             </div>
-          </q-item>
-        </div>
+          </div>
+          <!-- This section's Add and Discover buttons -->
+          <div
+            v-else
+            class="row no-wrap q-px-md q-pb-sm q-gutter-x-sm"
+            :data-testid="`mint-group-actions-${group.key}`"
+          >
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              icon="add"
+              :label="$t(`MintSettings.add_account.${group.key}.add`)"
+              :data-testid="`add-account-${group.key}`"
+              @click="openAddForm(group.key)"
+            />
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              icon="search"
+              :label="$t(`MintSettings.add_account.${group.key}.discover`)"
+              :data-testid="`discover-account-${group.key}`"
+              @click="
+                $router.push({
+                  path: '/discoverMints',
+                  query: { kind: group.key },
+                })
+              "
+            />
+          </div>
+        </template>
       </q-list>
       <!-- hashu.me: private messages (NIP-17) with the mint picked above -->
       <mint-messages-dialog
@@ -265,136 +432,6 @@
         :mint-url="messageMint.url"
         :title="messageMint.nickname || messageMint.info?.name || ''"
       />
-
-      <!-- Mint discovery -->
-      <div class="q-px-md q-mb-md row justify-center">
-        <q-btn
-          color="primary"
-          rounded
-          @click="$router.push('/discoverMints')"
-          style="width: 100%"
-        >
-          <q-icon name="search" size="20px" class="q-mr-sm" />
-          <span>{{ $t("MintSettings.discover_mints_button") }}</span>
-        </q-btn>
-      </div>
-    </div>
-
-    <!-- Add mint section -->
-    <div class="q-pt-xs q-px-md" ref="addMintDiv">
-      <div class="add-mint-container">
-        <div class="section-divider q-mb-md">
-          <div class="divider-line"></div>
-          <div class="divider-text">
-            {{ $t("MintSettings.add.title") }}
-          </div>
-          <div class="divider-line"></div>
-        </div>
-
-        <div
-          class="add-mint-description q-mb-lg text-left"
-          style="color: rgba(255, 255, 255, 0.7)"
-        >
-          {{ $t("MintSettings.add.description") }}
-        </div>
-
-        <div class="add-mint-inputs">
-          <q-input
-            rounded
-            outlined
-            data-testid="add-mint-url"
-            v-model="addMintData.url"
-            placeholder="https://"
-            @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
-            ref="mintInput"
-            class="q-mb-md mint-input url-input"
-          />
-
-          <q-input
-            rounded
-            outlined
-            data-testid="add-mint-nickname"
-            v-model="addMintData.nickname"
-            :placeholder="$t('MintSettings.add.inputs.nickname.placeholder')"
-            @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
-            ref="mintNicknameInput"
-            class="mint-input"
-          />
-        </div>
-
-        <div class="add-mint-actions">
-          <div class="row justify-between items-center q-mt-xs">
-            <q-btn
-              flat
-              :disable="addMintData.url.length === 0"
-              @click="
-                addMintData.url.length > 0
-                  ? sanitizeMintUrlAndShowAddDialog()
-                  : null
-              "
-              class="text-white"
-              :class="{ 'text-grey-7': addMintData.url.length === 0 }"
-            >
-              <q-icon name="add" size="20px" class="q-mr-sm" />
-              <span>{{ $t("MintSettings.add.actions.add_mint.label") }}</span>
-            </q-btn>
-
-            <q-btn flat @click="showCamera" class="text-white">
-              <q-icon name="qr_code" size="20px" class="q-mr-sm" />
-              <span>{{ $t("MintSettings.add.actions.scan.label") }}</span>
-            </q-btn>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- hashu.me: a regular Cashu mint (sats or other units), added
-         separately from Hashu mines so the two read as different things. -->
-    <div class="q-pt-lg q-px-md" ref="addCashuMintDiv">
-      <div class="add-mint-container">
-        <div class="section-divider q-mb-md">
-          <div class="divider-line"></div>
-          <div class="divider-text">
-            {{ $t("MintSettings.add_cashu.title") }}
-          </div>
-          <div class="divider-line"></div>
-        </div>
-
-        <div
-          class="add-mint-description q-mb-lg text-left"
-          style="color: rgba(255, 255, 255, 0.7)"
-        >
-          {{ $t("MintSettings.add_cashu.description") }}
-        </div>
-
-        <div class="add-mint-inputs">
-          <q-input
-            rounded
-            outlined
-            data-testid="add-cashu-mint-url"
-            v-model="cashuMintUrl"
-            placeholder="https://"
-            @keydown.enter.prevent="addCashuMint"
-            class="q-mb-md mint-input url-input"
-          />
-        </div>
-
-        <div class="add-mint-actions">
-          <div class="row justify-between items-center q-mt-xs">
-            <q-btn
-              flat
-              data-testid="add-cashu-mint"
-              :disable="cashuMintUrl.length === 0"
-              @click="cashuMintUrl.length > 0 ? addCashuMint() : null"
-              class="text-white"
-              :class="{ 'text-grey-7': cashuMintUrl.length === 0 }"
-            >
-              <q-icon name="add" size="20px" class="q-mr-sm" />
-              <span>{{ $t("MintSettings.add_cashu.actions.add.label") }}</span>
-            </q-btn>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- Swap section (hidden on Hashu, see MULTI_MINT_SWAPS_ENABLED) -->
@@ -531,6 +568,11 @@ import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { isHashpoolMintInfo, isShareUnit } from "src/js/hashpool";
+import {
+  ACCOUNT_KINDS,
+  mintAccountKind,
+  type AccountKind,
+} from "src/js/account-kind";
 import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
@@ -567,19 +609,17 @@ export default defineComponent({
   },
   props: {},
   setup() {
-    const addMintDiv = ref(null);
-    const addCashuMintDiv = ref(null);
-
-    const scrollToAddMintDiv = () => {
-      if (addMintDiv.value) {
-        // addMintDiv.value.scrollIntoView({ behavior: "smooth" });
-        // const top = addMintDiv.value.offsetTop;
-        const rect = addMintDiv.value.getBoundingClientRect();
-        window.scrollTo({
-          top: window.scrollY + rect.top,
-          behavior: "smooth",
-        });
-      }
+    // hashu.me: each Accounts section's Add form, by kind, to scroll to.
+    const addFormRefs: Record<string, any> = {};
+    const setAddFormRef = (kind: string, el: any) => {
+      if (el) addFormRefs[kind] = el;
+      else delete addFormRefs[kind];
+    };
+    const scrollToAddForm = (kind: string) => {
+      const el = addFormRefs[kind];
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + rect.top, behavior: "smooth" });
     };
 
     // hashu.me: keep each Hashu mint's hashrate fresh while the list shows.
@@ -589,37 +629,23 @@ export default defineComponent({
       mintsStore.mints.forEach((m) => priceStore.fetchHashuInfo(m.url));
     let hashrateTimer: ReturnType<typeof setInterval> | undefined;
 
-    const scrollToAddCashuMintDiv = () => {
-      if (addCashuMintDiv.value) {
-        const rect = addCashuMintDiv.value.getBoundingClientRect();
-        window.scrollTo({
-          top: window.scrollY + rect.top,
-          behavior: "smooth",
-        });
-      }
-    };
-
     onMounted(() => {
-      EventBus.on("scrollToAddMintDiv", scrollToAddMintDiv);
-      EventBus.on("scrollToAddCashuMintDiv", scrollToAddCashuMintDiv);
       refreshHashrates();
       hashrateTimer = setInterval(refreshHashrates, 60_000);
     });
 
     onBeforeUnmount(() => {
-      EventBus.off("scrollToAddMintDiv", scrollToAddMintDiv);
-      EventBus.off("scrollToAddCashuMintDiv", scrollToAddCashuMintDiv);
       clearInterval(hashrateTimer);
     });
-    return {
-      addMintDiv,
-      addCashuMintDiv,
-    };
+    return { setAddFormRef, scrollToAddForm };
   },
   data: function () {
     return {
       discoveringMints: false,
-      cashuMintUrl: "",
+      // hashu.me: the Accounts section whose Add form is open ("" = none)
+      addingKind: "" as "" | AccountKind,
+      // the URL typed in the Pools or Mints Add form
+      otherMintUrl: "",
       cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
@@ -649,6 +675,16 @@ export default defineComponent({
   computed: {
     ...mapWritableState(useSettingsStore, ["getBitcoinPrice"]),
     ...mapState(useSettingsStore, ["hashuUnit", "moneyUnit"]),
+    /** The wallet's mints by kind, in order, empty kinds included. */
+    mintGroups(): { key: AccountKind; mints: any[] }[] {
+      const groups: Record<AccountKind, any[]> = {
+        mines: [],
+        pools: [],
+        mints: [],
+      };
+      for (const m of this.mints as any[]) groups[mintAccountKind(m)].push(m);
+      return ACCOUNT_KINDS.map((key) => ({ key, mints: groups[key] }));
+    },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
     ...mapState(useMintsStore, [
       "activeMintUrl",
@@ -896,10 +932,21 @@ export default defineComponent({
       this.addMintData.url = this.addMintData.url.replace(/\/$/, "");
       this.showAddMintDialog = true;
     },
-    addCashuMint: function () {
-      // Its own data for the shared trust dialog, so the Add mine field
-      // above stays as it was.
-      let url = this.cashuMintUrl.trim();
+    /** Opens one Accounts section's Add form and scrolls to it. */
+    openAddForm: function (kind: AccountKind) {
+      this.addingKind = kind;
+      this.$nextTick(() => this.scrollToAddForm(kind));
+    },
+    openMinesForm: function () {
+      this.openAddForm("mines");
+    },
+    openMintsForm: function () {
+      this.openAddForm("mints");
+    },
+    /** A pool or plain mint, through the shared trust dialog with its own
+     * data, so the Add mine fields stay as they were. */
+    addOtherMint: function (kind: AccountKind) {
+      let url = this.otherMintUrl.trim();
       if (!url.match(/^[a-zA-Z]+:\/\//)) url = "https://" + url;
       if (!this.validateMintUrl(url)) {
         notifyError(
@@ -912,17 +959,18 @@ export default defineComponent({
       this.cashuDialogData = {
         url: urlObj.toString().replace(/\/$/, ""),
         nickname: "",
-        kind: "cashu",
+        kind: kind === "pools" ? "pool" : "cashu",
       };
-      this.cashuMintUrl = "";
+      this.otherMintUrl = "";
       this.showAddMintDialog = true;
     },
     addMintInternal: function (mintToAdd, verbose) {
       this.addingMint = true;
       try {
         this.addMint(mintToAdd, verbose);
-        if (mintToAdd?.kind !== "cashu")
+        if (mintToAdd?.kind !== "cashu" && mintToAdd?.kind !== "pool")
           this.addMintData = { url: "", nickname: "" };
+        this.addingKind = "";
       } finally {
         this.addingMint = false;
       }
@@ -1045,6 +1093,15 @@ export default defineComponent({
     },
   },
   created: function () {},
+  // hashu.me: the no-mine banner's buttons open the Mines or Mints Add form.
+  mounted: function () {
+    EventBus.on("scrollToAddMintDiv", this.openMinesForm);
+    EventBus.on("scrollToAddCashuMintDiv", this.openMintsForm);
+  },
+  beforeUnmount: function () {
+    EventBus.off("scrollToAddMintDiv", this.openMinesForm);
+    EventBus.off("scrollToAddCashuMintDiv", this.openMintsForm);
+  },
 });
 </script>
 
