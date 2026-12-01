@@ -203,7 +203,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       const { useEpochsStore } = await import("./epochs");
       for (let attempt = 0; attempt < 2; attempt++) {
         const msat = payoutMsat({ ...epoch, ...counters }, total);
-        if (msat <= 0) throw new Error("nothing to pay for these shares");
+        if (msat <= 0) throw new Error("nothing to pay for this ehash");
         const { outputs } = await useEpochsStore().outputsFor(keys, msat);
         if (outputs.length > MAX_SWAP_OUTPUTS) {
           throw new Error("payout needs too many outputs for one swap");

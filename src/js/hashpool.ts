@@ -9,7 +9,8 @@
  *
  * These are not Hashu vouchers: an amount is a difficulty-weighted share
  * count, not a number of hashes, so the wallet never converts it to TiH.
- * The wallet calls them "mining shares".
+ * The wallet calls them "ehash", as Hashpool does (only for Hashpool
+ * units: Hashu's own vouchers are never ehash).
  */
 
 /** Every Hashpool epoch unit starts with this. */
@@ -182,11 +183,9 @@ export function epochLabel(
   return "Epoch";
 }
 
-/** "1,234 shares" (one share is "1 share"). */
+/** "1,234 ehash" (Hashpool's own name for its share tokens). */
 export function formatShares(value: number | bigint, locale?: string): string {
-  const n = new Intl.NumberFormat(locale).format(value);
-  const one = typeof value === "bigint" ? value === 1n : value === 1;
-  return `${n} ${one ? "share" : "shares"}`;
+  return `${new Intl.NumberFormat(locale).format(value)} ehash`;
 }
 
 /**

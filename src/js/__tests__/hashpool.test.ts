@@ -75,11 +75,11 @@ describe("Hashpool mining shares", () => {
     expect(isHashpoolMintInfo(undefined)).toBe(false);
   });
 
-  it("names and formats shares instead of the raw unit", () => {
-    expect(unitName(OPEN)).toBe("Shares");
-    expect(formatShares(1, "en-US")).toBe("1 share");
-    expect(formatShares(12345, "en-US")).toBe("12,345 shares");
-    expect(formatBigIntCurrency(2n, OPEN, "en-US")).toBe("2 shares");
+  it("names and formats ehash instead of the raw unit", () => {
+    expect(unitName(OPEN)).toBe("Ehash");
+    expect(formatShares(1, "en-US")).toBe("1 ehash");
+    expect(formatShares(12345, "en-US")).toBe("12,345 ehash");
+    expect(formatBigIntCurrency(2n, OPEN, "en-US")).toBe("2 ehash");
   });
 
   it("tells mining, waiting and paid epochs apart", () => {

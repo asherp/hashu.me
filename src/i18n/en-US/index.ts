@@ -241,16 +241,16 @@ export default {
     hashpool: {
       title: "Hashpool mines",
       description:
-        "Shares a Hashpool mine credits to this wallet's key. Paid epochs are worth the same whenever you convert them.",
+        "Ehash is what a Hashpool mine pays your miner's shares in, one unit per epoch, credited to this wallet's key. Paid epochs are worth the same whenever you convert them.",
       auto_collect: {
-        toggle: "Collect shares automatically",
+        toggle: "Collect ehash automatically",
         description:
-          "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect shares in Receive > Mine to this wallet.",
+          "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect ehash in Receive > Mine to this wallet.",
       },
       auto_convert: {
         toggle: "Convert paid epochs to ecash automatically",
         description:
-          "Swap shares for the mine's sat-backed ecash (msat) as soon as their epoch is paid. Otherwise tap Convert to ecash on the mine card.",
+          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its epoch is paid. Otherwise tap Convert to ecash on the mine card.",
       },
     },
     pool: {
@@ -778,7 +778,7 @@ export default {
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
     shares_tooltip:
-      "Mining shares from a Hashpool mine. Each epoch has its own unit. They convert to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
+      "Ehash from a Hashpool mine, earned by mining. Each epoch has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
     mintUrl: {
       label: "Mine",
     },
@@ -1059,7 +1059,7 @@ export default {
     },
   },
   HashpoolShares: {
-    empty: "No shares yet.",
+    empty: "No ehash yet.",
     convert: "Convert to ecash",
     converted: "Converted to {amount}.",
     stage: {
@@ -1070,8 +1070,7 @@ export default {
     },
   },
   MintSettings: {
-    shares_tooltip:
-      "Mining shares, all epochs together. Tap the card for each epoch.",
+    shares_tooltip: "Ehash, all epochs together. Tap the card for each epoch.",
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
@@ -1233,7 +1232,7 @@ export default {
       ecash: {
         label: "Hashes",
         other_label: "Ecash",
-        shares_label: "Mining shares",
+        shares_label: "Ehash",
         error_no_mints: "No mines available",
       },
       lightning: {
@@ -1252,7 +1251,7 @@ export default {
   HashpoolMinerDialog: {
     title: "Mine to this wallet",
     intro:
-      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares. Convert paid epochs to ecash from the mine card, or turn that on automatically in Settings > Pool.",
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid epochs to ecash from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
     port: "Port",
     user: "Username",
@@ -1261,10 +1260,10 @@ export default {
     worker: "Worker name",
     worker_hint: "Tells your miners apart. Shares go to the same wallet.",
     same_words:
-      "The username comes from your seed words, the same way the Hashpool wallet makes it, so the same words find these shares in either wallet.",
-    collect: "Collect shares",
+      "The username comes from your seed words, the same way the Hashpool wallet makes it, so the same words find this ehash in either wallet.",
+    collect: "Collect ehash",
     collected: "Collected {amount}.",
-    nothing_new: "No new shares yet.",
+    nothing_new: "No new ehash yet.",
     converted: "Turned paid epochs into {amount}.",
   },
   BuyHashesDialog: {
@@ -1323,11 +1322,11 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as mining shares, which convert to sat-backed ecash once the epoch is paid.",
+      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the epoch is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
-      hashpool_pool: "Hashpool · { mine } (shares to this wallet)",
+      hashpool_pool: "Hashpool · { mine } (ehash to this wallet)",
       pool_url: {
         label: "Pool URL",
         hint: "stratum+ssl://host:port",
@@ -1509,7 +1508,7 @@ export default {
       ecash: {
         label: "Hashes",
         other_label: "Ecash",
-        shares_label: "Mining shares",
+        shares_label: "Ehash",
         error_no_mints: "No mines available",
       },
       lightning: {
@@ -1520,7 +1519,7 @@ export default {
       },
       mine: {
         label: "Mine to this wallet",
-        caption: "Point a miner here and earn shares",
+        caption: "Point a miner here and earn ehash",
       },
     },
   },

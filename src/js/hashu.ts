@@ -41,7 +41,7 @@ export function unitName(unit: string): string {
   const u = (unit || "").toLowerCase();
   if (u === UNIT_TIH) return UNIT_TIH_LABEL;
   // A Hashpool epoch unit (hash_<pool key>_<epoch id>) is too long to show.
-  if (u.startsWith(SHARE_UNIT_PREFIX)) return "Shares";
+  if (u.startsWith(SHARE_UNIT_PREFIX)) return "Ehash";
   if (u === "msat") return "mSAT";
   return unit.toUpperCase();
 }
