@@ -103,6 +103,7 @@ vi.mock("src/stores/epochs", () => ({
 }));
 
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { useSettingsStore } from "src/stores/settings";
 import { payoutMsat } from "src/js/hashpool-miner";
 
 describe("hashpool miner store", () => {
@@ -155,9 +156,10 @@ describe("hashpool miner store", () => {
       })
     );
     const s = useHashpoolMinerStore();
-    const r = await s.convertPaid(MINT);
+    const r = await s.convertEpoch(MINT, PAID);
     const want = payoutMsat(epochs[0] as any, 7364);
-    expect(r).toEqual({ msat: want, epochs: 1, failed: 0 });
+    expect(r).toBe(want);
+    expect(s.lastConvert).toEqual({ msat: want, epochs: 1, failed: 0 });
     expect(sent.inputs.map((p: any) => p.secret)).toEqual(["a", "b"]);
     expect(sent.outputs[0].amount).toBe(want);
     expect(proofs.removeProofs).toHaveBeenCalled();
@@ -187,7 +189,7 @@ describe("hashpool miner store", () => {
       })
     );
     const s = useHashpoolMinerStore();
-    await s.convertPaid(MINT);
+    await s.convertEpoch(MINT, PAID);
     expect(bodies).toHaveLength(2);
     expect(bodies[1].outputs[0].amount).toBe(
       payoutMsat(
@@ -196,6 +198,68 @@ describe("hashpool miner store", () => {
       )
     );
     expect(proofs.setReserved).toHaveBeenCalledWith(held, false);
+    vi.unstubAllGlobals();
+  });
+
+  it("won't convert an epoch that isn't paid", async () => {
+    held = [{ unit: OPEN, id: "ks-open", amount: 1800, secret: "o", C: "c" }];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const s = useHashpoolMinerStore();
+    await expect(s.convertEpoch(MINT, OPEN)).rejects.toThrow(/paid/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("syncing collects shares but never converts them", async () => {
+    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => {
+        urls.push(u);
+        return new Response(JSON.stringify({ quotes: [] }));
+      })
+    );
+    const s = useHashpoolMinerStore();
+    await s.sync(MINT);
+    expect(s.error).toBe("");
+    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
+    expect(proofs.removeProofs).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("auto sync follows the auto collect and auto convert settings", async () => {
+    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => {
+        urls.push(u);
+        return new Response(
+          u.endsWith("/v1/swap")
+            ? JSON.stringify({ signatures: [{ C_: "sig" }] })
+            : JSON.stringify({ quotes: [] })
+        );
+      })
+    );
+    const settings = useSettingsStore();
+    const s = useHashpoolMinerStore();
+
+    settings.hashpoolAutoCollect = false;
+    settings.hashpoolAutoConvert = false;
+    await s.autoSync(MINT);
+    expect(urls).toHaveLength(0);
+
+    settings.hashpoolAutoCollect = true;
+    await s.autoSync(MINT);
+    expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
+
+    s.lastAutoSync = {};
+    settings.hashpoolAutoConvert = true;
+    await s.autoSync(MINT);
+    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
     vi.unstubAllGlobals();
   });
 });

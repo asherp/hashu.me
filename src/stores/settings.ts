@@ -105,6 +105,17 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleUnit",
         true
       ),
+      // hashu.me: Hashpool mines. Collect credited shares when the mine is
+      // opened (on by default); swap paid epochs for msat on their own
+      // (off by default: the user taps "Convert to sats").
+      hashpoolAutoCollect: useLocalStorage<boolean>(
+        "hashu.settings.hashpoolAutoCollect",
+        true
+      ),
+      hashpoolAutoConvert: useLocalStorage<boolean>(
+        "hashu.settings.hashpoolAutoConvert",
+        false
+      ),
       // hashu.me: the pool and worker that redemptions send hashrate to.
       // Set during onboarding or in Settings > Pool, used by Redeem to pool.
       hashuPoolId: useLocalStorage<string>(

@@ -238,6 +238,21 @@ export default {
         caption: "Terms and links",
       },
     },
+    hashpool: {
+      title: "Hashpool mines",
+      description:
+        "Shares a Hashpool mine credits to this wallet's key. Paid epochs are worth the same whenever you convert them.",
+      auto_collect: {
+        toggle: "Collect shares automatically",
+        description:
+          "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect shares in Receive > Mine to this wallet.",
+      },
+      auto_convert: {
+        toggle: "Convert paid epochs to sats automatically",
+        description:
+          "Swap shares for msat at the mine as soon as their epoch is paid. Otherwise tap Convert to sats on the mine card.",
+      },
+    },
     pool: {
       title: "Your pool",
       description:
@@ -1043,7 +1058,20 @@ export default {
       add_error: "Failed to add selected mines.",
     },
   },
+  HashpoolShares: {
+    empty: "No shares yet.",
+    convert: "Convert to sats",
+    converted: "Converted to {amount}.",
+    stage: {
+      mining: "Mining now",
+      waiting: "Waiting for payout",
+      paid: "Paid",
+      unknown: "Epoch not listed by the mine",
+    },
+  },
   MintSettings: {
+    shares_tooltip:
+      "Mining shares, all epochs together. Tap the card for each epoch.",
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
@@ -1224,7 +1252,7 @@ export default {
   HashpoolMinerDialog: {
     title: "Mine to this wallet",
     intro:
-      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares and turns paid epochs into sats.",
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares. Convert paid epochs to sats from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
     port: "Port",
     user: "Username",

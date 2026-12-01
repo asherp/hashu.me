@@ -5,6 +5,7 @@ import { useMintsStore } from "./mints";
 import { useProofsStore } from "./proofs";
 import { useHashpoolStore } from "./hashpool";
 import { HASHPOOL_MINT_METHOD, epochStage, isShareUnit } from "src/js/hashpool";
+import { useSettingsStore } from "./settings";
 import {
   DEFAULT_WORKER,
   defaultStratum,
@@ -41,7 +42,8 @@ const MAX_SWAP_OUTPUTS = 64;
 
 /**
  * Earn shares at a Hashpool mine with this wallet's own key, collect them
- * as proofs, and swap paid epochs for msat (see hashpool-miner.ts).
+ * as proofs, and swap paid epochs for msat, on the user's say-so or
+ * automatically per Settings (see hashpool-miner.ts).
  */
 export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
   state: () => ({
@@ -127,7 +129,30 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       return result;
     },
 
-    /** Swap the shares of every paid epoch this wallet holds for msat. */
+    /**
+     * Swap this wallet's shares of one paid epoch (`unit`) for msat. Only
+     * on the user's say-so: shares are never converted automatically.
+     */
+    async convertEpoch(mintUrl: string, unit: string): Promise<number> {
+      const mints = useMintsStore();
+      const hashpool = useHashpoolStore();
+      await hashpool.refresh(mintUrl, true);
+      const mint = mints.mints.find((m) => m.url === mintUrl);
+      if (!mint) throw new Error("mine not found");
+      const epoch = hashpool.epoch(mintUrl, unit);
+      if (!epoch || epochStage(epoch) !== "paid") {
+        throw new Error("this epoch hasn't been paid yet");
+      }
+      const proofs = mints
+        .mintUnitProofs(mint, unit)
+        .filter((p: any) => !p.reserved);
+      if (!proofs.length) throw new Error("no shares to convert");
+      const msat = await this.swapToMsat(mintUrl, proofs, epoch);
+      this.lastConvert = { msat, epochs: 1, failed: 0 };
+      return msat;
+    },
+
+    /** Swap every paid epoch this wallet holds shares of for msat. */
     async convertPaid(mintUrl: string): Promise<ConvertResult> {
       const mints = useMintsStore();
       const hashpool = useHashpoolStore();
@@ -141,10 +166,9 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       for (const unit of units) {
         const epoch = hashpool.epoch(mintUrl, unit);
         if (!epoch || epochStage(epoch) !== "paid") continue;
-        const proofs = mints.mintUnitProofs(mint, unit);
-        if (!proofs.length) continue;
+        if (!mints.mintUnitProofs(mint, unit).length) continue;
         try {
-          result.msat += await this.swapToMsat(mintUrl, proofs, epoch);
+          result.msat += await this.convertEpoch(mintUrl, unit);
           result.epochs += 1;
         } catch (e) {
           console.error("hashpool: could not convert epoch", unit, e);
@@ -228,25 +252,41 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     },
 
     /**
-     * Sync when the mine is opened, at most every 10 minutes, and only
-     * once the wallet has seed words.
+     * When a Hashpool mine is opened, at most every 10 minutes and only
+     * once the wallet has seed words: collect new shares if auto collect
+     * is on, and convert paid epochs too if auto convert is on.
      */
     async autoSync(mintUrl: string) {
+      const settings = useSettingsStore();
+      if (!settings.hashpoolAutoCollect && !settings.hashpoolAutoConvert) {
+        return;
+      }
       const last = this.lastAutoSync[mintUrl] ?? 0;
       if (Date.now() - last < AUTO_SYNC_MS) return;
       if (!useHashpoolStore().isHashpoolMint(mintUrl)) return;
       if (!(await walletStore()).mnemonic) return;
       this.lastAutoSync = { ...this.lastAutoSync, [mintUrl]: Date.now() };
-      await this.sync(mintUrl);
+      await this.sync(mintUrl, {
+        collect: settings.hashpoolAutoCollect,
+        convert: settings.hashpoolAutoConvert,
+      });
     },
-    /** Collect new shares, then convert paid epochs. Safe to call often. */
-    async sync(mintUrl: string) {
+    /**
+     * Collect new shares (and, with `convert`, swap paid epochs for msat).
+     * Safe to call often. The Collect button calls it with the defaults.
+     */
+    async sync(
+      mintUrl: string,
+      opts: { collect?: boolean; convert?: boolean } = {}
+    ) {
+      const { collect = true, convert = false } = opts;
       if (this.busy) return;
       this.busy = true;
       this.error = "";
       try {
-        await this.collect(mintUrl);
-        await this.convertPaid(mintUrl);
+        if (collect) await this.collect(mintUrl);
+        if (convert) await this.convertPaid(mintUrl);
+        else await useHashpoolStore().refresh(mintUrl);
       } catch (e: any) {
         this.error = e?.message || String(e);
       } finally {

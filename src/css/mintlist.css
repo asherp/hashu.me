@@ -70,6 +70,13 @@
   font-weight: 500;
 }
 
+/* hashu.me: "≈ 10 sat" beside an msat balance */
+.currency-unit-sub {
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 4px;
+}
+
 /* Loading spinner positioning */
 .mint-loading-spinner {
   position: absolute;

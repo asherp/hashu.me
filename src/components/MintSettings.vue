@@ -105,20 +105,21 @@
                   <!-- Currency units with regular text styling -->
                   <div class="row q-gutter-x-sm">
                     <div
-                      v-for="unit in mintClass(mint).units"
-                      :key="unit"
+                      v-for="chip in balanceChips(mint)"
+                      :key="chip.key"
                       class="currency-unit-badge"
+                      :data-testid="`mint-balance-${chip.key}`"
                     >
                       <span class="currency-unit-text">
-                        {{
-                          formatCurrency(
-                            mintClass(mint).unitBalance(unit),
-                            unit
-                          )
-                        }}
+                        {{ chip.text }}
+                        <span
+                          v-if="chip.sub"
+                          class="currency-unit-sub text-grey-6"
+                          >{{ chip.sub }}</span
+                        >
                       </span>
-                      <q-tooltip v-if="isShareUnit(unit)">
-                        {{ shareDescription(mint.url, unit) }}
+                      <q-tooltip v-if="chip.tooltip">
+                        {{ chip.tooltip }}
                       </q-tooltip>
                     </div>
                     <div
@@ -235,7 +236,11 @@
                   class="q-px-sm q-pb-sm"
                   @click.stop
                 >
-                  <EpochBalances :mint-url="mint.url" embedded />
+                  <HashpoolEpochShares
+                    v-if="isHashpool(mint)"
+                    :mint-url="mint.url"
+                  />
+                  <EpochBalances v-else :mint-url="mint.url" embedded />
                 </div>
                 <div class="row justify-center mint-card-expand">
                   <q-icon
@@ -530,7 +535,8 @@ import MintInfoContainer from "./MintInfoContainer.vue";
 import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
-import { isShareUnit } from "src/js/hashpool";
+import { isHashpoolMintInfo, isShareUnit } from "src/js/hashpool";
+import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -558,6 +564,7 @@ export default defineComponent({
     MintInfoContainer,
     MintMessagesDialog,
     EpochBalances,
+    HashpoolEpochShares,
     MessageCircleIcon,
     PickaxeIcon,
     TagIcon,
@@ -692,9 +699,48 @@ export default defineComponent({
   methods: {
     formatHashrate,
     isShareUnit,
-    /** "Epoch 13 · mining now" for a Hashpool mining-share unit. */
-    shareDescription(mintUrl, unit) {
-      return useHashpoolStore().describe(mintUrl, unit, this.$i18n.locale);
+    /**
+     * The card's balance chips: units that hold something (a mine with
+     * nothing shows its first unit at 0), a mine's Hashpool shares as one
+     * total (the epochs are in the card's breakdown), msat with ≈ sat.
+     */
+    balanceChips(mint) {
+      const mc = this.mintClass(mint);
+      const chips: {
+        key: string;
+        text: string;
+        sub?: string;
+        tooltip?: string;
+      }[] = [];
+      let shares = 0;
+      const plain: string[] = [];
+      for (const unit of mc.units) {
+        if (isShareUnit(unit)) shares += mc.unitBalance(unit);
+        else plain.push(unit);
+      }
+      for (const unit of plain) {
+        const amount = mc.unitBalance(unit);
+        if (amount <= 0) continue;
+        chips.push({
+          key: unit,
+          text: this.formatCurrency(amount, unit),
+          sub:
+            unit === "msat" && amount >= 1000
+              ? `≈ ${this.formatCurrency(Math.floor(amount / 1000), "sat")}`
+              : undefined,
+        });
+      }
+      if (shares > 0) {
+        chips.push({
+          key: "shares",
+          text: this.formatCurrency(shares, "hash_"),
+          tooltip: this.$t("MintSettings.shares_tooltip"),
+        });
+      }
+      if (!chips.length && plain.length) {
+        chips.push({ key: plain[0], text: this.formatCurrency(0, plain[0]) });
+      }
+      return chips;
     },
     formatDuration,
     /** A Hashu mint (redeems TiH as hashrate, NUT-05 method "hashrate")
@@ -750,7 +796,10 @@ export default defineComponent({
     },
     /** A Hashu mint with difficulty epochs (it serves an epoch index). */
     hasEpochs(mint): boolean {
-      return !!useEpochsStore().index(mint.url);
+      return !!useEpochsStore().index(mint.url) || this.isHashpool(mint);
+    },
+    isHashpool(mint): boolean {
+      return isHashpoolMintInfo(mint?.info);
     },
     /** A click on a card makes it the active mint, and opens or closes
      * its epoch breakdown (switching mints opens the new one's). */
