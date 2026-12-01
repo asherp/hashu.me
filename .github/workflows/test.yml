@@ -30,3 +30,74 @@ jobs:
 
       - name: Run test
         run: npm run test:ci
+
+  # Line coverage of the unit tests (Vitest). Pull requests fail when it
+  # drops below main's, less COVERAGE_TOLERANCE points for noise; pushes to
+  # main publish it to the `badges` branch for the README badge, as
+  # asherp/hashu does.
+  coverage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes coverage.json to the badges branch (main only)
+    env:
+      COVERAGE_TOLERANCE: "0.1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - run: npm ci
+
+      - name: Measure coverage
+        run: npm run test:coverage -- --reporter=dot
+
+      - name: Job summary
+        run: |
+          pct=$(jq -r '.total.lines.pct' coverage/coverage-summary.json)
+          echo "### Line coverage: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Coverage must not drop below main's
+        if: github.event_name == 'pull_request'
+        run: |
+          pr=$(jq -r '.total.lines.pct' coverage/coverage-summary.json)
+          if ! git fetch -q --depth=1 origin badges 2>/dev/null; then
+            echo "No badges branch yet: nothing to compare against."
+            exit 0
+          fi
+          main=$(git show FETCH_HEAD:coverage-total.txt)
+          verdict=$(awk -v pr="$pr" -v main="$main" -v tol="$COVERAGE_TOLERANCE" \
+            'BEGIN { print (pr + tol < main) ? "drop" : "ok" }')
+          line=$(printf 'Line coverage %.2f%% vs main %.2f%% (tolerance %s points).' "$pr" "$main" "$COVERAGE_TOLERANCE")
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$verdict" = drop ]; then
+            echo "::error::$line This PR lowers test coverage: add tests for the code it changes."
+            exit 1
+          fi
+
+      - name: Publish coverage badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pct=$(jq -r '.total.lines.pct' coverage/coverage-summary.json)
+          dir=$(mktemp -d)
+          color=$(awk -v p="$pct" 'BEGIN {
+            if (p >= 80) print "brightgreen"; else if (p >= 60) print "green";
+            else if (p >= 40) print "yellow"; else if (p >= 20) print "orange";
+            else print "red" }')
+          printf '{"schemaVersion":1,"label":"coverage","message":"%.1f%%","color":"%s"}\n' \
+            "$pct" "$color" > "$dir/coverage.json"
+          echo "$pct" > "$dir/coverage-total.txt"
+          cd "$dir"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b badges
+          git add .
+          git commit -q -m "coverage ${pct}% at ${GITHUB_SHA::7}"
+          # One-commit branch, replaced on every run so it never grows.
+          git push -q --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" \
+            badges

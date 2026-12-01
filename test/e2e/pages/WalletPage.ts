@@ -45,10 +45,11 @@ export class WalletPage {
     await this.page.getByTestId("onboarding-add-mint").click();
     await this.page.getByTestId("confirm-add-mint").click();
     await expect(this.page.getByTestId("confirm-add-mint")).toBeHidden();
-    // Match the joined-mint list, not the same URL still shown in the preview.
+    // Match the joined-mint list, not the same URL still shown in the
+    // preview. Mines are named by their address, not their own name.
     await expect(
-      this.page.locator(".mint-setup-slide .mint-item .mint-url")
-    ).toHaveText(mintUrl);
+      this.page.locator(".mint-setup-slide .mint-item .mint-name")
+    ).toHaveText(new URL(mintUrl).host);
 
     await this.page.getByTestId("onboarding-next").click();
     await expect(this.page.getByTestId("wallet-send")).toBeVisible();

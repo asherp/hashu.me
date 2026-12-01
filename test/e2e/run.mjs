@@ -44,6 +44,13 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
+// The Hashu mine's upstream pool, on the host (see docker-compose.yml).
+const pool = spawn(process.execPath, ["test/e2e/hashu/pool.mjs"], {
+  stdio: "inherit",
+  env: { ...process.env, POOL_PORT: "3340" },
+});
+process.once("exit", () => pool.kill());
+
 let exitCode = 1;
 try {
   const stackCode = await run(
@@ -51,7 +58,7 @@ try {
     composeArgs("up", "--detach", "--wait", "--wait-timeout", "120")
   );
   if (stackCode !== 0)
-    throw new Error("The CDK test stack did not become ready");
+    throw new Error("The CDK and Hashu test stack did not become ready");
 
   exitCode = await run("npx", ["playwright", "test", ...playwrightArgs], {
     env: {
@@ -60,6 +67,8 @@ try {
       E2E_MINT_B_URL: "http://127.0.0.1:8086",
       E2E_MINT_C_URL: "http://127.0.0.1:8087",
       E2E_MINT_A_MANAGEMENT_URL: "http://127.0.0.1:10000",
+      E2E_HASHU_URL: "http://127.0.0.1:8088",
+      E2E_HASHU_CONTROL_URL: "http://127.0.0.1:3334",
     },
   });
 
@@ -70,6 +79,7 @@ try {
   console.error(error);
   await run("docker", composeArgs("logs", "--no-color")).catch(() => {});
 } finally {
+  pool.kill();
   await cleanup();
 }
 
