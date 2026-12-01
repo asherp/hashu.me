@@ -27,6 +27,7 @@ export class WalletUi extends WalletPage {
 
   async addMint(url: string, nickname = "", confirm = true) {
     await this.home("Accounts");
+    await this.page.getByTestId("add-account-mines").click();
     await this.page.getByTestId("add-mint-url").fill(url);
     await this.page.getByTestId("add-mint-nickname").fill(nickname);
     await this.page

@@ -27,6 +27,7 @@ test("failed mint addition leaves the funded wallet usable", async ({
     route.fulfill({ status: 503, body: "Unavailable" })
   );
   await wallet.home("Accounts");
+  await page.getByTestId("add-account-mines").click();
   await page.getByTestId("add-mint-url").fill(MINT_B_URL);
   await page.getByRole("button", { name: "Add mine", exact: true }).click();
   await expect(page.locator(".sheet-error.active")).toBeVisible();
@@ -111,6 +112,7 @@ test("rejects malformed mint input without adding a mint", async ({ page }) => {
   const wallet = new WalletUi(page);
   await wallet.onboard(MINT_A_URL);
   await wallet.home("Accounts");
+  await page.getByTestId("add-account-mines").click();
   await page.getByTestId("add-mint-url").fill("not a valid mint url");
   await page.getByRole("button", { name: "Add mine", exact: true }).click();
   await expect(page.locator(".sheet-error.active")).toBeVisible();

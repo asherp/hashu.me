@@ -781,6 +781,11 @@ export default {
       "Ehash from a Hashpool mine, earned by mining. Each epoch has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
     mintUrl: {
       label: "Mine",
+      kind: {
+        mines: "Mine",
+        pools: "Pool",
+        mints: "Mint",
+      },
     },
     mintBalance: {
       label: "Balance",
@@ -1074,6 +1079,48 @@ export default {
       mines: "Mines",
       pools: "Pools",
       mints: "Mints",
+      empty: {
+        mines:
+          "No mines yet. A mine sells hash vouchers you redeem for hashrate.",
+        pools: "No pools yet. A pool pays ehash for the shares you mine.",
+        mints: "No mints yet. A mint holds sats or other Cashu units.",
+      },
+    },
+    add_account: {
+      mines: {
+        add: "Add mine",
+        discover: "Discover mines",
+        description: "Enter the URL of a Hashu mine. It sells hash vouchers.",
+      },
+      pools: {
+        add: "Add pool",
+        discover: "Discover pools",
+        description:
+          "Enter the URL of a pool's mint, such as Hashpool. It pays ehash for the shares you mine.",
+      },
+      mints: {
+        add: "Add mint",
+        discover: "Discover mints",
+        description:
+          "Enter the URL of a Cashu mint. It holds sats or other units.",
+      },
+    },
+    discover_kind: {
+      mines: {
+        title: "Discover mines",
+        found: "Found { length } mines",
+        none: "No mines found among the recommendations yet.",
+      },
+      pools: {
+        title: "Discover pools",
+        found: "Found { length } pools",
+        none: "No pools found among the recommendations yet.",
+      },
+      mints: {
+        title: "Discover mints",
+        found: "Found { length } mints",
+        none: "No mints found among the recommendations yet.",
+      },
     },
     shares_tooltip: "Ehash, all epochs together. Tap the card for each epoch.",
     redeem: {
@@ -2037,6 +2084,12 @@ export default {
     },
   },
   AddMintDialog: {
+    pool: {
+      title: "Do you trust this pool?",
+      description:
+        "Connect to this pool only if you trust it. It holds your ehash and the sats it pays out, and can stop running at any time.",
+      add: "Add pool",
+    },
     cashu: {
       title: "Do you trust this mint?",
       description:

@@ -126,7 +126,8 @@
     <div class="row q-mt-md q-mb-none text-secondary" v-if="activeMintUrl">
       <div class="col-12 cursor-pointer">
         <span class="text-weight-light" @click="setTab('mints')">
-          {{ $t("BalanceView.mintUrl.label") }}: <b>{{ activeMintLabel }}</b>
+          {{ $t(`BalanceView.mintUrl.kind.${activeMintKind}`) }}:
+          <b>{{ activeMintLabel }}</b>
         </span>
         <span
           v-if="msatPerPih > 0"
@@ -160,6 +161,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { mintDomain } from "src/js/wallet-helpers";
+import { mintAccountKind, type AccountKind } from "src/js/account-kind";
 import { mapState, mapWritableState, mapActions } from "pinia";
 import { useMintsStore } from "src/stores/mints";
 import { useSettingsStore } from "src/stores/settings";
@@ -282,6 +284,10 @@ export default defineComponent({
     },
     getActiveBalance: function () {
       return this.activeBalance;
+    },
+    /** The active account's kind, so the label reads Mine, Pool or Mint. */
+    activeMintKind: function (): AccountKind {
+      return mintAccountKind(this.activeMint().mint);
     },
     activeMintLabel: function () {
       const mintClass = this.activeMint();

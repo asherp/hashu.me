@@ -1,7 +1,9 @@
 <template>
   <BottomSheet
     v-model="showAddMintDialogLocal"
-    :title="$t(cashu ? 'AddMintDialog.cashu.title' : 'AddMintDialog.title')"
+    :title="
+      $t(kindKey ? `AddMintDialog.${kindKey}.title` : 'AddMintDialog.title')
+    "
     @enter="addMintLocal"
   >
     <div class="q-px-lg">
@@ -44,8 +46,8 @@
         >
           <span class="message-muted">{{
             $t(
-              cashu
-                ? "AddMintDialog.cashu.description"
+              kindKey
+                ? `AddMintDialog.${kindKey}.description`
                 : "AddMintDialog.description"
             )
           }}</span>
@@ -113,8 +115,8 @@
       >
         {{
           $t(
-            cashu
-              ? "AddMintDialog.cashu.add"
+            kindKey
+              ? `AddMintDialog.${kindKey}.add`
               : "AddMintDialog.actions.add_mint.label"
           )
         }}
@@ -180,8 +182,13 @@ export default defineComponent({
     };
 
     const mintUrl = computed(() => props.addMintData.url);
-    // hashu.me: a regular Cashu mint (Add Cashu mint), not a Hashu mine.
-    const cashu = computed(() => props.addMintData.kind === "cashu");
+    // hashu.me: a pool (Add pool) or a regular Cashu mint (Add mint) has
+    // its own wording; a Hashu mine uses the default ("" here).
+    const kindKey = computed(() =>
+      ["cashu", "pool"].includes(props.addMintData.kind)
+        ? props.addMintData.kind
+        : ""
+    );
 
     // Mirrors the exact-match duplicate check in the mints store
     const mintAlreadyAdded = computed(() =>
@@ -277,7 +284,7 @@ export default defineComponent({
     });
 
     return {
-      cashu,
+      kindKey,
       addMintLocal,
       showAddMintDialogLocal,
       mintUrl,
