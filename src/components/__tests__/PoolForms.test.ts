@@ -1,0 +1,250 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useSettingsStore } from "src/stores/settings";
+import { useMintsStore } from "src/stores/mints";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+
+const KEY = "02" + "ab".repeat(32);
+const POOL = "https://pool.example";
+const hashpoolMint = {
+  url: POOL,
+  keys: [],
+  keysets: [],
+  info: {
+    nuts: { 4: { methods: [{ method: "ehash", unit: `hash_${KEY}_1` }] } },
+  },
+};
+
+let PoolSettingsForm: any;
+let FallbackPoolsForm: any;
+let PoolSettings: any;
+let WelcomePoolSetup: any;
+let HashpoolMinerDialog: any;
+let wrapper: VueWrapper<any> | null = null;
+
+beforeAll(async () => {
+  await bootApp();
+  PoolSettingsForm = (await import("../PoolSettingsForm.vue")).default;
+  FallbackPoolsForm = (await import("../FallbackPoolsForm.vue")).default;
+  PoolSettings = (await import("src/pages/settings/PoolSettings.vue")).default;
+  WelcomePoolSetup = (await import("src/pages/welcome/WelcomePoolSetup.vue"))
+    .default;
+  HashpoolMinerDialog = (await import("../HashpoolMinerDialog.vue")).default;
+});
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+async function mountIt(c: any, props: any = {}) {
+  wrapper = await mountApp(c, {
+    props,
+    global: { stubs: { RouterLink: true } },
+  });
+  await settle();
+  return wrapper;
+}
+
+describe("pool form", () => {
+  it("offers Hashpool mines, presets and another pool", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    const w = await mountIt(PoolSettingsForm);
+    expect(w.vm.poolOptions.map((o: any) => o.value)).toEqual(
+      expect.arrayContaining([`hashpool:${POOL}`, "ocean", "braiins", "other"])
+    );
+    expect(w.vm.poolOptions[0].label).toMatch(/pool\.example/);
+  });
+
+  it("links a preset's setup guide on the redeeming mine", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "ocean";
+    const w = await mountIt(PoolSettingsForm, {
+      mintUrl: "https://mine.example/",
+    });
+    expect(w.vm.preset.name).toBe("OCEAN");
+    expect(w.vm.guideUrl).toBe("https://mine.example/redeem/ocean.html");
+    expect(w.vm.poolUrlValid).toBe(true);
+    settings.hashuPoolId = "other";
+    settings.hashuPoolUrl = "http://nope";
+    await settle();
+    expect(w.vm.guideUrl).toBe("");
+    expect(w.vm.poolUrlValid).toBe(false);
+    expect(w.find('[data-testid="pool-url"]').exists()).toBe(true);
+  });
+
+  it("fills in a Hashpool mine's login, and clears it when leaving", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "pool.example",
+      port: 3333,
+      user: "npub.rig",
+      password: "x",
+    })) as any;
+    const settings = useSettingsStore();
+    const w = await mountIt(PoolSettingsForm);
+    settings.hashuPoolId = `hashpool:${POOL}`;
+    await settle();
+    expect(settings.hashuPoolUrl).toBe("stratum+tcp://pool.example:3333");
+    expect(settings.hashuWorkerName).toBe("npub.rig");
+    expect(w.vm.hashpoolHost).toBe("pool.example");
+    expect(w.find('[data-testid="pool-hashpool-note"]').exists()).toBe(true);
+    settings.hashuPoolId = "ocean";
+    await settle();
+    expect(settings.hashuPoolUrl).toBe("");
+    expect(settings.hashuWorkerName).toBe("");
+  });
+
+  it("shows why a Hashpool login can't be made", async () => {
+    useHashpoolMinerStore().stratum = vi.fn(async () => {
+      throw new Error("no wallet key");
+    }) as any;
+    useSettingsStore().hashuPoolId = `hashpool:${POOL}`;
+    const w = await mountIt(PoolSettingsForm);
+    await settle();
+    expect(w.vm.hashpoolError).toBe("no wallet key");
+    expect(w.text()).toContain("no wallet key");
+  });
+});
+
+describe("backup pools", () => {
+  it("adds up to three, edits and removes them", async () => {
+    const settings = useSettingsStore();
+    const w = await mountIt(FallbackPoolsForm);
+    for (let i = 0; i < 4; i++) w.vm.add();
+    await settle();
+    expect(settings.hashuFallbackPools).toHaveLength(3);
+    expect(w.find('[data-testid="fallback-add"]').exists()).toBe(false);
+    w.vm.update(0, { poolId: "other", poolUrl: "stratum+tcp://b.example:1" });
+    expect(w.vm.urlValid(settings.hashuFallbackPools[0])).toBe(true);
+    w.vm.update(1, { poolId: "ocean" });
+    expect(w.vm.preset(settings.hashuFallbackPools[1]).name).toBe("OCEAN");
+    await settle();
+    await w.find('[data-testid="fallback-remove-2"]').trigger("click");
+    expect(settings.hashuFallbackPools).toHaveLength(2);
+    expect(w.vm.poolOptions.at(-1).value).toBe("other");
+  });
+});
+
+describe("pool settings pages", () => {
+  it("shows Hashpool switches only with a Hashpool mine", async () => {
+    let w = await mountIt(PoolSettings);
+    expect(w.vm.hasHashpoolMine).toBe(false);
+    expect(w.find('[data-testid="hashpool-auto-collect"]').exists()).toBe(
+      false
+    );
+    w.unmount();
+    useMintsStore().mints = [hashpoolMint as any];
+    w = await mountIt(PoolSettings);
+    expect(w.find('[data-testid="hashpool-auto-collect"]').exists()).toBe(true);
+    const settings = useSettingsStore();
+    const before = settings.hashpoolAutoConvert;
+    await w.find('[data-testid="hashpool-auto-convert"]').trigger("click");
+    expect(settings.hashpoolAutoConvert).toBe(!before);
+  });
+
+  it("shows the pool form during onboarding", async () => {
+    const w = await mountIt(WelcomePoolSetup);
+    expect(w.find('[data-testid="pool-select"]').exists()).toBe(true);
+  });
+});
+
+describe("Hashpool miner dialog", () => {
+  async function openFor(mint: string) {
+    const miner = useHashpoolMinerStore();
+    miner.dialogMint = mint;
+    miner.showDialog = false;
+    const w = await mountIt(HashpoolMinerDialog);
+    miner.showDialog = true;
+    await settle();
+    return w;
+  }
+
+  it("shows the stratum login to point a miner at", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "pool.example",
+      port: 3333,
+      user: "npub.rig",
+      password: "x",
+    })) as any;
+    const w = await openFor(POOL);
+    expect(w.vm.host).toBe("pool.example");
+    expect(w.vm.fields.map((f: any) => [f.id, f.value])).toEqual([
+      ["host", "pool.example"],
+      ["port", 3333],
+      ["user", "npub.rig"],
+      ["password", "x"],
+    ]);
+    expect(document.querySelector('[data-testid="miner-user"]')).not.toBeNull();
+  });
+
+  it("saves the worker name and reloads the login", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "h",
+      port: 1,
+      user: "u",
+      password: "p",
+    })) as any;
+    const w = await openFor(POOL);
+    w.vm.worker = "rig2";
+    w.vm.saveWorker();
+    await settle();
+    expect(miner.minerSettings(POOL).worker).toBe("rig2");
+    expect(miner.stratum).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why there's no login", async () => {
+    useHashpoolMinerStore().stratum = vi.fn(async () => {
+      throw new Error("no key yet");
+    }) as any;
+    const w = await openFor(POOL);
+    expect(w.vm.keyError).toBe("no key yet");
+    expect(w.vm.fields).toEqual([]);
+  });
+
+  it("does nothing without a mine", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn() as any;
+    const w = await openFor("");
+    expect(w.vm.host).toBe("");
+    expect(miner.stratum).not.toHaveBeenCalled();
+  });
+
+  it("sums up the last collect and convert", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "h",
+      port: 1,
+      user: "u",
+      password: "p",
+    })) as any;
+    const w = await openFor(POOL);
+    expect(w.vm.summary).toBe("");
+    miner.lastCollect = { minted: 0 } as any;
+    expect(w.vm.summary).toMatch(/nothing new|No new/i);
+    miner.lastCollect = { minted: 12 } as any;
+    miner.lastConvert = { msat: 5000 } as any;
+    expect(w.vm.summary.split(". ").length).toBeGreaterThan(1);
+    await settle();
+    expect(
+      document.querySelector('[data-testid="miner-summary"]')
+    ).not.toBeNull();
+  });
+});

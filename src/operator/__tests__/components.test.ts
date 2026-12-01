@@ -1,0 +1,704 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { createRouter, createMemoryHistory } from "vue-router";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+
+const call = vi.fn();
+vi.mock("src/operator/api", async (orig) => ({
+  ...(await orig<any>()),
+  call: (...a: any[]) => call(...a),
+}));
+
+const { ApiError } = await import("src/operator/api");
+
+const NOW = Date.now();
+const mint = {
+  id: "m1",
+  kind: "operator" as const,
+  label: "Test mine",
+  api: "https://mint.example/operator",
+  mintUrl: "https://mint.example",
+  user: "operator",
+  token: "t",
+  addedMs: NOW,
+};
+const supplierMint = {
+  ...mint,
+  id: "s1",
+  kind: "supplier" as const,
+  api: "https://alice.example",
+  mintUrl: "https://alice.example",
+  key: "k",
+};
+
+/** Cumulative work samples, 1 s apart, two rigs. */
+function samples(n = 240) {
+  const out: any[] = [];
+  const t0 = NOW - n * 1000;
+  for (let i = 0; i <= n; i++) {
+    out.push({
+      t_ms: t0 + i * 1000,
+      total_hashes: i * 3e12,
+      rigs: { "op.a": i * 2e12, "op.b": i * 1e12 },
+    });
+  }
+  return out;
+}
+
+function opSnap(extra: any = {}) {
+  return {
+    op: {
+      now_ms: NOW,
+      started_ms: NOW - 3_600_000,
+      mint: {
+        name: "Test mine",
+        url: "https://mint.example",
+        rails: ["lightning", "onchain"],
+        price: { sats_per_th_day: 50, msat_per_pih: 600 },
+        controls: {
+          price_source: "market",
+          market: "mrr",
+          market_msat_per_pih: 550,
+          markup_bps: 500,
+          heat_j_per_th: 30,
+          fixed_msat_per_pih: 700,
+          issuance_paused: false,
+        },
+      },
+      proxy: {
+        hashrate_hs: 7e12,
+        stratum: { url: "stratum+tcp://mint.example:3333" },
+        workers: { worker_prefix: null, secret: true, open: false },
+        metrics: { shares_accepted: 1200, shares_rejected: 3 },
+      },
+      capacity: {
+        available_tih: 5000,
+        live: {
+          on: true,
+          horizon_hours: 6,
+          measured_ths: 7,
+          stock: {
+            ewma_ths: 6.5,
+            batch_tih: 4000,
+            left_tih: 2000,
+            next_restock_ms: NOW + 600_000,
+          },
+        },
+        rentals: [
+          { ths: 10, end_ms: NOW + 86_400_000, label: "MRR", source: "manual" },
+          { ths: 2, end_ms: NOW + 86_400_000, label: "Auto", source: "mrr" },
+        ],
+      },
+      obligations: { total_tih_owed: 3000, tih_in_circulation: 2500 },
+      heat: { now_kw: 0.21, now_btu_per_h: 716 },
+      mrr: {},
+      redemptions: [
+        {
+          id: "r1",
+          state: "active",
+          opened_ms: NOW - 60_000,
+          remaining_tih: 1500,
+          total_tih: 2048,
+          rigs: [{ rig: "op.a", hashrate_hs: 2e12 }],
+        },
+        {
+          id: "r2",
+          state: "completed",
+          opened_ms: NOW - 3_600_000,
+          closed_ms: NOW - 1_800_000,
+          remaining_tih: 0,
+          total_tih: 1024,
+          rigs: [],
+        },
+      ],
+    },
+    hashrate: {
+      sessions: [
+        { rig: "op.a", start_ms: NOW - 600_000 },
+        { rig: "op.b", start_ms: NOW - 600_000, end_ms: NOW - 60_000 },
+      ],
+      samples: samples(),
+    },
+    inbox: {
+      unread: 1,
+      conversations: [
+        {
+          peer: "npub1" + "q".repeat(58),
+          last_at: NOW - 1000,
+          unread: 1,
+          messages: [
+            { text: "hello", outgoing: false, at: NOW - 2000 },
+            {
+              text: JSON.stringify({
+                proofs: [{ amount: 1024 }],
+                memo: "tip",
+              }),
+              outgoing: true,
+              at: NOW - 1000,
+            },
+          ],
+        },
+        {
+          peer: "npub1short",
+          last_at: NOW - 5000,
+          unread: 0,
+          messages: [{ text: "{not json", outgoing: false, at: NOW - 5000 }],
+        },
+      ],
+    },
+    ...extra,
+  };
+}
+
+const C: Record<string, any> = {};
+let wrapper: VueWrapper<any> | null = null;
+let router: any;
+
+beforeAll(async () => {
+  await bootApp();
+  for (const n of [
+    "OverviewTab",
+    "OperatorDashboard",
+    "AlertList",
+    "StockTab",
+    "ControlsTab",
+    "MessagesTab",
+    "PlannerTab",
+    "RedemptionsTab",
+    "SupplierDashboard",
+    "AddWorkerDialog",
+    "HashrateChart",
+  ])
+    C[n] = (await import(`../components/${n}.vue`)).default;
+});
+beforeEach(async () => {
+  localStorage.clear();
+  call.mockReset();
+  call.mockResolvedValue({});
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/:p(.*)*", component: { render: () => null } }],
+  });
+  await router.push("/");
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+async function mountIt(c: any, props: any = {}) {
+  wrapper = await mountApp(c, { props, global: { plugins: [router] } });
+  await settle();
+  return wrapper;
+}
+
+describe("OverviewTab", () => {
+  it("shows tiles, rigs and mine facts, and polls the chart", async () => {
+    call.mockResolvedValue({ samples: samples(10) });
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    const text = w.text();
+    expect(text).toContain("Hashrate now");
+    expect(text).toContain("1 rig online");
+    expect(text).toContain("Live stock, 6 h horizon");
+    expect(text).toContain("0.21 kW");
+    expect(text).toContain("600 msat per PiH");
+    expect(text).toContain("lightning, onchain");
+    expect(text).toContain("1,200 (3 rejected)");
+    expect(text).toContain("mining for a redemption");
+    expect(w.findAll('[data-testid="rig-row"]').length).toBe(2);
+    expect(call).toHaveBeenCalledWith(
+      mint,
+      expect.stringMatching(/^\/api\/hashrate\?since=/)
+    );
+    expect(w.vm.series.length).toBe(11);
+    // A second tick only adds newer samples.
+    await w.vm.tick();
+    expect(w.vm.series.length).toBe(11);
+    expect(w.vm.workerRules).toMatchObject({
+      kind: "operator",
+      secret: true,
+      prefix: null,
+    });
+    expect(w.vm.breakable("https://a.example:3338")).toBe(
+      "https://​a.example​:3338"
+    );
+  });
+
+  it("copies a fact and reports a failed copy", async () => {
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    w.vm.copy("x", "Mine URL");
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Mine URL copied" })
+    );
+    (navigator as any).clipboard.writeText = vi
+      .fn()
+      .mockRejectedValue(new Error("no"));
+    document.execCommand = vi.fn(() => false) as any;
+    w.vm.copy("x", "Stratum");
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+  });
+
+  it("handles no data, paused sales and no live stock", async () => {
+    call.mockRejectedValue(new Error("down"));
+    const snap = opSnap();
+    snap.op.mint.controls.issuance_paused = true;
+    snap.op.capacity.live = { on: false } as any;
+    (snap.op.capacity as any).limit = 100;
+    delete (snap.op as any).heat;
+    snap.op.redemptions = [];
+    const w = await mountIt(C.OverviewTab, { mint, snap });
+    expect(w.text()).toContain("Paused");
+    expect(w.text()).toContain("Capped by capacity");
+    expect(w.vm.series).toEqual([]);
+    const w2 = await mountIt(C.OverviewTab, {
+      mint,
+      snap: { hashrate: { sessions: [], samples: [] } },
+    });
+    expect(w2.text()).toContain("No rigs in the last hour.");
+    expect(w2.vm.facts).toEqual([]);
+  });
+});
+
+describe("OperatorDashboard", () => {
+  it("shows badges and switches tabs", async () => {
+    const w = await mountIt(C.OperatorDashboard, {
+      mint,
+      snap: opSnap(),
+      tab: "redemptions",
+    });
+    expect(w.vm.openCount).toBe(1);
+    expect(w.vm.unread).toBe(1);
+    expect(w.vm.planOn).toBe(true);
+    expect(w.findAll('[data-testid="redemption-row"]').length).toBe(2);
+    for (const tab of ["stock", "messages", "controls", "planner"]) {
+      await w.setProps({ tab });
+      await settle();
+    }
+    expect(w.text()).toContain("Planner");
+    const snap = opSnap();
+    (snap.op.capacity as any).epochs = false;
+    await w.setProps({ snap, tab: "overview" });
+    expect(w.vm.planOn).toBe(false);
+  });
+});
+
+describe("AlertList", () => {
+  it("lists alerts with icons and an Open action", async () => {
+    const alerts = [
+      { id: "a", level: "error", title: "Down", detail: "x", tab: "overview" },
+      { id: "b", level: "warning", title: "Low stock" },
+      { id: "c", level: "info", title: "FYI" },
+    ];
+    const w = await mountIt(C.AlertList, { alerts });
+    expect(w.text()).toContain("Down");
+    expect(w.vm.icon("error")).toBe("error");
+    expect(w.vm.icon("warning")).toBe("warning");
+    expect(w.vm.icon("info")).toBe("info");
+    await w.find('[data-testid="alert-a"] button').trigger("click");
+    expect(w.emitted("open")?.[0]).toEqual([alerts[0]]);
+  });
+});
+
+describe("StockTab", () => {
+  it("shows live stock and saves horizon, restock and rentals", async () => {
+    const w = await mountIt(C.StockTab, { mint, snap: opSnap() });
+    expect(w.vm.liveRows[4][1]).toMatch(/^in /);
+    expect(w.text()).toContain("MRR");
+    w.vm.saveHorizon();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/capacity", {
+      body: { live_horizon_hours: 6 },
+    });
+    expect(w.emitted("changed")).toBeTruthy();
+    w.vm.horizon = "";
+    w.vm.saveHorizon();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/capacity", {
+      body: { live_horizon_hours: null },
+    });
+    w.vm.restock();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/capacity", {
+      body: { restock_live: true },
+    });
+
+    // An end time in the past is refused without a call.
+    call.mockClear();
+    w.vm.newEnd = "2000-01-01T00:00";
+    w.vm.addRental();
+    expect(call).not.toHaveBeenCalled();
+
+    w.vm.newLabel = " New ";
+    w.vm.newThs = 3;
+    w.vm.newEnd = new Date(NOW + 3_600_000).toISOString();
+    w.vm.addRental();
+    await settle();
+    const body = call.mock.calls[0][2].body;
+    expect(body.rentals).toHaveLength(2);
+    expect(body.rentals[1]).toMatchObject({ ths: 3, label: "New" });
+    expect(w.vm.newLabel).toBe("");
+
+    w.vm.removeRental(0);
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/capacity", {
+      body: { rentals: [] },
+    });
+  });
+
+  it("reports errors and live stock off", async () => {
+    call.mockRejectedValue(new Error("nope"));
+    const snap = opSnap();
+    snap.op.capacity.live = { on: false } as any;
+    const w = await mountIt(C.StockTab, { mint, snap });
+    expect(w.vm.liveRows).toEqual([["Live stock", "Off"]]);
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.restock();
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "negative", message: "nope" })
+    );
+    expect(w.vm.busy).toBe("");
+  });
+
+  it("says when a restock is due or waiting on rigs", async () => {
+    const snap = opSnap();
+    snap.op.capacity.live.stock.next_restock_ms = NOW - 1;
+    const w = await mountIt(C.StockTab, { mint, snap });
+    expect(w.vm.liveRows[4][1]).toBe("due");
+    const snap2 = opSnap();
+    snap2.op.capacity.live.stock.next_restock_ms = 0;
+    await w.setProps({ snap: snap2 });
+    expect(w.vm.liveRows[4][1]).toBe("when the rigs report hashrate");
+  });
+});
+
+describe("ControlsTab", () => {
+  it("saves markup, heat and price source", async () => {
+    const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    expect(w.vm.priceNote).toContain("Following MiningRigRentals");
+    expect(w.vm.dirty).toBe(false);
+    w.vm.markup = 10;
+    expect(w.vm.dirty).toBe(true);
+    w.vm.save();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
+      body: expect.objectContaining({
+        markup_bps: 1000,
+        heat_j_per_th: 30,
+        price_source: "market",
+      }),
+    });
+    expect(w.emitted("changed")).toBeTruthy();
+
+    w.vm.source = "fixed";
+    expect(w.vm.priceNote).toContain("Selling at your fixed price");
+    w.vm.fixed = "";
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.save();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Enter a fixed price first" })
+    );
+    w.vm.fixed = 800;
+    expect(w.vm.dirty).toBe(true);
+    w.vm.save();
+    await settle();
+    expect(call.mock.calls.at(-1)[2].body.fixed_msat_per_pih).toBe(800);
+  });
+
+  it("pauses after confirming and resumes at once", async () => {
+    const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    let ok: any;
+    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: any) => (ok = f),
+    } as any);
+    w.vm.setPaused(true);
+    expect(call).not.toHaveBeenCalled();
+    ok();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
+      body: { issuance_paused: true },
+    });
+    w.vm.setPaused(false);
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
+      body: { issuance_paused: false },
+    });
+  });
+
+  it("explains a mine with no market source, and reports errors", async () => {
+    call.mockRejectedValue(new Error("bad"));
+    const snap = opSnap();
+    snap.op.mint.controls = { markup_bps: 0, heat_j_per_th: 30 } as any;
+    const w = await mountIt(C.ControlsTab, { mint, snap });
+    expect(w.vm.priceNote).toContain("no market source");
+    expect(w.vm.hasPriceSource).toBe(false);
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.save();
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "negative", message: "bad" })
+    );
+    const s2 = opSnap();
+    s2.op.mint.controls.market = "esplora";
+    delete (s2.op.mint.controls as any).market_msat_per_pih;
+    await w.setProps({ snap: s2 });
+    expect(w.vm.priceNote).toContain("recent blocks, which has no fresh");
+  });
+});
+
+describe("MessagesTab", () => {
+  it("lists conversations, marks read, replies and sends hashes", async () => {
+    const snap = opSnap();
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    const rows = w.findAll('[data-testid="conversation"]');
+    expect(rows.length).toBe(2);
+    const peer = snap.inbox.conversations[0].peer;
+    expect(w.vm.short(peer)).toContain("…");
+    expect(w.vm.short("npub1short")).toBe("npub1short");
+    expect(w.vm.preview(w.vm.lastOf(w.vm.conversations[0]))).toMatch(
+      /^You: Hashes .* · tip$/
+    );
+    expect(w.vm.preview(w.vm.lastOf(w.vm.conversations[1]))).toBe("{not json");
+    expect(w.vm.preview(undefined)).toBe("");
+    expect(w.vm.hashesOf('{"a":1}')).toBeNull();
+
+    await rows[0].trigger("click");
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/inbox/read", {
+      body: { peer },
+    });
+    expect(w.text()).toContain("hello");
+
+    w.vm.text = "   ";
+    await w.vm.reply();
+    w.vm.text = " hi ";
+    await w.vm.reply();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/inbox/reply", {
+      body: { peer, text: "hi" },
+    });
+    expect(w.vm.text).toBe("");
+
+    w.vm.hashesOpen = true;
+    w.vm.amount = 2048;
+    w.vm.note = " thanks ";
+    await w.vm.sendHashes();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/inbox/send-hashes", {
+      body: { peer, amount_tih: 2048, note: "thanks" },
+    });
+    expect(w.vm.hashesOpen).toBe(false);
+  });
+
+  it("reports failed replies and sends", async () => {
+    const w = await mountIt(C.MessagesTab, { mint, snap: opSnap() });
+    await w.vm.openPeer("npub1short");
+    expect(call).not.toHaveBeenCalled();
+    call.mockRejectedValue(new Error("relay down"));
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.text = "hi";
+    await w.vm.reply();
+    await w.vm.sendHashes();
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(w.vm.busy).toBe("");
+  });
+});
+
+describe("PlannerTab", () => {
+  const plan = {
+    upcoming: [
+      { epoch: "100", current: true, planned_ths: 5, start_ms: NOW },
+      { epoch: "101", planned_ths: 5, start_ms: NOW + 86_400_000 },
+      { epoch: "102", start_ms: NOW + 2 * 86_400_000 },
+    ],
+  };
+
+  it("loads the plan, edits and saves only changes", async () => {
+    call.mockResolvedValue(plan);
+    const w = await mountIt(C.PlannerTab, { mint, snap: opSnap() });
+    expect(w.findAll('[data-testid="plan-row"]').length).toBeGreaterThan(0);
+    expect(w.vm.dirty).toBe(false);
+    w.vm.edits["101"] = "";
+    w.vm.edits["102"] = 8;
+    expect(w.vm.changes).toEqual({ 101: null, 102: 8 });
+    await w.vm.save();
+    expect(call).toHaveBeenCalledWith(mint, "/api/plan", {
+      body: { epochs: { 101: null, 102: 8 } },
+    });
+    w.vm.edits["102"] = 9;
+    w.vm.reset();
+    expect(w.vm.dirty).toBe(false);
+  });
+
+  it("explains a mine without epochs and reports save errors", async () => {
+    call.mockRejectedValue(new ApiError(404, "nf"));
+    const w = await mountIt(C.PlannerTab, { mint, snap: opSnap() });
+    expect(w.vm.error).toContain("HASHU_EPOCHS=true");
+    call.mockRejectedValue(new Error("boom"));
+    await w.vm.load();
+    expect(w.vm.error).toBe("boom");
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    await w.vm.save();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+  });
+});
+
+describe("SupplierDashboard", () => {
+  const snap = {
+    supplier: {
+      name: "alice",
+      stratum: { url: "stratum+tcp://alice.example:3333" },
+      capacity: { available_tih: 2048, hashrate_ths: 3 },
+      ask_sats_per_eih: 100,
+    },
+    settings: {
+      ask_sats_per_eih: 100,
+      horizon_hours: 12,
+      lnurl: "a@b.c",
+      npub: "",
+    },
+  };
+
+  it("saves settings and restocks", async () => {
+    const w = await mountIt(C.SupplierDashboard, { mint: supplierMint, snap });
+    expect(w.vm.workerPattern).toBe("alice.<rig>");
+    expect(w.vm.workerRules).toMatchObject({ kind: "supplier", secret: true });
+    expect(w.vm.askHint).toMatch(/^≈ /);
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(supplierMint, "/api/settings", {
+      body: {
+        ask_sats_per_eih: 100,
+        horizon_hours: 12,
+        lnurl: "a@b.c",
+        npub: null,
+      },
+    });
+    await w.vm.restock();
+    expect(call).toHaveBeenLastCalledWith(supplierMint, "/api/restock", {
+      method: "POST",
+    });
+    expect(w.emitted("changed")?.length).toBe(2);
+  });
+
+  it("opens the planner tab from the URL and reports errors", async () => {
+    await router.push("/?tab=planner");
+    call.mockRejectedValue(new Error("x"));
+    const w = await mountIt(C.SupplierDashboard, {
+      mint: supplierMint,
+      snap: { supplier: {} },
+    });
+    expect(w.vm.tab).toBe("planner");
+    expect(w.vm.workerPattern).toBe("name.<rig>");
+    expect(w.vm.askHint).toBe("");
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    await w.vm.save();
+    await w.vm.restock();
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AddWorkerDialog", () => {
+  it("builds worker settings for each kind of rule", async () => {
+    const w = await mountIt(C.AddWorkerDialog, {
+      modelValue: false,
+      rules: {
+        kind: "operator",
+        stratum: "stratum+tcp://m:3333",
+        secret: true,
+      },
+    });
+    await w.setProps({ modelValue: true });
+    await settle();
+    expect(document.body.textContent).toContain("Stratum");
+    expect(w.vm.needsSecret).toBe(true);
+    expect(w.vm.note).toContain("pw= rig secret");
+    w.vm.rig = "my rig!";
+    expect(w.vm.cleanRig).not.toBe("my rig!");
+    expect(w.vm.rigHint).toContain("Saved as");
+    w.vm.rig = "rig1";
+    w.vm.account = "acct";
+    w.vm.secret = "s3";
+    expect(w.vm.rigHint).toContain("Letters");
+    expect(w.vm.worker).toContain("rig1");
+    expect(w.vm.allText).toContain("Worker:");
+    expect(w.vm.rows[2].value).toContain("pw=s3");
+
+    await w.setProps({
+      rules: { kind: "operator", prefix: "op", secret: true },
+    });
+    expect(w.vm.needsSecret).toBe(false);
+    expect(w.vm.note).toContain("Workers named op.<rig>");
+    await w.setProps({ rules: { kind: "operator", open: true } });
+    expect(w.vm.note).toContain("Any rig on this Stratum");
+    await w.setProps({
+      rules: { kind: "supplier", prefix: "alice", secret: true },
+    });
+    expect(w.vm.needsSecret).toBe(true);
+    expect(w.vm.note).toContain("sign-up");
+    expect(w.vm.secretLabel).toBe("Rig secret");
+
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.copy("x", "Worker");
+    await settle();
+    expect(notify).toHaveBeenCalled();
+  });
+});
+
+describe("HashrateChart", () => {
+  it("draws the total and a band per rig", async () => {
+    const w = await mountIt(C.HashrateChart, { samples: samples(600) });
+    expect(w.vm.spanMin).toBe(30);
+    expect(w.vm.points.length).toBeGreaterThan(1);
+    expect(w.vm.path).toMatch(/^M/);
+    expect(w.vm.area).toMatch(/Z$/);
+    expect(w.vm.bands.map((b: any) => b.name)).toEqual(["a", "b"]);
+    expect(w.vm.grid).toHaveLength(2);
+    expect(w.find("svg").exists()).toBe(true);
+  });
+
+  it("puts rigs beyond the colour slots under Other", async () => {
+    const s: any[] = [];
+    const t0 = NOW - 300_000;
+    for (let i = 0; i <= 300; i++) {
+      const rigs: Record<string, number> = {};
+      for (let r = 0; r < 9; r++) rigs[`op.r${r}`] = i * 1e12;
+      s.push({ t_ms: t0 + i * 1000, total_hashes: i * 9e12, rigs });
+    }
+    const w = await mountIt(C.HashrateChart, { samples: s });
+    const names = w.vm.bands.map((b: any) => b.name);
+    expect(names).toHaveLength(8);
+    expect(names.at(-1)).toBe("Other (2 rigs)");
+  });
+
+  it("is empty with no samples", async () => {
+    const w = await mountIt(C.HashrateChart, { samples: [] });
+    expect(w.vm.points).toEqual([]);
+    expect(w.vm.path).toBe("");
+    expect(w.vm.area).toBe("");
+    expect(w.vm.bands).toEqual([]);
+    expect(w.vm.max).toBe(1);
+  });
+});
