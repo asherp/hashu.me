@@ -107,7 +107,7 @@ export const useSettingsStore = defineStore("settings", {
       ),
       // hashu.me: Hashpool mines. Collect credited shares when the mine is
       // opened (on by default); swap paid epochs for msat on their own
-      // (off by default: the user taps "Convert to sats").
+      // (off by default: the user taps "Convert to ecash").
       hashpoolAutoCollect: useLocalStorage<boolean>(
         "hashu.settings.hashpoolAutoCollect",
         true

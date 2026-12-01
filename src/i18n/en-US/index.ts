@@ -248,9 +248,9 @@ export default {
           "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect shares in Receive > Mine to this wallet.",
       },
       auto_convert: {
-        toggle: "Convert paid epochs to sats automatically",
+        toggle: "Convert paid epochs to ecash automatically",
         description:
-          "Swap shares for msat at the mine as soon as their epoch is paid. Otherwise tap Convert to sats on the mine card.",
+          "Swap shares for the mine's sat-backed ecash (msat) as soon as their epoch is paid. Otherwise tap Convert to ecash on the mine card.",
       },
     },
     pool: {
@@ -778,7 +778,7 @@ export default {
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
     shares_tooltip:
-      "Mining shares from a Hashpool mine. Each epoch has its own unit. They turn into sats when the pool's payout for that epoch lands.",
+      "Mining shares from a Hashpool mine. Each epoch has its own unit. They convert to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
     mintUrl: {
       label: "Mine",
     },
@@ -1060,7 +1060,7 @@ export default {
   },
   HashpoolShares: {
     empty: "No shares yet.",
-    convert: "Convert to sats",
+    convert: "Convert to ecash",
     converted: "Converted to {amount}.",
     stage: {
       mining: "Mining now",
@@ -1252,7 +1252,7 @@ export default {
   HashpoolMinerDialog: {
     title: "Mine to this wallet",
     intro:
-      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares. Convert paid epochs to sats from the mine card, or turn that on automatically in Settings > Pool.",
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares. Convert paid epochs to ecash from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
     port: "Port",
     user: "Username",
@@ -1323,7 +1323,7 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as mining shares, which turn into sats once the epoch is paid.",
+      "Hashes mine at { mine } under this wallet's key. They come back here as mining shares, which convert to sat-backed ecash once the epoch is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
