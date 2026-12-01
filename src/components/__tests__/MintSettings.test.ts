@@ -1,0 +1,344 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useMintsStore } from "src/stores/mints";
+import { useProofsStore } from "src/stores/proofs";
+import { usePriceStore } from "src/stores/price";
+import { useUiStore } from "src/stores/ui";
+import { useEpochsStore } from "src/stores/epochs";
+import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
+import { EventBus } from "src/js/eventBus";
+
+// The wallet store needs the whole app; the Accounts tab only maps two
+// of its actions.
+vi.mock("src/stores/wallet", () => ({
+  useWalletStore: () => ({ decodeRequest: vi.fn(), mintOnPaid: vi.fn() }),
+}));
+
+const notify = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("src/js/notify", async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  notifyError: notify.error,
+}));
+
+const KEY = "02" + "ab".repeat(32);
+const SHARE = `hash_${KEY}_1883276439067173`;
+const MINE = "https://mine.example";
+const POOL = "https://pool.example";
+const CASHU = "https://cashu.example";
+
+const mine = {
+  url: MINE,
+  nickname: "",
+  keys: [],
+  keysets: [{ id: "kt", unit: "tih", active: true }],
+  info: {
+    name: "Hashu",
+    nuts: {
+      4: { methods: [{ method: "bolt11", unit: "tih" }] },
+      5: { methods: [{ method: "hashrate", unit: "tih" }] },
+    },
+  },
+};
+const pool = {
+  url: POOL,
+  keys: [],
+  keysets: [
+    { id: "ks", unit: SHARE, active: true },
+    { id: "km", unit: "msat", active: true },
+  ],
+  info: { nuts: { 4: { methods: [{ method: "ehash", unit: SHARE }] } } },
+};
+const cashu = {
+  url: CASHU,
+  keys: [],
+  keysets: [
+    { id: "kc", unit: "sat", active: true },
+    { id: "ku", unit: "usd", active: true },
+  ],
+  info: { name: "Cashu", contact: [] },
+};
+
+let MintSettings: any;
+let wrapper: VueWrapper<any> | null = null;
+const push = vi.fn();
+
+beforeAll(async () => {
+  await bootApp();
+  MintSettings = (await import("../MintSettings.vue")).default;
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  // Reliability: the mine answers, the others are not Hashu mines.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.startsWith(MINE) && url.includes("/reliability")
+        ? new Response(
+            JSON.stringify({
+              totals: {},
+              messages: { pubkey: "ab".repeat(32), npub: "npub1x" },
+            })
+          )
+        : new Response("", { status: 404 })
+    )
+  );
+  usePriceStore().fetchHashuInfo = vi.fn(async () => {}) as any;
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function mountTab(list: any[] = [mine, pool, cashu]) {
+  const mints = useMintsStore();
+  mints.mints = list.map((m) => JSON.parse(JSON.stringify(m)));
+  mints.activeMintUrl = list[0]?.url ?? "";
+  wrapper = await mountApp(MintSettings, {
+    global: {
+      mocks: { $router: { push } },
+      stubs: { MintMessagesDialog: true, AddMintDialog: true },
+    },
+  });
+  await settle();
+  useProofsStore().proofs = [
+    { id: "kt", amount: 4096, secret: "t" },
+    { id: "ks", amount: 12, secret: "s" },
+    { id: "km", amount: 5000, secret: "m" },
+    { id: "ku", amount: 250, secret: "u" },
+  ] as any;
+  await settle();
+  return wrapper;
+}
+
+describe("Accounts tab", () => {
+  it("groups mines, pools and mints, each with Add and Discover", async () => {
+    const w = await mountTab();
+    expect(
+      w.vm.mintGroups.map((g: any) => [g.key, g.mints.map((m: any) => m.url)])
+    ).toEqual([
+      ["mines", [MINE]],
+      ["pools", [POOL]],
+      ["mints", [CASHU]],
+    ]);
+    for (const k of ["mines", "pools", "mints"]) {
+      expect(w.find(`[data-testid="mint-group-${k}"]`).exists()).toBe(true);
+      expect(w.find(`[data-testid="add-account-${k}"]`).exists()).toBe(true);
+    }
+    expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(3);
+    await w.find('[data-testid="discover-account-pools"]').trigger("click");
+    expect(push).toHaveBeenCalled();
+  });
+
+  it("shows empty sections", async () => {
+    const w = await mountTab([]);
+    for (const k of ["mines", "pools", "mints"]) {
+      expect(w.find(`[data-testid="mint-group-empty-${k}"]`).exists()).toBe(
+        true
+      );
+    }
+  });
+
+  it("shows each card's balances, shares as one total", async () => {
+    const w = await mountTab();
+    const chips = (m: any) => w.vm.balanceChips(m).map((c: any) => c.key);
+    expect(chips(mine)).toEqual(["tih"]);
+    expect(chips(pool)).toEqual(["msat", "shares"]);
+    expect(chips(cashu)).toEqual(["usd"]);
+  });
+
+  it("shows a mine's hashrate, price and time to redeem", async () => {
+    const price = usePriceStore();
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 2 ** 40, queue_tih: 0 } as any,
+    };
+    price.hashuPrices = {
+      [MINE]: { msatPerPih: 600, minRedeemTih: 1024 } as any,
+    };
+    const w = await mountTab();
+    expect(w.vm.mintHashrate(MINE)).toBe(2 ** 40);
+    expect(w.vm.mintHashrate(CASHU)).toBeNull();
+    expect(w.vm.mintHashprice(MINE)).not.toBe("");
+    expect(w.vm.mintHashprice(CASHU)).toBe("");
+    expect(w.vm.mintEta(mine)).toEqual({ kind: "eta", seconds: 4096 });
+    expect(w.vm.mintEta(cashu)).toEqual({ kind: "empty" });
+    expect(w.find('[data-testid="mint-hashrate"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-hashprice"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
+  });
+
+  it("redeems from a mine with spendable vouchers", async () => {
+    const w = await mountTab();
+    expect(w.vm.canRedeemAt(mine)).toBe(true);
+    expect(w.vm.canRedeemAt(cashu)).toBe(false);
+    await w.find('[data-testid="mint-redeem"]').trigger("click");
+    await settle();
+    const ui = useUiStore();
+    expect(ui.showRedeemPoolDialog).toBe(true);
+    expect(ui.redeemPoolQuote).toBe("");
+    expect(useMintsStore().activeUnit).toBe("tih");
+  });
+
+  it("switches to another mine before redeeming there", async () => {
+    const w = await mountTab([cashu, mine]);
+    const mints = useMintsStore();
+    mints.activateMintUrl = vi.fn(async (url: string) => {
+      mints.activeMintUrl = url;
+    }) as any;
+    await w.vm.redeemAt(mine);
+    expect(mints.activateMintUrl).toHaveBeenCalledWith(MINE, false, true);
+    expect(useUiStore().showRedeemPoolDialog).toBe(true);
+    // If switching fails, nothing opens.
+    useUiStore().showRedeemPoolDialog = false;
+    mints.activateMintUrl = vi.fn(async () => {
+      throw new Error("offline");
+    }) as any;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await w.vm.redeemAt(cashu);
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
+  });
+
+  it("offers a message to a mine that names its Nostr inbox", async () => {
+    const w = await mountTab();
+    await settle();
+    expect(w.vm.messageTargetFor(mine)?.npub).toBe("npub1x");
+    expect(w.vm.messageTargetFor(cashu)).toBeNull();
+    expect(w.vm.messageUnread(cashu)).toBe(0);
+    w.vm.openMessages(mine);
+    await settle();
+    expect(w.vm.showMessages).toBe(true);
+    // Each mint is asked only once.
+    await w.vm.loadReliability(MINE);
+    expect(
+      (fetch as any).mock.calls.filter((c: any[]) =>
+        c[0].startsWith(`${MINE}/v1/hashu/reliability`)
+      )
+    ).toHaveLength(1);
+  });
+
+  it("opens a card's epoch breakdown on a second click", async () => {
+    const w = await mountTab();
+    const epochs = useEpochsStore();
+    epochs.indexes = {
+      [MINE]: {
+        index: { epoch: 470, epochs: [], keysets: {}, ends_at: 0 } as any,
+        fetchedAt: Date.now(),
+      },
+    };
+    expect(w.vm.hasEpochs(mine)).toBe(true);
+    expect(w.vm.hasEpochs(pool)).toBe(true);
+    expect(w.vm.hasEpochs(cashu)).toBe(false);
+    await w.vm.onCardClick(mine);
+    expect(w.vm.expandedMintUrl).toBe(MINE);
+    await w.vm.onCardClick(mine);
+    expect(w.vm.expandedMintUrl).toBe("");
+    const mints = useMintsStore();
+    mints.activateMintUrl = vi.fn(async (url: string) => {
+      mints.activeMintUrl = url;
+    }) as any;
+    await w.vm.onCardClick(cashu);
+    expect(mints.activeMintUrl).toBe(CASHU);
+    expect(w.vm.expandedMintUrl).toBe("");
+  });
+
+  it("adds a mine through the trust dialog, with a clean address", async () => {
+    const w = await mountTab([]);
+    await w.find('[data-testid="add-account-mines"]').trigger("click");
+    await settle();
+    const mints = useMintsStore();
+    mints.addMintData = { url: "Mine.Example/", nickname: "" };
+    w.vm.sanitizeMintUrlAndShowAddDialog();
+    expect(mints.addMintData.url).toBe("https://mine.example");
+    expect(mints.showAddMintDialog).toBe(true);
+    mints.addMintData = { url: "https://bad url", nickname: "" };
+    w.vm.sanitizeMintUrlAndShowAddDialog();
+    expect(notify.error).toHaveBeenCalled();
+    mints.addMint = vi.fn() as any;
+    w.vm.addMintInternal({ url: MINE }, true);
+    expect(mints.addMint).toHaveBeenCalledWith({ url: MINE }, true);
+    expect(mints.addMintData).toEqual({ url: "", nickname: "" });
+    expect(w.vm.addingKind).toBe("");
+  });
+
+  it("adds a pool or a Cashu mint with its own dialog data", async () => {
+    const w = await mountTab([]);
+    w.vm.openAddForm("pools");
+    await settle();
+    expect(w.find('[data-testid="add-pool-url"]').exists()).toBe(true);
+    w.vm.otherMintUrl = "Pool.Example";
+    w.vm.addOtherMint("pools");
+    expect(w.vm.cashuDialogData).toEqual({
+      url: "https://pool.example",
+      nickname: "",
+      kind: "pool",
+    });
+    expect(w.vm.otherMintUrl).toBe("");
+    w.vm.otherMintUrl = "http://bad url";
+    w.vm.addOtherMint("mints");
+    expect(notify.error).toHaveBeenCalled();
+    w.vm.otherMintUrl = "cashu.example";
+    w.vm.addOtherMint("mints");
+    expect(w.vm.cashuDialogData.kind).toBe("cashu");
+    // Closing the dialog drops its data.
+    await settle();
+    useMintsStore().showAddMintDialog = false;
+    await settle();
+    expect(w.vm.cashuDialogData).toBeNull();
+  });
+
+  it("opens the Add forms from the no-mine banner", async () => {
+    const w = await mountTab([]);
+    EventBus.emit("scrollToAddCashuMintDiv");
+    expect(w.vm.addingKind).toBe("mints");
+    EventBus.emit("scrollToAddMintDiv");
+    expect(w.vm.addingKind).toBe("mines");
+  });
+
+  it("lists discovered mints it doesn't have, with their info", async () => {
+    const w = await mountTab([mine]);
+    const recs = useMintRecommendationsStore();
+    recs.recommendations = [{ url: MINE }, { url: CASHU }] as any;
+    expect(w.vm.discoverList.map((r: any) => r.url)).toEqual([CASHU]);
+    w.vm.mintInfoCache.set(CASHU, { name: "Cashu", icon_url: "i.png" });
+    expect(w.vm.getMintDisplayName(CASHU)).toBe("Cashu");
+    expect(w.vm.getMintIconUrlUrl(CASHU)).toBe("i.png");
+    expect(w.vm.getMintDisplayName("https://x.example")).toBe("x.example");
+    expect(w.vm.getMintIconUrlUrl("https://x.example")).toBeNull();
+    expect(w.vm.getMintIconUrl({ info: { icon_url: "a" } })).toBe("a");
+    expect(w.vm.getMintIconUrl({ info: {} })).toBeUndefined();
+    expect(w.vm.getMintIconUrl({})).toBeUndefined();
+    w.vm.mintInfoCache.clear();
+    w.vm.fetchMintInfoForDiscoverList();
+    expect(w.vm.isFetchingMintInfo(CASHU)).toBe(true);
+    await settle(5);
+    expect(w.vm.isFetchingMintInfo(CASHU)).toBe(false);
+    const mints = useMintsStore();
+    mints.addMint = vi.fn(async () => {
+      throw new Error("no");
+    }) as any;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await w.vm.addDiscoveredMint(CASHU);
+    expect(mints.addMint).toHaveBeenCalledWith({ url: CASHU }, true);
+  });
+
+  it("opens a mint's details page", async () => {
+    const w = await mountTab();
+    await w.vm.showMintInfo(mine);
+    expect(push).toHaveBeenCalledWith({
+      path: "/mintdetails",
+      query: { mintUrl: MINE },
+    });
+  });
+});

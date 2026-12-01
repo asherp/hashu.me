@@ -1,0 +1,587 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useUiStore } from "src/stores/ui";
+import { useMintsStore } from "src/stores/mints";
+import { usePriceStore } from "src/stores/price";
+import { useSettingsStore } from "src/stores/settings";
+import { useProofsStore } from "src/stores/proofs";
+import { MINT_LOCKED } from "src/stores/walletMelt";
+
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("axios", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  const mocked = { ...actual.default, get: http.get, post: http.post };
+  return { ...actual, default: mocked };
+});
+
+const notify = vi.hoisted(() => ({ success: vi.fn() }));
+vi.mock("src/js/notify", async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  notifySuccess: notify.success,
+}));
+
+// The wallet store needs the whole app around it; the dialog only reads
+// its history and seed and calls two actions.
+const wallet = vi.hoisted(() => ({ store: null as any }));
+vi.mock("src/stores/wallet", async () => {
+  const { reactive } = await import("vue");
+  wallet.store = reactive({
+    invoiceHistory: [] as any[],
+    seed: new Uint8Array(64),
+    redeemToPool: async () => undefined as any,
+    checkOutgoingInvoice: async () => undefined as any,
+  });
+  return { useWalletStore: () => wallet.store };
+});
+
+// The stop secret needs the wallet seed; its derivation has its own tests.
+vi.mock("src/js/hashu-redeem", async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  stopSecretFor: async (_seed: unknown, nonce: string) => `secret-${nonce}`,
+}));
+
+const MINT = "https://mine.example";
+const POOL = "stratum+ssl://pool.example:3333";
+const REQUEST = JSON.stringify({
+  pool_url: POOL,
+  worker_name: "me.rig",
+  amount_tih: 4096,
+  nonce: "abcd",
+});
+
+let RedeemPoolDialog: any;
+let wrapper: VueWrapper<any> | null = null;
+
+beforeAll(async () => {
+  await bootApp();
+  RedeemPoolDialog = (await import("../RedeemPoolDialog.vue")).default;
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  const mints = useMintsStore();
+  mints.mints = [
+    {
+      url: MINT,
+      keys: [],
+      keysets: [{ id: "kt", unit: "tih", active: true }],
+      info: { name: "Hashu" },
+    } as any,
+  ];
+  mints.activeMintUrl = MINT;
+  mints.activeUnit = "tih";
+  const settings = useSettingsStore();
+  settings.hashuPoolId = "custom";
+  settings.hashuPoolUrl = POOL;
+  settings.hashuWorkerName = "me.rig";
+  settings.hashuWorkerPassword = "";
+  const price = usePriceStore();
+  price.fetchHashuInfo = vi.fn(async () => {}) as any;
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  document.body.innerHTML = "";
+});
+
+async function open() {
+  // Opened after mounting, as the app does: opening starts it.
+  useUiStore().showRedeemPoolDialog = false;
+  wrapper = await mountApp(RedeemPoolDialog);
+  useUiStore().showRedeemPoolDialog = true;
+  await settle();
+  // Mounting starts the proofs store, which recomputes the balance from
+  // the (empty) database: give the active mint its vouchers again.
+  useMintsStore().activeProofs = [
+    { id: "kt", amount: 8192, secret: "s", C: "c" } as any,
+  ];
+  await settle();
+  return wrapper;
+}
+
+const text = () => document.body.textContent ?? "";
+
+describe("redeem form", () => {
+  it("shows where it redeems from and what's available", async () => {
+    await open();
+    expect(text()).toContain("Redeem to pool");
+    expect(text()).toContain("mine.example");
+    expect(text()).toContain("Hashu");
+    expect(wrapper!.vm.balance).toBe(8192);
+    expect(wrapper!.vm.minTih).toBe(1024);
+  });
+
+  it("checks the amount against the minimum and the balance", async () => {
+    const w = await open();
+    expect(w.vm.amountError).toBe("");
+    w.vm.amountTih = 500;
+    expect(w.vm.amountError).toMatch(/^At least/);
+    w.vm.amountTih = 1.5 as any;
+    expect(w.vm.amountError).toMatch(/^At least/);
+    w.vm.amountTih = 9000;
+    expect(w.vm.amountError).toMatch(/^More than your balance/);
+    w.vm.amountTih = 2048;
+    expect(w.vm.amountError).toBe("");
+    expect(w.vm.canRedeem).toBe(true);
+    useSettingsStore().hashuWorkerName = " ";
+    expect(w.vm.canRedeem).toBe(false);
+  });
+
+  it("estimates delivery from the mine's hashrate and queue", async () => {
+    const w = await open();
+    const price = usePriceStore();
+    w.vm.amountTih = 2048;
+    expect(w.vm.estimateText).toBe("");
+    price.hashuDelivery = {
+      [MINT]: { hashrate_hs: 0, queue_tih: 0 } as any,
+    };
+    expect(w.vm.estimateText).toMatch(/no hashrate/);
+    expect(w.vm.etaNote).toMatch(/miners are back/);
+    price.hashuDelivery = {
+      [MINT]: {
+        hashrate_hs: 2 ** 40,
+        queue_tih: 10,
+        start_in_s: 600,
+        capacityEndsMs: Date.now() + 1000,
+      } as any,
+    };
+    await settle();
+    expect(w.vm.etaSeconds).toBe(2058);
+    expect(w.vm.etaShort).toMatch(/^~/);
+    expect(w.vm.etaWarn).toBe(true);
+    expect(w.vm.etaNote).toMatch(/All rigs busy/);
+    expect(w.vm.estimateText).toMatch(/Estimated time to redeem/);
+    expect(w.vm.estimateText).toMatch(/still owed to earlier redemptions/);
+    expect(w.vm.estimateText).toMatch(/runs past the mine's current/);
+    expect(document.querySelector('[data-testid="redeem-eta"]')).not.toBeNull();
+
+    price.hashuDelivery = {
+      [MINT]: { hashrate_hs: 2 ** 40, queue_tih: 5 } as any,
+    };
+    expect(w.vm.etaNote).toMatch(/queued ahead/);
+    useSettingsStore().hashuDisplayUnit = "PiH" as any;
+    useSettingsStore().hashuAutoScaleUnit = false;
+    expect(w.vm.amountHint).toMatch(/PiH/);
+  });
+
+  it("mentions vouchers the mine still holds and backups it can't take", async () => {
+    useSettingsStore().hashuFallbackPools = [
+      {
+        poolId: "custom",
+        poolUrl: "stratum+ssl://backup.example:3333",
+        workerName: "me.b",
+      },
+    ] as any;
+    const w = await open();
+    useProofsStore().proofs = [
+      { id: "kt", amount: 2048, reserved: true, quote: MINT_LOCKED } as any,
+      { id: "kt", amount: 1, reserved: false } as any,
+    ];
+    await settle();
+    expect(w.vm.heldByMint).toBe(2048);
+    expect(
+      document.querySelector('[data-testid="redeem-held"]')
+    ).not.toBeNull();
+    expect(w.vm.backupsUnsupported).toBe(true);
+    expect(w.vm.sentFallbacks).toEqual([]);
+    expect(w.vm.backupLabel).toMatch(/1/);
+    usePriceStore().hashuMaxFallbackPools = { [MINT]: 2 };
+    expect(w.vm.sentFallbacks).toHaveLength(1);
+  });
+});
+
+describe("pool test before redeeming", () => {
+  beforeEach(() => {
+    usePriceStore().hashuPoolCheck = { [MINT]: true };
+  });
+
+  it("goes ahead when the mine can't test pools", async () => {
+    usePriceStore().hashuPoolCheck = {};
+    const w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it("passes an encrypted pool that accepted the worker", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { ok: true, transport: "tls", encrypted: true },
+    });
+    const w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+    expect(http.post.mock.calls[0][0]).toBe(
+      "https://mine.example/checkout/api/pool-check"
+    );
+    expect(w.vm.poolCheckText).toMatch(/over TLS/);
+    expect(w.vm.poolCheckIcon).toBe("lock");
+    expect(w.vm.poolCheckClass).toBe("text-positive");
+  });
+
+  it("asks again for a plain or failing pool, then lets it through", async () => {
+    http.post.mockResolvedValueOnce({
+      data: {
+        ok: false,
+        transport: "plain",
+        encrypted: false,
+        stage: "connect",
+      },
+    });
+    const w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(false);
+    expect(w.vm.poolCheckNeedsAck).toBe(true);
+    expect(w.vm.redeemLabel).toBe("Redeem anyway");
+    expect(w.vm.poolCheckText).toMatch(/Pool test failed: connect/);
+    expect(w.vm.poolCheckText).toMatch(/not encrypted/);
+    expect(w.vm.poolCheckIcon).toBe("error_outline");
+    expect(w.vm.poolCheckClass).toBe("text-negative");
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+    // Typing another worker forgets the test.
+    useSettingsStore().hashuWorkerName = "me.other";
+    expect(w.vm.poolCheckText).toBe("");
+    expect(w.vm.poolCheckIcon).toBe("");
+    expect(w.vm.poolCheckClass).toBe("");
+    expect(w.vm.redeemLabel).toBe("Redeem");
+  });
+
+  it("warns about a plain pool that works", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { ok: true, transport: "plain", encrypted: false },
+    });
+    const w = await open();
+    await w.vm.poolCheckPasses();
+    expect(w.vm.poolCheckIcon).toBe("lock_open");
+    expect(w.vm.poolCheckClass).toBe("text-warning");
+  });
+
+  it("shows the mine's refusal and blocks", async () => {
+    http.post.mockRejectedValueOnce({
+      response: { status: 400, data: { error: "private address" } },
+    });
+    const w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(false);
+    expect(w.vm.poolCheckText).toBe("private address");
+    expect(w.vm.poolCheckNeedsAck).toBe(false);
+  });
+
+  it("doesn't block when the test itself fails", async () => {
+    http.post.mockRejectedValueOnce(new Error("timeout"));
+    const w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+  });
+});
+
+describe("a redemption", () => {
+  function startedRedemption(state = "UNPAID") {
+    const ws = wallet.store;
+    ws.redeemToPool = vi.fn(async () => ({
+      quote: { quote: "q1" },
+      state,
+      request: REQUEST,
+    })) as any;
+    return ws;
+  }
+
+  function historyEntry(status: "pending" | "paid", extra: any = {}) {
+    wallet.store.invoiceHistory = [
+      {
+        type: "hashrate",
+        quote: "q1",
+        mint: MINT,
+        request: REQUEST,
+        amount: status === "paid" ? -3000 : -4096,
+        status,
+        date: "2026-12-01 10:00",
+        paidDate: status === "paid" ? "2026-12-01 11:00" : undefined,
+        ...extra,
+      },
+    ] as any;
+  }
+
+  it("starts, polls the mine and follows delivery", async () => {
+    const ws = startedRedemption();
+    historyEntry("pending");
+    http.get.mockResolvedValue({
+      data: {
+        state: "active",
+        amount_tih: 4096,
+        filled_tih: 1024,
+        can_stop: true,
+        pool_url: POOL,
+        worker_name: "me.rig",
+        serving_pool: 1,
+        serving_pool_url: "stratum+ssl://backup.example:3333",
+        // 2^40 hashes a second for a minute: about 1 TH/s.
+        track: {
+          opened_ms: Date.now() - 60_000,
+          points: [
+            [Date.now() - 60_000, 0],
+            [Date.now(), 60 * 2 ** 40],
+          ],
+        },
+        now_ms: Date.now(),
+      },
+    });
+    const w = await open();
+    w.vm.amountTih = 4096;
+    await w.vm.redeem();
+    await settle();
+    expect(ws.redeemToPool).toHaveBeenCalledWith(
+      expect.objectContaining({
+        poolUrl: POOL,
+        workerName: "me.rig",
+        amountTih: 4096,
+        stopKey: false,
+      })
+    );
+    expect(w.vm.started).toBe(true);
+    expect(w.vm.progressUrl).toMatch(
+      /^https:\/\/mine\.example\/checkout\/api\/redemption\/[0-9a-f]{32}$/
+    );
+    expect(w.vm.progressRatio).toBe(0.25);
+    expect(w.vm.showControls).toBe(true);
+    expect(w.vm.backupNotice).toMatch(/backup\.example/);
+    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    expect(w.vm.detailRows.map((r: any) => r.label)).toEqual([
+      "Pool",
+      "Worker",
+      "Committed",
+      "Started",
+    ]);
+    w.vm.stopPolling();
+  });
+
+  it("tells the user when the sheet was closed while it started", async () => {
+    startedRedemption();
+    const w = await open();
+    w.vm.amountTih = 2048;
+    const pending = w.vm.redeem();
+    useUiStore().showRedeemPoolDialog = false;
+    await pending;
+    expect(notify.success).toHaveBeenCalled();
+    expect(w.vm.started).toBe(false);
+  });
+
+  it("does nothing while the form isn't valid, and recovers from errors", async () => {
+    const ws = startedRedemption();
+    const w = await open();
+    await w.vm.redeem();
+    expect(ws.redeemToPool).not.toHaveBeenCalled();
+    ws.redeemToPool = vi.fn(async () => {
+      throw new Error("mine says no");
+    }) as any;
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    w.vm.amountTih = 2048;
+    await w.vm.redeem();
+    expect(err).toHaveBeenCalled();
+    expect(w.vm.busy).toBe(false);
+  });
+
+  it("settles when delivery ends and the change is back", async () => {
+    const ws = startedRedemption();
+    historyEntry("pending");
+    ws.checkOutgoingInvoice = vi.fn(async () => {
+      historyEntry("paid", { amount: -3072 });
+    }) as any;
+    http.get.mockResolvedValue({
+      data: { state: "completed", amount_tih: 4096, filled_tih: 3072 },
+    });
+    const w = await open();
+    w.vm.amountTih = 4096;
+    await w.vm.redeem();
+    await settle();
+    expect(ws.checkOutgoingInvoice).toHaveBeenCalledWith("q1", false);
+    expect(w.vm.settled).toBe(true);
+    expect(w.vm.settledText).toMatch(/^Stopped after delivering/);
+    expect(w.vm.settledText).toMatch(/came back to your wallet/);
+  });
+
+  it("says when the mine doesn't show progress", async () => {
+    startedRedemption();
+    http.get.mockRejectedValue(new Error("404"));
+    const w = await open();
+    w.vm.amountTih = 2048;
+    await w.vm.redeem();
+    await settle();
+    expect(w.vm.progressUnavailable).toBe(true);
+    w.vm.stopPolling();
+  });
+
+  it("reopens a finished one with its summary", async () => {
+    historyEntry("paid", { amount: -4096 });
+    http.get.mockResolvedValue({
+      data: {
+        state: "completed",
+        amount_tih: 4096,
+        filled_tih: 4096,
+        pool_tih: [
+          { pool_url: POOL, worker_name: "me.rig", tih: 2048 },
+          {
+            pool_url: "stratum+ssl://b.example:1",
+            worker_name: "me.b",
+            tih: 2048,
+          },
+        ],
+      },
+    });
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    expect(w.vm.started).toBe(true);
+    expect(w.vm.settled).toBe(true);
+    expect(w.vm.showPoolTotals).toBe(true);
+    expect(w.vm.settledText).toMatch(/^Delivered .* to 2 pools\.$/);
+    expect(w.vm.detailRows.map((r: any) => r.label)).toContain("Finished");
+    expect(text()).toContain("Hashes by pool");
+  });
+
+  it("reopens a running one and polls it", async () => {
+    historyEntry("pending");
+    http.get.mockResolvedValue({
+      data: {
+        state: "active",
+        amount_tih: 4096,
+        filled_tih: 0,
+        waiting_for_rig: true,
+        start_in_s: 300,
+      },
+    });
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    expect(w.vm.rigWaitText).toMatch(/Waiting for a rig/);
+    w.vm.progress = { ...w.vm.progress, start_in_s: null };
+    expect(w.vm.rigWaitText).toMatch(/once one frees up/);
+    expect(w.vm.controlsUnsupported).toBe(false);
+    w.vm.progress = { ...w.vm.progress, can_stop: false };
+    expect(w.vm.controlsUnsupported).toBe(true);
+    w.vm.stopPolling();
+  });
+
+  it("ignores a quote that isn't in the history", async () => {
+    useUiStore().redeemPoolQuote = "missing";
+    const w = await open();
+    expect(w.vm.started).toBe(false);
+  });
+});
+
+describe("stop, pause and change pool", () => {
+  async function running(progress: any) {
+    wallet.store.invoiceHistory = [
+      {
+        type: "hashrate",
+        quote: "q1",
+        mint: MINT,
+        request: REQUEST,
+        amount: -4096,
+        status: "pending",
+        date: "2026-12-01 10:00",
+      },
+    ] as any;
+    http.get.mockResolvedValue({ data: progress });
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    w.vm.stopPolling();
+    return w;
+  }
+
+  const base = {
+    state: "active",
+    amount_tih: 4096,
+    filled_tih: 2048,
+    can_stop: true,
+    stop_charge_tih: 2048,
+    stop_change_tih: 2048,
+    floor_tih: 1024,
+  };
+
+  it("previews a stop, then stops with the wallet's stop key", async () => {
+    const w = await running(base);
+    expect(w.vm.stopNote).toBe("");
+    w.vm.confirmingStop = true;
+    expect(w.vm.stopNote).toMatch(/^Stopping now charges/);
+    expect(w.vm.canStopNow).toBe(true);
+    http.post.mockResolvedValueOnce({ data: { ...base, state: "settled" } });
+    await w.vm.act("stop");
+    expect(http.post.mock.calls[0][0]).toMatch(/\/stop$/);
+    expect(http.post.mock.calls[0][1]).toEqual({ stop_secret: "secret-abcd" });
+    expect(w.vm.confirmingStop).toBe(false);
+  });
+
+  it("explains why a stop isn't offered yet", async () => {
+    const w = await running({ ...base, stop_refusal: "floor" });
+    expect(w.vm.stopNote).toMatch(/You can stop once/);
+    expect(w.vm.canStopNow).toBe(false);
+    w.vm.progress = { ...w.vm.progress, paused: true };
+    expect(w.vm.stopNote).toMatch(/^You can stop once .* delivered\.$/);
+    w.vm.progress = { ...w.vm.progress, stop_change_tih: 0 };
+    expect(w.vm.stopNote).toMatch(/would return nothing/);
+  });
+
+  it("knows who paused it", async () => {
+    const w = await running({ ...base, paused: true, paused_by: "operator" });
+    expect(w.vm.paused).toBe(true);
+    expect(w.vm.pausedByOperator).toBe(true);
+    expect(w.vm.rateText).toBe("");
+  });
+
+  it("sends the new pool, worker, password and backups", async () => {
+    usePriceStore().hashuMaxFallbackPools = { [MINT]: 1 };
+    const settings = useSettingsStore();
+    settings.hashuWorkerPassword = " d=4096 ";
+    settings.hashuFallbackPools = [
+      {
+        poolId: "custom",
+        poolUrl: "stratum+ssl://b.example:1",
+        workerName: "me.b",
+      },
+      {
+        poolId: "custom",
+        poolUrl: "stratum+ssl://c.example:1",
+        workerName: "me.c",
+      },
+    ] as any;
+    const w = await running(base);
+    http.post.mockResolvedValueOnce({ data: base });
+    w.vm.changingPool = true;
+    await w.vm.act("pool");
+    expect(http.post.mock.calls[0][1]).toEqual({
+      stop_secret: "secret-abcd",
+      pool_url: POOL,
+      worker_name: "me.rig",
+      worker_password: "d=4096",
+      fallback_pools: [
+        { pool_url: "stratum+ssl://b.example:1", worker_name: "me.b" },
+      ],
+    });
+    expect(w.vm.changingPool).toBe(false);
+  });
+
+  it("shows the mine's answer when it refuses", async () => {
+    const w = await running(base);
+    http.post.mockRejectedValueOnce({
+      response: { data: { error: "too late" } },
+    });
+    await w.vm.act("pause");
+    expect(w.vm.actionError).toBe("The mine didn't accept that: too late");
+    expect(w.vm.actionBusy).toBe("");
+  });
+
+  it("clears everything when the sheet closes", async () => {
+    const w = await running(base);
+    w.vm.reset();
+    expect(w.vm.started).toBe(false);
+    expect(w.vm.quoteId).toBe("");
+    expect(useUiStore().redeemPoolQuote).toBe("");
+  });
+});
