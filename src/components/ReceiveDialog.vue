@@ -58,6 +58,32 @@
             </div>
           </div>
 
+          <!-- hashu.me: point a miner at a Hashpool mine, shares to this wallet -->
+          <div
+            v-if="activeIsHashpool"
+            class="action-row"
+            role="button"
+            tabindex="0"
+            data-testid="receive-mine-option"
+            @click="showMiner"
+            @keydown.enter.prevent="showMiner"
+            @keydown.space.prevent="showMiner"
+          >
+            <div class="row items-center no-wrap">
+              <div class="icon-circle">
+                <PickaxeIcon :size="24" />
+              </div>
+              <div class="col q-ml-md">
+                <div class="text-body1 text-weight-medium">
+                  {{ $t("ReceiveDialog.actions.mine.label") }}
+                </div>
+                <div class="text-caption text-grey-5">
+                  {{ $t("ReceiveDialog.actions.mine.caption") }}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Lightning Invoice Option -->
           <div
             v-if="canReceiveLightning"
@@ -137,7 +163,8 @@ import {
   Pickaxe as PickaxeIcon,
 } from "lucide-vue-next";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
-import { isShareUnit } from "src/js/hashpool";
+import { isHashpoolMintInfo, isShareUnit } from "src/js/hashpool";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { useNpubCashStore } from "src/stores/npubcash";
 import {
@@ -182,6 +209,13 @@ export default defineComponent({
     /** Hashpool mining shares (one unit per epoch), not vouchers or sats. */
     activeIsShares: function (): boolean {
       return isShareUnit(this.activeUnit);
+    },
+    /** The active mine is a Hashpool mine (issues shares, method ehash). */
+    activeIsHashpool: function (): boolean {
+      const mint = (this.mints as any[]).find(
+        (m) => m.url === this.activeMintUrl
+      );
+      return isHashpoolMintInfo(mint?.info);
     },
     ...mapState(useNpubCashStore, {
       npubCashEnabled: "enabled",
@@ -230,6 +264,12 @@ export default defineComponent({
   methods: {
     ...mapActions(useMintsStore, ["selectMintUrl"]),
     ...mapActions(useWalletStore, ["resetInvoiceData"]),
+    showMiner: function () {
+      this.showReceiveDialog = false;
+      const miner = useHashpoolMinerStore();
+      miner.dialogMint = this.activeMintUrl as string;
+      miner.showDialog = true;
+    },
     toggleReceiveEcashDrawer: function () {
       this.showReceiveDialog = false;
       this.showReceiveTokens = false;

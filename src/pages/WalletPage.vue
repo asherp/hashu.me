@@ -149,6 +149,7 @@
     <PayInvoiceDialog v-model="payInvoiceData.show" />
     <RedeemPoolDialog />
     <BuyHashesDialog />
+    <HashpoolMinerDialog />
 
     <!-- QR CODE SCANNER  -->
     <q-dialog v-model="camera.show" backdrop-filter="blur(2px) brightness(60%)">
@@ -238,6 +239,7 @@ import SendTokenDialog from "components/SendTokenDialog.vue";
 import PayInvoiceDialog from "components/PayInvoiceDialog.vue";
 import RedeemPoolDialog from "components/RedeemPoolDialog.vue";
 import BuyHashesDialog from "components/BuyHashesDialog.vue";
+import HashpoolMinerDialog from "components/HashpoolMinerDialog.vue";
 import InvoiceDetailDialog from "components/InvoiceDetailDialog.vue";
 import CreateInvoiceDialog from "components/CreateInvoiceDialog.vue";
 import SendDialog from "components/SendDialog.vue";
@@ -297,6 +299,7 @@ export default {
     PayInvoiceDialog,
     RedeemPoolDialog,
     BuyHashesDialog,
+    HashpoolMinerDialog,
     InvoiceDetailDialog,
     CreateInvoiceDialog,
     QrcodeReader,

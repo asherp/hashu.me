@@ -1221,6 +1221,24 @@ export default {
       },
     },
   },
+  HashpoolMinerDialog: {
+    title: "Mine to this wallet",
+    intro:
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares and turns paid epochs into sats.",
+    host: "Stratum host",
+    port: "Port",
+    user: "Username",
+    password: "Password",
+    copy: "Copy {what}",
+    worker: "Worker name",
+    worker_hint: "Tells your miners apart. Shares go to the same wallet.",
+    same_words:
+      "The username comes from your seed words, the same way the Hashpool wallet makes it, so the same words find these shares in either wallet.",
+    collect: "Collect shares",
+    collected: "Collected {amount}.",
+    nothing_new: "No new shares yet.",
+    converted: "Turned paid epochs into {amount}.",
+  },
   BuyHashesDialog: {
     title: "Buy hashes",
     intro:
@@ -1468,6 +1486,10 @@ export default {
         buy_label: "Buy with Lightning",
         error_no_mints:
           "You need to connect to a mine to receive via Lightning",
+      },
+      mine: {
+        label: "Mine to this wallet",
+        caption: "Point a miner here and earn shares",
       },
     },
   },

@@ -1,0 +1,201 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+
+const WORDS =
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const MINT = "https://mint.hashpool.dev";
+const PAID = "hash_ab_1883183636917218";
+const OPEN = "hash_ab_1883276439067173";
+
+const minted: any[] = [];
+const msatWallet = {
+  loadMint: vi.fn(async () => {}),
+  keysetId: "msat1",
+  keyChain: {
+    getKeyset: () => ({
+      toMintKeys: () => ({ id: "msat1", unit: "msat", keys: {} }),
+    }),
+  },
+};
+const shareWallet = {
+  mintProofs: vi.fn(async (_m: string, amount: number, q: any) => {
+    const p = { id: "ks-open", amount, secret: `s-${q.quote}`, C: "c" };
+    minted.push(p);
+    return [p];
+  }),
+};
+const wallet = {
+  mnemonic: WORDS,
+  mintWallet: vi.fn(async (_u: string, unit: string) =>
+    unit === "msat" ? msatWallet : shareWallet
+  ),
+};
+let held: any[] = [];
+const proofs = {
+  addProofs: vi.fn(async () => {}),
+  removeProofs: vi.fn(async () => {}),
+  setReserved: vi.fn(async () => {}),
+};
+const epochs = [
+  {
+    unit: PAID,
+    number: 12,
+    issued_total: 73562,
+    spent_total: 2782,
+    pot_sats: 1082,
+    paid_msat: 40919,
+    settled_at: 1796032370,
+  },
+  {
+    unit: OPEN,
+    number: 13,
+    issued_total: null,
+    spent_total: null,
+    pot_sats: null,
+    paid_msat: null,
+    settled_at: null,
+  },
+];
+
+vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+vi.mock("src/stores/proofs", () => ({ useProofsStore: () => proofs }));
+vi.mock("src/stores/mints", () => ({
+  useMintsStore: () => ({
+    mints: [
+      {
+        url: MINT,
+        info: {
+          pubkey:
+            "02c59d8f6bef159d6fc2efa6a75249d267fb5135162e2727db973cfc818e6ca60d",
+          nuts: { 4: { methods: [{ method: "ehash", unit: OPEN }] } },
+        },
+        keysets: [
+          { id: "ks-paid", unit: PAID, active: true },
+          { id: "ks-open", unit: OPEN, active: true },
+          { id: "msat1", unit: "msat", active: true },
+        ],
+      },
+    ],
+    mintUnitProofs: (_m: any, unit: string) =>
+      held.filter((p) => p.unit === unit),
+  }),
+}));
+vi.mock("src/stores/hashpool", () => ({
+  useHashpoolStore: () => ({
+    refresh: vi.fn(async () => {}),
+    isHashpoolMint: () => true,
+    epoch: (_u: string, unit: string) => epochs.find((e) => e.unit === unit),
+  }),
+}));
+vi.mock("src/stores/epochs", () => ({
+  useEpochsStore: () => ({
+    outputsFor: vi.fn(async (_k: any, amount: number) => ({
+      outputs: [
+        {
+          blindedMessage: { id: "msat1", amount, B_: "b" },
+          toProof: (s: any) => ({ id: "msat1", amount, secret: "o", C: s.C_ }),
+        },
+      ],
+    })),
+    toProofs: (outputs: any[], sigs: any[]) =>
+      outputs.map((o, i) => o.toProof(sigs[i])),
+  }),
+}));
+
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { payoutMsat } from "src/js/hashpool-miner";
+
+describe("hashpool miner store", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+    minted.length = 0;
+    held = [];
+  });
+
+  it("collects every credited quote with the wallet's key", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            quotes: [
+              { quote: "q1", unit: OPEN, state: "PAID", amount: 4 },
+              { quote: "q2", unit: OPEN, state: "PAID", amount: 8 },
+            ],
+          })
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const s = useHashpoolMinerStore();
+    const r = await s.collect(MINT);
+    expect(r).toEqual({ minted: 12, quotes: 2, failed: 0 });
+    const [method, amount, quote, config, output] =
+      shareWallet.mintProofs.mock.calls[0];
+    expect(method).toBe("ehash");
+    expect(amount).toBe(4);
+    expect(quote).toEqual({ quote: "q1" });
+    expect(config.privkey).toMatch(/^[0-9a-f]{64}$/);
+    expect(output).toEqual({ type: "deterministic", counter: 0 });
+    expect(proofs.addProofs).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("swaps a paid epoch's shares for msat at the formula's amount", async () => {
+    held = [
+      { unit: PAID, id: "ks-paid", amount: 4096, secret: "a", C: "c" },
+      { unit: PAID, id: "ks-paid", amount: 3268, secret: "b", C: "c" },
+      { unit: OPEN, id: "ks-open", amount: 1800, secret: "o", C: "c" },
+    ];
+    let sent: any;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: any) => {
+        sent = JSON.parse(init.body);
+        return new Response(JSON.stringify({ signatures: [{ C_: "sig" }] }));
+      })
+    );
+    const s = useHashpoolMinerStore();
+    const r = await s.convertPaid(MINT);
+    const want = payoutMsat(epochs[0] as any, 7364);
+    expect(r).toEqual({ msat: want, epochs: 1, failed: 0 });
+    expect(sent.inputs.map((p: any) => p.secret)).toEqual(["a", "b"]);
+    expect(sent.outputs[0].amount).toBe(want);
+    expect(proofs.removeProofs).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("retries once with the counters a lost race reports", async () => {
+    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
+    const bodies: any[] = [];
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: any) => {
+        bodies.push(JSON.parse(init.body));
+        if (n++ === 0) {
+          return new Response(
+            JSON.stringify({
+              code: 11020,
+              detail: "moved",
+              spent_total: "3000",
+              paid_sats: "44000",
+            }),
+            { status: 400 }
+          );
+        }
+        return new Response(JSON.stringify({ signatures: [{ C_: "sig" }] }));
+      })
+    );
+    const s = useHashpoolMinerStore();
+    await s.convertPaid(MINT);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].outputs[0].amount).toBe(
+      payoutMsat(
+        { ...(epochs[0] as any), spent_total: 3000, paid_msat: 44000 },
+        100
+      )
+    );
+    expect(proofs.setReserved).toHaveBeenCalledWith(held, false);
+    vi.unstubAllGlobals();
+  });
+});
