@@ -102,14 +102,14 @@
           <q-tooltip>{{ $t("PoolAccounts.sent_tooltip") }}</q-tooltip>
         </div>
         <div
-          v-if="stats?.windowTih"
+          v-if="stats?.counted"
           class="currency-unit-badge"
-          data-testid="pool-account-window"
+          data-testid="pool-account-counted"
         >
           <span class="currency-unit-text">
-            {{ $t("PoolAccounts.window") }} {{ tih(stats.windowTih) }}
+            {{ $t("PoolAccounts.counted") }} {{ tih(stats.counted.tih) }}
           </span>
-          <q-tooltip>{{ $t("PoolAccounts.window_tooltip") }}</q-tooltip>
+          <q-tooltip>{{ countedTooltip }}</q-tooltip>
         </div>
       </div>
       <div v-if="stats" class="row q-gutter-x-sm">
@@ -281,6 +281,20 @@ export default defineComponent({
         this.account,
         this.stats?.username
       ).reduce((s, r) => s + r.tih, 0);
+    },
+    /** What the pool's count covers, e.g. "worker hashu, TIDES window". */
+    countedTooltip(): string {
+      const c = this.stats?.counted;
+      if (!c) return "";
+      return this.$t(`PoolAccounts.counted_tooltip.${c.window}`, {
+        who:
+          c.scope === "worker"
+            ? this.$t("PoolAccounts.counted_worker", {
+                worker: this.account.worker,
+              })
+            : this.$t("PoolAccounts.counted_account"),
+        n: c.days ?? 0,
+      });
     },
     redeemRate(): number | null {
       return workerHashrate(this.stats, this.account.worker);

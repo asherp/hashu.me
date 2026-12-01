@@ -1084,9 +1084,16 @@ export default {
     sent: "Sent",
     sent_tooltip:
       "TiH your redemptions sent to this pool, as the mines counted it.",
-    window: "Pool counts",
-    window_tooltip:
-      "TiH the pool counts for this address in its payout window (OCEAN: the TIDES window, all workers). 1 TiH = 256 difficulty-1 shares.",
+    counted: "Pool counted",
+    counted_worker: "worker {worker}",
+    counted_account: "all workers",
+    counted_tooltip: {
+      tides:
+        "Shares OCEAN counts for {who} in its TIDES payout window, as TiH (1 TiH = 256 difficulty-1 shares).",
+      "24h":
+        "Shares public-pool counted for {who} in the last 24 hours, as TiH (1 TiH = 256 difficulty-1 shares).",
+      days: "Shares Braiins counted for {who} over the last {n} days, as TiH (1 TiH = 256 difficulty-1 shares).",
+    },
     worker_tooltip: "Hashrate the pool sees on worker {worker} now.",
     rate_tooltip: "Hashrate the pool sees on all workers, last 5 minutes.",
     workers: "{n} worker | {n} workers",

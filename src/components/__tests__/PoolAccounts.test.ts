@@ -55,6 +55,10 @@ function oceanFetch() {
       });
     if (url.includes("/earnpay/"))
       return json({ result: { earnings: [{ satoshis_net_earned: 42 }] } });
+    if (url.includes(`/statsnap/${ADDR}.hashu`))
+      return json({ result: { shares_in_tides: "768000" } });
+    if (url.includes("/api/client/") && url.endsWith("/hashu"))
+      return json({ chartData: [{ data: (25600 * 2 ** 32) / 600 }] });
     if (url.includes("/statsnap/"))
       return json({ result: { shares_in_tides: "2560" } });
     if (url.includes("/api/client/"))
@@ -167,8 +171,8 @@ describe("pool cards", () => {
     expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
       "3,024"
     );
-    expect(card.find('[data-testid="pool-account-window"]').text()).toContain(
-      "10"
+    expect(card.find('[data-testid="pool-account-counted"]').text()).toContain(
+      "3,000"
     );
     expect(card.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
       true
@@ -179,6 +183,9 @@ describe("pool cards", () => {
     expect(card.find('[data-testid="pool-account-last-share"]').exists()).toBe(
       true
     );
+    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    expect(vm.countedTooltip).toContain("worker hashu");
+    expect(vm.countedTooltip).toContain("TIDES");
     // the summary lists every pool the redemptions reached
     const rows = wrapper.findAll('[data-testid="pool-sent-row"]');
     expect(rows).toHaveLength(1);
@@ -201,6 +208,9 @@ describe("pool cards", () => {
     wrapper = await mountApp(PoolAccountsSection);
     await settle(6);
     const cards = wrapper.findAll('[data-testid="pool-account-card"]');
+    expect(
+      cards[0].find('[data-testid="pool-account-counted"]').text()
+    ).toContain("100");
     expect(cards[0].find('[data-testid="pool-account-best"]').text()).toContain(
       "5K"
     );
@@ -225,6 +235,17 @@ describe("pool cards", () => {
     expect(wrapper.find('[data-testid="pool-account-who"]').text()).toBe(
       "Braiins account"
     );
+    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    expect(vm.countedTooltip).toBe("");
+    usePoolAccountsStore().byId[vm.account.id] = {
+      stats: {
+        hashrate: 0,
+        workers: [],
+        counted: { tih: 1, scope: "account", window: "days", days: 3 },
+      },
+    };
+    await settle();
+    expect(vm.countedTooltip).toContain("all workers over the last 3 days");
   });
 
   it("shows an empty state for an address the pool hasn't seen", async () => {

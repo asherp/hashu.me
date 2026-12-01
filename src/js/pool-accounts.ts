@@ -50,15 +50,31 @@ export type PoolStats = {
   earnedSats?: number;
   /** Sats the pool holds for the user, not yet paid out. */
   balanceSats?: number;
-  /** TiH the pool counts for the whole account in its payout window
-   * (OCEAN: shares in the TIDES window, 1 TiH = 256 diff-1 shares). */
-  windowTih?: number;
+  /** TiH the pool itself counted, from its difficulty-1 share counts
+   * (1 TiH = 256 shares). */
+  counted?: PoolCount;
   /** Solo pools: best share difficulty. */
   bestDifficulty?: number;
   /** Account name at the pool (Braiins). */
   username?: string;
   /** The pool has no record of this address yet. */
   empty?: boolean;
+};
+
+/**
+ * What a pool's own share count covers. Pools count work in
+ * difficulty-1 shares of 2^32 hashes, so 1 TiH = 256 shares.
+ * - OCEAN: shares in the TIDES payout window, per worker.
+ * - public-pool: shares in the last 24 hours, per worker.
+ * - Braiins: shares per day for the whole account.
+ */
+export type PoolCount = {
+  tih: number;
+  /** "worker" when the count is for the highlighted worker only. */
+  scope: "worker" | "account";
+  window: "tides" | "24h" | "days";
+  /** For window "days": how many days the pool returned. */
+  days?: number;
 };
 
 type Fetch = typeof fetch;
@@ -199,20 +215,39 @@ async function getJson(
   }
 }
 
-/** OCEAN: hashrate per worker, sats earned over 30 days, next-block estimate. */
+/**
+ * OCEAN: hashrate per worker, sats earned over 30 days, and the shares in
+ * the TIDES window, for the worker when given (statsnap/<addr>.<worker>),
+ * else for the whole address.
+ */
 export async function fetchOcean(
   address: string,
+  worker = "",
   fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
   const a = encodeURIComponent(address);
-  const [rate, full, earn, snap] = await Promise.all([
+  const w = worker ? `${a}.${encodeURIComponent(worker)}` : "";
+  const [rate, full, earn, snap, workerSnap] = await Promise.all([
     getJson(fetchFn, `${OCEAN_API}/user_hashrate/${a}`),
     getJson(fetchFn, `${OCEAN_API}/user_hashrate_full/${a}`),
     getJson(fetchFn, `${OCEAN_API}/earnpay/${a}`),
     getJson(fetchFn, `${OCEAN_API}/statsnap/${a}`),
+    w ? getJson(fetchFn, `${OCEAN_API}/statsnap/${w}`) : null,
   ]);
-  const windowShares = num(snap?.result?.shares_in_tides);
-  const windowTih = windowShares > 0 ? sharesToTih(windowShares) : undefined;
+  // OCEAN answers {"error": "..."} for a worker or address it doesn't know.
+  const counted: PoolCount | undefined = workerSnap?.result
+    ? {
+        tih: sharesToTih(num(workerSnap.result.shares_in_tides)),
+        scope: "worker",
+        window: "tides",
+      }
+    : snap?.result && num(snap.result.shares_in_tides) > 0
+    ? {
+        tih: sharesToTih(num(snap.result.shares_in_tides)),
+        scope: "account",
+        window: "tides",
+      }
+    : undefined;
   const earnings: any[] = Array.isArray(earn?.result?.earnings)
     ? earn.result.earnings
     : [];
@@ -226,8 +261,8 @@ export async function fetchOcean(
       hashrate: 0,
       workers: [],
       earnedSats,
-      windowTih,
-      empty: earnedSats === 0 && !windowTih,
+      counted,
+      empty: earnedSats === 0 && !counted?.tih,
     };
   }
   const workersObj = full?.result?.workers ?? {};
@@ -244,19 +279,39 @@ export async function fetchOcean(
     workers,
     lastShare: num(rate.result.lastest_share_ts) || undefined,
     earnedSats,
-    windowTih,
+    counted,
   };
 }
 
-/** public-pool: live workers by name (sessions summed) and best difficulty. */
+/**
+ * public-pool: live workers by name (sessions summed), best difficulty,
+ * and the worker's shares over the last 24 hours. Its chart gives each
+ * 10-minute bucket as shares × 2^32 / 600 (H/s), so the shares come back
+ * exactly: TiH = Σ data × 600 / 2^40.
+ */
 export async function fetchPublicPool(
   address: string,
+  worker = "",
   fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
-  const body = await getJson(
-    fetchFn,
-    `${PUBLIC_POOL_API}/client/${encodeURIComponent(address)}`
-  );
+  const a = encodeURIComponent(address);
+  const [body, group] = await Promise.all([
+    getJson(fetchFn, `${PUBLIC_POOL_API}/client/${a}`),
+    worker
+      ? getJson(
+          fetchFn,
+          `${PUBLIC_POOL_API}/client/${a}/${encodeURIComponent(worker)}`
+        ).catch(() => null)
+      : null,
+  ]);
+  const chart: any[] = Array.isArray(group?.chartData) ? group.chartData : [];
+  const counted: PoolCount | undefined = group
+    ? {
+        tih: chart.reduce((s, c) => s + (num(c?.data) * 600) / 2 ** 40, 0),
+        scope: "worker",
+        window: "24h",
+      }
+    : undefined;
   const byName = new Map<string, PoolWorker>();
   for (const s of Array.isArray(body?.workers) ? body.workers : []) {
     const name = String(s?.name ?? "");
@@ -275,20 +330,38 @@ export async function fetchPublicPool(
     workers,
     lastShare: lastShare || undefined,
     bestDifficulty: num(body?.bestDifficulty) || undefined,
+    counted,
     empty: workers.length === 0 && !body?.bestDifficulty,
   };
 }
 
-/** Braiins: profile (hashrate, balance, today's reward) and workers. */
+/**
+ * Braiins: profile (hashrate, balance, today's reward), workers, and the
+ * account's shares per day (hash_rate_daily total_shares), summed.
+ */
 export async function fetchBraiins(
   token: string,
   fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
   const headers = { "Pool-Auth-Token": token.trim() };
-  const [profile, workersBody] = await Promise.all([
+  const [profile, workersBody, daily] = await Promise.all([
     getJson(fetchFn, `${BRAIINS_API}/accounts/profile/json/btc/`, headers),
     getJson(fetchFn, `${BRAIINS_API}/accounts/workers/json/btc/`, headers),
+    getJson(
+      fetchFn,
+      `${BRAIINS_API}/accounts/hash_rate_daily/json/btc`,
+      headers
+    ).catch(() => null),
   ]);
+  const days: any[] = Array.isArray(daily?.btc) ? daily.btc : [];
+  const counted: PoolCount | undefined = days.length
+    ? {
+        tih: sharesToTih(days.reduce((s, d) => s + num(d?.total_shares), 0)),
+        scope: "account",
+        window: "days",
+        days: days.length,
+      }
+    : undefined;
   const p = profile?.btc;
   if (!p) throw new PoolApiError("format");
   const unit = p.hash_rate_unit;
@@ -310,6 +383,7 @@ export async function fetchBraiins(
     lastShare: lastShare || undefined,
     earnedSats: btcToSats(p.today_reward),
     balanceSats: btcToSats(p.current_balance),
+    counted,
     username: profile?.username,
   };
 }
@@ -320,9 +394,9 @@ export function fetchPoolStats(
 ): Promise<PoolStats> {
   switch (a.provider) {
     case "ocean":
-      return fetchOcean(a.address ?? "", fetchFn);
+      return fetchOcean(a.address ?? "", a.worker ?? "", fetchFn);
     case "public-pool":
-      return fetchPublicPool(a.address ?? "", fetchFn);
+      return fetchPublicPool(a.address ?? "", a.worker ?? "", fetchFn);
     default:
       return fetchBraiins(a.token ?? "", fetchFn);
   }

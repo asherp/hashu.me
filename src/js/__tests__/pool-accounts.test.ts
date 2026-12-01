@@ -154,14 +154,16 @@ describe("OCEAN", () => {
             ],
           },
         }),
+      [`/statsnap/${ADDR}.hashu`]: () =>
+        json({ result: { snap_type: "worker", shares_in_tides: "1024" } }),
       "/statsnap/": () => json({ result: { shares_in_tides: "2560" } }),
     });
-    const s = await fetchOcean(ADDR, f);
+    const s = await fetchOcean(ADDR, "hashu", f);
     expect(s.hashrate).toBe(2000);
     expect(s.hashrate24h).toBe(1500);
     expect(s.workers.map((w) => w.name)).toEqual(["hashu", "rig"]);
     expect(s.earnedSats).toBe(42);
-    expect(s.windowTih).toBe(10);
+    expect(s.counted).toEqual({ tih: 4, scope: "worker", window: "tides" });
     expect(s.lastShare).toBe(1796144498);
     expect(workerHashrate(s, "HASHU")).toBe(1500);
     expect(workerHashrate(s, "other")).toBeNull();
@@ -178,8 +180,9 @@ describe("OCEAN", () => {
       "/earnpay/": () => json({ error: "Invalid request" }),
       "/statsnap/": () => json({ error: "No such user/worker" }),
     });
-    const s = await fetchOcean(ADDR, f);
+    const s = await fetchOcean(ADDR, "hashu", f);
     expect(s).toMatchObject({ hashrate: 0, workers: [], empty: true });
+    expect(s.counted).toBeUndefined();
   });
 
   it("keeps past earnings when no worker is live", async () => {
@@ -190,8 +193,21 @@ describe("OCEAN", () => {
         json({ result: { earnings: [{ satoshis_net_earned: 5 }] } }),
       "/statsnap/": () => json({ result: { shares_in_tides: "0" } }),
     });
-    const s = await fetchOcean(ADDR, f);
+    const s = await fetchOcean(ADDR, "", f);
     expect(s.earnedSats).toBe(5);
+    expect(s.empty).toBe(false);
+  });
+
+  it("counts the whole address when the worker is unknown", async () => {
+    const f = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () => json({ error: "x" }),
+      [`/statsnap/${ADDR}.gone`]: () => json({ error: "No such user/worker" }),
+      "/statsnap/": () => json({ result: { shares_in_tides: "512" } }),
+    });
+    const s = await fetchOcean(ADDR, "gone", f);
+    expect(s.counted).toEqual({ tih: 2, scope: "account", window: "tides" });
     expect(s.empty).toBe(false);
   });
 });
@@ -210,7 +226,7 @@ describe("public-pool", () => {
           ],
         }),
     });
-    const s = await fetchPublicPool(ADDR, f);
+    const s = await fetchPublicPool(ADDR, "", f);
     expect(s.hashrate).toBe(550);
     expect(s.workers).toEqual([
       { name: "bitaxe", hashrate: 400 },
@@ -229,7 +245,32 @@ describe("public-pool", () => {
 
   it("is empty for an address it hasn't seen", async () => {
     const f = routes({ "/api/client/": () => json({ workers: [] }) });
-    expect((await fetchPublicPool(ADDR, f)).empty).toBe(true);
+    expect((await fetchPublicPool(ADDR, "", f)).empty).toBe(true);
+  });
+
+  it("turns the worker's 24 h chart back into shares", async () => {
+    // Each bucket is shares × 2^32 / 600: 2560 and 1536 shares = 16 TiH.
+    const bucket = (shares: number) => ({
+      label: "t",
+      data: (shares * 2 ** 32) / 600,
+    });
+    const f = routes({
+      [`/api/client/${ADDR}/hashu`]: () =>
+        json({ name: "hashu", chartData: [bucket(2560), bucket(1536)] }),
+      "/api/client/": () => json({ workers: [] }),
+    });
+    const s = await fetchPublicPool(ADDR, "hashu", f);
+    expect(s.counted?.scope).toBe("worker");
+    expect(s.counted?.window).toBe("24h");
+    expect(s.counted?.tih).toBeCloseTo(16, 9);
+  });
+
+  it("leaves the count out when the worker chart fails", async () => {
+    const f = routes({
+      [`/api/client/${ADDR}/hashu`]: () => new Response("x", { status: 500 }),
+      "/api/client/": () => json({ workers: [] }),
+    });
+    expect((await fetchPublicPool(ADDR, "hashu", f)).counted).toBeUndefined();
   });
 });
 
@@ -261,8 +302,21 @@ describe("Braiins", () => {
     const f = routes({
       "/accounts/profile/": () => json(profile),
       "/accounts/workers/": () => json(workers),
+      "/accounts/hash_rate_daily/": () =>
+        json({
+          btc: [
+            { date: 1, hash_rate_unit: "Gh/s", total_shares: 21600000 },
+            { date: 2, hash_rate_unit: "Gh/s", total_shares: 21200000 },
+          ],
+        }),
     });
     const s = await fetchBraiins(" tok-123456 ", f);
+    expect(s.counted).toEqual({
+      tih: 42800000 / 256,
+      scope: "account",
+      window: "days",
+      days: 2,
+    });
     expect(f.mock.calls[0][1]).toEqual({
       headers: { "Pool-Auth-Token": "tok-123456" },
     });
