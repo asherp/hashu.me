@@ -16,7 +16,7 @@ test("removing an inactive mint preserves the active mint", async ({
   await wallet.addMint(MINT_C_URL);
   await expect(wallet.mintCard(MINT_C_URL)).toHaveClass(/q-item--active/);
   await wallet.removeMint(MINT_B_URL);
-  await wallet.home("Mines");
+  await wallet.home("Accounts");
   await expect(wallet.mintCard(MINT_B_URL)).toHaveCount(0);
   // UI-001 (fixed): removing an inactive mint used to reset to the first.
   await expect(wallet.mintCard(MINT_C_URL)).toHaveClass(/q-item--active/);

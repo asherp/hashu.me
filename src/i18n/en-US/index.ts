@@ -720,7 +720,7 @@ export default {
         label: "Redemptions",
       },
       mints: {
-        label: "Mines",
+        label: "Accounts",
       },
     },
     install: {
@@ -1007,7 +1007,7 @@ export default {
     restore_mints: {
       label: "Restore Mines",
       caption:
-        'Select the mine to restore. You can add more mines in the main screen under "Mines" and restore them here.',
+        'Select the mine to restore. You can add more mines in the main screen under "Accounts" and restore them here.',
     },
     actions: {
       paste: {
@@ -1070,6 +1070,11 @@ export default {
     },
   },
   MintSettings: {
+    groups: {
+      mines: "Mines",
+      pools: "Pools",
+      mints: "Mints",
+    },
     shares_tooltip: "Ehash, all epochs together. Tap the card for each epoch.",
     redeem: {
       label: "Redeem",

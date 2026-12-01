@@ -7,7 +7,7 @@ export class WalletUi extends WalletPage {
     super(page);
   }
 
-  async home(tab?: "Mines" | "History") {
+  async home(tab?: "Accounts" | "History") {
     await this.page.goto("/");
     await expect(this.page.getByTestId("wallet-send")).toBeVisible();
     if (tab)
@@ -26,7 +26,7 @@ export class WalletUi extends WalletPage {
   }
 
   async addMint(url: string, nickname = "", confirm = true) {
-    await this.home("Mines");
+    await this.home("Accounts");
     await this.page.getByTestId("add-mint-url").fill(url);
     await this.page.getByTestId("add-mint-nickname").fill(nickname);
     await this.page
@@ -43,13 +43,13 @@ export class WalletUi extends WalletPage {
   }
 
   async activateMint(url: string) {
-    await this.home("Mines");
+    await this.home("Accounts");
     await this.mintCard(url).click();
     await expect(this.mintCard(url)).toHaveClass(/q-item--active/);
   }
 
   async details(url: string) {
-    await this.home("Mines");
+    await this.home("Accounts");
     await this.mintCard(url).getByTestId("mint-details").click();
     await expect(this.page).toHaveURL(/mintdetails/);
   }

@@ -13,246 +13,261 @@
       <q-list padding>
         <!-- <q-item-label header>Your mints</q-item-label> -->
         <!-- MINT CARDS -->
-        <div v-for="mint in mints" :key="mint.url" class="q-px-md">
-          <q-item
-            data-testid="mint-card"
-            :active="mint.url == activeMintUrl"
-            active-class="text-weight-bold text-primary"
-            clickable
-            @click="onCardClick(mint)"
-            class="mint-card q-mb-md cursor-pointer"
-            :style="{
-              'border-radius': '10px',
-              border:
-                mint.url == activeMintUrl
-                  ? '1px solid var(--q-primary) !important'
-                  : '1px solid rgba(128, 128, 128, 0.2) !important',
-              padding: '0px',
-              position: 'relative',
-            }"
-            :loading="mint.url == activatingMintUrl"
+        <!-- hashu.me: the Accounts tab groups cards as Mines (Hashu, sell
+             hash vouchers), Pools (Hashpool, pay ehash) and Mints (plain
+             Cashu mints); a group with no cards is left out -->
+        <template v-for="group in mintGroups" :key="group.key">
+          <div
+            class="mint-group-header text-overline text-grey-6 q-px-md q-pb-xs"
+            :data-testid="`mint-group-${group.key}`"
           >
-            <!-- hourglass spinner if mint is being activated -->
-            <transition
-              appear
-              enter-active-class="animated fadeIn"
-              leave-active-class="animated fadeOut"
-              name="fade"
+            {{ $t(`MintSettings.groups.${group.key}`) }}
+          </div>
+          <div v-for="mint in group.mints" :key="mint.url" class="q-px-md">
+            <q-item
+              data-testid="mint-card"
+              :active="mint.url == activeMintUrl"
+              active-class="text-weight-bold text-primary"
+              clickable
+              @click="onCardClick(mint)"
+              class="mint-card q-mb-md cursor-pointer"
+              :style="{
+                'border-radius': '10px',
+                border:
+                  mint.url == activeMintUrl
+                    ? '1px solid var(--q-primary) !important'
+                    : '1px solid rgba(128, 128, 128, 0.2) !important',
+                padding: '0px',
+                position: 'relative',
+              }"
+              :loading="mint.url == activatingMintUrl"
             >
-              <q-spinner
-                v-if="mint.url == activatingMintUrl"
-                color="white"
-                size="1.3rem"
-                class="mint-loading-spinner"
-              />
-            </transition>
-            <transition
-              appear
-              enter-active-class="animated fadeIn"
-              leave-active-class="animated fadeOut"
-              name="fade"
-            >
-              <div
-                v-if="mint.url != activatingMintUrl && mint.errored"
-                class="error-badge"
+              <!-- hourglass spinner if mint is being activated -->
+              <transition
+                appear
+                enter-active-class="animated fadeIn"
+                leave-active-class="animated fadeOut"
+                name="fade"
               >
-                <q-badge
-                  color="red"
-                  outline
-                  class="q-mr-xs q-mt-sm text-weight-bold"
+                <q-spinner
+                  v-if="mint.url == activatingMintUrl"
+                  color="white"
+                  size="1.3rem"
+                  class="mint-loading-spinner"
+                />
+              </transition>
+              <transition
+                appear
+                enter-active-class="animated fadeIn"
+                leave-active-class="animated fadeOut"
+                name="fade"
+              >
+                <div
+                  v-if="mint.url != activatingMintUrl && mint.errored"
+                  class="error-badge"
                 >
-                  {{ $t("MintSettings.error_badge") }}
-                  <q-icon name="error" class="q-ml-xs" size="xs" />
-                </q-badge>
-              </div>
-            </transition>
+                  <q-badge
+                    color="red"
+                    outline
+                    class="q-mr-xs q-mt-sm text-weight-bold"
+                  >
+                    {{ $t("MintSettings.error_badge") }}
+                    <q-icon name="error" class="q-ml-xs" size="xs" />
+                  </q-badge>
+                </div>
+              </transition>
 
-            <!-- Top right more_vert icon -->
-            <!-- A 48px button, not a bare 21px icon: near misses used to land
+              <!-- Top right more_vert icon -->
+              <!-- A 48px button, not a bare 21px icon: near misses used to land
                  on the card, which activates the mint / toggles epochs. -->
-            <div class="more-vert-icon">
-              <q-btn
-                flat
-                round
-                icon="more_vert"
-                data-testid="mint-details"
-                aria-label="Mint details"
-                color="white"
-                class="more-vert-btn"
-                @click.stop="showMintInfo(mint)"
-                @mousedown.stop
-                @touchstart.stop
-                @keydown.enter.stop
-              />
-            </div>
-            <div class="full-width" style="position: relative">
-              <div class="row items-center q-pa-md" style="padding-right: 48px">
-                <div class="col">
-                  <div class="row items-center">
-                    <MintInfoContainer
-                      :iconUrl="getMintIconUrl(mint)"
-                      :name="mint.nickname || mint.info?.name"
-                      :url="mint.url"
+              <div class="more-vert-icon">
+                <q-btn
+                  flat
+                  round
+                  icon="more_vert"
+                  data-testid="mint-details"
+                  aria-label="Mint details"
+                  color="white"
+                  class="more-vert-btn"
+                  @click.stop="showMintInfo(mint)"
+                  @mousedown.stop
+                  @touchstart.stop
+                  @keydown.enter.stop
+                />
+              </div>
+              <div class="full-width" style="position: relative">
+                <div
+                  class="row items-center q-pa-md"
+                  style="padding-right: 48px"
+                >
+                  <div class="col">
+                    <div class="row items-center">
+                      <MintInfoContainer
+                        :iconUrl="getMintIconUrl(mint)"
+                        :name="mint.nickname || mint.info?.name"
+                        :url="mint.url"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  class="row items-center justify-between q-pb-md q-pl-lg q-pr-md"
+                >
+                  <div class="col-12 col-sm">
+                    <!-- Currency units with regular text styling -->
+                    <div class="row q-gutter-x-sm">
+                      <div
+                        v-for="chip in balanceChips(mint)"
+                        :key="chip.key"
+                        class="currency-unit-badge"
+                        :data-testid="`mint-balance-${chip.key}`"
+                      >
+                        <span class="currency-unit-text">
+                          {{ chip.text }}
+                        </span>
+                        <q-tooltip v-if="chip.tooltip">
+                          {{ chip.tooltip }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintHashrate(mint.url) !== null"
+                        class="currency-unit-badge"
+                        data-testid="mint-hashrate"
+                      >
+                        <span class="currency-unit-text">
+                          <PickaxeIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{
+                            formatHashrate(
+                              mintHashrate(mint.url),
+                              hashuUnit,
+                              $i18n.locale
+                            )
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.hashrate_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintHashprice(mint.url)"
+                        class="currency-unit-badge"
+                        data-testid="mint-hashprice"
+                      >
+                        <span class="currency-unit-text">
+                          <TagIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+                            mintHashprice(mint.url)
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.price_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                      <div
+                        v-if="mintEta(mint).kind === 'eta'"
+                        class="currency-unit-badge"
+                        data-testid="mint-redeem-eta"
+                      >
+                        <span class="currency-unit-text">
+                          <TimerIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ $t("MintSettings.eta_label") }}
+                          {{
+                            hideBalance
+                              ? "****"
+                              : formatDuration(mintEta(mint).seconds)
+                          }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.eta_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- hashu.me: below the chips on a phone, beside them wider -->
+                  <div
+                    v-if="messageTargetFor(mint) || canRedeemAt(mint)"
+                    class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
+                  >
+                    <q-btn
+                      v-if="messageTargetFor(mint)"
+                      rounded
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      class="q-px-sm q-mr-sm"
+                      data-testid="mint-message"
+                      @click.stop="openMessages(mint)"
+                    >
+                      <MessageCircleIcon :size="18" class="q-mr-xs" />
+                      <span>{{ $t("MintSettings.message.label") }}</span>
+                      <q-badge
+                        v-if="messageUnread(mint)"
+                        floating
+                        rounded
+                        color="primary"
+                        text-color="black"
+                        data-testid="mint-message-unread"
+                        >{{ messageUnread(mint) }}</q-badge
+                      >
+                      <q-tooltip>{{
+                        $t("MintSettings.message.tooltip")
+                      }}</q-tooltip>
+                    </q-btn>
+                    <q-btn
+                      v-if="canRedeemAt(mint)"
+                      rounded
+                      outline
+                      dense
+                      no-caps
+                      color="primary"
+                      class="q-px-sm q-mr-sm"
+                      data-testid="mint-redeem"
+                      @click.stop="redeemAt(mint)"
+                    >
+                      <PickaxeIcon :size="18" class="q-mr-xs" />
+                      <span>{{ $t("MintSettings.redeem.label") }}</span>
+                      <q-tooltip>{{
+                        $t("MintSettings.redeem.tooltip")
+                      }}</q-tooltip>
+                    </q-btn>
+                  </div>
+                </div>
+                <!-- hashu.me: the mint's vouchers by difficulty epoch; a
+                   click on the card opens and closes them -->
+                <template v-if="hasEpochs(mint)">
+                  <div
+                    v-if="mint.url === expandedMintUrl"
+                    class="q-px-sm q-pb-sm"
+                    @click.stop
+                  >
+                    <HashpoolEpochShares
+                      v-if="isHashpool(mint)"
+                      :mint-url="mint.url"
+                    />
+                    <EpochBalances v-else :mint-url="mint.url" embedded />
+                  </div>
+                  <div class="row justify-center mint-card-expand">
+                    <q-icon
+                      :name="
+                        mint.url === expandedMintUrl
+                          ? 'expand_less'
+                          : 'expand_more'
+                      "
+                      size="sm"
+                      color="grey-6"
+                      data-testid="mint-epochs-toggle"
                     />
                   </div>
-                </div>
+                </template>
               </div>
-
-              <div
-                class="row items-center justify-between q-pb-md q-pl-lg q-pr-md"
-              >
-                <div class="col-12 col-sm">
-                  <!-- Currency units with regular text styling -->
-                  <div class="row q-gutter-x-sm">
-                    <div
-                      v-for="chip in balanceChips(mint)"
-                      :key="chip.key"
-                      class="currency-unit-badge"
-                      :data-testid="`mint-balance-${chip.key}`"
-                    >
-                      <span class="currency-unit-text">
-                        {{ chip.text }}
-                      </span>
-                      <q-tooltip v-if="chip.tooltip">
-                        {{ chip.tooltip }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintHashrate(mint.url) !== null"
-                      class="currency-unit-badge"
-                      data-testid="mint-hashrate"
-                    >
-                      <span class="currency-unit-text">
-                        <PickaxeIcon
-                          :size="14"
-                          class="q-mr-xs hashrate-icon"
-                        />{{
-                          formatHashrate(
-                            mintHashrate(mint.url),
-                            hashuUnit,
-                            $i18n.locale
-                          )
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.hashrate_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintHashprice(mint.url)"
-                      class="currency-unit-badge"
-                      data-testid="mint-hashprice"
-                    >
-                      <span class="currency-unit-text">
-                        <TagIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-                          mintHashprice(mint.url)
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.price_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                    <div
-                      v-if="mintEta(mint).kind === 'eta'"
-                      class="currency-unit-badge"
-                      data-testid="mint-redeem-eta"
-                    >
-                      <span class="currency-unit-text">
-                        <TimerIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-                          $t("MintSettings.eta_label")
-                        }}
-                        {{
-                          hideBalance
-                            ? "****"
-                            : formatDuration(mintEta(mint).seconds)
-                        }}
-                      </span>
-                      <q-tooltip>
-                        {{ $t("MintSettings.eta_tooltip") }}
-                      </q-tooltip>
-                    </div>
-                  </div>
-                </div>
-                <!-- hashu.me: below the chips on a phone, beside them wider -->
-                <div
-                  v-if="messageTargetFor(mint) || canRedeemAt(mint)"
-                  class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
-                >
-                  <q-btn
-                    v-if="messageTargetFor(mint)"
-                    rounded
-                    outline
-                    dense
-                    no-caps
-                    color="primary"
-                    class="q-px-sm q-mr-sm"
-                    data-testid="mint-message"
-                    @click.stop="openMessages(mint)"
-                  >
-                    <MessageCircleIcon :size="18" class="q-mr-xs" />
-                    <span>{{ $t("MintSettings.message.label") }}</span>
-                    <q-badge
-                      v-if="messageUnread(mint)"
-                      floating
-                      rounded
-                      color="primary"
-                      text-color="black"
-                      data-testid="mint-message-unread"
-                      >{{ messageUnread(mint) }}</q-badge
-                    >
-                    <q-tooltip>{{
-                      $t("MintSettings.message.tooltip")
-                    }}</q-tooltip>
-                  </q-btn>
-                  <q-btn
-                    v-if="canRedeemAt(mint)"
-                    rounded
-                    outline
-                    dense
-                    no-caps
-                    color="primary"
-                    class="q-px-sm q-mr-sm"
-                    data-testid="mint-redeem"
-                    @click.stop="redeemAt(mint)"
-                  >
-                    <PickaxeIcon :size="18" class="q-mr-xs" />
-                    <span>{{ $t("MintSettings.redeem.label") }}</span>
-                    <q-tooltip>{{
-                      $t("MintSettings.redeem.tooltip")
-                    }}</q-tooltip>
-                  </q-btn>
-                </div>
-              </div>
-              <!-- hashu.me: the mint's vouchers by difficulty epoch; a
-                   click on the card opens and closes them -->
-              <template v-if="hasEpochs(mint)">
-                <div
-                  v-if="mint.url === expandedMintUrl"
-                  class="q-px-sm q-pb-sm"
-                  @click.stop
-                >
-                  <HashpoolEpochShares
-                    v-if="isHashpool(mint)"
-                    :mint-url="mint.url"
-                  />
-                  <EpochBalances v-else :mint-url="mint.url" embedded />
-                </div>
-                <div class="row justify-center mint-card-expand">
-                  <q-icon
-                    :name="
-                      mint.url === expandedMintUrl
-                        ? 'expand_less'
-                        : 'expand_more'
-                    "
-                    size="sm"
-                    color="grey-6"
-                    data-testid="mint-epochs-toggle"
-                  />
-                </div>
-              </template>
-            </div>
-          </q-item>
-        </div>
+            </q-item>
+          </div>
+        </template>
       </q-list>
       <!-- hashu.me: private messages (NIP-17) with the mint picked above -->
       <mint-messages-dialog
@@ -649,6 +664,19 @@ export default defineComponent({
   computed: {
     ...mapWritableState(useSettingsStore, ["getBitcoinPrice"]),
     ...mapState(useSettingsStore, ["hashuUnit", "moneyUnit"]),
+    /** The wallet's mints by kind, in order, without empty kinds. */
+    mintGroups(): { key: string; mints: any[] }[] {
+      const groups: Record<string, any[]> = { mines: [], pools: [], mints: [] };
+      for (const m of this.mints as any[]) {
+        if (isHashpoolMintInfo(m.info)) groups.pools.push(m);
+        else if (m.keysets?.some((k: any) => k.unit === UNIT_TIH)) {
+          groups.mines.push(m);
+        } else groups.mints.push(m);
+      }
+      return (["mines", "pools", "mints"] as const)
+        .map((key) => ({ key, mints: groups[key] }))
+        .filter((g) => g.mints.length > 0);
+    },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
     ...mapState(useMintsStore, [
       "activeMintUrl",
