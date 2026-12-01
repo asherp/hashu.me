@@ -28,7 +28,7 @@
           {{ formatCurrency(row.amount, row.unit) }}
         </div>
         <div v-if="row.msat > 0" class="text-caption text-grey-6">
-          ≈ {{ formatCurrency(Math.floor(row.msat / 1000), "sat") }}
+          ≈ {{ estimate(row.msat) }}
         </div>
         <q-btn
           v-if="row.stage === 'paid'"
@@ -62,6 +62,9 @@ import {
   isShareUnit,
 } from "src/js/hashpool";
 import { notifyError, notifySuccess } from "src/js/notify";
+import { formatMsatAmount } from "src/js/money";
+import { usePriceStore } from "src/stores/price";
+import { useUiStore } from "src/stores/ui";
 
 type Row = {
   unit: string;
@@ -119,6 +122,15 @@ export default defineComponent({
     },
   },
   methods: {
+    /** A paid epoch's rough worth, rounded, in the Monetary unit. */
+    estimate(msat: number): string {
+      if (useUiStore().hideBalance) return "****";
+      return formatMsatAmount(
+        msat,
+        usePriceStore().money(),
+        navigator.language
+      );
+    },
     async convert(unit: string) {
       this.converting = unit;
       try {
@@ -128,7 +140,7 @@ export default defineComponent({
         );
         notifySuccess(
           this.$t("HashpoolShares.converted", {
-            amount: this.formatCurrency(msat, "msat", true),
+            amount: this.formatBalance(msat, "msat", true),
           })
         );
       } catch (e: any) {

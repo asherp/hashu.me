@@ -1,4 +1,4 @@
-import { formatSats } from "src/js/money";
+import { formatMsat, formatSats } from "src/js/money";
 import {
   UNIT_TIH,
   formatTih,
@@ -192,6 +192,20 @@ window.windowMixin = {
       }
       // + " " +
       // currency.toUpperCase()
+    },
+    // hashu.me: a balance. Like formatCurrency, but an msat balance (a
+    // Hashpool mine's payouts) follows the Monetary unit setting, exactly.
+    // Amount fields and quotes keep formatCurrency's plain msat.
+    formatBalance: function (value, currency, showBalance = false) {
+      if (currency !== "msat") {
+        return this.formatCurrency(value, currency, showBalance);
+      }
+      if (useUiStore().hideBalance && !showBalance) return "****";
+      return formatMsat(
+        Math.trunc(Number(value) || 0),
+        usePriceStore().money(),
+        window.LOCALE
+      );
     },
     formatSat: function (value) {
       // convert value to integer

@@ -112,11 +112,6 @@
                     >
                       <span class="currency-unit-text">
                         {{ chip.text }}
-                        <span
-                          v-if="chip.sub"
-                          class="currency-unit-sub text-grey-6"
-                          >{{ chip.sub }}</span
-                        >
                       </span>
                       <q-tooltip v-if="chip.tooltip">
                         {{ chip.tooltip }}
@@ -702,14 +697,14 @@ export default defineComponent({
     /**
      * The card's balance chips: units that hold something (a mine with
      * nothing shows its first unit at 0), a mine's Hashpool shares as one
-     * total (the epochs are in the card's breakdown), msat with ≈ sat.
+     * total (the epochs are in the card's breakdown). msat shows in the
+     * Monetary unit setting, like sat.
      */
     balanceChips(mint) {
       const mc = this.mintClass(mint);
       const chips: {
         key: string;
         text: string;
-        sub?: string;
         tooltip?: string;
       }[] = [];
       let shares = 0;
@@ -723,11 +718,7 @@ export default defineComponent({
         if (amount <= 0) continue;
         chips.push({
           key: unit,
-          text: this.formatCurrency(amount, unit),
-          sub:
-            unit === "msat" && amount >= 1000
-              ? `≈ ${this.formatCurrency(Math.floor(amount / 1000), "sat")}`
-              : undefined,
+          text: this.formatBalance(amount, unit),
         });
       }
       if (shares > 0) {

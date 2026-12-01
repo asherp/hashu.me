@@ -118,6 +118,51 @@ export function formatSats(
 }
 
 /**
+ * A balance held in msat (a mine's msat ecash) in the chosen money unit,
+ * exactly: "10,740 msat", "10.74 sat", "₿10.74", "0.0000001074 BTC", or
+ * dollars when there is a rate (else sats).
+ */
+export function formatMsat(
+  value: number | bigint,
+  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
+  locale?: string
+): string {
+  const { unit, usdPerBtc } = toMoney(money);
+  const msat =
+    typeof value === "bigint" ? value : BigInt(Math.trunc(Number(value) || 0));
+  const nf = new Intl.NumberFormat(locale);
+  const negative = msat < 0n;
+  const abs = negative ? -msat : msat;
+  const sign = negative ? "-" : "";
+  const decimal =
+    nf.formatToParts(1.5).find((p) => p.type === "decimal")?.value || ".";
+  /** Whole part and up to `digits` fraction digits of abs / 10^digits. */
+  const fixed = (digits: number) => {
+    const scale = 10n ** BigInt(digits);
+    const fraction = (abs % scale)
+      .toString()
+      .padStart(digits, "0")
+      .replace(/0+$/, "");
+    return `${nf.format(abs / scale)}${fraction ? decimal + fraction : ""}`;
+  };
+  switch (unit) {
+    case "msat":
+      return `${sign}${nf.format(abs)} msat`;
+    case "usd":
+      if (usdPerBtc && usdPerBtc > 0) {
+        return formatUsd((Number(msat) / 1e11) * usdPerBtc, locale);
+      }
+      return `${sign}${fixed(3)} sat`;
+    case "bip177":
+      return `${sign}₿${fixed(3)}`;
+    case "btc":
+      return `${sign}${fixed(11)} BTC`;
+    default:
+      return `${sign}${fixed(3)} sat`;
+  }
+}
+
+/**
  * A price in msat per one `perLabel` (a hashrate display unit such as
  * "THd"), written as money unit / hash unit. Below a sat, sat and ₿ prices
  * fall back to msat ("0.586 msat/TiH"); BTC and msat always use their unit.
