@@ -5,11 +5,13 @@ const appUrl = process.env.E2E_APP_URL ?? "http://127.0.0.1:4173";
 export default defineConfig({
   testDir: "test/e2e/specs",
   outputDir: "test-results",
-  // Tests in one file run in order; with E2E_WORKERS > 1 several files run at
-  // once. Each test has its own wallet, so only tests tagged @serial (which
-  // change shared mint state) must run alone; test/e2e/run.mjs runs them in
-  // a second, single-worker pass.
-  fullyParallel: false,
+  // Every test has its own wallet, so with E2E_WORKERS > 1 tests run side by
+  // side, even from the same file, and --shard splits by test, which keeps
+  // shards even. Tests tagged @serial change shared mint state and run alone
+  // in a second, single-worker pass (test/e2e/run.mjs). A file whose tests
+  // share state keeps them in order with test.describe.configure (as
+  // hashu-mine.spec.ts does).
+  fullyParallel: true,
   workers: Number(process.env.E2E_WORKERS ?? 1),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
