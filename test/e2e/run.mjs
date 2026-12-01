@@ -51,6 +51,14 @@ const pool = spawn(process.execPath, ["test/e2e/hashu/pool.mjs"], {
 });
 process.once("exit", () => pool.kill());
 
+// The Hashu mine's chain tip, for its epoch clock when E2E_HASHU_EPOCHS=true
+// (docker-compose.yml); the stock Cashu.me tests move it to rotate epochs.
+const chainTip = spawn(process.execPath, ["test/e2e/hashu/chain-tip.mjs"], {
+  stdio: "inherit",
+  env: { ...process.env, CHAIN_TIP_PORT: "3350" },
+});
+process.once("exit", () => chainTip.kill());
+
 let exitCode = 1;
 try {
   const stackCode = await run(
@@ -68,6 +76,7 @@ try {
     E2E_MINT_A_MANAGEMENT_URL: "http://127.0.0.1:10000",
     E2E_HASHU_URL: "http://127.0.0.1:8088",
     E2E_HASHU_CONTROL_URL: "http://127.0.0.1:3334",
+    E2E_CHAIN_TIP_URL: "http://127.0.0.1:3350",
   };
   const playwright = (args, extraEnv = {}) =>
     run("npx", ["playwright", "test", ...playwrightArgs, ...args], {
@@ -104,6 +113,7 @@ try {
   await run("docker", composeArgs("logs", "--no-color")).catch(() => {});
 } finally {
   pool.kill();
+  chainTip.kill();
   await cleanup();
 }
 
