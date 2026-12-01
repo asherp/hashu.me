@@ -5,8 +5,14 @@ const appUrl = process.env.E2E_APP_URL ?? "http://127.0.0.1:4173";
 export default defineConfig({
   testDir: "test/e2e/specs",
   outputDir: "test-results",
-  fullyParallel: false,
-  workers: 1,
+  // Every test has its own wallet, so with E2E_WORKERS > 1 tests run side by
+  // side, even from the same file, and --shard splits by test, which keeps
+  // shards even. Tests tagged @serial change shared mint state and run alone
+  // in a second, single-worker pass (test/e2e/run.mjs). A file whose tests
+  // share state keeps them in order with test.describe.configure (as
+  // hashu-mine.spec.ts does).
+  fullyParallel: true,
+  workers: Number(process.env.E2E_WORKERS ?? 1),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   timeout: 90_000,
@@ -29,7 +35,12 @@ export default defineConfig({
     video: process.env.E2E_VIDEO === "on" ? "on" : "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --port 4173",
+    // E2E_BUILT=1 serves the production build (dist/spa, from
+    // `npm run build`) instead of the dev server: no per-page compile on
+    // first load, and closer to what users get. CI uses it.
+    command: process.env.E2E_BUILT
+      ? "node test/e2e/serve-built.mjs"
+      : "npm run dev -- --port 4173",
     env: {
       ...process.env,
       E2E: "true",

@@ -12,6 +12,10 @@ import { WalletPage } from "../pages/WalletPage";
 /** A worker name of its own per test, to find its redemption. */
 const worker = () => `bc1qhashue2etest0000000000000000000000000.r${Date.now()}`;
 
+// These tests share the mine's capacity and redemption queue: keep them in
+// order, in one worker.
+test.describe.configure({ mode: "default" });
+
 test.beforeEach(async ({ request }) => {
   await mineReady(request);
   await rentCapacity(request);

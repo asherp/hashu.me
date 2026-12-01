@@ -65,6 +65,9 @@ and reports the defects; it does not silently change wallet behavior.
 - Cause: `removeMint` in `src/stores/mints.ts` activates the first remaining mint
   after every removal, regardless of which mint was active.
 - Regression: `removing an inactive mint preserves the active mint`.
+- Status: fixed in the Hashu wallet; `removeMint` only moves to the first mint
+  when the active mint is removed (unit tests in
+  `src/stores/__tests__/mintsRemove.test.ts`).
 
 ### UI-002 — Mint URL editing permits duplicate entries
 

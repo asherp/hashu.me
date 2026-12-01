@@ -18,10 +18,11 @@ test("removing an inactive mint preserves the active mint", async ({
   await wallet.removeMint(MINT_B_URL);
   await wallet.home("Mines");
   await expect(wallet.mintCard(MINT_B_URL)).toHaveCount(0);
-  test.fail(true, "UI-001: removing an inactive mint resets the active mint");
-  await expect(wallet.mintCard(MINT_C_URL)).toHaveClass(/q-item--active/, {
-    timeout: 3000,
-  });
+  // UI-001 (fixed): removing an inactive mint used to reset to the first.
+  await expect(wallet.mintCard(MINT_C_URL)).toHaveClass(/q-item--active/);
+  await expect
+    .poll(() => wallet.stored("cashu.activeMintUrl"))
+    .toContain(new URL(MINT_C_URL).host);
 });
 
 test("editing a mint rejects a duplicate URL", async ({ page }) => {

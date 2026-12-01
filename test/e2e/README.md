@@ -89,6 +89,20 @@ dev server, and always removes the containers and ephemeral SQLite databases.
 On a failure it prints mint logs and retains the Playwright trace, screenshot,
 and video according to `playwright.config.ts`.
 
+To test the production build instead of the dev server (what CI does), build
+first and set `E2E_BUILT=1`; `test/e2e/serve-built.mjs` then serves `dist/spa`.
+CI also splits the suite across four machines with `--shard`, and runs three
+tests at a time on each with `E2E_WORKERS=3`. Each test has its own wallet, so
+that is safe, except for tests tagged `@serial` (they change shared mint state,
+such as rotating a keyset): the runner runs those afterwards on their own. A
+file whose tests share state keeps them in order with
+`test.describe.configure({ mode: "default" })`, as `hashu-mine.spec.ts` does.
+
+```bash
+npm run build
+E2E_BUILT=1 E2E_WORKERS=3 npm run test:e2e -- --shard=1/4
+```
+
 For interactive work, start the stack separately and then use Playwright UI:
 
 ```bash
