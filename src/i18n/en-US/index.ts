@@ -1215,7 +1215,49 @@ export default {
       hashrate: {
         label: "Redeem to pool",
       },
+      buy_hashes: {
+        label: "Buy hashes",
+        caption: "Pay a Hashu mine from these sats",
+      },
     },
+  },
+  HashpoolMinerDialog: {
+    title: "Mine to this wallet",
+    intro:
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} credits every share to this wallet's key; the wallet collects them as mining shares and turns paid epochs into sats.",
+    host: "Stratum host",
+    port: "Port",
+    user: "Username",
+    password: "Password",
+    copy: "Copy {what}",
+    worker: "Worker name",
+    worker_hint: "Tells your miners apart. Shares go to the same wallet.",
+    same_words:
+      "The username comes from your seed words, the same way the Hashpool wallet makes it, so the same words find these shares in either wallet.",
+    collect: "Collect shares",
+    collected: "Collected {amount}.",
+    nothing_new: "No new shares yet.",
+    converted: "Turned paid epochs into {amount}.",
+  },
+  BuyHashesDialog: {
+    title: "Buy hashes",
+    intro:
+      "Spend sats held at this mine on hash vouchers from a Hashu mine. This mine pays the Hashu mine's Lightning invoice. Hashes can't be turned back into sats here.",
+    from: "From",
+    to: "Buy at",
+    spend: "Spend",
+    max: "Max",
+    estimate: "About {amount} before the Lightning fee",
+    you_get: "You get",
+    you_pay: "You pay",
+    at_most: "at most {sats} sat",
+    fee_note:
+      "Includes this mine's Lightning fee reserve. Whatever it doesn't use comes back as change.",
+    review: "Review",
+    back: "Back",
+    buy: "Buy",
+    close: "Close",
+    done: "Bought {amount}.",
   },
   FallbackPools: {
     title: "Backup pools",
@@ -1252,9 +1294,12 @@ export default {
     },
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
+    hashpool_note:
+      "Hashes mine at { mine } under this wallet's key. They come back here as mining shares, which turn into sats once the epoch is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
+      hashpool_pool: "Hashpool · { mine } (shares to this wallet)",
       pool_url: {
         label: "Pool URL",
         hint: "stratum+ssl://host:port",
@@ -1444,6 +1489,10 @@ export default {
         buy_label: "Buy with Lightning",
         error_no_mints:
           "You need to connect to a mine to receive via Lightning",
+      },
+      mine: {
+        label: "Mine to this wallet",
+        caption: "Point a miner here and earn shares",
       },
     },
   },

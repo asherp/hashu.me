@@ -170,6 +170,7 @@ import { usePriceStore } from "src/stores/price";
 import AnimatedNumber from "src/components/AnimatedNumber.vue";
 import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { compareShareUnits, isShareUnit } from "src/js/hashpool";
 import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
 import { formatSats } from "src/js/money";
@@ -310,6 +311,8 @@ export default defineComponent({
         if (url) useEpochsStore().refresh(url);
         // Hashpool mints: which epochs are mining, waiting or paid.
         if (url) useHashpoolStore().refresh(url);
+        // ...and collect this wallet's new shares, converting paid epochs.
+        if (url) useHashpoolMinerStore().autoSync(url);
         // The price is fetched on mount; refetch it when the mint changes.
         if (previous !== undefined) this.fetchHashuPrice(url);
       },

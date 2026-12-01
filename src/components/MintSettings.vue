@@ -86,10 +86,7 @@
               />
             </div>
             <div class="full-width" style="position: relative">
-              <div
-                class="row items-center q-pa-md"
-                style="padding-right: 48px"
-              >
+              <div class="row items-center q-pa-md" style="padding-right: 48px">
                 <div class="col">
                   <div class="row items-center">
                     <MintInfoContainer
@@ -116,7 +113,7 @@
                         {{
                           formatCurrency(
                             mintClass(mint).unitBalance(unit),
-                            unit,
+                            unit
                           )
                         }}
                       </span>
@@ -137,7 +134,7 @@
                           formatHashrate(
                             mintHashrate(mint.url),
                             hashuUnit,
-                            $i18n.locale,
+                            $i18n.locale
                           )
                         }}
                       </span>
@@ -224,7 +221,9 @@
                   >
                     <PickaxeIcon :size="18" class="q-mr-xs" />
                     <span>{{ $t("MintSettings.redeem.label") }}</span>
-                    <q-tooltip>{{ $t("MintSettings.redeem.tooltip") }}</q-tooltip>
+                    <q-tooltip>{{
+                      $t("MintSettings.redeem.tooltip")
+                    }}</q-tooltip>
                   </q-btn>
                 </div>
               </div>
@@ -707,7 +706,7 @@ export default defineComponent({
           mint,
           PaymentMethod.Hashrate,
           "melt",
-          UNIT_TIH,
+          UNIT_TIH
         ) && this.mintClass(mint).unitBalance(UNIT_TIH) > 0
       );
     },
@@ -731,7 +730,7 @@ export default defineComponent({
       let data = null;
       try {
         const res = await fetch(
-          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`,
+          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`
         );
         if (res.ok) {
           const json = await res.json();
@@ -778,7 +777,7 @@ export default defineComponent({
       return balanceRedeemEta(
         this.mintClass(mint).unitBalance(UNIT_TIH),
         d,
-        this.hashuPrices[mint.url]?.minRedeemTih,
+        this.hashuPrices[mint.url]?.minRedeemTih
       );
     },
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
@@ -789,7 +788,7 @@ export default defineComponent({
             msat,
             this.hashuUnit,
             navigator.language,
-            usePriceStore().money(url),
+            usePriceStore().money(url)
           )
         : "";
     },
@@ -847,7 +846,7 @@ export default defineComponent({
       }
       if (!this.validateMintUrl(this.addMintData.url)) {
         notifyError(
-          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url"),
+          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url")
         );
         return;
       }
@@ -864,7 +863,7 @@ export default defineComponent({
       if (!url.match(/^[a-zA-Z]+:\/\//)) url = "https://" + url;
       if (!this.validateMintUrl(url)) {
         notifyError(
-          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url"),
+          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url")
         );
         return;
       }
@@ -924,14 +923,14 @@ export default defineComponent({
         if (!recs || recs.length === 0) {
           this.notifyError(
             this.$i18n.t(
-              "MintSettings.discover.actions.discover.error_no_mints",
-            ),
+              "MintSettings.discover.actions.discover.error_no_mints"
+            )
           );
         } else {
           this.notifySuccess(
             this.$i18n.t("MintSettings.discover.actions.discover.success", {
               length: recs.length,
-            }),
+            })
           );
         }
         this.startSubscriptions();
