@@ -64,7 +64,7 @@ test("Cashu payment request retries failed delivery from history without spendin
   ).toBeVisible();
   await wallet.closeFullscreenDialog();
   await wallet.home("History");
-  const row = page.getByTestId("history-row").filter({ hasText: "Ecash" });
+  const row = page.getByTestId("history-row").filter({ hasText: "Sent" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Pending");
   await expect.poll(() => wallet.balanceSats()).toBe(79);
@@ -109,7 +109,7 @@ test("Cashu payment request persists pending and redeemed outgoing history", asy
     0
   );
   await sender.home("History");
-  const row = page.getByTestId("history-row").filter({ hasText: "Ecash" });
+  const row = page.getByTestId("history-row").filter({ hasText: "Sent" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Pending");
   await expect(row).toContainText("-21 sat");

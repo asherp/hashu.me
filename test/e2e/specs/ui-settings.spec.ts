@@ -7,7 +7,7 @@ const privacyLabels = [
   "Check incoming invoice",
   "Check pending invoices on startup",
   "Check all invoices",
-  "Check sent ecash",
+  "Check sent vouchers",
 ];
 
 test("persists privacy controls and suppresses automatic quote and price requests", async ({
@@ -198,7 +198,7 @@ for (const directNavigation of [false, true]) {
       await page.getByTestId("choose-mint").click();
       await page
         .locator(".mint-option")
-        .filter({ hasText: "Address mint" })
+        .filter({ hasText: new URL(MINT_B_URL).host })
         .click();
       await expect.poll(() => selectedMint).toBe(MINT_B_URL);
       await wallet.toggleSetting("Enable", false);

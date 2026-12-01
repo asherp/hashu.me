@@ -118,6 +118,7 @@ test.describe("outgoing quote recovery", () => {
       sendMethod: "lightning" as const,
       requestAmount: 31,
       quoteAmount: undefined,
+      held: true,
     },
     {
       name: "BOLT12",
@@ -125,6 +126,7 @@ test.describe("outgoing quote recovery", () => {
       sendMethod: "lightning" as const,
       requestAmount: 32,
       quoteAmount: undefined,
+      held: true,
     },
     {
       name: "on-chain",
@@ -132,12 +134,18 @@ test.describe("outgoing quote recovery", () => {
       sendMethod: "onchain" as const,
       requestAmount: undefined,
       quoteAmount: 33,
+      // The on-chain send returns them at once, as upstream did.
+      held: false,
     },
   ]) {
-    test(`releases funds after a failed ${scenario.name} melt`, async ({
-      page,
-      request,
-    }) => {
+    // Hashu wallets don't hand the funds of an UNPAID Lightning melt
+    // straight back: a melt still on its way reads UNPAID too, so for
+    // MELT_GRACE_MS the funds stay set aside, and then go back by what the
+    // mint says about each proof (unit-tested in
+    // src/stores/__tests__/wallet.test.js).
+    test(`${scenario.held ? "holds" : "returns"} the funds of an unpaid ${
+      scenario.name
+    } melt`, async ({ page, request }) => {
       const wallet = new WalletPage(page);
       await wallet.onboard(MINT_A_URL);
       await wallet.mintBolt11(250);
@@ -159,8 +167,13 @@ test.describe("outgoing quote recovery", () => {
       await page.getByTestId("pay-payment-request").click();
       await (await meltResponse).finished();
 
-      await expect(page.getByText("Unpaid", { exact: true })).toBeVisible();
-      await expect.poll(() => wallet.balanceSats()).toBe(before);
+      if (!scenario.held) {
+        await expect.poll(() => wallet.balanceSats()).toBe(before);
+        return;
+      }
+      await expect.poll(() => wallet.balanceSats()).toBeLessThan(before);
+      await page.waitForTimeout(5_000);
+      expect(await wallet.balanceSats()).toBeLessThan(before);
     });
 
     test(`reserves funds while a ${scenario.name} melt is pending`, async ({
@@ -221,6 +234,9 @@ test("prevents duplicate melt submissions from a double click", async ({
 
   const pay = page.getByTestId("pay-payment-request");
   await Promise.all([pay.click(), pay.click().catch(() => undefined)]);
-  await expect(page.getByText("Paid", { exact: false })).toBeVisible();
+  // Paid once: the dialog closes and 31 sat (plus any fee) leave.
+  await expect(pay).toBeHidden();
+  await expect.poll(() => wallet.balanceSats()).toBeLessThanOrEqual(250 - 31);
+  await expect.poll(() => wallet.balanceSats()).toBeGreaterThan(250 - 2 * 31);
   await expect.poll(() => meltSubmissions).toBe(1);
 });

@@ -6,7 +6,7 @@ export async function disableAutomaticChecks(wallet: WalletUi) {
     "Check incoming invoice",
     "Check pending invoices on startup",
     "Check all invoices",
-    "Check sent ecash",
+    "Check sent vouchers",
   ]) {
     await wallet.toggleSetting(label, false);
   }

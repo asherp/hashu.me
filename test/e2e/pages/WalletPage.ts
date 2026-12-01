@@ -74,8 +74,12 @@ export class WalletPage {
   async closeFullscreenDialog() {
     const close = this.page.locator("button.floating-close-btn:visible");
     if (await close.count()) {
-      await expect(close).toHaveCount(1);
-      await close.first().click();
+      // The wallet closes a paid invoice's dialog by itself, so the button
+      // may go between finding it and clicking it.
+      await close
+        .first()
+        .click({ timeout: 5_000 })
+        .catch(() => undefined);
       await expect(close).toHaveCount(0);
     }
   }
