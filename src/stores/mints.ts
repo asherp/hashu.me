@@ -694,12 +694,13 @@ export const useMintsStore = defineStore("mints", {
     },
     removeMint: async function (url: string) {
       this.mints = this.mints.filter((m) => m.url !== url);
+      // Only removing the active mint moves the wallet to another one
+      // (the first); removing any other mint keeps the active one.
       if (url === this.activeMintUrl) {
         this.activeMintUrl = "";
-      }
-      // todo: we always reset to the first mint, improve this
-      if (this.mints.length > 0) {
-        await this.activateMint(this.mints[0], false);
+        if (this.mints.length > 0) {
+          await this.activateMint(this.mints[0], false);
+        }
       }
       notifySuccess(this.t("wallet.mint.notifications.removed"));
 

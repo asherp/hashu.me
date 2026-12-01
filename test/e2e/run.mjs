@@ -60,17 +60,41 @@ try {
   if (stackCode !== 0)
     throw new Error("The CDK and Hashu test stack did not become ready");
 
-  exitCode = await run("npx", ["playwright", "test", ...playwrightArgs], {
-    env: {
-      ...process.env,
-      E2E_MINT_A_URL: "http://127.0.0.1:8085",
-      E2E_MINT_B_URL: "http://127.0.0.1:8086",
-      E2E_MINT_C_URL: "http://127.0.0.1:8087",
-      E2E_MINT_A_MANAGEMENT_URL: "http://127.0.0.1:10000",
-      E2E_HASHU_URL: "http://127.0.0.1:8088",
-      E2E_HASHU_CONTROL_URL: "http://127.0.0.1:3334",
-    },
-  });
+  const env = {
+    ...process.env,
+    E2E_MINT_A_URL: "http://127.0.0.1:8085",
+    E2E_MINT_B_URL: "http://127.0.0.1:8086",
+    E2E_MINT_C_URL: "http://127.0.0.1:8087",
+    E2E_MINT_A_MANAGEMENT_URL: "http://127.0.0.1:10000",
+    E2E_HASHU_URL: "http://127.0.0.1:8088",
+    E2E_HASHU_CONTROL_URL: "http://127.0.0.1:3334",
+  };
+  const playwright = (args, extraEnv = {}) =>
+    run("npx", ["playwright", "test", ...playwrightArgs, ...args], {
+      env: { ...env, ...extraEnv },
+    });
+
+  if (Number(process.env.E2E_WORKERS ?? 1) > 1) {
+    // Several files at once, then the @serial tests (they change shared mint
+    // state) on their own. Both passes always run.
+    // The second pass keeps its results beside the first pass's.
+    const parallelCode = await playwright(["--grep-invert", "@serial"]);
+    const serialCode = await playwright(
+      [
+        "--grep",
+        "@serial",
+        "--workers",
+        "1",
+        "--pass-with-no-tests",
+        "--output",
+        "test-results/serial",
+      ],
+      { PLAYWRIGHT_HTML_OUTPUT_DIR: "playwright-report/serial" }
+    );
+    exitCode = parallelCode || serialCode;
+  } else {
+    exitCode = await playwright([]);
+  }
 
   if (exitCode !== 0) {
     await run("docker", composeArgs("logs", "--no-color")).catch(() => {});
