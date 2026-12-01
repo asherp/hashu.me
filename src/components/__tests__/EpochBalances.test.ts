@@ -1,0 +1,181 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useEpochsStore } from "src/stores/epochs";
+import { useMintsStore } from "src/stores/mints";
+import { useProofsStore } from "src/stores/proofs";
+import { useUiStore } from "src/stores/ui";
+import type { HashuEpochIndex } from "src/js/hashu-epochs";
+
+const notify = vi.hoisted(() => ({ success: vi.fn(), apiError: vi.fn() }));
+vi.mock("src/js/notify", async (importOriginal) => ({
+  ...(await importOriginal<any>()),
+  notifySuccess: notify.success,
+  notifyApiError: notify.apiError,
+}));
+
+const MINT = "https://mine.example";
+const NOW = Date.now() / 1000;
+
+const index = (freeNext = 5000): HashuEpochIndex => ({
+  tip_height: 470 * 2016 + 1500,
+  epoch: 470,
+  blocks_left: 516,
+  ends_at: NOW + 516 * 600,
+  horizon_hours: 336,
+  epochs: [
+    {
+      epoch: 470,
+      start_height: 470 * 2016,
+      end_height: 471 * 2016,
+      starts_at: NOW - 1500 * 600,
+      keyset_id: "k470",
+      current: true,
+      free_tih: 1000,
+    },
+    {
+      epoch: 471,
+      start_height: 471 * 2016,
+      end_height: 472 * 2016,
+      starts_at: NOW + 516 * 600,
+      keyset_id: "k471",
+      current: false,
+      free_tih: freeNext,
+    },
+  ],
+  keysets: {
+    k470: { epoch: 470, perpetual: false, active: true },
+    k469: { epoch: 469, perpetual: false, active: false },
+    kperp: { epoch: null, perpetual: true, active: false },
+  },
+});
+
+let EpochBalances: any;
+let wrapper: VueWrapper<any> | null = null;
+
+beforeAll(async () => {
+  await bootApp();
+  EpochBalances = (await import("../EpochBalances.vue")).default;
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("", { status: 404 }))
+  );
+  useMintsStore().mints = [
+    {
+      url: MINT,
+      keys: [],
+      keysets: ["k470", "k471", "k469", "kperp"].map((id) => ({
+        id,
+        unit: "tih",
+        active: id === "k470",
+      })),
+    } as any,
+  ];
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  vi.unstubAllGlobals();
+});
+
+async function mountWith(
+  proofs: any[],
+  props: Record<string, any> = {},
+  idx: HashuEpochIndex | null = index()
+) {
+  const epochs = useEpochsStore();
+  if (idx) epochs.indexes = { [MINT]: { index: idx, fetchedAt: Date.now() } };
+  wrapper = await mountApp(EpochBalances, {
+    props: { mintUrl: MINT, ...props },
+  });
+  await settle();
+  useProofsStore().proofs = proofs;
+  await settle();
+  return wrapper;
+}
+
+describe("EpochBalances", () => {
+  it("stays hidden without epochs, or with only current vouchers", async () => {
+    let w = await mountWith([{ id: "k470", amount: 4 }], {}, null);
+    expect(w.find('[data-testid="epoch-balances"]').exists()).toBe(false);
+    w.unmount();
+    w = await mountWith([{ id: "k470", amount: 4 }], {}, index(0));
+    expect(w.vm.show).toBe(false);
+  });
+
+  it("lists vouchers by epoch, with the block pixels on the current one", async () => {
+    const w = await mountWith([
+      { id: "k470", amount: 4 },
+      { id: "k471", amount: 8 },
+      { id: "k469", amount: 16 },
+      { id: "kperp", amount: 32 },
+    ]);
+    for (const s of ["current", "future", "expired", "perpetual"]) {
+      expect(w.find(`[data-testid="epoch-row-${s}"]`).exists()).toBe(true);
+    }
+    expect(w.find('[data-testid="epoch-pixels"]').exists()).toBe(true);
+    expect(w.vm.pixels.length).toBeGreaterThan(0);
+    expect(w.text()).toContain("Epoch 470");
+    expect(w.text()).toContain("Perpetual");
+    expect(w.text()).toContain("Expired. Convert to the current epoch");
+    expect(w.text()).toMatch(/Spendable from about/);
+    expect(w.text()).toMatch(/Not dated to an epoch/);
+    expect(w.vm.icon("future")).toBe("schedule");
+    expect(w.find('[data-testid="epoch-buy"]').exists()).toBe(true);
+    await w.find('[data-testid="epoch-buy"]').trigger("click");
+    expect(useUiStore().showCreateInvoiceDialog).toBe(true);
+  });
+
+  it("hides amounts with the balance", async () => {
+    const w = await mountWith([{ id: "k470", amount: 4 }], { embedded: true });
+    expect(w.vm.show).toBe(true);
+    useUiStore().hideBalance = true;
+    expect(w.vm.amount(4)).toBe("****");
+  });
+
+  it("converts an expired epoch and says where it went", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }]);
+    const epochs = useEpochsStore();
+    epochs.convert = vi.fn(async () => ({ epoch: 470, amount: 16 })) as any;
+    await w.find('[data-testid="epoch-convert-469"]').trigger("click");
+    await settle();
+    expect(epochs.convert).toHaveBeenCalledWith(
+      MINT,
+      [expect.objectContaining({ id: "k469" })],
+      "auto"
+    );
+    expect(notify.success.mock.calls[0][0]).toMatch(
+      /^Converted .* to epoch 470$/
+    );
+    expect(w.vm.converting).toBeNull();
+  });
+
+  it("reports a failed conversion, and skips an empty one", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }]);
+    const epochs = useEpochsStore();
+    epochs.convert = vi.fn(async () => {
+      throw new Error("mine down");
+    }) as any;
+    const row = w.vm.rows.find((r: any) => r.status === "expired");
+    await w.vm.convert(row);
+    expect(notify.apiError).toHaveBeenCalledWith(
+      expect.any(Error),
+      "Could not convert"
+    );
+    await w.vm.convert({ ...row, epoch: 400 });
+    expect(epochs.convert).toHaveBeenCalledTimes(1);
+  });
+});
