@@ -55,7 +55,7 @@
                   <strong>
                     <AnimatedNumber
                       :value="totalBalanceForUnit(unit)"
-                      :format="(val) => formatCurrency(val, unit)"
+                      :format="(val) => formatBalance(val, unit)"
                       class="q-my-none q-py-none cursor-pointer"
                     />
                   </strong>
@@ -146,7 +146,7 @@
           <b>
             <AnimatedNumber
               :value="getActiveBalance"
-              :format="(val) => formatCurrency(val, activeUnit)"
+              :format="(val) => formatBalance(val, activeUnit)"
               class="q-my-none q-py-none cursor-pointer"
             />
           </b>
@@ -342,7 +342,7 @@ export default defineComponent({
     // balance so it fits a phone screen instead of overflowing.
     balanceFontStyle(unit: string) {
       const text = String(
-        this.formatCurrency(this.totalBalanceForUnit(unit), unit) ?? ""
+        this.formatBalance(this.totalBalanceForUnit(unit), unit) ?? ""
       );
       if (text.length <= 12) return {};
       return { fontSize: `min(3rem, ${(150 / text.length).toFixed(1)}vw)` };
