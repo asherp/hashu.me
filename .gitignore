@@ -43,3 +43,6 @@ Makefile
 # OCR files copied from node_modules on install (scripts/copy-ocr-assets.mjs)
 /public/ocr
 coverage/
+
+# Upstream Cashu.me for the stock wallet tests (playwright.stock.config.ts)
+/upstream-cashu-me

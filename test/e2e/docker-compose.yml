@@ -113,6 +113,11 @@ services:
       - ""
     environment:
       RUST_LOG: warn
+      # Vouchers dated to difficulty epochs, as on the live mine: off unless
+      # E2E_HASHU_EPOCHS=true (the stock Cashu.me tests). The chain tip is
+      # test/e2e/hashu/chain-tip.mjs, which run.mjs starts on the host.
+      HASHU_EPOCHS: ${E2E_HASHU_EPOCHS:-false}
+      HASHU_EPOCH_ESPLORA: http://host.docker.internal:3350/api
     ports:
       - "127.0.0.1:8088:8088"
       - "127.0.0.1:3334:3334"

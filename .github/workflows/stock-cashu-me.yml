@@ -1,0 +1,93 @@
+# Stock Cashu.me (cashubtc/cashu.me, unmodified) against a real Hashu mine
+# with epochs on, as on the live mine: catches it when a Hashu change
+# breaks how other Cashu wallets hold, buy and pass on hashes. Tests:
+# test/e2e/stock/ (playwright.stock.config.ts).
+#
+# Pull requests and main test the upstream commit pinned in
+# test/e2e/stock/cashu-me.ref (bump it on purpose). A nightly run also tests
+# upstream main, to hear about upstream changes early; that run only
+# reports, it blocks nothing.
+name: stock-cashu-me
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stock-cashu-me-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stock-cashu-me:
+    name: stock Cashu.me (${{ matrix.upstream }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Upstream main only on the nightly and manual runs.
+        upstream: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["pinned","main"]' || '["pinned"]') }}
+    continue-on-error: ${{ matrix.upstream == 'main' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upstream commit
+        id: upstream
+        run: |
+          if [ "${{ matrix.upstream }}" = pinned ]; then
+            echo "ref=$(tr -d '[:space:]' < test/e2e/stock/cashu-me.ref)" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          repository: cashubtc/cashu.me
+          ref: ${{ steps.upstream.outputs.ref }}
+          path: upstream-cashu-me
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            upstream-cashu-me/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build upstream Cashu.me
+        working-directory: upstream-cashu-me
+        run: |
+          git log -1 --format='Upstream Cashu.me %H (%cs): %s' | tee -a "$GITHUB_STEP_SUMMARY"
+          npm ci
+          npm run build
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the stock Cashu.me tests
+        env:
+          E2E_HASHU_EPOCHS: "true"
+        run: npm run test:e2e -- --config playwright.stock.config.ts
+
+      - name: Upload Playwright diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-cashu-me-${{ matrix.upstream }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
