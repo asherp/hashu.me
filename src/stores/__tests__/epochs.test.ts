@@ -1,0 +1,554 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OutputData } from "@cashu/cashu-ts";
+import { useEpochsStore } from "src/stores/epochs";
+import { useMintsStore } from "src/stores/mints";
+import type { HashuEpochIndex } from "src/js/hashu-epochs";
+
+// The proofs store is replaced by a plain in-memory one.
+const p = vi.hoisted(() => ({
+  proofs: [] as any[],
+  addProofs: vi.fn(async (ps: any[]) => {
+    p.proofs.push(...ps);
+  }),
+  removeProofs: vi.fn(async (ps: any[]) => {
+    p.proofs = p.proofs.filter((x) => !ps.includes(x));
+  }),
+  setReserved: vi.fn(async (ps: any[], reserved: boolean) => {
+    ps.forEach((x) => (x.reserved = reserved));
+  }),
+  updateActiveProofs: vi.fn(),
+}));
+vi.mock("src/stores/proofs", () => ({
+  useProofsStore: () => ({
+    get proofs() {
+      return p.proofs;
+    },
+    addProofs: p.addProofs,
+    removeProofs: p.removeProofs,
+    setReserved: p.setReserved,
+    updateActiveProofs: p.updateActiveProofs,
+    sumProofs: (ps: any[]) => ps.reduce((s, x) => s + x.amount, 0),
+  }),
+}));
+
+// The wallet store: counters, seed and a scripted mint wallet.
+const w = vi.hoisted(() => ({
+  reserve: vi.fn(async (_id: string, n: number) => ({ start: 7, count: n })),
+  syncCounterToStorage: vi.fn(),
+  mintWallet: null as any,
+}));
+vi.mock("src/stores/wallet", () => ({
+  useWalletStore: () => ({
+    seed: new Uint8Array(64),
+    getOrCreateCounterSource: () => ({ reserve: w.reserve }),
+    syncCounterToStorage: w.syncCounterToStorage,
+    mintWallet: async () => w.mintWallet,
+  }),
+}));
+
+const MINT = "https://mine.example/";
+const NOW = 1_800_000_000;
+
+const index: HashuEpochIndex = {
+  tip_height: 470 * 2016 + 1500,
+  epoch: 470,
+  blocks_left: 516,
+  ends_at: NOW + 516 * 600,
+  horizon_hours: 336,
+  epochs: [
+    {
+      epoch: 470,
+      start_height: 470 * 2016,
+      end_height: 471 * 2016,
+      starts_at: NOW - 1500 * 600,
+      keyset_id: "k470",
+      current: true,
+      free_tih: 1000,
+    },
+    {
+      epoch: 471,
+      start_height: 471 * 2016,
+      end_height: 472 * 2016,
+      starts_at: NOW + 516 * 600,
+      keyset_id: "k471",
+      current: false,
+      free_tih: 5000,
+    },
+  ],
+  keysets: {
+    k470: { epoch: 470, perpetual: false, active: true },
+    k469: { epoch: 469, perpetual: false, active: false },
+    kperp: { epoch: null, perpetual: true, active: false },
+  },
+};
+
+const keys = (id: string) => ({ id, unit: "tih", keys: { 1: "02aa" } });
+
+/** Routes fetch by URL suffix; each value is a body or a Response. */
+function routes(table: Record<string, any>) {
+  const calls: Array<{ url: string; init?: any }> = [];
+  const fn = vi.fn(async (url: string, init?: any) => {
+    calls.push({ url, init });
+    const hit = Object.keys(table).find((k) => url.endsWith(k));
+    if (!hit) return new Response("not found", { status: 404 });
+    const v = table[hit];
+    if (v instanceof Response) return v.clone();
+    if (typeof v === "function") return v(url, init);
+    return new Response(JSON.stringify(v), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fn);
+  return calls;
+}
+
+function addMint(extra: Partial<any> = {}) {
+  const mints = useMintsStore();
+  mints.mints = [
+    {
+      url: MINT,
+      keys: [],
+      keysets: [
+        { id: "k470", unit: "tih", active: true },
+        { id: "k469", unit: "tih", active: false },
+        { id: "kperp", unit: "tih", active: false },
+        { id: "ksat", unit: "sat", active: true },
+      ],
+      ...extra,
+    } as any,
+  ];
+  return mints.mints[0];
+}
+
+/** Fake outputs: one per set bit, each turning a signature into a proof. */
+function fakeOutputs() {
+  return vi
+    .spyOn(OutputData, "createDeterministicData")
+    .mockImplementation((amount: any, _seed: any, counter: number) => {
+      const out: any[] = [];
+      let a = Number(amount);
+      let bit = 1;
+      let i = 0;
+      while (a > 0) {
+        if (a & 1) {
+          const n = counter + i++;
+          const amt = bit;
+          out.push({
+            blindedMessage: { amount: amt, id: "x", B_: `B${n}` },
+            toProof: (sig: any, k: any) => ({
+              id: k.id,
+              amount: amt,
+              secret: `s${n}`,
+              C: sig.C_,
+            }),
+          });
+        }
+        a >>= 1;
+        bit <<= 1;
+      }
+      return out as any;
+    });
+}
+
+const sigsFor = (body: any) => ({
+  signatures: body.outputs.map((o: any) => ({
+    C_: `C-${o.B_}`,
+    amount: o.amount,
+  })),
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW * 1000);
+  p.proofs = [];
+  vi.clearAllMocks();
+  localStorage.clear();
+  // Refreshing after a purchase or conversion fetches every epoch keyset's
+  // keys; tests that don't serve them get a warning, which is expected.
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("epoch index", () => {
+  it("locks future-epoch vouchers and lets the rest be spent", () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    epochs.tick();
+    expect([...epochs.lockedIds]).toEqual(["k471"]);
+    expect(epochs.isLocked("k471")).toBe(true);
+    expect(epochs.isLocked("k470")).toBe(false);
+    const proofs = [{ id: "k470" }, { id: "k471" }, { id: "kperp" }];
+    expect(epochs.spendable(proofs)).toEqual([{ id: "k470" }, { id: "kperp" }]);
+  });
+
+  it("spends everything when no mint has epochs", () => {
+    const epochs = useEpochsStore();
+    const proofs = [{ id: "a" }];
+    expect(epochs.spendable(proofs)).toBe(proofs);
+  });
+
+  it("uses a fresh index without fetching, and refetches when forced", async () => {
+    const mint = addMint();
+    const epochs = useEpochsStore();
+    const calls = routes({
+      "/v1/hashu/epochs": index,
+      "/v1/keys/k470": { keysets: [keys("k470")] },
+      "/v1/keys/k471": { keysets: [keys("k471")] },
+    });
+    expect(await epochs.refresh(MINT)).toEqual(index);
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://mine.example/v1/hashu/epochs",
+      "https://mine.example/v1/keys/k470",
+      "https://mine.example/v1/keys/k471",
+    ]);
+    // The future keyset is added (inactive) so its vouchers can be read.
+    expect(mint.keys.map((k: any) => k.id)).toEqual(["k470", "k471"]);
+    expect(mint.keysets.find((k: any) => k.id === "k471")).toMatchObject({
+      unit: "tih",
+      active: false,
+    });
+    expect(p.updateActiveProofs).toHaveBeenCalled();
+
+    calls.length = 0;
+    await epochs.refresh(MINT);
+    expect(calls).toEqual([]);
+
+    await epochs.refresh(MINT, true);
+    expect(calls.map((c) => c.url)).toEqual([
+      "https://mine.example/v1/hashu/epochs",
+    ]);
+  });
+
+  it("refetches an index older than ten minutes", async () => {
+    addMint();
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 - 11 * 60e3 } };
+    const calls = routes({ "/v1/hashu/epochs": index });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await epochs.refresh(MINT);
+    expect(calls[0].url).toBe("https://mine.example/v1/hashu/epochs");
+  });
+
+  it("keeps the last index when the mint stops answering", async () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: 0 } };
+    routes({});
+    expect(await epochs.refresh(MINT, true)).toEqual(index);
+    expect(epochs.index(MINT)).toEqual(index);
+  });
+
+  it("returns nothing for a mint without epochs", async () => {
+    const epochs = useEpochsStore();
+    routes({});
+    expect(await epochs.refresh(MINT)).toBeUndefined();
+  });
+
+  it("warns and carries on when a keyset's keys can't be fetched", async () => {
+    addMint();
+    const epochs = useEpochsStore();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    routes({
+      "/v1/hashu/epochs": index,
+      "/v1/keys/k470": { keysets: [keys("other")] },
+    });
+    await epochs.refresh(MINT);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[0][2])).toMatch("keys for k470: missing");
+    expect(String(warn.mock.calls[1][2])).toMatch("keys for k471: 404");
+  });
+});
+
+describe("keys", () => {
+  it("needs the mint, and reuses keys it already has", async () => {
+    const epochs = useEpochsStore();
+    await expect(epochs.keysFor(MINT, "k1")).rejects.toThrow("mint not found");
+    addMint({ keys: [keys("k470")] });
+    routes({});
+    expect(await epochs.keysFor(MINT, "k470")).toEqual(keys("k470"));
+  });
+});
+
+describe("balances and expired vouchers", () => {
+  it("groups the mint's unreserved TiH by epoch", () => {
+    const epochs = useEpochsStore();
+    expect(epochs.balances(MINT)).toEqual([]);
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    expect(epochs.balances(MINT)).toEqual([]);
+    addMint();
+    epochs.tick();
+    p.proofs = [
+      { id: "k470", amount: 4 },
+      { id: "k469", amount: 8 },
+      { id: "k469", amount: 2, reserved: true },
+      { id: "ksat", amount: 100 },
+    ];
+    const rows = epochs.balances(MINT);
+    expect(rows.map((r) => [r.status, r.epoch, r.amount])).toEqual([
+      ["current", 470, 4],
+      ["expired", 469, 8],
+    ]);
+  });
+
+  it("lists expired vouchers, all or for one epoch", () => {
+    const epochs = useEpochsStore();
+    expect(epochs.expiredProofs(MINT)).toEqual([]);
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    epochs.tick();
+    const old = { id: "k469", amount: 8 };
+    p.proofs = [
+      old,
+      { id: "k469", amount: 1, reserved: true },
+      { id: "k470", amount: 4 },
+    ];
+    expect(epochs.expiredProofs(MINT)).toEqual([old]);
+    expect(epochs.expiredProofs(MINT, 469)).toEqual([old]);
+    expect(epochs.expiredProofs(MINT, 468)).toEqual([]);
+  });
+});
+
+describe("outputs", () => {
+  it("reserves one counter per output and records the next one", async () => {
+    const spy = fakeOutputs();
+    const epochs = useEpochsStore();
+    const { outputs, counter } = await epochs.outputsFor(keys("k") as any, 5);
+    expect(outputs).toHaveLength(2);
+    expect(counter).toBe(7);
+    expect(w.reserve).toHaveBeenCalledWith("k", 2);
+    expect(w.syncCounterToStorage).toHaveBeenCalledWith("k", 9);
+    expect(spy.mock.calls[0][2]).toBe(7);
+  });
+
+  it("reuses a given counter without reserving", async () => {
+    fakeOutputs();
+    const epochs = useEpochsStore();
+    const { counter } = await epochs.outputsFor(keys("k") as any, 3, 40);
+    expect(counter).toBe(40);
+    expect(w.reserve).not.toHaveBeenCalled();
+  });
+
+  it("refuses a signature count that doesn't match the outputs", () => {
+    const epochs = useEpochsStore();
+    expect(() => epochs.toProofs([{} as any], [], keys("k") as any)).toThrow(
+      "mint returned 0 signatures for 1 outputs"
+    );
+  });
+});
+
+describe("buying a future epoch", () => {
+  it("quotes, issues with the epoch's keyset and forgets the quote", async () => {
+    addMint();
+    fakeOutputs();
+    const epochs = useEpochsStore();
+    const calls = routes({
+      "/v1/hashu/epochs/471/mint/quote/bolt11": {
+        quote: "fq",
+        request: "lnbc1",
+        keyset_id: "k471",
+      },
+      "/v1/keys/k471": { keysets: [keys("k471")] },
+      "/v1/hashu/epochs/mint/fq": (_u: string, init: any) =>
+        new Response(JSON.stringify(sigsFor(JSON.parse(init.body)))),
+      "/v1/hashu/epochs": index,
+    });
+    const q = await epochs.requestFutureQuote(MINT, 471, 3);
+    expect(q.quote).toBe("fq");
+    expect(JSON.parse(calls[0].init.body)).toEqual({ amount: 3, unit: "tih" });
+    expect(epochs.futureQuote("fq")).toEqual({
+      mint: MINT,
+      epoch: 471,
+      keysetId: "k471",
+      amount: 3,
+    });
+
+    const proofs = await epochs.mintFutureQuote("fq");
+    expect(proofs.map((x: any) => [x.id, x.amount])).toEqual([
+      ["k471", 1],
+      ["k471", 2],
+    ]);
+    expect(p.addProofs).toHaveBeenCalledWith(proofs);
+    expect(epochs.futureQuote("fq")).toBeUndefined();
+    const body = JSON.parse(
+      calls.find((c) => c.url.endsWith("/mint/fq"))!.init.body
+    );
+    expect(body.outputs.map((o: any) => o.amount)).toEqual([1, 2]);
+  });
+
+  it("refuses a quote it doesn't know", async () => {
+    const epochs = useEpochsStore();
+    await expect(epochs.mintFutureQuote("nope")).rejects.toThrow(
+      "not a future-epoch quote"
+    );
+  });
+
+  it("shows the mint's reason when it refuses", async () => {
+    const epochs = useEpochsStore();
+    routes({
+      "/quote/bolt11": new Response(JSON.stringify({ detail: "sold out" }), {
+        status: 400,
+      }),
+    });
+    await expect(epochs.requestFutureQuote(MINT, 471, 3)).rejects.toThrow(
+      "sold out"
+    );
+    routes({
+      "/quote/bolt11": new Response("bad gateway", { status: 502 }),
+    });
+    await expect(epochs.requestFutureQuote(MINT, 471, 3)).rejects.toThrow(
+      "bad gateway"
+    );
+    routes({ "/quote/bolt11": new Response("", { status: 503 }) });
+    await expect(epochs.requestFutureQuote(MINT, 471, 3)).rejects.toThrow(
+      "503"
+    );
+  });
+});
+
+describe("converting expired vouchers", () => {
+  function scriptedMint(opts: {
+    completeMelt?: () => Promise<any>;
+    checkState?: string;
+  }) {
+    w.mintWallet = {
+      keysetId: "k470",
+      createMeltQuote: vi.fn(async () => ({
+        quote: "mq",
+        amount: 8,
+        fee_reserve: 0,
+      })),
+      prepareMelt: vi.fn(async () => ({ prepared: true })),
+      completeMelt: vi.fn(
+        opts.completeMelt ?? (async () => ({ quote: { state: "PAID" } }))
+      ),
+      mint: {
+        checkMeltQuote: vi.fn(async () => ({
+          state: opts.checkState ?? "UNPAID",
+        })),
+      },
+    };
+    return w.mintWallet;
+  }
+
+  function convertRoutes() {
+    return routes({
+      "/v1/hashu/epochs/convert/mq": (_u: string, init: any) =>
+        init?.method === "POST"
+          ? new Response(JSON.stringify(sigsFor(JSON.parse(init.body))))
+          : new Response(JSON.stringify({ epoch: 470, keyset_id: "k470" })),
+      "/v1/keys/k470": { keysets: [keys("k470")] },
+      "/v1/hashu/epochs": index,
+    });
+  }
+
+  it("melts the old vouchers and stores new ones in the current epoch", async () => {
+    addMint();
+    fakeOutputs();
+    const mint = scriptedMint({});
+    convertRoutes();
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8, secret: "old" }];
+    p.proofs = [...old];
+
+    expect(await epochs.convert(MINT, old as any)).toEqual({
+      epoch: 470,
+      amount: 8,
+    });
+    const request = JSON.parse(
+      mint.createMeltQuote.mock.calls[0][1].request as string
+    );
+    expect(request).toMatchObject({ epoch: "auto", amount_tih: 8 });
+    expect(request.nonce).toMatch(/^[0-9a-f]{16}$/);
+    expect(p.proofs.map((x) => [x.id, x.amount])).toEqual([["k470", 8]]);
+    expect(epochs.pendingConversions).toEqual([]);
+  });
+
+  it("refuses to convert nothing", async () => {
+    const epochs = useEpochsStore();
+    await expect(epochs.convert(MINT, [])).rejects.toThrow(
+      "nothing to convert"
+    );
+  });
+
+  it("finishes when the melt errors but the mint did take the inputs", async () => {
+    addMint();
+    fakeOutputs();
+    scriptedMint({
+      completeMelt: async () => {
+        throw new Error("connection dropped");
+      },
+      checkState: "PAID",
+    });
+    convertRoutes();
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8 }];
+    expect(await epochs.convert(MINT, old as any, 470)).toEqual({
+      epoch: 470,
+      amount: 8,
+    });
+  });
+
+  it("gives the vouchers back when the mint didn't take them", async () => {
+    scriptedMint({
+      completeMelt: async () => {
+        throw new Error("rejected");
+      },
+    });
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8, reserved: false }];
+    await expect(epochs.convert(MINT, old as any)).rejects.toThrow("rejected");
+    expect(old[0].reserved).toBe(false);
+    expect(epochs.pendingConversions).toEqual([]);
+  });
+
+  it("gives the vouchers back when the melt isn't settled", async () => {
+    scriptedMint({
+      completeMelt: async () => ({ quote: { state: "PENDING" } }),
+    });
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8 }];
+    await expect(epochs.convert(MINT, old as any)).rejects.toThrow(
+      "conversion not settled (PENDING)"
+    );
+    expect(p.setReserved).toHaveBeenLastCalledWith(old, false);
+  });
+
+  it("resumes a conversion with the same counter after a reload", async () => {
+    addMint();
+    const spy = fakeOutputs();
+    const epochs = useEpochsStore();
+    epochs.pendingConversions = [
+      {
+        mint: MINT,
+        quote: "mq",
+        amount: 8,
+        epoch: 470,
+        keysetId: "k470",
+        counter: 30,
+      },
+    ];
+    const calls = convertRoutes();
+    await epochs.resumePending();
+    expect(spy.mock.calls[0][2]).toBe(30);
+    expect(w.reserve).not.toHaveBeenCalled();
+    // Epoch and keyset were already known: no GET of the conversion.
+    expect(
+      calls.filter((c) => !c.init?.method && c.url.endsWith("/mq"))
+    ).toEqual([]);
+    expect(epochs.pendingConversions).toEqual([]);
+  });
+
+  it("keeps an unfinished conversion when the mint still fails", async () => {
+    const epochs = useEpochsStore();
+    epochs.pendingConversions = [{ mint: MINT, quote: "mq", amount: 8 }];
+    routes({});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await epochs.resumePending();
+    expect(String(warn.mock.calls[0][2])).toMatch("conversion mq: 404");
+    expect(epochs.pendingConversions).toHaveLength(1);
+    await expect(epochs.finishConversion("other")).rejects.toThrow(
+      "unknown conversion"
+    );
+  });
+});
