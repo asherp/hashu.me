@@ -26,7 +26,10 @@
             {{ $t(`MintSettings.groups.${group.key}`) }}
           </div>
           <div
-            v-if="!group.mints.length"
+            v-if="
+              !group.mints.length &&
+              !(group.key === 'pools' && poolAccountCount)
+            "
             class="text-caption text-grey-6 q-px-md q-pb-sm"
             :data-testid="`mint-group-empty-${group.key}`"
           >
@@ -276,6 +279,9 @@
               </div>
             </q-item>
           </div>
+          <!-- hashu.me: pool cards (OCEAN, public-pool, Braiins) and the
+               TiH sent to each pool, after the Hashpool mines -->
+          <PoolAccountsSection v-if="group.key === 'pools'" />
           <!-- This section's Add form, opened by its Add button -->
           <div
             v-if="addingKind === group.key"
@@ -287,93 +293,32 @@
                 class="add-mint-description q-mb-md text-left"
                 style="color: rgba(255, 255, 255, 0.7)"
               >
-                {{ $t(`MintSettings.add_account.${group.key}.description`) }}
+                {{
+                  group.key === "pools" && poolAddKind !== "hashpool"
+                    ? $t("PoolAccounts.form.description")
+                    : $t(`MintSettings.add_account.${group.key}.description`)
+                }}
               </div>
-              <template v-if="group.key === 'mines'">
-                <q-input
-                  rounded
-                  outlined
-                  autofocus
-                  data-testid="add-mint-url"
-                  v-model="addMintData.url"
-                  placeholder="https://"
-                  @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
-                  ref="mintInput"
-                  class="q-mb-md mint-input url-input"
-                />
-                <q-input
-                  rounded
-                  outlined
-                  data-testid="add-mint-nickname"
-                  v-model="addMintData.nickname"
-                  :placeholder="
-                    $t('MintSettings.add.inputs.nickname.placeholder')
-                  "
-                  @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
-                  ref="mintNicknameInput"
-                  class="mint-input"
-                />
-              </template>
-              <q-input
-                v-else
+              <q-btn-toggle
+                v-if="group.key === 'pools'"
+                v-model="poolAddKind"
+                no-caps
                 rounded
-                outlined
-                autofocus
-                :data-testid="
-                  group.key === 'pools' ? 'add-pool-url' : 'add-cashu-mint-url'
-                "
-                v-model="otherMintUrl"
-                placeholder="https://"
-                @keydown.enter.prevent="addOtherMint(group.key)"
-                class="mint-input url-input"
+                unelevated
+                toggle-color="primary"
+                text-color="white"
+                class="q-mb-md pool-kind-toggle"
+                data-testid="pool-add-kind"
+                :options="poolAddOptions"
               />
-              <div class="row justify-between items-center q-mt-xs">
-                <q-btn
-                  v-if="group.key === 'mines'"
-                  flat
-                  no-caps
-                  :disable="addMintData.url.length === 0"
-                  @click="
-                    addMintData.url.length > 0
-                      ? sanitizeMintUrlAndShowAddDialog()
-                      : null
-                  "
-                  class="text-white"
-                  :class="{ 'text-grey-7': addMintData.url.length === 0 }"
-                >
-                  <q-icon name="add" size="20px" class="q-mr-sm" />
-                  <span>{{ $t("MintSettings.add_account.mines.add") }}</span>
-                </q-btn>
-                <q-btn
-                  v-else
-                  flat
-                  no-caps
-                  :data-testid="
-                    group.key === 'pools' ? 'add-pool' : 'add-cashu-mint'
-                  "
-                  :disable="otherMintUrl.length === 0"
-                  @click="
-                    otherMintUrl.length > 0 ? addOtherMint(group.key) : null
-                  "
-                  class="text-white"
-                  :class="{ 'text-grey-7': otherMintUrl.length === 0 }"
-                >
-                  <q-icon name="add" size="20px" class="q-mr-sm" />
-                  <span>{{
-                    $t(`MintSettings.add_account.${group.key}.add`)
-                  }}</span>
-                </q-btn>
-                <div>
-                  <q-btn
-                    v-if="group.key === 'mines'"
-                    flat
-                    no-caps
-                    @click="showCamera"
-                    class="text-white"
-                  >
-                    <q-icon name="qr_code" size="20px" class="q-mr-sm" />
-                    <span>{{ $t("MintSettings.add.actions.scan.label") }}</span>
-                  </q-btn>
+              <template
+                v-if="group.key === 'pools' && poolAddKind !== 'hashpool'"
+              >
+                <PoolAccountForm
+                  :provider="poolAddKind"
+                  @added="addingKind = ''"
+                />
+                <div class="row justify-end">
                   <q-btn
                     flat
                     no-caps
@@ -384,7 +329,109 @@
                     {{ $t("global.actions.cancel.label") }}
                   </q-btn>
                 </div>
-              </div>
+              </template>
+              <template v-else>
+                <template v-if="group.key === 'mines'">
+                  <q-input
+                    rounded
+                    outlined
+                    autofocus
+                    data-testid="add-mint-url"
+                    v-model="addMintData.url"
+                    placeholder="https://"
+                    @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
+                    ref="mintInput"
+                    class="q-mb-md mint-input url-input"
+                  />
+                  <q-input
+                    rounded
+                    outlined
+                    data-testid="add-mint-nickname"
+                    v-model="addMintData.nickname"
+                    :placeholder="
+                      $t('MintSettings.add.inputs.nickname.placeholder')
+                    "
+                    @keydown.enter.prevent="sanitizeMintUrlAndShowAddDialog"
+                    ref="mintNicknameInput"
+                    class="mint-input"
+                  />
+                </template>
+                <q-input
+                  v-else
+                  rounded
+                  outlined
+                  autofocus
+                  :data-testid="
+                    group.key === 'pools'
+                      ? 'add-pool-url'
+                      : 'add-cashu-mint-url'
+                  "
+                  v-model="otherMintUrl"
+                  placeholder="https://"
+                  @keydown.enter.prevent="addOtherMint(group.key)"
+                  class="mint-input url-input"
+                />
+                <div class="row justify-between items-center q-mt-xs">
+                  <q-btn
+                    v-if="group.key === 'mines'"
+                    flat
+                    no-caps
+                    :disable="addMintData.url.length === 0"
+                    @click="
+                      addMintData.url.length > 0
+                        ? sanitizeMintUrlAndShowAddDialog()
+                        : null
+                    "
+                    class="text-white"
+                    :class="{ 'text-grey-7': addMintData.url.length === 0 }"
+                  >
+                    <q-icon name="add" size="20px" class="q-mr-sm" />
+                    <span>{{ $t("MintSettings.add_account.mines.add") }}</span>
+                  </q-btn>
+                  <q-btn
+                    v-else
+                    flat
+                    no-caps
+                    :data-testid="
+                      group.key === 'pools' ? 'add-pool' : 'add-cashu-mint'
+                    "
+                    :disable="otherMintUrl.length === 0"
+                    @click="
+                      otherMintUrl.length > 0 ? addOtherMint(group.key) : null
+                    "
+                    class="text-white"
+                    :class="{ 'text-grey-7': otherMintUrl.length === 0 }"
+                  >
+                    <q-icon name="add" size="20px" class="q-mr-sm" />
+                    <span>{{
+                      $t(`MintSettings.add_account.${group.key}.add`)
+                    }}</span>
+                  </q-btn>
+                  <div>
+                    <q-btn
+                      v-if="group.key === 'mines'"
+                      flat
+                      no-caps
+                      @click="showCamera"
+                      class="text-white"
+                    >
+                      <q-icon name="qr_code" size="20px" class="q-mr-sm" />
+                      <span>{{
+                        $t("MintSettings.add.actions.scan.label")
+                      }}</span>
+                    </q-btn>
+                    <q-btn
+                      flat
+                      no-caps
+                      class="text-grey-6"
+                      data-testid="add-account-cancel"
+                      @click="addingKind = ''"
+                    >
+                      {{ $t("global.actions.cancel.label") }}
+                    </q-btn>
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
           <!-- This section's Add and Discover buttons -->
@@ -574,6 +621,10 @@ import {
   type AccountKind,
 } from "src/js/account-kind";
 import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
+import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
+import PoolAccountForm from "src/components/PoolAccountForm.vue";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { POOL_PROVIDERS, poolName } from "src/js/pool-accounts";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -602,6 +653,8 @@ export default defineComponent({
     MintMessagesDialog,
     EpochBalances,
     HashpoolEpochShares,
+    PoolAccountsSection,
+    PoolAccountForm,
     MessageCircleIcon,
     PickaxeIcon,
     TagIcon,
@@ -646,6 +699,9 @@ export default defineComponent({
       addingKind: "" as "" | AccountKind,
       // the URL typed in the Pools or Mints Add form
       otherMintUrl: "",
+      // hashu.me: what the Pools Add form adds: a Hashpool mine by URL, or
+      // a pool card (ocean, public-pool, braiins)
+      poolAddKind: "hashpool",
       cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
@@ -686,6 +742,15 @@ export default defineComponent({
       return ACCOUNT_KINDS.map((key) => ({ key, mints: groups[key] }));
     },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
+    poolAccountCount(): number {
+      return usePoolAccountsStore().accounts.length;
+    },
+    poolAddOptions(): { label: string; value: string }[] {
+      return [
+        { label: "Hashpool", value: "hashpool" },
+        ...POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p })),
+      ];
+    },
     ...mapState(useMintsStore, [
       "activeMintUrl",
       "activeUnit",

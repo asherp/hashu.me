@@ -1,0 +1,295 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useSettingsStore } from "src/stores/settings";
+import { useUiStore } from "src/stores/ui";
+
+const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+const OCEAN = "stratum+tcp://mine.ocean.xyz:3334";
+
+// Two redemptions to OCEAN: one reported per pool, one finished unreported.
+const wallet = vi.hoisted(() => ({ invoiceHistory: [] as any[] }));
+vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+
+function redemption(quote: string, extra: Record<string, unknown>) {
+  const request = JSON.stringify({
+    amount_tih: 2048,
+    pool_url: OCEAN,
+    worker_name: `${ADDR}.hashu`,
+  });
+  return {
+    quote,
+    type: "hashrate",
+    request,
+    amount: -1024,
+    status: "paid",
+    date: "2026-12-01 10:00:00",
+    ...extra,
+  };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
+
+function oceanFetch() {
+  return vi.fn(async (url: string) => {
+    if (url.includes("/user_hashrate_full/"))
+      return json({
+        result: { workers: { hashu: [{ hashrate_300s: "1500000000000" }] } },
+      });
+    if (url.includes("/user_hashrate/"))
+      return json({
+        result: {
+          hashrate_300s: "2000000000000",
+          lastest_share_ts: String(Math.floor(Date.now() / 1000) - 30),
+        },
+      });
+    if (url.includes("/earnpay/"))
+      return json({ result: { earnings: [{ satoshis_net_earned: 42 }] } });
+    if (url.includes("/statsnap/"))
+      return json({ result: { shares_in_tides: "2560" } });
+    if (url.includes("/api/client/"))
+      return json({
+        bestDifficulty: 5000,
+        workers: [{ name: "hashu", hashRate: 1e12, lastSeen: "x" }],
+      });
+    if (url.includes("braiins")) return new Response("no", { status: 403 });
+    throw new Error(url);
+  });
+}
+
+let PoolAccountsSection: any;
+let PoolAccountForm: any;
+let wrapper: VueWrapper<any> | null = null;
+
+beforeAll(async () => {
+  await bootApp();
+  PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
+  PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  wallet.invoiceHistory = [];
+  const store = usePoolAccountsStore();
+  store.accounts = [];
+  store.byId = {};
+  useUiStore().hideBalance = false;
+  vi.stubGlobal("fetch", oceanFetch());
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  vi.unstubAllGlobals();
+});
+
+describe("pool accounts store", () => {
+  it("adds, refuses bad or duplicate accounts, and removes", () => {
+    const store = usePoolAccountsStore();
+    expect(store.add({ provider: "ocean", address: "nope" })).toBe("address");
+    const a = store.add({
+      provider: "ocean",
+      address: ADDR,
+      worker: " hashu ",
+    });
+    expect(typeof a).toBe("object");
+    expect((a as any).worker).toBe("hashu");
+    expect(store.add({ provider: "ocean", address: ADDR })).toBe("duplicate");
+    expect(
+      store.add({ provider: "braiins", token: "tok-123456" })
+    ).toMatchObject({ provider: "braiins", token: "tok-123456" });
+    expect(store.add({ provider: "braiins", token: "tok-123456" })).toBe(
+      "duplicate"
+    );
+    store.byId = { [(a as any).id]: { loading: false } };
+    store.remove((a as any).id);
+    expect(store.accounts).toHaveLength(1);
+    expect(store.byId).toEqual({});
+  });
+
+  it("fetches once per interval unless forced, and records errors", async () => {
+    const store = usePoolAccountsStore();
+    const a = store.add({ provider: "ocean", address: ADDR }) as any;
+    const b = store.add({ provider: "braiins", token: "tok-123456" }) as any;
+    await store.refreshAll();
+    expect(store.byId[a.id].stats?.hashrate).toBe(2e12);
+    expect(store.byId[b.id].error).toBe("auth");
+    const calls = (fetch as any).mock.calls.length;
+    await store.refresh(a.id);
+    expect((fetch as any).mock.calls.length).toBe(calls);
+    await store.refresh(a.id, true);
+    expect((fetch as any).mock.calls.length).toBeGreaterThan(calls);
+    await store.refresh("missing");
+  });
+
+  it("calls a thrown non-API error a network error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("blocked");
+      })
+    );
+    const store = usePoolAccountsStore();
+    const a = store.add({ provider: "public-pool", address: ADDR }) as any;
+    await store.refresh(a.id);
+    expect(store.byId[a.id].error).toBe("network");
+  });
+});
+
+describe("pool cards", () => {
+  it("shows TiH sent, the pool's count and its stats", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
+      }),
+      redemption("q2", {}),
+    ];
+    usePoolAccountsStore().add({
+      provider: "ocean",
+      address: ADDR,
+      worker: "hashu",
+    });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    const text = wrapper.text();
+    const card = wrapper.find('[data-testid="pool-account-card"]');
+    expect(card.attributes("data-provider")).toBe("ocean");
+    expect(card.find('[data-testid="pool-account-name"]').text()).toBe("OCEAN");
+    expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
+      "3,024"
+    );
+    expect(card.find('[data-testid="pool-account-window"]').text()).toContain(
+      "10"
+    );
+    expect(card.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
+      true
+    );
+    expect(card.find('[data-testid="pool-account-earned"]').exists()).toBe(
+      true
+    );
+    expect(card.find('[data-testid="pool-account-last-share"]').exists()).toBe(
+      true
+    );
+    // the summary lists every pool the redemptions reached
+    const rows = wrapper.findAll('[data-testid="pool-sent-row"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text()).toContain("mine.ocean.xyz");
+    expect(rows[0].text()).toContain("2 redemptions");
+    expect(text).toContain("TiH sent to pools");
+  });
+
+  it("masks sats when the balance is hidden, lists workers and best share", async () => {
+    useUiStore().hideBalance = true;
+    usePoolAccountsStore().add({
+      provider: "public-pool",
+      address: ADDR,
+      worker: "hashu",
+    });
+    usePoolAccountsStore().add({
+      provider: "ocean",
+      address: ADDR,
+    });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    const cards = wrapper.findAll('[data-testid="pool-account-card"]');
+    expect(cards[0].find('[data-testid="pool-account-best"]').text()).toContain(
+      "5K"
+    );
+    expect(
+      cards[0].find('[data-testid="pool-account-worker-list"]').text()
+    ).toContain("hashu");
+    expect(
+      cards[1].find('[data-testid="pool-account-earned"]').text()
+    ).toContain("****");
+    expect(wrapper.find('[data-testid="pool-sent-summary"]').exists()).toBe(
+      false
+    );
+  });
+
+  it("explains a refused token", async () => {
+    usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    expect(wrapper.find('[data-testid="pool-account-error"]').text()).toContain(
+      "refused the token"
+    );
+    expect(wrapper.find('[data-testid="pool-account-who"]').text()).toBe(
+      "Braiins account"
+    );
+  });
+
+  it("shows an empty state for an address the pool hasn't seen", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ error: "No such user" }))
+    );
+    usePoolAccountsStore().add({ provider: "ocean", address: ADDR });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    expect(wrapper.find('[data-testid="pool-account-empty"]').exists()).toBe(
+      true
+    );
+  });
+});
+
+describe("pool card form", () => {
+  it("prefills the redemption address and adds an OCEAN card", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "ocean";
+    settings.hashuWorkerName = `${ADDR}.rig`;
+    wrapper = await mountApp(PoolAccountForm, { props: { provider: "ocean" } });
+    await settle();
+    const input = wrapper.find('[data-testid="pool-account-address"]');
+    expect((input.element as HTMLInputElement).value).toBe(ADDR);
+    await wrapper.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle();
+    expect(usePoolAccountsStore().accounts[0]).toMatchObject({
+      provider: "ocean",
+      address: ADDR,
+      worker: "rig",
+    });
+    expect(wrapper.emitted("added")).toHaveLength(1);
+  });
+
+  it("shows why an account can't be added", async () => {
+    wrapper = await mountApp(PoolAccountForm, {
+      props: { provider: "public-pool" },
+    });
+    await wrapper
+      .find('[data-testid="pool-account-address"]')
+      .setValue("not-an-address");
+    await wrapper.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle();
+    expect(
+      wrapper.find('[data-testid="pool-account-form-error"]').text()
+    ).toContain("doesn't look like a BTC address");
+  });
+
+  it("takes a Braiins token with its read-only hint", async () => {
+    wrapper = await mountApp(PoolAccountForm, {
+      props: { provider: "braiins" },
+    });
+    expect(wrapper.find('[data-testid="token-hint"]').text()).toContain(
+      "monitoring"
+    );
+    await wrapper
+      .find('[data-testid="pool-account-token"]')
+      .setValue("tok-123456");
+    await wrapper.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle();
+    expect(usePoolAccountsStore().accounts[0]).toMatchObject({
+      provider: "braiins",
+      token: "tok-123456",
+      worker: "hashu",
+    });
+  });
+});
