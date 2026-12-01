@@ -60,7 +60,8 @@ test("switches funded mints without mixing their balances or outgoing proofs", a
   await wallet.openReceive("lightning");
   await expect(
     page.getByTestId("choose-mint").filter({ visible: true })
-  ).toContainText("Secondary");
+    // Pickers name mines by address, not nickname.
+  ).toContainText(new URL(MINT_B_URL).host);
 });
 
 test("edits and cancels mint nicknames and keeps funds spendable", async ({

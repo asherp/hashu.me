@@ -331,7 +331,11 @@ export const useMintsStore = defineStore("mints", {
         !this.activeUnit ||
         mintClass.allBalances[this.activeUnit] == undefined
       ) {
-        this.activeUnit = mintClass.units[0];
+        // Hashes first, then sats, before whatever unit the mint lists
+        // first (a sat/usd/eur Cashu mint opens on sats).
+        const units = mintClass.units;
+        this.activeUnit =
+          [UNIT_TIH, "sat"].find((u) => units.includes(u)) ?? units[0];
       }
     },
     updateMint(oldMint: StoredMint, newMint: StoredMint) {

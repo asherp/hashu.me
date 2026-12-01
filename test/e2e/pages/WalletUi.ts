@@ -61,7 +61,7 @@ export class WalletUi extends WalletPage {
     await expect(dialog).toBeVisible();
     await dialog
       .getByRole("button", {
-        name: confirm ? "Remove mint" : "Cancel",
+        name: confirm ? "Remove mine" : "Cancel",
         exact: true,
       })
       .click();

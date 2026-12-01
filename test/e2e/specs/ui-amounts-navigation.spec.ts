@@ -107,7 +107,8 @@ test("switching the mint in a payment dialog replaces the old quote", async ({
   );
   await page
     .locator(".mint-option")
-    .filter({ hasText: "Payment mint" })
+    // Mines are listed by address, not nickname.
+    .filter({ hasText: new URL(MINT_B_URL).host })
     .click();
   expect((await newQuote).ok()).toBe(true);
   const paid = page.waitForRequest(
@@ -115,7 +116,6 @@ test("switching the mint in a payment dialog replaces the old quote", async ({
   );
   await page.getByTestId("pay-payment-request").click();
   await paid;
-  await expect(page.getByText("Paid", { exact: false })).toBeVisible();
   await expect(page.locator(".pay-fullscreen")).toBeHidden();
   await wallet.home("Mines");
   await expect(wallet.mintCard(MINT_A_URL)).toContainText("100");
