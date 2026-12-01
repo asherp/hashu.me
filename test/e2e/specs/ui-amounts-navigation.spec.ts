@@ -134,6 +134,15 @@ test("clipboard denial leaves manual payment entry usable", async ({
     if (error.message.includes("Clipboard permission denied"))
       clipboardErrors.push(error.message);
   });
+  // A production build logs an unhandled handler error instead of throwing
+  // it (Vue's prod error handling), so watch the console too.
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      message.text().includes("Clipboard permission denied")
+    )
+      clipboardErrors.push(message.text());
+  });
   await page.evaluate(() => {
     // Capacitor prefers read(), then falls back to readText(). Deny both paths.
     for (const method of ["read", "readText"]) {

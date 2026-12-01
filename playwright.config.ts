@@ -29,7 +29,12 @@ export default defineConfig({
     video: process.env.E2E_VIDEO === "on" ? "on" : "retain-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --port 4173",
+    // E2E_BUILT=1 serves the production build (dist/spa, from
+    // `npm run build`) instead of the dev server: no per-page compile on
+    // first load, and closer to what users get. CI uses it.
+    command: process.env.E2E_BUILT
+      ? "node test/e2e/serve-built.mjs"
+      : "npm run dev -- --port 4173",
     env: {
       ...process.env,
       E2E: "true",
