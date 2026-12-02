@@ -10,10 +10,10 @@ Hashu vouchers are ordinary Cashu tokens, so wallets that aren't ours will hold 
 | Receive a token         | Swapped and counted                                                                           |
 | Send                    | Ecash only: the mine declares no bolt11 melt, so no Lightning option                          |
 | Pay a Lightning invoice | "None of your mints support BOLT11 invoices", nothing spent                                   |
-| Future-epoch voucher    | Refused and kept; received once its epoch starts                                              |
+| Future-epoch voucher    | Refused with the mine's reason (when the epoch starts) and kept; received once it starts      |
 | Epoch change            | Old-epoch vouchers still count and send; old-epoch tokens convert 1:1                         |
 
-Known defect, kept as a `test.fail`: the refusal of a future-epoch voucher reads as cashu-ts's internal `StaleKeysetError`. The mine should say when the epoch starts.
+The mine refuses future-epoch inputs with code 11099, outside cashu-ts's 12xxx keyset range, so Cashu.me shows the mine's own reason rather than `StaleKeysetError`.
 
 ## Run
 
