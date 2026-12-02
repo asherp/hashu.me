@@ -69,7 +69,7 @@
                 }"
               >
                 <span v-if="transaction.amount >= 0">+</span
-                >{{ formatCurrency(transaction.amount, transaction.unit) }}
+                >{{ formatBalance(transaction.amount, transaction.unit) }}
               </div>
             </div>
           </q-item-label>

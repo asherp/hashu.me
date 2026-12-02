@@ -26,6 +26,7 @@ import { useNostrMintBackupStore } from "./nostrMintBackup";
 import { bytesToHex } from "@noble/hashes/utils"; // already an installed dependency
 import { PaymentMethod } from "src/stores/walletTypes";
 import { sumProofAmounts } from "src/js/proofs";
+import { primarySatUnit } from "src/js/sat-units";
 
 export type StoredMint = {
   url: string;
@@ -333,9 +334,12 @@ export const useMintsStore = defineStore("mints", {
       ) {
         // Hashes first, then sats, before whatever unit the mint lists
         // first (a sat/usd/eur Cashu mint opens on sats).
+        // (sat or msat, whichever holds more, at a mine with both).
         const units = mintClass.units;
-        this.activeUnit =
-          [UNIT_TIH, "sat"].find((u) => units.includes(u)) ?? units[0];
+        const sats = primarySatUnit(units, (u) => mintClass.unitBalance(u));
+        this.activeUnit = units.includes(UNIT_TIH)
+          ? UNIT_TIH
+          : sats ?? units[0];
       }
     },
     updateMint(oldMint: StoredMint, newMint: StoredMint) {

@@ -159,6 +159,28 @@ describe("Accounts tab", () => {
     expect(chips(cashu)).toEqual(["usd"]);
   });
 
+  it("shows a pool's sat and msat as one sats chip", async () => {
+    const both = {
+      ...pool,
+      keysets: [...pool.keysets, { id: "kps", unit: "sat", active: true }],
+    };
+    const w = await mountTab([mine, both, cashu]);
+    useProofsStore().proofs = [
+      ...useProofsStore().proofs,
+      { id: "kps", amount: 3, secret: "ps" },
+    ] as any;
+    await settle();
+    const chips = w.vm.balanceChips(both);
+    expect(chips.map((c: any) => c.key)).toEqual(["msat", "shares"]);
+    // 5,000 msat + 3 sat
+    expect(chips[0].text).toBe(w.vm.formatBalance(8000, "msat"));
+    expect(chips[0].text).toBe("8 sat");
+    // A sat-only balance keeps its own format.
+    expect(w.vm.balanceChips(cashu)[0].text).toBe(
+      w.vm.formatBalance(250, "usd")
+    );
+  });
+
   it("shows a mine's hashrate, price and time to redeem", async () => {
     const price = usePriceStore();
     price.hashuDelivery = {

@@ -224,6 +224,26 @@ describe("HistoryTable", () => {
     expect(w.vm.getTransactionKey({ id: "k" })).toBe("k");
   });
 
+  it("shows msat amounts in sats, like the pool's balance", async () => {
+    const w = await mountTable();
+    useTokensStore().historyTokens = [
+      {
+        id: "tm",
+        amount: 10_740,
+        unit: "msat",
+        status: "paid",
+        date: iso(0),
+        token: "cashuBmsat",
+        mint: "https://p",
+      },
+    ] as any;
+    wallet.store.invoiceHistory = [];
+    await settle();
+    const rows = w.findAll('[data-testid="history-row"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text()).toContain("+10.74 sat");
+  });
+
   it("filters pending, then pending ecash, and resets", async () => {
     const w = await mountTable();
     w.vm.currentPage = 2;
