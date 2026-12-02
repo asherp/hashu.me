@@ -885,7 +885,8 @@ export default defineComponent({
       return this.mintData?.url ? this.hashuDelivery[this.mintData.url] : null;
     },
     mintUnits() {
-      if (this.mintData) {
+      // No mint yet (the page is redirecting away): no units.
+      if (this.mintData?.keysets) {
         const mintClassInstance = new MintClass(this.mintData);
         return mintClassInstance.units;
       }
