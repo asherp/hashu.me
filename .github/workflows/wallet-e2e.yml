@@ -45,6 +45,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Vouchers dated to a future epoch between two Hashu wallets
+  # (test/e2e/specs/hashu-epochs.spec.ts), against a mine with epochs on.
+  # The other jobs run the mine without epochs, where that spec skips.
+  hashu-epochs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the future-epoch browser tests
+        run: npm run test:e2e -- test/e2e/specs/hashu-epochs.spec.ts
+        env:
+          E2E_HASHU_EPOCHS: "true"
+
+      - name: Upload Playwright diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hashu-epochs-e2e-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The full browser suite, split across 4 machines (Playwright sharding by
   # spec file). Each shard starts its own mints, builds the wallet and tests
   # the production build (E2E_BUILT=1) rather than the dev server, running

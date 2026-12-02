@@ -302,6 +302,15 @@ vi.mock("src/stores/tokens", () => ({
   useTokensStore: () => h.tokensStore,
 }));
 
+const epochsStore = vi.hoisted(() => ({
+  refresh: vi.fn(async () => undefined),
+  isLocked: vi.fn(() => false),
+  keysFor: vi.fn(async () => ({})),
+}));
+vi.mock("src/stores/epochs", () => ({
+  useEpochsStore: () => epochsStore,
+}));
+
 vi.mock("src/stores/mints", async () => {
   const actual = await vi.importActual("src/stores/mints");
   return {
@@ -645,6 +654,86 @@ describe("wallet store", () => {
       { id: "00bb", unit: "sat", active: true },
     ]);
     expect(mint.keys).toEqual([{ id: "00aa" }, { id: "00bb" }]);
+  });
+
+  it("makes a wallet that sees a future-epoch keyset as active, without storing that", () => {
+    const wallet = useWalletStore();
+    const mint = h.mintsStore.mints[0];
+    mint.keysets.push({ id: "00ff", unit: "sat", active: false });
+
+    wallet.createWalletInstance(mint, mint.url, "sat", "00ff");
+
+    expect(h.keychainMintToCacheDTO).toHaveBeenLastCalledWith(
+      mint.url,
+      expect.arrayContaining([{ id: "00ff", unit: "sat", active: true }]),
+      mint.keys
+    );
+    // The stored mint still lists it inactive, and a keychain update from
+    // this wallet isn't stored.
+    expect(mint.keysets.find((k) => k.id === "00ff").active).toBe(false);
+    h.keychainCacheToMintDTO.mockReturnValue({
+      keysets: [{ id: "00ff", unit: "sat", active: true }],
+      keys: [],
+    });
+    h.walletKeychainUpdated.mock.calls.at(-1)[0]({ cache: {} });
+    expect(mint.keysets.find((k) => k.id === "00ff").active).toBe(false);
+  });
+
+  it("finds the future-epoch keyset of a token's vouchers", async () => {
+    const wallet = useWalletStore();
+    const url = "https://mint-a.example";
+    epochsStore.isLocked.mockImplementation((id) => id === "00ff");
+    expect(
+      await wallet.futureKeysetOf(url, [{ id: "00ff" }, { id: "00ff" }])
+    ).toBe("00ff");
+    expect(epochsStore.refresh).toHaveBeenCalledWith(url);
+    expect(epochsStore.keysFor).toHaveBeenCalledWith(url, "00ff");
+    // Not future, mixed keysets, or no answer from the mine: the usual way.
+    expect(await wallet.futureKeysetOf(url, [{ id: "00aa" }])).toBeUndefined();
+    expect(
+      await wallet.futureKeysetOf(url, [{ id: "00ff" }, { id: "00aa" }])
+    ).toBeUndefined();
+    epochsStore.refresh.mockRejectedValueOnce(new Error("offline"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await wallet.futureKeysetOf(url, [{ id: "00ff" }])).toBeUndefined();
+    warn.mockRestore();
+    epochsStore.isLocked.mockReset();
+    epochsStore.isLocked.mockReturnValue(false);
+  });
+
+  it("swaps into the given keyset when sending future-epoch vouchers", async () => {
+    const wallet = useWalletStore();
+    const proofs = [{ id: "00ff", amount: 8, reserved: false, secret: "s1" }];
+    const builder = {
+      asDeterministic: vi.fn(() => builder),
+      keyset: vi.fn(() => builder),
+      proofsWeHave: vi.fn(() => builder),
+      includeFees: vi.fn(() => builder),
+      run: vi.fn(async () => ({
+        keep: [{ id: "00ff", amount: 4, secret: "k1" }],
+        send: [{ id: "00ff", amount: 4, secret: "x1" }],
+      })),
+    };
+    const swapWallet = {
+      mint: { mintUrl: "https://mint-a.example" },
+      unit: "tih",
+      keysetId: "00aa",
+      selectProofsToSend: vi.fn(() => ({ send: [], keep: proofs })),
+      ops: { send: vi.fn(() => builder) },
+    };
+    const mintWallet = vi
+      .spyOn(wallet, "mintWallet")
+      .mockResolvedValue(swapWallet);
+
+    await wallet.send(proofs, swapWallet, 4, true, false, "normal", "00ff");
+
+    expect(mintWallet).toHaveBeenCalledWith(
+      "https://mint-a.example",
+      "tih",
+      true,
+      "00ff"
+    );
+    expect(builder.keyset).toHaveBeenCalledWith("00ff");
   });
 
   it("gets fees using the provided mint context instead of the active mint", () => {
@@ -2353,5 +2442,40 @@ describe("wallet store", () => {
     expect(h.tokensStore.addPaidToken).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 500, fee: 0, unit: "sat" })
     );
+  });
+
+  it("redeem keeps future-epoch vouchers in their keyset", async () => {
+    const wallet = useWalletStore();
+    h.receiveTokensStore.receiveData.tokensBase64 = "cashuBfuture";
+    const inputProofs = [{ id: "00ff", amount: 8, secret: "s-in" }];
+    const received = [{ id: "00ff", amount: 8, secret: "s-out" }];
+    h.tokenModule.decodeFull.mockResolvedValue({});
+    h.tokenModule.getProofs.mockReturnValue(inputProofs);
+    h.tokenModule.getMint.mockReturnValue("https://mint-a.example");
+    h.tokenModule.getUnit.mockReturnValue("tih");
+    epochsStore.isLocked.mockImplementation((id) => id === "00ff");
+    const op = {
+      keyset: vi.fn(() => op),
+      asDeterministic: vi.fn(() => op),
+      privkey: vi.fn(() => op),
+      proofsWeHave: vi.fn(() => op),
+      run: vi.fn(async () => received),
+    };
+    const mintWallet = vi
+      .spyOn(wallet, "mintWallet")
+      .mockResolvedValue({ ops: { receive: vi.fn(() => op) } });
+
+    await wallet.redeem();
+
+    expect(mintWallet).toHaveBeenCalledWith(
+      "https://mint-a.example",
+      "tih",
+      true,
+      "00ff"
+    );
+    expect(op.keyset).toHaveBeenCalledWith("00ff");
+    expect(h.proofsStore.addProofs).toHaveBeenCalledWith(received);
+    epochsStore.isLocked.mockReset();
+    epochsStore.isLocked.mockReturnValue(false);
   });
 });

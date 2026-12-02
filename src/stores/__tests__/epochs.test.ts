@@ -28,7 +28,14 @@ vi.mock("src/stores/proofs", () => ({
     setReserved: p.setReserved,
     updateActiveProofs: p.updateActiveProofs,
     sumProofs: (ps: any[]) => ps.reduce((s, x) => s + x.amount, 0),
+    serializeProofs: (ps: any[]) => `token(${ps.map((x) => x.amount)})`,
   }),
+}));
+
+// Token history: only the pending entry a send adds.
+const t = vi.hoisted(() => ({ addPendingToken: vi.fn(() => "h1") }));
+vi.mock("src/stores/tokens", () => ({
+  useTokensStore: () => ({ addPendingToken: t.addPendingToken }),
 }));
 
 // The wallet store: counters, seed and a scripted mint wallet.
@@ -36,13 +43,19 @@ const w = vi.hoisted(() => ({
   reserve: vi.fn(async (_id: string, n: number) => ({ start: 7, count: n })),
   syncCounterToStorage: vi.fn(),
   mintWallet: null as any,
+  mintWalletArgs: [] as any[],
+  send: vi.fn(),
 }));
 vi.mock("src/stores/wallet", () => ({
   useWalletStore: () => ({
     seed: new Uint8Array(64),
     getOrCreateCounterSource: () => ({ reserve: w.reserve }),
     syncCounterToStorage: w.syncCounterToStorage,
-    mintWallet: async () => w.mintWallet,
+    mintWallet: async (...args: any[]) => {
+      w.mintWalletArgs.push(args);
+      return w.mintWallet;
+    },
+    send: w.send,
   }),
 }));
 
@@ -306,6 +319,68 @@ describe("balances and expired vouchers", () => {
     expect(epochs.expiredProofs(MINT)).toEqual([old]);
     expect(epochs.expiredProofs(MINT, 469)).toEqual([old]);
     expect(epochs.expiredProofs(MINT, 468)).toEqual([]);
+  });
+});
+
+describe("sending future vouchers", () => {
+  it("sends from the epoch's keyset and keeps the change in it", async () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    epochs.tick();
+    const mint = addMint({ keys: [keys("k471")] });
+    mint.keysets.push({ id: "k471", unit: "tih", active: false });
+    const future = [
+      { id: "k471", amount: 16 },
+      { id: "k471", amount: 4 },
+    ];
+    p.proofs = [
+      ...future,
+      { id: "k471", amount: 1, reserved: true },
+      { id: "k470", amount: 8 },
+    ];
+    expect(epochs.futureProofs(MINT, 471)).toEqual(future);
+    // Not a future epoch, or not one the index lists.
+    expect(epochs.futureProofs(MINT, 470)).toEqual([]);
+    expect(epochs.futureProofs(MINT, 480)).toEqual([]);
+    w.mintWallet = { mint: { mintUrl: MINT } };
+    w.mintWalletArgs = [];
+    w.send.mockResolvedValue({
+      keepProofs: [{ id: "k471", amount: 4 }],
+      sendProofs: [{ id: "k471", amount: 16 }],
+    });
+    const res = await epochs.sendFuture(MINT, 471, 16);
+    expect(w.mintWalletArgs[0]).toEqual([MINT, "tih", true, "k471"]);
+    expect(w.send).toHaveBeenCalledWith(
+      future,
+      w.mintWallet,
+      16,
+      true,
+      false,
+      "normal",
+      "k471"
+    );
+    expect(res.token).toBe("token(16)");
+    expect(res.proofs).toEqual([{ id: "k471", amount: 16 }]);
+    expect(t.addPendingToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: -16,
+        token: "token(16)",
+        unit: "tih",
+        mint: MINT,
+        status: "pending",
+      })
+    );
+    expect(res.historyToken.id).toBe("h1");
+  });
+
+  it("refuses when there is nothing of that epoch", async () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    addMint();
+    p.proofs = [];
+    await expect(epochs.sendFuture(MINT, 471, 1)).rejects.toThrow(
+      "no vouchers of epoch 471"
+    );
   });
 });
 

@@ -3,6 +3,7 @@ import { currentDateStr } from "src/js/utils";
 import { useMintsStore, WalletProof, MintClass, StoredMint } from "./mints";
 import { useLocalStorage } from "@vueuse/core";
 import { useProofsStore } from "./proofs";
+import { useEpochsStore } from "./epochs";
 import { HistoryToken, useTokensStore } from "./tokens";
 import { useReceiveTokensStore } from "./receiveTokensStore";
 import { type MutexPriority, useUiStore } from "src/stores/ui";
@@ -355,7 +356,8 @@ export const useWalletStore = defineStore("wallet", {
     async mintWallet(
       url: string,
       unit: string,
-      updateKeysets: boolean = false
+      updateKeysets: boolean = false,
+      outputKeyset?: string
     ): Promise<Wallet> {
       // short-lived wallet for mint operations
       // note: the unit of the wallet will be activeUnit by default,
@@ -383,7 +385,7 @@ export const useWalletStore = defineStore("wallet", {
           // Continue with potentially stale keysets rather than failing
         }
       }
-      return this.createWalletInstance(storedMint, url, unit);
+      return this.createWalletInstance(storedMint, url, unit, outputKeyset);
     },
     // Synchronous wallet creation for non-critical operations (e.g., fee calculation display)
     // Use mintWallet() with updateKeysets=true for critical operations
@@ -424,7 +426,8 @@ export const useWalletStore = defineStore("wallet", {
     createWalletInstance(
       storedMint: StoredMint,
       url: string,
-      unit: string
+      unit: string,
+      outputKeyset?: string
     ): Wallet {
       const mints = useMintsStore();
       if (this.mnemonic == "") {
@@ -443,6 +446,9 @@ export const useWalletStore = defineStore("wallet", {
       wallet.on.keychainUpdated(({ cache }) => {
         const mint = mints.mints.find((m) => m.url === url);
         if (!mint) return;
+        // A wallet made for one future-epoch keyset sees it as active:
+        // don't store that.
+        if (outputKeyset) return;
 
         // Cashu TS repairs its short-lived wallet snapshot after a keyset
         // rejection. Keep that repair for subsequent wallet instances too.
@@ -461,9 +467,18 @@ export const useWalletStore = defineStore("wallet", {
         ];
       });
       // Load the caches
+      // hashu.me: `outputKeyset` is a Hashu mine's future-epoch keyset. The
+      // mine lists it inactive, so no wallet issues into it by accident,
+      // but signs a swap that stays inside it; cashu-ts makes outputs only
+      // on active keysets, so this short-lived wallet sees it as active.
+      const keysets = outputKeyset
+        ? storedMint.keysets.map((k) =>
+            k.id === outputKeyset ? { ...k, active: true } : k
+          )
+        : storedMint.keysets;
       const keychainCache = KeyChain.mintToCacheDTO(
         url,
-        storedMint.keysets,
+        keysets,
         storedMint.keys
       );
       if (storedMint.info) {
@@ -706,12 +721,16 @@ export const useWalletStore = defineStore("wallet", {
       amount: number,
       invalidate: boolean = false,
       includeFees: boolean = false,
-      mutexPriority: MutexPriority = "normal"
+      mutexPriority: MutexPriority = "normal",
+      keysetId?: string
     ): Promise<{ keepProofs: ProofLike[]; sendProofs: ProofLike[] }> {
       // Returns sendProofs summing to `amount` (plus input fees when
       // includeFees=true). Tries an offline exact-match first; otherwise
       // swaps via the mint. Reserves sendProofs in proofsStore on success,
       // or removes them if `invalidate` is true (caller takes ownership).
+      // hashu.me: `keysetId` makes the swap's outputs use that keyset
+      // instead of the active one (vouchers dated to a future epoch stay
+      // in their epoch).
       const proofsStore = useProofsStore();
       const uIStore = useUiStore();
       await uIStore.lockMutex(mutexPriority);
@@ -745,17 +764,19 @@ export const useWalletStore = defineStore("wallet", {
           const swapWallet = await this.mintWallet(
             wallet.mint.mintUrl,
             wallet.unit,
-            true // update keysets
+            true, // update keysets
+            keysetId
           );
           // includeFees=true inflates send outputs so sendProofs sum to
           // amount + fees(sendProofs): required for melt and includeFees sends.
+          const outputKeyset = keysetId ?? swapWallet.keysetId;
           const swapResult = await this.retryOnceOnRecoverableError(
-            swapWallet.keysetId,
+            outputKeyset,
             async () =>
               swapWallet.ops
                 .send(amount, spendableProofs)
                 .asDeterministic()
-                .keyset(swapWallet.keysetId)
+                .keyset(outputKeyset)
                 .proofsWeHave(spendableProofs)
                 .includeFees(includeFees)
                 .run()
@@ -813,6 +834,29 @@ export const useWalletStore = defineStore("wallet", {
         uIStore.unlockMutex();
       }
     },
+    /**
+     * hashu.me: the keyset of `proofs` if they are all dated to the same
+     * future epoch of a Hashu mine (keys loaded), else undefined. Receiving
+     * or sending them keeps that keyset: the mine refuses to move them out
+     * of their epoch before it starts.
+     */
+    futureKeysetOf: async function (
+      mintUrl: string,
+      proofs: Array<Pick<ProofLike, "id">>
+    ): Promise<string | undefined> {
+      const ids = [...new Set(proofs.map((p) => p.id))];
+      if (ids.length !== 1) return undefined;
+      const epochs = useEpochsStore();
+      try {
+        await epochs.refresh(mintUrl);
+        if (!epochs.isLocked(ids[0])) return undefined;
+        await epochs.keysFor(mintUrl, ids[0]);
+        return ids[0];
+      } catch (e) {
+        console.warn("epochs: could not check the token's epoch", e);
+        return undefined;
+      }
+    },
     redeem: async function () {
       /*
       Receives a token that is prepared in the receiveToken – it is not yet in the history
@@ -847,10 +891,14 @@ export const useWalletStore = defineStore("wallet", {
         mint: mintInToken,
         fee: fee,
       };
+      // hashu.me: vouchers dated to an epoch that hasn't started stay in
+      // it: the mine swaps them only into the same epoch's keyset.
+      const futureKeyset = await this.futureKeysetOf(historyToken.mint, proofs);
       const mintWallet = await this.mintWallet(
         historyToken.mint,
         historyToken.unit,
-        true
+        true,
+        futureKeyset
       );
       const mint = mintStore.mints.find((m) => m.url === historyToken.mint);
       if (!mint) {
@@ -863,14 +911,18 @@ export const useWalletStore = defineStore("wallet", {
         let proofs: Proof[];
         try {
           proofs = await this.retryOnceOnRecoverableError(
-            mintWallet.keysetId,
-            async () =>
-              mintWallet.ops
-                .receive(receiveStore.receiveData.tokensBase64)
+            futureKeyset ?? mintWallet.keysetId,
+            async () => {
+              let op = mintWallet.ops.receive(
+                receiveStore.receiveData.tokensBase64
+              );
+              if (futureKeyset) op = op.keyset(futureKeyset);
+              return op
                 .asDeterministic()
                 .privkey(privkey)
                 .proofsWeHave(mintStore.mintUnitProofs(mint, historyToken.unit))
-                .run()
+                .run();
+            }
           );
           await proofsStore.addProofs(proofs);
         } catch (error: any) {

@@ -66,8 +66,63 @@
           :data-testid="`epoch-convert-${row.epoch}`"
           @click="convert(row)"
         />
+        <q-btn
+          v-if="row.status === 'future' && row.epoch !== null"
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          :label="$t('Epochs.send.action')"
+          :data-testid="`epoch-send-${row.epoch}`"
+          @click="openSend(row)"
+        />
       </div>
     </div>
+    <q-dialog v-model="sendOpen" data-testid="epoch-send-dialog">
+      <q-card v-if="sendRow" class="q-pa-md epoch-send-card">
+        <div class="text-h6">
+          {{ $t("Epochs.send.title", { epoch: sendRow.epoch }) }}
+        </div>
+        <div class="text-caption text-grey-6 q-mt-xs">
+          {{
+            $t("Epochs.send.hint", {
+              epoch: sendRow.epoch,
+              date: formatDate(sendRow.at),
+            })
+          }}
+        </div>
+        <q-input
+          v-model.number="sendAmount"
+          type="number"
+          inputmode="numeric"
+          min="1"
+          :max="sendRow.amount"
+          :label="$t('Epochs.send.amount', { max: sendRow.amount })"
+          class="q-mt-md"
+          autofocus
+          data-testid="epoch-send-amount"
+        />
+        <div class="row justify-end q-gutter-sm q-mt-md">
+          <q-btn
+            flat
+            no-caps
+            :label="$t('global.actions.cancel.label')"
+            v-close-popup
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            :loading="sending"
+            :disable="!sendValid"
+            :label="$t('Epochs.send.confirm')"
+            data-testid="epoch-send-confirm"
+            @click="send"
+          />
+        </div>
+      </q-card>
+    </q-dialog>
     <div class="row justify-center q-mt-xs" v-if="canBuy">
       <q-btn
         flat
@@ -89,6 +144,7 @@ import { mapWritableState } from "pinia";
 import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
+import { useSendTokensStore } from "src/stores/sendTokensStore";
 import { formatTih } from "src/js/hashu";
 import {
   EPOCH_SIZE,
@@ -113,6 +169,10 @@ export default defineComponent({
   data() {
     return {
       converting: null as number | null,
+      sendOpen: false,
+      sendRow: null as EpochBalanceRow | null,
+      sendAmount: null as number | null,
+      sending: false,
       epochSize: EPOCH_SIZE,
       timer: null as ReturnType<typeof setInterval> | null,
     };
@@ -134,6 +194,16 @@ export default defineComponent({
     },
     canBuy(): boolean {
       return !!this.index && buyableEpochs(this.index).length > 0;
+    },
+    sendValid(): boolean {
+      const a = this.sendAmount;
+      return (
+        !!this.sendRow &&
+        typeof a === "number" &&
+        Number.isInteger(a) &&
+        a > 0 &&
+        a <= this.sendRow.amount
+      );
     },
     show(): boolean {
       if (!this.index) return false;
@@ -186,6 +256,36 @@ export default defineComponent({
           return this.$t("Epochs.status.expired");
         default:
           return this.$t("Epochs.status.perpetual");
+      }
+    },
+    formatDate(at?: number): string {
+      return formatEpochDate(at);
+    },
+    openSend(row: EpochBalanceRow) {
+      this.sendRow = row;
+      this.sendAmount = row.amount;
+      this.sendOpen = true;
+    },
+    async send() {
+      const row = this.sendRow;
+      if (!row || row.epoch === null || !this.sendValid) return;
+      this.sending = true;
+      try {
+        const amount = this.sendAmount as number;
+        const { token, proofs, historyToken } =
+          await useEpochsStore().sendFuture(this.mintUrl, row.epoch, amount);
+        const sendStore = useSendTokensStore();
+        sendStore.sendData.amount = amount;
+        sendStore.sendData.historyAmount = -amount;
+        sendStore.sendData.tokens = proofs as any;
+        sendStore.sendData.tokensBase64 = token;
+        sendStore.sendData.historyToken = historyToken;
+        this.sendOpen = false;
+        sendStore.showSendTokens = true;
+      } catch (e) {
+        notifyApiError(e, this.$t("Epochs.send.failed"));
+      } finally {
+        this.sending = false;
       }
     },
     async convert(row: EpochBalanceRow) {
@@ -241,6 +341,10 @@ export default defineComponent({
 .epoch-pixel--on {
   background: var(--q-primary);
   border-color: var(--q-primary);
+}
+.epoch-send-card {
+  width: 360px;
+  max-width: calc(100vw - 32px);
 }
 .epoch-row--future {
   opacity: 0.8;

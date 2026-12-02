@@ -10,6 +10,7 @@ import {
 } from "@cashu/cashu-ts";
 import { useMintsStore, type WalletProof } from "./mints";
 import { useProofsStore } from "./proofs";
+import { useTokensStore } from "./tokens";
 
 // proofs.ts imports this store, and wallet.ts pulls in modules that call
 // useProofsStore() at load time, so load the wallet store lazily.
@@ -428,6 +429,52 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       }
     },
     /** Expired proofs for `mintUrl`, to convert. */
+    /** Unreserved proofs dated to future epoch `epoch` of `mintUrl`. */
+    futureProofs(mintUrl: string, epoch: number): WalletProof[] {
+      const id = this.index(mintUrl)?.epochs.find(
+        (e) => e.epoch === epoch
+      )?.keyset_id;
+      if (!id || !this.isLocked(id)) return [];
+      return useProofsStore().proofs.filter((p) => !p.reserved && p.id === id);
+    },
+    /**
+     * Make a token of `amount` TiH dated to future epoch `epoch`. The mine
+     * swaps future vouchers only into the same epoch, so change and the
+     * token keep the epoch's keyset; the receiving Hashu wallet keeps it
+     * too. Returns the token, its proofs and its pending history entry.
+     */
+    async sendFuture(mintUrl: string, epoch: number, amount: number) {
+      const proofs = this.futureProofs(mintUrl, epoch);
+      if (!proofs.length) throw new Error(`no vouchers of epoch ${epoch}`);
+      const keysetId = proofs[0].id;
+      await this.keysFor(mintUrl, keysetId);
+      const wallet = await walletStore();
+      const mintWallet = await wallet.mintWallet(
+        mintUrl,
+        UNIT_TIH,
+        true,
+        keysetId
+      );
+      const { sendProofs } = await wallet.send(
+        proofs,
+        mintWallet,
+        amount,
+        true,
+        false,
+        "normal",
+        keysetId
+      );
+      const token = useProofsStore().serializeProofs(sendProofs);
+      const historyToken = {
+        amount: -amount,
+        token,
+        unit: UNIT_TIH,
+        mint: mintUrl,
+        status: "pending",
+      } as any;
+      historyToken.id = useTokensStore().addPendingToken(historyToken);
+      return { token, proofs: sendProofs, historyToken };
+    },
     expiredProofs(mintUrl: string, epoch?: number): WalletProof[] {
       const index = this.index(mintUrl);
       if (!index) return [];

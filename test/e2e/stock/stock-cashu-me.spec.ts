@@ -150,27 +150,30 @@ test("refuses to pay a Lightning invoice, cleanly", async ({ request }) => {
 let expired: string;
 let future: string;
 
-test("refuses a voucher dated to a future epoch, and keeps it", async ({
+test("refuses a future-epoch voucher in plain words, and keeps it", async ({
   request,
 }) => {
   expired = await currentToken(request, 1024);
   future = await futureToken(request, startEpoch + 1, 1024);
   await receiveToken(future);
-  await expect(page.getByText(/Error receiving tokens/).first()).toBeVisible();
+  // The mine says why, in its own words: a code outside cashu-ts's 12xxx
+  // keyset range, so the wallet shows the detail instead of
+  // StaleKeysetError.
+  await expect(
+    page
+      .getByText(
+        new RegExp(
+          `These hashes are dated to epoch ${
+            startEpoch + 1
+          }, which starts at block`
+        )
+      )
+      .first()
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Keep the token and receive it then/).first()
+  ).toBeVisible();
   await expect(balance()).toHaveText(/TIH\s*2,048\.00/);
-  await closeDialogs();
-});
-
-// Known defect, on the mine's side: the refusal reads "StaleKeysetError:
-// Mint rejected a stale keyset; refresh the snapshot (loadMint(true))",
-// cashu-ts's reading of cdk's "Unknown Keyset". The mine should say when
-// the voucher's epoch starts. Remove test.fail once it does.
-test("explains a future-epoch voucher in plain words", async () => {
-  test.fail();
-  await receiveToken(future);
-  await expect(page.getByText(/epoch/i).first()).toBeVisible({
-    timeout: 10_000,
-  });
   await closeDialogs();
 });
 

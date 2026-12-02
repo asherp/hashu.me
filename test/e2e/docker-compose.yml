@@ -83,7 +83,7 @@ services:
   # and its own rig (below) mining through it to a stand-in pool. Bump the
   # digest to test against a newer mine.
   hashu:
-    image: ghcr.io/asherp/hashu@sha256:5795f9207a92ca9421bd273904d29eb3f0f7c4c5cfb58661c0a55640ab3dcf5c
+    image: ghcr.io/asherp/hashu@sha256:d17bc470a5569bc45d8a2c19c7fd70ebd557f59842f47b670a39b62acead8693
     command:
       - mint
       - run
@@ -130,7 +130,7 @@ services:
   # The mine's own rig: hashu's test miner, through the mine to the pool.
   # A mine with no rig online takes no redemptions.
   hashu-rig:
-    image: ghcr.io/asherp/hashu@sha256:5795f9207a92ca9421bd273904d29eb3f0f7c4c5cfb58661c0a55640ab3dcf5c
+    image: ghcr.io/asherp/hashu@sha256:d17bc470a5569bc45d8a2c19c7fd70ebd557f59842f47b670a39b62acead8693
     command:
       - mine
       - --upstream
