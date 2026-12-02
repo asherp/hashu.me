@@ -1,0 +1,141 @@
+<template>
+  <!-- hashu.me: adds a pool card. OCEAN and public-pool take the payout
+       address the redemptions mine to; Braiins takes a read-only token. -->
+  <div data-testid="pool-account-form">
+    <q-input
+      v-if="needsAddress"
+      rounded
+      outlined
+      autofocus
+      v-model="address"
+      data-testid="pool-account-address"
+      :label="$t('PoolAccounts.form.address')"
+      :hint="$t('PoolAccounts.form.address_hint')"
+      class="q-mb-md mint-input"
+      @keydown.enter.prevent="submit"
+    />
+    <template v-else>
+      <q-input
+        rounded
+        outlined
+        autofocus
+        v-model="token"
+        type="password"
+        autocomplete="off"
+        data-testid="pool-account-token"
+        :label="$t('PoolAccounts.form.token')"
+        class="q-mb-sm mint-input"
+        @keydown.enter.prevent="submit"
+      />
+      <div class="text-caption text-grey-6 q-mb-md" data-testid="token-hint">
+        {{ $t("PoolAccounts.form.token_hint") }}
+      </div>
+    </template>
+    <q-input
+      rounded
+      outlined
+      dense
+      v-model="worker"
+      data-testid="pool-account-worker"
+      :label="$t('PoolAccounts.form.worker')"
+      class="q-mb-sm mint-input"
+      @keydown.enter.prevent="submit"
+    />
+    <div class="text-caption text-grey-6 q-mb-sm">
+      {{ $t(`PoolAccounts.form.privacy.${provider}`) }}
+    </div>
+    <div
+      v-if="error"
+      class="text-caption text-negative q-mb-sm"
+      data-testid="pool-account-form-error"
+    >
+      {{ $t(`PoolAccounts.form.errors.${error}`) }}
+    </div>
+    <q-btn
+      flat
+      no-caps
+      class="text-white"
+      data-testid="pool-account-add"
+      :disable="!canSubmit"
+      @click="submit"
+    >
+      <q-icon name="add" size="20px" class="q-mr-sm" />
+      <span>{{ $t("PoolAccounts.form.add", { pool: poolLabel }) }}</span>
+    </q-btn>
+  </div>
+</template>
+
+<script lang="ts">
+import { defineComponent, type PropType } from "vue";
+import { mapState } from "pinia";
+import {
+  type PoolProvider,
+  accountFromPoolSetting,
+  needsAddress,
+  poolName,
+} from "src/js/pool-accounts";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useSettingsStore } from "src/stores/settings";
+
+export default defineComponent({
+  name: "PoolAccountForm",
+  props: {
+    provider: { type: String as PropType<PoolProvider>, required: true },
+  },
+  emits: ["added"],
+  data() {
+    return { address: "", token: "", worker: "hashu", error: "" };
+  },
+  computed: {
+    ...mapState(useSettingsStore, ["hashuPoolId", "hashuWorkerName"]),
+    needsAddress(): boolean {
+      return needsAddress(this.provider);
+    },
+    poolLabel(): string {
+      return poolName(this.provider);
+    },
+    canSubmit(): boolean {
+      return this.needsAddress
+        ? this.address.trim().length > 0
+        : this.token.trim().length > 0;
+    },
+  },
+  watch: {
+    provider: {
+      immediate: true,
+      handler() {
+        this.error = "";
+        this.prefill();
+      },
+    },
+  },
+  methods: {
+    /** The redemption pool in Settings, when it is this pool. */
+    prefill() {
+      const s = accountFromPoolSetting(this.hashuPoolId, this.hashuWorkerName);
+      if (s && s.provider === this.provider) {
+        this.address = s.address;
+        if (s.worker) this.worker = s.worker;
+      }
+    },
+    submit() {
+      if (!this.canSubmit) return;
+      const res = usePoolAccountsStore().add({
+        provider: this.provider,
+        ...(this.needsAddress
+          ? { address: this.address }
+          : { token: this.token }),
+        worker: this.worker,
+      });
+      if (typeof res === "string") {
+        this.error = res;
+        return;
+      }
+      this.error = "";
+      this.address = "";
+      this.token = "";
+      this.$emit("added", res);
+    },
+  },
+});
+</script>

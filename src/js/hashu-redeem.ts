@@ -82,7 +82,7 @@ export const POOL_PRESETS: PoolPreset[] = [
   {
     id: "public-pool",
     name: "public-pool.io (solo, lottery)",
-    url: "stratum+tcp://public-pool.io:21496",
+    url: "stratum+ssl://public-pool.io:4333",
     worker: "bc1q….hashu",
     hint: "Your BTC address, plus an optional .label. Pays only if a block is found.",
   },
