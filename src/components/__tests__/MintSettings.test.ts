@@ -298,6 +298,35 @@ describe("Accounts tab", () => {
     expect(w.vm.cashuDialogData).toBeNull();
   });
 
+  it("adds a pool card from the Pools Add form", async () => {
+    const w = await mountTab([]);
+    expect(w.find('[data-testid="mint-group-empty-pools"]').exists()).toBe(
+      true
+    );
+    w.vm.openAddForm("pools");
+    await settle();
+    expect(w.find('[data-testid="pool-add-kind"]').exists()).toBe(true);
+    expect(w.vm.poolAddOptions.map((o: any) => o.value)).toEqual([
+      "hashpool",
+      "ocean",
+      "public-pool",
+      "braiins",
+    ]);
+    w.vm.poolAddKind = "ocean";
+    await settle();
+    expect(w.find('[data-testid="add-pool-url"]').exists()).toBe(false);
+    await w
+      .find('[data-testid="pool-account-address"]')
+      .setValue("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh");
+    await w.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle();
+    expect(w.vm.addingKind).toBe("");
+    expect(w.find('[data-testid="pool-account-card"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-group-empty-pools"]').exists()).toBe(
+      false
+    );
+  });
+
   it("opens the Add forms from the no-mine banner", async () => {
     const w = await mountTab([]);
     EventBus.emit("scrollToAddCashuMintDiv");

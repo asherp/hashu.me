@@ -1,0 +1,490 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  PoolApiError,
+  accountFromPoolSetting,
+  fetchBraiins,
+  fetchOcean,
+  fetchPoolStats,
+  fetchPublicPool,
+  isBtcAddress,
+  poolDashboardUrl,
+  poolHost,
+  poolName,
+  providerForPoolUrl,
+  sentToAccount,
+  sharesToTih,
+  shortAddress,
+  splitWorkerName,
+  tihSentByPool,
+  unitToHs,
+  validatePoolAccount,
+  workerHashrate,
+} from "src/js/pool-accounts";
+
+const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+const OTHER = "bc1q69w48p75slf0tucyus3kvcxywjv779ley5gj5m";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
+
+/** A fetch that answers by URL substring. */
+function routes(map: Record<string, () => Response>) {
+  return vi.fn(async (url: string) => {
+    const hit = Object.keys(map).find((k) => url.includes(k));
+    if (!hit) throw new Error(`unexpected ${url}`);
+    return map[hit]();
+  }) as any;
+}
+
+describe("addresses and names", () => {
+  it("checks BTC addresses loosely", () => {
+    expect(isBtcAddress(ADDR)).toBe(true);
+    expect(isBtcAddress("tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx")).toBe(
+      true
+    );
+    expect(isBtcAddress("1BoatSLRHtKNngkdXEeobR76b53LETtpyT")).toBe(true);
+    expect(isBtcAddress("username")).toBe(false);
+    expect(isBtcAddress("")).toBe(false);
+  });
+
+  it("splits worker names", () => {
+    expect(splitWorkerName(`${ADDR}.hashu`)).toEqual({
+      address: ADDR,
+      label: "hashu",
+    });
+    expect(splitWorkerName(ADDR)).toEqual({ address: ADDR, label: "" });
+  });
+
+  it("prefills from the redemption pool setting", () => {
+    expect(accountFromPoolSetting("ocean", `${ADDR}.rig`)).toEqual({
+      provider: "ocean",
+      address: ADDR,
+      worker: "rig",
+    });
+    expect(accountFromPoolSetting("braiins", "me.hashu")).toBeNull();
+    expect(accountFromPoolSetting("public-pool", "not-an-address")).toBeNull();
+  });
+
+  it("validates accounts", () => {
+    expect(validatePoolAccount({ provider: "ocean", address: ADDR })).toBe(
+      null
+    );
+    expect(validatePoolAccount({ provider: "ocean", address: "x" })).toBe(
+      "address"
+    );
+    expect(validatePoolAccount({ provider: "braiins", token: "short" })).toBe(
+      "token"
+    );
+    expect(
+      validatePoolAccount({ provider: "braiins", token: "long-enough-token" })
+    ).toBe(null);
+    expect(validatePoolAccount({ provider: "nope" as any })).toBe("provider");
+  });
+
+  it("labels and links pools", () => {
+    expect(shortAddress(ADDR)).toBe("bc1qxy2k…hx0wlh");
+    expect(shortAddress("short")).toBe("short");
+    expect(poolName("ocean")).toBe("OCEAN");
+    expect(poolName("public-pool")).toBe("public-pool.io");
+    expect(poolName("braiins")).toBe("Braiins Pool");
+    expect(
+      poolDashboardUrl({ id: "1", provider: "ocean", address: ADDR })
+    ).toBe(`https://ocean.xyz/stats/${ADDR}`);
+    expect(
+      poolDashboardUrl({ id: "1", provider: "public-pool", address: ADDR })
+    ).toContain(`web.public-pool.io/#/app/${ADDR}`);
+    expect(poolDashboardUrl({ id: "1", provider: "braiins" })).toContain(
+      "pool.braiins.com"
+    );
+  });
+
+  it("converts units and shares", () => {
+    expect(unitToHs(2, "Th/s")).toBe(2e12);
+    expect(unitToHs(3, undefined)).toBe(3e9);
+    expect(unitToHs("x", "Gh/s")).toBe(0);
+    expect(unitToHs(1, "zz/s")).toBe(1e9);
+    expect(sharesToTih(1024)).toBe(4);
+  });
+
+  it("maps stratum URLs to pools", () => {
+    expect(poolHost("stratum+tcp://mine.ocean.xyz:3334")).toBe(
+      "mine.ocean.xyz"
+    );
+    expect(poolHost("garbage")).toBe("");
+    expect(providerForPoolUrl("stratum+tcp://mine.ocean.xyz:3334")).toBe(
+      "ocean"
+    );
+    expect(providerForPoolUrl("stratum+ssl://public-pool.io:4333")).toBe(
+      "public-pool"
+    );
+    expect(providerForPoolUrl("stratum+ssl://stratum.braiins.com:3443")).toBe(
+      "braiins"
+    );
+    expect(providerForPoolUrl("stratum+tcp://btc.viabtc.io:3333")).toBeNull();
+    expect(providerForPoolUrl("")).toBeNull();
+  });
+});
+
+describe("OCEAN", () => {
+  it("reads hashrate per worker, earnings and the TIDES window", async () => {
+    const f = routes({
+      "/user_hashrate/": () =>
+        json({
+          result: {
+            hashrate_300s: "2000",
+            hashrate_86400s: "1500",
+            lastest_share_ts: "1796144498",
+          },
+        }),
+      "/user_hashrate_full/": () =>
+        json({
+          result: {
+            workers: {
+              rig: [{ hashrate_300s: "500" }],
+              hashu: [{ hashrate_300s: "1500" }],
+            },
+          },
+        }),
+      "/earnpay/": () =>
+        json({
+          result: {
+            earnings: [
+              { satoshis_net_earned: 31 },
+              { satoshis_net_earned: 11 },
+            ],
+          },
+        }),
+      [`/statsnap/${ADDR}.hashu`]: () =>
+        json({ result: { snap_type: "worker", shares_in_tides: "1024" } }),
+      "/statsnap/": () => json({ result: { shares_in_tides: "2560" } }),
+    });
+    const s = await fetchOcean(ADDR, "hashu", f);
+    expect(s.hashrate).toBe(2000);
+    expect(s.hashrate24h).toBe(1500);
+    expect(s.workers.map((w) => w.name)).toEqual(["hashu", "rig"]);
+    expect(s.earnedSats).toBe(42);
+    expect(s.counted).toEqual({ tih: 4, scope: "worker", window: "tides" });
+    expect(s.lastShare).toBe(1796144498);
+    expect(workerHashrate(s, "HASHU")).toBe(1500);
+    expect(workerHashrate(s, "other")).toBeNull();
+    expect(workerHashrate(undefined, "hashu")).toBeNull();
+    expect(f.mock.calls[0][0]).toContain(
+      `api.ocean.xyz/v1/user_hashrate/${ADDR}`
+    );
+  });
+
+  it("treats an unknown address as empty, not an error", async () => {
+    const f = routes({
+      "/user_hashrate/": () => json({ error: "No such user" }),
+      "/user_hashrate_full/": () => json({ error: "No such user" }),
+      "/earnpay/": () => json({ error: "Invalid request" }),
+      "/statsnap/": () => json({ error: "No such user/worker" }),
+    });
+    const s = await fetchOcean(ADDR, "hashu", f);
+    expect(s).toMatchObject({ hashrate: 0, workers: [], empty: true });
+    expect(s.counted).toBeUndefined();
+  });
+
+  it("keeps past earnings when no worker is live", async () => {
+    const f = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () =>
+        json({ result: { earnings: [{ satoshis_net_earned: 5 }] } }),
+      "/statsnap/": () => json({ result: { shares_in_tides: "0" } }),
+    });
+    const s = await fetchOcean(ADDR, "", f);
+    expect(s.earnedSats).toBe(5);
+    expect(s.empty).toBe(false);
+  });
+
+  it("counts the whole address when the worker is unknown", async () => {
+    const f = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () => json({ error: "x" }),
+      [`/statsnap/${ADDR}.gone`]: () => json({ error: "No such user/worker" }),
+      "/statsnap/": () => json({ result: { shares_in_tides: "512" } }),
+    });
+    const s = await fetchOcean(ADDR, "gone", f);
+    expect(s.counted).toEqual({ tih: 2, scope: "account", window: "tides" });
+    expect(s.empty).toBe(false);
+  });
+});
+
+describe("public-pool", () => {
+  it("sums sessions per worker name", async () => {
+    const f = routes({
+      "/api/client/": () =>
+        json({
+          bestDifficulty: "123456.7",
+          workersCount: 3,
+          workers: [
+            { name: "hashu", hashRate: 100, lastSeen: "2026-12-01T10:00:00Z" },
+            { name: "hashu", hashRate: 50, lastSeen: "2026-12-01T10:05:00Z" },
+            { name: "bitaxe", hashRate: 400, lastSeen: "bad" },
+          ],
+        }),
+    });
+    const s = await fetchPublicPool(ADDR, "", f);
+    expect(s.hashrate).toBe(550);
+    expect(s.workers).toEqual([
+      { name: "bitaxe", hashrate: 400 },
+      {
+        name: "hashu",
+        hashrate: 150,
+        lastShare: Date.parse("2026-12-01T10:05:00Z") / 1000,
+      },
+    ]);
+    expect(s.bestDifficulty).toBeCloseTo(123456.7);
+    expect(s.empty).toBe(false);
+    expect(f.mock.calls[0][0]).toBe(
+      `https://public-pool.io:40557/api/client/${ADDR}`
+    );
+  });
+
+  it("is empty for an address it hasn't seen", async () => {
+    const f = routes({ "/api/client/": () => json({ workers: [] }) });
+    expect((await fetchPublicPool(ADDR, "", f)).empty).toBe(true);
+  });
+
+  it("turns the worker's 24 h chart back into shares", async () => {
+    // Each bucket is shares × 2^32 / 600: 2560 and 1536 shares = 16 TiH.
+    const bucket = (shares: number) => ({
+      label: "t",
+      data: (shares * 2 ** 32) / 600,
+    });
+    const f = routes({
+      [`/api/client/${ADDR}/hashu`]: () =>
+        json({ name: "hashu", chartData: [bucket(2560), bucket(1536)] }),
+      "/api/client/": () => json({ workers: [] }),
+    });
+    const s = await fetchPublicPool(ADDR, "hashu", f);
+    expect(s.counted?.scope).toBe("worker");
+    expect(s.counted?.window).toBe("24h");
+    expect(s.counted?.tih).toBeCloseTo(16, 9);
+  });
+
+  it("leaves the count out when the worker chart fails", async () => {
+    const f = routes({
+      [`/api/client/${ADDR}/hashu`]: () => new Response("x", { status: 500 }),
+      "/api/client/": () => json({ workers: [] }),
+    });
+    expect((await fetchPublicPool(ADDR, "hashu", f)).counted).toBeUndefined();
+  });
+});
+
+describe("Braiins", () => {
+  const profile = {
+    username: "satoshi",
+    btc: {
+      hash_rate_unit: "Gh/s",
+      hash_rate_5m: 7000,
+      hash_rate_24h: 6000,
+      today_reward: "0.00001234",
+      current_balance: "0.001",
+    },
+  };
+  const workers = {
+    btc: {
+      workers: {
+        "satoshi.hashu": {
+          hash_rate_unit: "Gh/s",
+          hash_rate_5m: 5000,
+          last_share: 1796144000,
+        },
+        bare: { hash_rate_5m: 2 },
+      },
+    },
+  };
+
+  it("sends the token and reads profile and workers", async () => {
+    const f = routes({
+      "/accounts/profile/": () => json(profile),
+      "/accounts/workers/": () => json(workers),
+      "/accounts/hash_rate_daily/": () =>
+        json({
+          btc: [
+            { date: 1, hash_rate_unit: "Gh/s", total_shares: 21600000 },
+            { date: 2, hash_rate_unit: "Gh/s", total_shares: 21200000 },
+          ],
+        }),
+    });
+    const s = await fetchBraiins(" tok-123456 ", f);
+    expect(s.counted).toEqual({
+      tih: 42800000 / 256,
+      scope: "account",
+      window: "days",
+      days: 2,
+    });
+    expect(f.mock.calls[0][1]).toEqual({
+      headers: { "Pool-Auth-Token": "tok-123456" },
+    });
+    expect(s.hashrate).toBe(7e12);
+    expect(s.hashrate24h).toBe(6e12);
+    expect(s.earnedSats).toBe(1234);
+    expect(s.balanceSats).toBe(100000);
+    expect(s.username).toBe("satoshi");
+    expect(s.workers[0]).toEqual({
+      name: "hashu",
+      hashrate: 5e12,
+      lastShare: 1796144000,
+    });
+    expect(s.workers[1].name).toBe("bare");
+    expect(s.lastShare).toBe(1796144000);
+  });
+
+  it("reports a refused token as an auth error", async () => {
+    const f = routes({
+      "/accounts/": () => new Response("no", { status: 403 }),
+    });
+    await expect(fetchBraiins("tok-123456", f)).rejects.toMatchObject({
+      code: "auth",
+    });
+  });
+
+  it("reports other failures by kind", async () => {
+    await expect(
+      fetchBraiins(
+        "tok",
+        routes({ "/accounts/": () => new Response("x", { status: 500 }) })
+      )
+    ).rejects.toMatchObject({ code: "http" });
+    await expect(
+      fetchBraiins(
+        "tok",
+        routes({ "/accounts/": () => new Response("not json") })
+      )
+    ).rejects.toMatchObject({ code: "format" });
+    await expect(
+      fetchBraiins(
+        "tok",
+        vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }) as any
+      )
+    ).rejects.toBeInstanceOf(PoolApiError);
+    await expect(
+      fetchBraiins("tok", routes({ "/accounts/": () => json({}) }))
+    ).rejects.toMatchObject({ code: "format" });
+  });
+});
+
+describe("fetchPoolStats", () => {
+  it("picks the reader by provider", async () => {
+    const f = routes({
+      "/api/client/": () => json({ workers: [] }),
+      "/accounts/profile/": () => json({ btc: { hash_rate_5m: 1 } }),
+      "/accounts/workers/": () => json({}),
+      "/user_hashrate/": () => json({ error: "x" }),
+      "/user_hashrate_full/": () => json({}),
+      "/earnpay/": () => json({}),
+      "/statsnap/": () => json({}),
+    });
+    await fetchPoolStats(
+      { id: "a", provider: "public-pool", address: ADDR },
+      f
+    );
+    await fetchPoolStats({ id: "b", provider: "braiins", token: "t" }, f);
+    await fetchPoolStats({ id: "c", provider: "ocean", address: ADDR }, f);
+    const urls = f.mock.calls.map((c: any[]) => c[0]).join(" ");
+    expect(urls).toContain("public-pool.io");
+    expect(urls).toContain("pool.braiins.com");
+    expect(urls).toContain("api.ocean.xyz");
+  });
+});
+
+describe("TiH sent to each pool", () => {
+  const ocean = "stratum+tcp://mine.ocean.xyz:3334";
+  const pp = "stratum+tcp://public-pool.io:21496";
+  const braiins = "stratum+ssl://stratum.braiins.com:3443";
+  const entries = [
+    // reported per pool by the mine, after a failover
+    {
+      poolUrl: ocean,
+      workerName: `${ADDR}.hashu`,
+      chargedTih: 3000,
+      active: false,
+      poolTih: [
+        { pool_url: ocean, worker_name: `${ADDR}.hashu`, tih: 2000 },
+        { pool_url: pp, worker_name: `${ADDR}.hashu`, tih: 1000 },
+        { pool_url: pp, worker_name: `${ADDR}.hashu`, tih: 0 },
+      ],
+    },
+    // finished, never reported: counts what delivery cost
+    {
+      poolUrl: "stratum+tcp://mine.ocean.xyz:3335",
+      workerName: `${ADDR}.hashu`,
+      chargedTih: 1024,
+      active: false,
+      poolTih: [],
+    },
+    // still running, reported so far
+    {
+      poolUrl: braiins,
+      workerName: "satoshi.hashu",
+      chargedTih: null,
+      active: true,
+      poolTih: [{ pool_url: braiins, worker_name: "satoshi.hashu", tih: 512 }],
+    },
+    // still running, nothing reported: not counted yet
+    {
+      poolUrl: ocean,
+      workerName: `${OTHER}.x`,
+      chargedTih: null,
+      active: true,
+      poolTih: [],
+    },
+  ];
+
+  it("sums by pool host and worker, largest first", () => {
+    const rows = tihSentByPool(entries);
+    expect(rows).toEqual([
+      {
+        host: "mine.ocean.xyz",
+        poolUrl: ocean,
+        workerName: `${ADDR}.hashu`,
+        tih: 3024,
+        redemptions: 2,
+        active: false,
+      },
+      {
+        host: "public-pool.io",
+        poolUrl: pp,
+        workerName: `${ADDR}.hashu`,
+        tih: 1000,
+        redemptions: 1,
+        active: false,
+      },
+      {
+        host: "stratum.braiins.com",
+        poolUrl: braiins,
+        workerName: "satoshi.hashu",
+        tih: 512,
+        redemptions: 1,
+        active: true,
+      },
+    ]);
+    expect(tihSentByPool(undefined as any)).toEqual([]);
+  });
+
+  it("matches rows to a pool card", () => {
+    const rows = tihSentByPool(entries);
+    const sum = (r: { tih: number }[]) => r.reduce((s, x) => s + x.tih, 0);
+    expect(
+      sum(sentToAccount(rows, { id: "1", provider: "ocean", address: ADDR }))
+    ).toBe(3024);
+    expect(
+      sum(sentToAccount(rows, { id: "1", provider: "ocean", address: OTHER }))
+    ).toBe(0);
+    expect(
+      sum(
+        sentToAccount(rows, { id: "2", provider: "public-pool", address: ADDR })
+      )
+    ).toBe(1000);
+    const b = { id: "3", provider: "braiins" as const, token: "t" };
+    expect(sum(sentToAccount(rows, b))).toBe(512);
+    expect(sum(sentToAccount(rows, b, "SATOSHI"))).toBe(512);
+    expect(sum(sentToAccount(rows, b, "someone"))).toBe(0);
+  });
+});

@@ -1082,6 +1082,78 @@ export default {
       unknown: "Epoch not listed by the mine",
     },
   },
+  PoolAccounts: {
+    menu: "Pool card options",
+    open: "Open at the pool",
+    refresh: "Refresh now",
+    remove: "Remove card",
+    token_account: "Braiins account",
+    no_activity: "The pool has no shares from this address yet.",
+    sent: "Sent",
+    sent_tooltip:
+      "TiH your redemptions sent to this pool, as the mines counted it.",
+    counted: "Pool counted",
+    counted_worker: "worker {worker}",
+    counted_account: "all workers",
+    counted_tooltip: {
+      tides:
+        "Shares OCEAN counts for {who} in its TIDES payout window, as TiH (1 TiH = 256 difficulty-1 shares).",
+      "24h":
+        "Shares public-pool counted for {who} in the last 24 hours, as TiH (1 TiH = 256 difficulty-1 shares).",
+      days: "Shares Braiins counted for {who} over the last {n} days, as TiH (1 TiH = 256 difficulty-1 shares).",
+    },
+    worker_tooltip: "Hashrate the pool sees on worker {worker} now.",
+    rate_tooltip: "Hashrate the pool sees on all workers, last 5 minutes.",
+    workers: "{n} worker | {n} workers",
+    earned_tooltip: {
+      ocean: "Sats earned at OCEAN in the last 30 days.",
+      "public-pool": "Sats earned.",
+      braiins: "Sats earned at Braiins today.",
+    },
+    balance: "Balance",
+    best: "Best",
+    best_tooltip:
+      "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
+    last_share: "{ago} ago",
+    more_workers: "and {n} more",
+    sent_title: "TiH sent to pools",
+    sent_caption:
+      "From your redemptions, as each mine reported per pool. Finished redemptions without a report count what delivery cost.",
+    redemptions: "{n} redemption | {n} redemptions",
+    in_progress: "in progress",
+    errors: {
+      network:
+        "Couldn't reach the pool. It may block requests from this browser.",
+      auth: "The pool refused the token. Check it in your Braiins access profile.",
+      http: "The pool answered with an error.",
+      format: "The pool answered in a format this wallet doesn't read.",
+    },
+    form: {
+      description:
+        "Watch a mining pool to see your redeemed hashrate arrive there.",
+      address: "BTC payout address",
+      address_hint: "The address in your worker name (address.label).",
+      token: "Read-only API token",
+      token_hint:
+        "In Braiins Pool, open Settings > Access Profiles, make a profile with only monitoring rights, allow web API access and generate a token.",
+      worker: "Worker label to highlight",
+      add: "Add {pool} card",
+      privacy: {
+        ocean:
+          "Your wallet asks OCEAN directly. OCEAN already shows this address's stats publicly.",
+        "public-pool":
+          "Your wallet asks public-pool.io directly. It already shows this address's stats publicly.",
+        braiins:
+          "The token stays on this device. Your wallet asks Braiins directly, never through a mine.",
+      },
+      errors: {
+        provider: "Pick a pool.",
+        address: "That doesn't look like a BTC address.",
+        token: "That token is too short.",
+        duplicate: "You already have a card for this.",
+      },
+    },
+  },
   MintSettings: {
     groups: {
       mines: "Mines",
