@@ -1,6 +1,6 @@
 # Reporting a Vulnerability
 
-To report security issues send an email to **cashu-security@pm.me**
+To report security issues send an email to **asherp.nostr@gmail.com**
 
 ## Coordinating a fix and disclosure
 
