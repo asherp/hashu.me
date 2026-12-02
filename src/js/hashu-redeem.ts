@@ -663,3 +663,61 @@ export function redemptionEntries(history: HistoryLike[]): RedemptionEntry[] {
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
+
+/** One pool in the menu's Redemptions section: every redemption that
+ * sent hashes there (or was asked to), newest first. */
+export type PoolRedemptions = {
+  /** Pool host, the grouping key (scheme, port and V2 key dropped). */
+  host: string;
+  /** Pool URL of the newest redemption here, for its label. */
+  poolUrl: string;
+  entries: RedemptionEntry[];
+  /** How many of them are still open at the mine. */
+  active: number;
+  /** TiH the mine reported delivering to this pool, summed. */
+  sentTih: number;
+};
+
+/**
+ * The wallet's redemptions grouped by pool, the place their hashes went.
+ * A redemption that moved pools (pool change or failover) shows under
+ * each pool it reported hashes for; one with no report yet sits under the
+ * pool it asked for. Pools with open redemptions come first, then the
+ * most recently used.
+ */
+export function redemptionsByPool(
+  entries: RedemptionEntry[]
+): PoolRedemptions[] {
+  const byHost = new Map<string, PoolRedemptions>();
+  const add = (poolUrl: string, e: RedemptionEntry, tih: number) => {
+    const host = poolHost(poolUrl) || poolUrl;
+    if (!host) return;
+    let g = byHost.get(host);
+    if (!g) {
+      g = { host, poolUrl, entries: [], active: 0, sentTih: 0 };
+      byHost.set(host, g);
+    }
+    g.sentTih += tih;
+    if (!g.entries.includes(e)) {
+      g.entries.push(e);
+      if (e.active) g.active += 1;
+    }
+  };
+  const newestFirst = [...(entries ?? [])].sort((a, b) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : 0
+  );
+  for (const e of newestFirst) {
+    const reported = e.poolTih.filter((p) => p.tih > 0);
+    if (reported.length) {
+      for (const p of reported) add(p.pool_url, e, p.tih);
+    } else {
+      add(e.poolUrl, e, e.active ? 0 : e.chargedTih ?? 0);
+    }
+  }
+  return [...byHost.values()].sort((a, b) => {
+    if (!!a.active !== !!b.active) return a.active ? -1 : 1;
+    const da = a.entries[0]?.date ?? "";
+    const db = b.entries[0]?.date ?? "";
+    return da < db ? 1 : da > db ? -1 : 0;
+  });
+}

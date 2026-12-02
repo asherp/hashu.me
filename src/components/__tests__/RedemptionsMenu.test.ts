@@ -1,0 +1,170 @@
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { VueWrapper } from "@vue/test-utils";
+import { createRouter, createMemoryHistory } from "vue-router";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useUiStore } from "src/stores/ui";
+
+const wallet = vi.hoisted(() => ({ store: null as any }));
+vi.mock("src/stores/wallet", async () => {
+  const { reactive } = await import("vue");
+  wallet.store = reactive({ invoiceHistory: [] as any[] });
+  return { useWalletStore: () => wallet.store };
+});
+
+const MINT = "https://mine.example";
+
+/** A history row for redemption `quote` to `pool`. */
+function row(
+  quote: string,
+  pool: string,
+  status: "pending" | "paid",
+  date: string,
+  extra: any = {}
+) {
+  return {
+    type: "hashrate",
+    quote,
+    mint: MINT,
+    request: JSON.stringify({
+      pool_url: pool,
+      worker_name: `me.${quote}`,
+      amount_tih: 4096,
+      nonce: quote,
+    }),
+    amount: status === "paid" ? -3072 : -4096,
+    status,
+    date,
+    ...extra,
+  };
+}
+
+let RedemptionsMenu: any;
+let MainLayout: any;
+let router: any;
+let wrapper: VueWrapper<any> | null = null;
+
+beforeAll(async () => {
+  await bootApp();
+  RedemptionsMenu = (await import("../RedemptionsMenu.vue")).default;
+  MainLayout = (await import("src/layouts/MainLayout.vue")).default;
+});
+beforeEach(async () => {
+  localStorage.clear();
+  wallet.store.invoiceHistory = [];
+  const ui = useUiStore();
+  ui.showMainMenu = false;
+  ui.showRedeemPoolDialog = false;
+  ui.redeemPoolQuote = "";
+  ui.globalMutexLock = false;
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: { template: "<div />" } },
+      { path: "/settings", component: { template: "<div />" } },
+    ],
+  });
+  await router.push("/");
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+});
+
+async function mount(c: any) {
+  wrapper = await mountApp(c, { global: { plugins: [router] } });
+  await settle(5);
+  return wrapper;
+}
+
+describe("RedemptionsMenu", () => {
+  it("says when there are no redemptions yet", async () => {
+    const w = await mount(RedemptionsMenu);
+    expect(w.find('[data-testid="menu-redemptions-empty"]').exists()).toBe(
+      true
+    );
+    expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
+  });
+
+  it("shows TiH sent to each pool, open pools first", async () => {
+    wallet.store.invoiceHistory = [
+      row(
+        "a",
+        "stratum+tcp://ocean.example:3334",
+        "paid",
+        "2026-12-01 09:00:00"
+      ),
+      row(
+        "b",
+        "stratum+ssl://public.example:4333",
+        "paid",
+        "2026-12-01 12:00:00"
+      ),
+      row(
+        "c",
+        "stratum+tcp://ocean.example:3334",
+        "pending",
+        "2026-11-30 08:00:00"
+      ),
+    ];
+    const w = await mount(RedemptionsMenu);
+    const pools = w.findAll('[data-testid="menu-pool"]');
+    expect(pools.map((p) => p.text())).toEqual([
+      expect.stringContaining("ocean.example"),
+      expect.stringContaining("public.example"),
+    ]);
+    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
+    expect(pools[0].text()).toMatch(/3,072 TiH/);
+    expect(pools[1].text()).toMatch(/1 redemption3,072/);
+    // Totals only: no per-redemption rows in the menu.
+    expect(w.find('[data-testid="menu-redemption"]').exists()).toBe(false);
+    const vm = w.vm as any;
+    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
+      "1 redemption · 1 active"
+    );
+  });
+
+  it("opens settings and closes the menu", async () => {
+    const ui = useUiStore();
+    ui.showMainMenu = true;
+    const w = await mount(RedemptionsMenu);
+    await w.find('[data-testid="menu-settings"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/settings");
+    expect(ui.showMainMenu).toBe(false);
+  });
+});
+
+describe("MainHeader", () => {
+  it("opens the menu from the burger and settings from the gear", async () => {
+    const ui = useUiStore();
+    // The header only renders inside its layout.
+    const w = await mount(MainLayout);
+    await w.find('[data-testid="menu-button"]').trigger("click");
+    expect(ui.showMainMenu).toBe(true);
+    await w.find('[data-testid="menu-button"]').trigger("click");
+    expect(ui.showMainMenu).toBe(false);
+    expect(router.currentRoute.value.path).toBe("/");
+    await w.find('[data-testid="settings-button"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/settings");
+  });
+});
+
+describe("MainLayout", () => {
+  it("shows the redemptions menu in a drawer when opened", async () => {
+    const ui = useUiStore();
+    const w = await mount(MainLayout);
+    ui.showMainMenu = true;
+    await settle(5);
+    expect(document.querySelector('[data-testid="main-menu"]')).not.toBeNull();
+    expect(w.find('[data-testid="menu-button"]').exists()).toBe(true);
+  });
+});
