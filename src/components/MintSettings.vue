@@ -635,6 +635,7 @@ import {
   formatHashrate,
 } from "src/js/hashu-redeem";
 import { UNIT_TIH, formatHashprice } from "src/js/hashu";
+import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
 import { PaymentMethod } from "src/stores/walletTypes";
 import {
@@ -814,9 +815,20 @@ export default defineComponent({
         if (isShareUnit(unit)) shares += mc.unitBalance(unit);
         else plain.push(unit);
       }
+      // sat and msat are one balance, in msat (exact) when both hold some.
+      const sats = plain.filter((u) => isSatOrMsat(u) && mc.unitBalance(u) > 0);
       for (const unit of plain) {
         const amount = mc.unitBalance(unit);
         if (amount <= 0) continue;
+        if (sats.length > 1 && isSatOrMsat(unit)) {
+          if (unit !== sats[0]) continue;
+          const msat = sats.reduce(
+            (sum, u) => sum + toMsat(mc.unitBalance(u), u),
+            0
+          );
+          chips.push({ key: unit, text: this.formatBalance(msat, "msat") });
+          continue;
+        }
         chips.push({
           key: unit,
           text: this.formatBalance(amount, unit),

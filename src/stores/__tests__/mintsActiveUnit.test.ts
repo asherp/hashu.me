@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { useMintsStore } from "src/stores/mints";
+import { useProofsStore } from "src/stores/proofs";
 
 /** A mint with an active keyset per unit, in the order the mint lists them. */
 const mint = (url: string, units: string[]) =>
@@ -44,5 +45,22 @@ describe("active unit when switching mints", () => {
     mints.activeUnit = "tih";
     mints.selectMintUrl("https://u");
     expect(mints.activeUnit).toBe("usd");
+  });
+
+  it("opens a pool with sat and msat on whichever holds more", () => {
+    const mints = useMintsStore();
+    mints.mints = [mint("https://p", ["sat", "msat"])];
+    useProofsStore().proofs = [] as any;
+    mints.activeUnit = "tih";
+    mints.selectMintUrl("https://p");
+    expect(mints.activeUnit).toBe("sat");
+
+    useProofsStore().proofs = [
+      { id: "https://p-1", amount: 10_740, secret: "m" },
+    ] as any;
+    mints.activeUnit = "tih";
+    mints.selectMintUrl("https://p");
+    expect(mints.activeUnit).toBe("msat");
+    useProofsStore().proofs = [] as any;
   });
 });

@@ -212,3 +212,94 @@ describe("BalanceView", () => {
     expect(w.vm.balanceFontStyle("tih")).toBeDefined();
   });
 });
+
+describe("BalanceView sat and msat", () => {
+  const HP = "https://hashpool.example";
+  const SHARE = `hash_${KEY}_7`;
+  const hashpool = {
+    url: HP,
+    keys: [],
+    keysets: [
+      { id: "hs", unit: "sat", active: true },
+      { id: "hm", unit: "msat", active: true },
+      { id: "he", unit: SHARE, active: true },
+    ],
+    info: {
+      nuts: {
+        4: {
+          methods: [
+            { method: "bolt11", unit: "sat" },
+            { method: "bolt11", unit: "msat" },
+            { method: "ehash", unit: SHARE },
+          ],
+        },
+      },
+    },
+  };
+
+  async function mountHashpool(proofs: any[], unit = "sat") {
+    const mints = useMintsStore();
+    mints.mints = [JSON.parse(JSON.stringify(hashpool))];
+    mints.activeMintUrl = HP;
+    mints.activeUnit = unit;
+    useHashpoolStore().describe = vi.fn(() => "Epoch 7") as any;
+    useHashpoolStore().estimateMsat = vi.fn(() => 0) as any;
+    useProofsStore().proofs = proofs as any;
+    wrapper = await mountApp(BalanceView, { props: { setTab } });
+    await settle();
+    return wrapper;
+  }
+
+  it("shows a pool's sat and msat as one page, on the unit that holds them", async () => {
+    usePriceStore().bitcoinPrice = 100_000;
+    const w = await mountHashpool([{ id: "hm", amount: 10_740, secret: "a" }]);
+    expect(w.vm.satsMerged).toBe(true);
+    // One sats page, then shares; Send spends msat, which holds the sats.
+    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    expect(w.vm.activePage).toBe("sat");
+    expect(useMintsStore().activeUnit).toBe("msat");
+    expect(w.vm.displayUnit("msat")).toBe("msat");
+    expect(w.vm.unitLabel("msat")).toBe("BTC");
+    expect(w.vm.totalBalanceForUnit("msat")).toBe(10_740);
+    expect(w.vm.getActiveBalance).toBe(10_740);
+    expect(w.vm.formatBalance(10_740, w.vm.displayUnit("msat"), true)).toBe(
+      "10.74 sat"
+    );
+    // msat gets its fiat value like sat: 10.74 sat at $100k.
+    expect(w.vm.showSecondaryBalance("msat")).toBe(true);
+    expect(w.vm.secondaryBalanceValue("msat")).toBeCloseTo(0.010_74);
+    expect(w.findAll(".balance-unit-dot").length).toBe(2);
+
+    // Sats arrive and now hold more: the page moves to sat, total in msat.
+    useProofsStore().proofs = [
+      { id: "hm", amount: 10_740, secret: "a" },
+      { id: "hs", amount: 20, secret: "b" },
+    ] as any;
+    await settle();
+    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    expect(useMintsStore().activeUnit).toBe("sat");
+    expect(w.vm.totalBalanceForUnit("sat")).toBe(30_740);
+    // Going to the shares page and back picks the unit holding more.
+    w.vm.setActiveUnit(SHARE);
+    expect(useMintsStore().activeUnit).toBe(SHARE);
+    expect(w.vm.activePage).toBe(SHARE);
+    w.vm.setActiveUnit("sat");
+    expect(useMintsStore().activeUnit).toBe("sat");
+    expect(w.vm.getActiveBalance).toBe(30_740);
+    expect(w.vm.secondaryBalanceValue("sat")).toBeCloseTo(0.030_74);
+  });
+
+  it("opens on sat when the pool holds nothing", async () => {
+    const w = await mountHashpool([], "msat");
+    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    expect(useMintsStore().activeUnit).toBe("sat");
+    expect(w.vm.totalBalanceForUnit("sat")).toBe(0);
+  });
+
+  it("leaves a sat-only mint's page as it was", async () => {
+    const w = await mountAt(CASHU, "sat");
+    expect(w.vm.satsMerged).toBe(false);
+    expect(w.vm.displayUnit("sat")).toBe("sat");
+    expect(w.vm.totalBalanceForUnit("sat")).toBe(1100);
+  });
+});
