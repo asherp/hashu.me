@@ -5,7 +5,9 @@ import { useMintsStore } from "src/stores/mints";
 
 // The mint HTTP client loads the mints store; its proofs store is not part
 // of this test (and its live query would run against the fake database).
-vi.mock("src/stores/proofs", () => ({ useProofsStore: () => ({ proofs: [] }) }));
+vi.mock("src/stores/proofs", () => ({
+  useProofsStore: () => ({ proofs: [] }),
+}));
 import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 import { useNostrStore } from "src/stores/nostr";
 
@@ -25,7 +27,15 @@ function ev(kind: number, tags: string[][], content = "", extra: any = {}) {
   };
 }
 const review = (url: string, content: string, extra: any = {}) =>
-  ev(38000, [["k", "38172"], ["u", url, "cashu"]], content, extra);
+  ev(
+    38000,
+    [
+      ["k", "38172"],
+      ["u", url, "cashu"],
+    ],
+    content,
+    extra
+  );
 
 let subs: Record<string, any>;
 let fetched: any[];
@@ -61,12 +71,27 @@ describe("mintRecommendations store", () => {
   it("parses reviews, keeps one per author per mint, and aggregates", async () => {
     const s = useMintRecommendationsStore();
     fetched = [
-      review(URL_A, "[5/5] great mint", { id: "e1", pubkey: "p1", created_at: 1 }),
+      review(URL_A, "[5/5] great mint", {
+        id: "e1",
+        pubkey: "p1",
+        created_at: 1,
+      }),
       review(URL_A, "[2/5]  slow", { id: "e2", pubkey: "p2", created_at: 2 }),
-      review(URL_A, "[4/5] better now", { id: "e3", pubkey: "p2", created_at: 3 }),
+      review(URL_A, "[4/5] better now", {
+        id: "e3",
+        pubkey: "p2",
+        created_at: 3,
+      }),
       review(URL_B, "no stars here", { id: "e4", pubkey: "p1" }),
       review(URL_B, "[9/5] off scale", { id: "e5", pubkey: "p3" }),
-      ev(38000, [["k", "1"], ["u", URL_A]], "[1/5] wrong k"),
+      ev(
+        38000,
+        [
+          ["k", "1"],
+          ["u", URL_A],
+        ],
+        "[1/5] wrong k"
+      ),
       ev(38000, [["k", "38172"]], "[1/5] no url"),
       ev(1, [], "not a review"),
     ];
@@ -94,7 +119,14 @@ describe("mintRecommendations store", () => {
   it("stores mint info announcements and reads reviews back per URL", async () => {
     const s = useMintRecommendationsStore();
     fetched = [
-      ev(38172, [["u", URL_A, "cashu"], ["d", "x"]], '{"name":"A"}'),
+      ev(
+        38172,
+        [
+          ["u", URL_A, "cashu"],
+          ["d", "x"],
+        ],
+        '{"name":"A"}'
+      ),
       ev(38172, [["u", URL_B]], "not json"),
       ev(38172, [["u", "nostr:x"]], ""),
       ev(38172, [], ""),
@@ -164,7 +196,10 @@ describe("mintRecommendations store", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const s = useMintRecommendationsStore();
     await s.ensureDbInitialized();
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => undefined))
+    );
     const pending = s.requestMintHttpInfo(URL_A, 1000);
     await vi.waitFor(() => expect(s.infoTimers.has(URL_A)).toBe(true));
     await vi.advanceTimersByTimeAsync(1000);
@@ -178,14 +213,21 @@ describe("mintRecommendations store", () => {
 
   it("follows live announcements and reviews", async () => {
     const s = useMintRecommendationsStore();
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      })
+    );
     s.startSubscriptions();
     s.startSubscriptions(); // only once
     await subs[38000].event(review(URL_A, "[5/5] live", { id: "L1" }));
     expect(s.urlReviews.get(URL_A)![0].comment).toBe("live");
     await subs[38172].event(ev(38172, [["u", URL_B, "cashu"]], "{}"));
     await vi.waitFor(async () =>
-      expect((await s.db!.infos.toArray()).some((r) => r.url === URL_B)).toBe(true)
+      expect((await s.db!.infos.toArray()).some((r) => r.url === URL_B)).toBe(
+        true
+      )
     );
   });
 });
