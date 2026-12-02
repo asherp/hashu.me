@@ -28,7 +28,14 @@ async function newWallet(browser: import("@playwright/test").Browser) {
     reducedMotion,
     serviceWorkers,
   });
-  return new WalletUi(await context.newPage());
+  const page = await context.newPage();
+  // The dev server compiles the app on its first visit, which can outlast
+  // a click's timeout: wait for it once here.
+  await page.goto("/");
+  await expect(page.getByTestId("onboarding-start")).toBeVisible({
+    timeout: 90_000,
+  });
+  return new WalletUi(page);
 }
 
 async function receiveToken(wallet: WalletUi, token: string) {
