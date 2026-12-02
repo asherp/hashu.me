@@ -109,8 +109,12 @@
               </div>
               <div v-if="showBalances" class="mint-option-balance">
                 <span v-if="!mint.errored" class="text-grey-6">
-                  <span v-for="unit in mint.units" :key="unit" class="q-mr-sm">
-                    {{ formatCurrency(mint.balances[unit], unit) }}
+                  <span
+                    v-for="row in balanceTexts(mint)"
+                    :key="row.unit"
+                    class="q-mr-sm"
+                  >
+                    {{ row.text }}
                   </span>
                 </span>
                 <span v-else class="text-red">
@@ -145,6 +149,9 @@ import { i18n } from "../boot/i18n";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
 import { PaymentMethod } from "src/stores/walletTypes";
 import BottomSheet from "./BottomSheet.vue";
+import { formatMsat } from "src/js/money";
+import { mergeSatBalances } from "src/js/sat-units";
+import { usePriceStore } from "src/stores/price";
 
 declare const windowMixin: any;
 
@@ -291,6 +298,25 @@ export default defineComponent({
     ...mapActions(useMintsStore, ["selectMintUrl"]),
     formatCurrency(value: number, currency: string) {
       return useUiStore().formatCurrency(value, currency);
+    },
+    /** A mint's balance per unit; sat and msat as one, in sats (exact). */
+    balanceTexts(mint: {
+      units: string[];
+      balances: Record<string, number>;
+    }): { unit: string; text: string }[] {
+      return mergeSatBalances(mint.units, mint.balances).map((row) => ({
+        unit: row.unit,
+        text:
+          row.displayUnit === "msat"
+            ? useUiStore().hideBalance
+              ? "****"
+              : formatMsat(
+                  row.amount,
+                  usePriceStore().money(),
+                  navigator.language
+                )
+            : this.formatCurrency(row.amount, row.unit),
+      }));
     },
     applyChosenMint(option: MintOption | null) {
       if (!option) {

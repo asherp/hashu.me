@@ -22,7 +22,7 @@
           />
         </transition>
         <q-carousel
-          v-model="activeUnit"
+          v-model="activePage"
           transition-prev="slide-right"
           transition-next="slide-left"
           :swipeable="hasMultipleBalanceUnits"
@@ -55,7 +55,7 @@
                   <strong>
                     <AnimatedNumber
                       :value="totalBalanceForUnit(unit)"
-                      :format="(val) => formatBalance(val, unit)"
+                      :format="(val) => formatBalance(val, displayUnit(unit))"
                       class="q-my-none q-py-none cursor-pointer"
                     />
                   </strong>
@@ -102,9 +102,9 @@
             :key="unit"
             type="button"
             class="balance-unit-dot"
-            :class="{ 'balance-unit-dot--active': activeUnit === unit }"
+            :class="{ 'balance-unit-dot--active': activePage === unit }"
             :aria-label="`Show ${unitLabel(unit)} balance`"
-            :aria-pressed="activeUnit === unit"
+            :aria-pressed="activePage === unit"
             :tabindex="hasMultipleBalanceUnits ? 0 : -1"
             @click="setActiveUnit(unit)"
           ></button>
@@ -147,7 +147,7 @@
           <b>
             <AnimatedNumber
               :value="getActiveBalance"
-              :format="(val) => formatBalance(val, activeUnit)"
+              :format="(val) => formatBalance(val, displayUnit(activeUnit))"
               class="q-my-none q-py-none cursor-pointer"
             />
           </b>
@@ -178,6 +178,12 @@ import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
 import { formatSats } from "src/js/money";
 import { sumProofAmounts } from "src/js/proofs";
 import { useProofsStore } from "src/stores/proofs";
+import {
+  hasBothSatUnits,
+  isSatUnit as isSatOrMsat,
+  primarySatUnit,
+  toMsat,
+} from "src/js/sat-units";
 
 export default defineComponent({
   name: "BalanceView",
@@ -235,7 +241,42 @@ export default defineComponent({
         .filter((t) => t.unit == this.activeUnit)
         .reduce((sum, el) => (sum += el.amount), 0);
     },
-    balanceUnits: function () {
+    /**
+     * The balance pages: one per unit, except that sat and msat at the
+     * same mine or pool are one page, "sat".
+     */
+    balanceUnits: function (): string[] {
+      const units = this.mintBalanceUnits;
+      if (!this.satsMerged) return units;
+      return units.filter((u) => u.toLowerCase() !== "msat");
+    },
+    /**
+     * The page on show. On the sats page of a mine with both, the active
+     * unit (what Send spends) is whichever of sat and msat holds more.
+     */
+    activePage: {
+      get(): string {
+        return this.satsMerged && isSatOrMsat(this.activeUnit)
+          ? "sat"
+          : this.activeUnit;
+      },
+      set(page: string) {
+        this.activeUnit =
+          this.satsMerged && page === "sat" ? this.primarySat : page;
+      },
+    },
+    /** sat or msat, whichever the active account holds more of. */
+    primarySat: function (): string | undefined {
+      const mint = this.activeMint();
+      return primarySatUnit(this.mintBalanceUnits, (u: string) =>
+        mint.unitBalance(u)
+      );
+    },
+    /** True when the active account issues both sat and msat. */
+    satsMerged: function (): boolean {
+      return hasBothSatUnits(this.mintBalanceUnits);
+    },
+    mintBalanceUnits: function (): string[] {
       const mint = this.activeMint();
       const nut4Methods = mint.mint.info?.nuts?.[4]?.methods || [];
       const nut5Methods = mint.mint.info?.nuts?.[5]?.methods || [];
@@ -257,8 +298,11 @@ export default defineComponent({
         return [this.activeUnit || "sat"];
       }
       return uniqueUnits.sort((a, b) => {
-        if (a.toLowerCase() === "sat") return -1;
-        if (b.toLowerCase() === "sat") return 1;
+        // sat, then msat, first.
+        const ma = isSatOrMsat(a);
+        const mb = isSatOrMsat(b);
+        if (ma !== mb) return ma ? -1 : 1;
+        if (ma) return a.toLowerCase() === "sat" ? -1 : 1;
         // Hashpool mining shares follow, newest epoch first.
         const sa = isShareUnit(a);
         const sb = isShareUnit(b);
@@ -283,6 +327,13 @@ export default defineComponent({
       return this.totalUnitBalance;
     },
     getActiveBalance: function () {
+      if (this.satsMerged && isSatOrMsat(this.activeUnit)) {
+        const mint = this.activeMint();
+        return (
+          toMsat(mint.unitBalance("sat"), "sat") +
+          toMsat(mint.unitBalance("msat"), "msat")
+        );
+      }
       return this.activeBalance;
     },
     /** The active account's kind, so the label reads Mine, Pool or Mint. */
@@ -326,8 +377,22 @@ export default defineComponent({
     balanceUnits: {
       immediate: true,
       handler(units: string[]) {
-        if (units.length && !units.includes(this.activeUnit)) {
-          this.activeUnit = units[0];
+        if (units.length && !units.includes(this.activePage)) {
+          this.activePage = units[0];
+        }
+      },
+    },
+    // On the merged sats page, spend whichever of sat and msat holds more.
+    primarySat: {
+      immediate: true,
+      handler(unit?: string) {
+        if (
+          unit &&
+          this.satsMerged &&
+          isSatOrMsat(this.activeUnit) &&
+          this.activeUnit !== unit
+        ) {
+          this.activeUnit = unit;
         }
       },
     },
@@ -335,8 +400,8 @@ export default defineComponent({
   methods: {
     ...mapActions(useWalletStore, ["checkPendingTokens"]),
     ...mapActions(usePriceStore, ["fetchBitcoinPrice", "fetchHashuPrice"]),
-    setActiveUnit(unit: string) {
-      this.activeUnit = unit;
+    setActiveUnit(page: string) {
+      this.activePage = page;
     },
     toggleUnit: function () {
       const units = this.activeMint().units;
@@ -348,7 +413,10 @@ export default defineComponent({
     // balance so it fits a phone screen instead of overflowing.
     balanceFontStyle(unit: string) {
       const text = String(
-        this.formatBalance(this.totalBalanceForUnit(unit), unit) ?? ""
+        this.formatBalance(
+          this.totalBalanceForUnit(unit),
+          this.displayUnit(unit)
+        ) ?? ""
       );
       if (text.length <= 12) return {};
       return { fontSize: `min(3rem, ${(150 / text.length).toFixed(1)}vw)` };
@@ -356,13 +424,26 @@ export default defineComponent({
     toggleHideBalance() {
       this.hideBalance = !this.hideBalance;
     },
+    /** The unit a page's amount is in: msat when sat and msat share it. */
+    displayUnit(unit: string) {
+      return this.satsMerged && isSatOrMsat(unit) ? "msat" : unit;
+    },
     unitLabel(unit: string) {
-      const normalizedUnit = unit.toLowerCase();
-      if (normalizedUnit === "sat") return "BTC";
+      if (isSatOrMsat(unit)) return "BTC";
       if (isShareUnit(unit)) return this.shareDescription(unit);
       return unitName(unit);
     },
-    totalBalanceForUnit(unit: string) {
+    totalBalanceForUnit(unit: string): number {
+      if (this.satsMerged && isSatOrMsat(unit)) {
+        return (
+          toMsat(this.unitTotal("sat"), "sat") +
+          toMsat(this.unitTotal("msat"), "msat")
+        );
+      }
+      return this.unitTotal(unit);
+    },
+    /** What every account holds in `unit`. */
+    unitTotal(unit: string): number {
       const normalizedUnit = unit.toLowerCase();
       const keysetIds = new Set(
         this.mints
@@ -400,8 +481,9 @@ export default defineComponent({
     formatMsatPerPih() {
       return new Intl.NumberFormat(navigator.language).format(this.msatPerPih);
     },
+    /** sat or msat: shown with the fiat value under it. */
     isSatUnit(unit: string) {
-      return unit.toLowerCase() === "sat";
+      return isSatOrMsat(unit);
     },
     isFiatUnit(unit: string) {
       return ["usd", "eur"].includes(unit.toLowerCase());
@@ -475,7 +557,8 @@ export default defineComponent({
       const bitcoinPrice = this.bitcoinPriceForUnit(unit);
       if (!bitcoinPrice) return 0;
       if (this.isSatUnit(unit)) {
-        return (bitcoinPrice / 100000000) * balance;
+        const sats = toMsat(balance, this.displayUnit(unit)) / 1000;
+        return (bitcoinPrice / 100000000) * sats;
       }
       return (balance / 100 / bitcoinPrice) * 100000000;
     },
