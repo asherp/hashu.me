@@ -1970,15 +1970,12 @@ export default {
     badge_option_mint_error_text: "@:ChooseMint.badge_mint_error_text",
   },
   RedemptionsMenu: {
-    title: "Redemptions",
+    title: "Sent to pools",
     empty:
-      "No redemptions yet. Redeem vouchers as hashrate to a pool and they show up here, by pool.",
-    caption_active: "{ active } active · { sent } sent",
-    caption:
-      "{ count } redemption · { sent } sent | { count } redemptions · { sent } sent",
-    active_badge: "Active",
-    redeem: "Redeem to a pool",
-    all: "All redemptions",
+      "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
+    caption_active:
+      "{ count } redemption · { active } active | { count } redemptions · { active } active",
+    caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
   },
   RedemptionsTable: {

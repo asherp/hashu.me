@@ -90,11 +90,10 @@ describe("RedemptionsMenu", () => {
     expect(w.find('[data-testid="menu-redemptions-empty"]').exists()).toBe(
       true
     );
-    expect(w.find('[data-testid="menu-all-redemptions"]').exists()).toBe(false);
     expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
   });
 
-  it("groups redemptions by pool, open pools expanded first", async () => {
+  it("shows TiH sent to each pool, open pools first", async () => {
     wallet.store.invoiceHistory = [
       row(
         "a",
@@ -118,72 +117,24 @@ describe("RedemptionsMenu", () => {
     const w = await mount(RedemptionsMenu);
     const pools = w.findAll('[data-testid="menu-pool"]');
     expect(pools.map((p) => p.text())).toEqual([
-      expect.stringContaining("ocean.example:3334"),
-      expect.stringContaining("public.example:4333"),
+      expect.stringContaining("ocean.example"),
+      expect.stringContaining("public.example"),
     ]);
-    expect(pools[0].text()).toMatch(/1 active · .* sent/);
-    expect(pools[1].text()).toMatch(/^public.*1 redemption · .* sent/);
-    // The pool with an open redemption starts expanded.
-    const rows = pools[0].findAll('[data-testid="menu-redemption"]');
-    expect(rows.map((r) => r.text())).toEqual([
-      expect.stringContaining("me.a"),
-      expect.stringContaining("me.c"),
-    ]);
-    expect(rows[1].text()).toContain("Active");
+    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
+    expect(pools[0].text()).toMatch(/3,072 TiH/);
+    expect(pools[1].text()).toMatch(/1 redemption3,072/);
+    // Totals only: no per-redemption rows in the menu.
+    expect(w.find('[data-testid="menu-redemption"]').exists()).toBe(false);
     const vm = w.vm as any;
-    expect(vm.amountOf(vm.pools[0].entries[0])).toBe(3072);
-    expect(vm.amountOf(vm.pools[0].entries[1])).toBe(4096);
-    expect(
-      vm.poolCaption({ ...vm.pools[1], entries: [{}, {}], active: 0 })
-    ).toMatch(/^2 redemptions · /);
+    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
+      "1 redemption · 1 active"
+    );
   });
 
-  it("opens a redemption's sheet and closes the menu", async () => {
-    wallet.store.invoiceHistory = [
-      row(
-        "c",
-        "stratum+tcp://ocean.example:3334",
-        "pending",
-        "2026-11-30 08:00:00"
-      ),
-    ];
+  it("opens settings and closes the menu", async () => {
     const ui = useUiStore();
     ui.showMainMenu = true;
     const w = await mount(RedemptionsMenu);
-    await w.find('[data-testid="menu-redemption"]').trigger("click");
-    expect(ui.redeemPoolQuote).toBe("c");
-    expect(ui.showRedeemPoolDialog).toBe(true);
-    expect(ui.showMainMenu).toBe(false);
-  });
-
-  it("opens the redeem form, all redemptions and settings", async () => {
-    wallet.store.invoiceHistory = [
-      row(
-        "c",
-        "stratum+tcp://ocean.example:3334",
-        "pending",
-        "2026-11-30 08:00:00"
-      ),
-    ];
-    const ui = useUiStore();
-    ui.redeemPoolQuote = "old";
-    ui.tab = "history";
-    ui.expandHistory = false;
-    const w = await mount(RedemptionsMenu);
-
-    ui.showMainMenu = true;
-    await w.find('[data-testid="menu-redeem"]').trigger("click");
-    expect(ui.redeemPoolQuote).toBe("");
-    expect(ui.showRedeemPoolDialog).toBe(true);
-    expect(ui.showMainMenu).toBe(false);
-
-    ui.showMainMenu = true;
-    await w.find('[data-testid="menu-all-redemptions"]').trigger("click");
-    expect(ui.tab).toBe("redemptions");
-    expect(ui.expandHistory).toBe(true);
-    expect(ui.showMainMenu).toBe(false);
-
-    ui.showMainMenu = true;
     await w.find('[data-testid="menu-settings"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.path).toBe("/settings");
