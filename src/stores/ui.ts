@@ -78,6 +78,8 @@ export const useUiStore = defineStore("ui", {
     showReceiveEcashDrawer: false,
     // hashu.me: redeem TiH vouchers as hashrate to a pool
     showRedeemPoolDialog: false,
+    // hashu.me: the burger menu (redemptions by pool, settings)
+    showMainMenu: false,
     // Melt quote of a redemption to reopen the redeem sheet on (its
     // progress), set by the Redemptions tab; empty opens the form.
     redeemPoolQuote: "",

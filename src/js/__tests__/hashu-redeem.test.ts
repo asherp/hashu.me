@@ -9,6 +9,8 @@ import {
   redemptionId,
   redemptionUrl,
   redemptionEntries,
+  redemptionsByPool,
+  type RedemptionEntry,
   poolLabel,
   redemptionActionUrl,
   stopHashFor,
@@ -426,5 +428,103 @@ describe("pool check", () => {
     expect(POOL_PRESETS.find((p) => p.id === "braiins")?.url).toBe(
       "stratum+ssl://stratum.braiins.com:3443"
     );
+  });
+});
+
+describe("redemptionsByPool", () => {
+  const entry = (
+    quote: string,
+    poolUrl: string,
+    date: string,
+    extra: Partial<RedemptionEntry> = {}
+  ): RedemptionEntry => ({
+    quote,
+    mint: "https://mine.example",
+    request: "",
+    poolUrl,
+    workerName: `me.${quote}`,
+    amountTih: 4096,
+    chargedTih: null,
+    changeTih: null,
+    active: true,
+    date,
+    poolTih: [],
+    ...extra,
+  });
+
+  it("groups by pool host, open pools first, then most recent", () => {
+    const groups = redemptionsByPool([
+      entry("old", "stratum+tcp://ocean.example:3334", "2026-11-01 10:00:00", {
+        active: false,
+        chargedTih: 2048,
+      }),
+      entry("new", "stratum+ssl://public.example:4333", "2026-12-01 10:00:00", {
+        active: false,
+        chargedTih: 1024,
+      }),
+      entry("open", "stratum+tcp://ocean.example:3334", "2026-10-01 10:00:00"),
+      // Same host on another port and scheme is the same pool.
+      entry("tls", "stratum+ssl://ocean.example:4334", "2026-11-15 10:00:00", {
+        active: false,
+        chargedTih: 1024,
+      }),
+    ]);
+    expect(groups.map((g) => g.host)).toEqual([
+      "ocean.example",
+      "public.example",
+    ]);
+    const [ocean, pub] = groups;
+    expect(ocean.entries.map((e) => e.quote)).toEqual(["tls", "old", "open"]);
+    expect(ocean.active).toBe(1);
+    // Finished ones count what they cost; the open one has no report yet.
+    expect(ocean.sentTih).toBe(3072);
+    expect(ocean.poolUrl).toBe("stratum+ssl://ocean.example:4334");
+    expect(pub).toMatchObject({ active: 0, sentTih: 1024 });
+  });
+
+  it("lists a redemption under every pool it reported hashes for", () => {
+    const moved = entry(
+      "moved",
+      "stratum+tcp://first.example:3333",
+      "2026-12-01 10:00:00",
+      {
+        poolTih: [
+          {
+            pool_url: "stratum+tcp://first.example:3333",
+            worker_name: "a",
+            tih: 10,
+          },
+          {
+            pool_url: "stratum+tcp://second.example:3333",
+            worker_name: "a",
+            tih: 20,
+          },
+          {
+            pool_url: "stratum+tcp://second.example:3333",
+            worker_name: "b",
+            tih: 5,
+          },
+          {
+            pool_url: "stratum+tcp://never.example:3333",
+            worker_name: "a",
+            tih: 0,
+          },
+        ],
+      }
+    );
+    const groups = redemptionsByPool([moved]);
+    expect(
+      groups.map((g) => [g.host, g.sentTih, g.entries.length, g.active])
+    ).toEqual([
+      ["first.example", 10, 1, 1],
+      ["second.example", 25, 1, 1],
+    ]);
+  });
+
+  it("skips entries without a pool and handles no history", () => {
+    expect(redemptionsByPool([entry("x", "", "2026-12-01 10:00:00")])).toEqual(
+      []
+    );
+    expect(redemptionsByPool(undefined as any)).toEqual([]);
   });
 });

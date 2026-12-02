@@ -7,8 +7,9 @@
         round
         icon="menu"
         color="primary"
-        aria-label="Settings"
-        @click="goToSettings"
+        aria-label="Menu"
+        data-testid="menu-button"
+        @click="uiStore.showMainMenu = !uiStore.showMainMenu"
         :disable="uiStore.globalMutexLock"
       />
       <q-toolbar-title></q-toolbar-title>
@@ -68,6 +69,18 @@
         :disable="uiStore.globalMutexLock && countdown === 0"
       >
       </q-btn>
+      <q-btn
+        flat
+        dense
+        round
+        icon="settings"
+        color="primary"
+        aria-label="Settings"
+        data-testid="settings-button"
+        class="q-ml-xs"
+        @click="goToSettings"
+        :disable="uiStore.globalMutexLock"
+      />
     </q-toolbar>
   </q-header>
 </template>

@@ -1969,6 +1969,18 @@ export default {
     badge_mint_error_text: "Error",
     badge_option_mint_error_text: "@:ChooseMint.badge_mint_error_text",
   },
+  RedemptionsMenu: {
+    title: "Redemptions",
+    empty:
+      "No redemptions yet. Redeem vouchers as hashrate to a pool and they show up here, by pool.",
+    caption_active: "{ active } active · { sent } sent",
+    caption:
+      "{ count } redemption · { sent } sent | { count } redemptions · { sent } sent",
+    active_badge: "Active",
+    redeem: "Redeem to a pool",
+    all: "All redemptions",
+    settings: "Settings",
+  },
   RedemptionsTable: {
     empty_text: "No redemptions yet",
     empty_hint:
