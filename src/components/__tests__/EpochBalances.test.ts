@@ -13,6 +13,7 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useMintsStore } from "src/stores/mints";
 import { useProofsStore } from "src/stores/proofs";
 import { useUiStore } from "src/stores/ui";
+import { useSendTokensStore } from "src/stores/sendTokensStore";
 import type { HashuEpochIndex } from "src/js/hashu-epochs";
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), apiError: vi.fn() }));
@@ -177,5 +178,56 @@ describe("EpochBalances", () => {
     );
     await w.vm.convert({ ...row, epoch: 400 });
     expect(epochs.convert).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends future vouchers as a token shown in the send dialog", async () => {
+    const w = await mountWith([
+      { id: "k471", amount: 16 },
+      { id: "k471", amount: 4 },
+    ]);
+    const epochs = useEpochsStore();
+    const history = { amount: -16, token: "cashuBfuture", status: "pending" };
+    epochs.sendFuture = vi.fn(async () => ({
+      token: "cashuBfuture",
+      proofs: [{ id: "k471", amount: 16 }],
+      historyToken: history,
+    })) as any;
+    // Only future rows offer Send.
+    expect(w.find('[data-testid="epoch-send-470"]').exists()).toBe(false);
+    await w.find('[data-testid="epoch-send-471"]').trigger("click");
+    await settle();
+    expect(w.vm.sendOpen).toBe(true);
+    expect(w.vm.sendAmount).toBe(20);
+    w.vm.sendAmount = 25;
+    expect(w.vm.sendValid).toBe(false);
+    w.vm.sendAmount = 16;
+    expect(w.vm.sendValid).toBe(true);
+    await w.vm.send();
+    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16);
+    const send = useSendTokensStore();
+    expect(send.sendData.tokensBase64).toBe("cashuBfuture");
+    expect(send.sendData.historyToken).toEqual(history);
+    expect(send.showSendTokens).toBe(true);
+    expect(w.vm.sendOpen).toBe(false);
+    expect(w.vm.sending).toBe(false);
+  });
+
+  it("reports a failed send and keeps the dialog open", async () => {
+    const w = await mountWith([{ id: "k471", amount: 16 }]);
+    const epochs = useEpochsStore();
+    epochs.sendFuture = vi.fn(async () => {
+      throw new Error("mine down");
+    }) as any;
+    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
+    await w.vm.send();
+    expect(notify.apiError).toHaveBeenCalledWith(
+      expect.any(Error),
+      "Could not send"
+    );
+    expect(w.vm.sendOpen).toBe(true);
+    // Nothing to send without a valid amount.
+    w.vm.sendAmount = 0;
+    await w.vm.send();
+    expect(epochs.sendFuture).toHaveBeenCalledTimes(1);
   });
 });

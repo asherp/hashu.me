@@ -765,6 +765,14 @@ export default {
     buy: {
       action: "Buy a future epoch",
     },
+    send: {
+      action: "Send",
+      title: "Send epoch {epoch} hashes",
+      hint: "The token stays dated to epoch {epoch} ({date}). Until then only a Hashu wallet can receive it.",
+      amount: "Amount in TiH (up to {max})",
+      confirm: "Create token",
+      failed: "Could not send",
+    },
     picker: {
       label: "Difficulty epoch",
       now: "Current epoch {epoch}",
