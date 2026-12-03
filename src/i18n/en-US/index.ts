@@ -769,7 +769,7 @@ export default {
       action: "Send",
       title: "Send epoch {epoch} hashes",
       hint: "The token stays dated to epoch {epoch} ({date}). Until then only a Hashu wallet can receive it.",
-      amount: "Amount in TiH (up to {max})",
+      amount: "Amount in {unit} (up to {max})",
       confirm: "Create token",
       failed: "Could not send",
     },
@@ -1468,7 +1468,7 @@ export default {
       worker: { label: "Worker name" },
       password: { label: "Worker password (optional)" },
       amount: {
-        label: "Amount (TiH)",
+        label: "Amount ({ unit })",
         min: "At least { min }",
         too_much: "More than your balance ({ balance })",
       },
