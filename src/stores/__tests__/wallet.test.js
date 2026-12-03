@@ -2832,3 +2832,108 @@ describe("wallet store: checking sent tokens", () => {
     );
   });
 });
+
+describe("wallet store: sending when the mint holds some vouchers", () => {
+  const proofs = [
+    { id: "00aa", amount: 4, secret: "a", C: "c", reserved: false },
+    { id: "00aa", amount: 4, secret: "b", C: "c", reserved: false },
+  ];
+  const tokenPending = Object.assign(new Error("Token pending"), {
+    name: "MintOperationError",
+    code: 11002,
+  });
+  let w;
+  let swapWallet;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    w = useWalletStore();
+    h.proofsStore.sumProofs.mockImplementation((ps) =>
+      ps.reduce((s, p) => s + p.amount, 0)
+    );
+    swapWallet = {
+      mint: { mintUrl: "https://mint-a.example" },
+      unit: "sat",
+      keysetId: "00aa",
+      selectProofsToSend: vi.fn(() => ({ send: [], keep: proofs })),
+      checkProofsStates: vi.fn(async (ps) =>
+        ps.map((p) => ({ state: p.secret === "b" ? "PENDING" : "UNSPENT" }))
+      ),
+      ops: {
+        send: vi.fn(() => {
+          throw tokenPending;
+        }),
+      },
+    };
+    vi.spyOn(w, "mintWallet").mockResolvedValue(swapWallet);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("sets held vouchers aside and says how much the mint holds", async () => {
+    await expect(w.send(proofs, swapWallet, 6)).rejects.toThrow(
+      "wallet.notifications.vouchers_held_by_mint"
+    );
+    expect(h.proofsStore.setReserved).toHaveBeenCalledWith(
+      [expect.objectContaining({ secret: "b" })],
+      true,
+      "mint-locked"
+    );
+    expect(h.proofsStore.setReserved).toHaveBeenCalledWith(
+      [expect.objectContaining({ secret: "a" })],
+      false
+    );
+    expect(h.notifyWarning).toHaveBeenCalled();
+    expect(h.notifyApiError).not.toHaveBeenCalled();
+    expect(h.uiStore.unlockMutex).toHaveBeenCalled();
+  });
+
+  it("shows the mint's own error when it can't say which are held", async () => {
+    swapWallet.checkProofsStates.mockRejectedValueOnce(new Error("offline"));
+    await expect(w.send(proofs, swapWallet, 6)).rejects.toBe(tokenPending);
+    expect(h.notifyApiError).toHaveBeenCalledWith(tokenPending);
+
+    // None pending after all: same plain error.
+    h.notifyApiError.mockClear();
+    swapWallet.checkProofsStates.mockResolvedValueOnce([
+      { state: "UNSPENT" },
+      { state: "UNSPENT" },
+    ]);
+    await expect(w.send(proofs, swapWallet, 6)).rejects.toBe(tokenPending);
+    expect(h.notifyApiError).toHaveBeenCalledWith(tokenPending);
+  });
+
+  it("refuses to send more than the unreserved balance", async () => {
+    await expect(
+      w.send(
+        [{ ...proofs[0] }, { ...proofs[1], reserved: true }],
+        swapWallet,
+        6
+      )
+    ).rejects.toThrow("balance_too_low");
+    expect(swapWallet.ops.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("wallet store: coin selection", () => {
+  it("picks proofs covering the amount, or none when short", () => {
+    const w = useWalletStore();
+    const proofs = [
+      { id: "00aa", amount: 2, secret: "a", C: "c", reserved: true },
+      { id: "00aa", amount: 8, secret: "b", C: "c", reserved: true },
+    ];
+    const wallet = {
+      selectProofsToSend: vi.fn((ps) => ({
+        send: ps
+          .filter((p) => p.secret === "b")
+          .map((p) => ({ ...p, amount: 8 })),
+        keep: [],
+      })),
+    };
+    expect(w.coinSelect(proofs, wallet, 20)).toEqual([]);
+    expect(wallet.selectProofsToSend).not.toHaveBeenCalled();
+    const picked = w.coinSelect(proofs, wallet, 5, true);
+    expect(picked).toEqual([
+      expect.objectContaining({ secret: "b", amount: 8, reserved: false }),
+    ]);
+    expect(wallet.selectProofsToSend.mock.calls[0][2]).toBe(true);
+  });
+});
