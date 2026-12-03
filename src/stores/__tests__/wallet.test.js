@@ -327,6 +327,17 @@ vi.mock("src/js/token", () => ({
   default: h.tokenModule,
 }));
 
+const words = vi.hoisted(() => ({
+  tokenFromWords: vi.fn(async () => null),
+  requestFromWords: vi.fn(async () => null),
+}));
+vi.mock("src/js/glossia", async (orig) => ({
+  ...(await orig()),
+  tokenFromWords: (...a) => words.tokenFromWords(...a),
+  requestFromWords: (...a) => words.requestFromWords(...a),
+}));
+
+import axios from "axios";
 import { useWalletStore } from "src/stores/wallet";
 import { cashuDb } from "src/stores/dexie";
 import { PaymentMethod } from "src/stores/walletTypes";
@@ -2477,5 +2488,347 @@ describe("wallet store", () => {
     expect(h.proofsStore.addProofs).toHaveBeenCalledWith(received);
     epochsStore.isLocked.mockReset();
     epochsStore.isLocked.mockReturnValue(false);
+  });
+});
+
+// Glossia voucher text is a paragraph (40+ words).
+const PARAGRAPH = Array(40).fill("alpha").join(" ");
+
+describe("wallet store: reading what the user pastes or scans", () => {
+  let w;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    words.tokenFromWords.mockResolvedValue(null);
+    words.requestFromWords.mockResolvedValue(null);
+    h.receiveTokensStore.showReceiveTokens = false;
+    h.receiveTokensStore.receiveData.tokensBase64 = "";
+    h.sendTokensStore.showSendTokens = false;
+    h.mintsStore.showAddMintDialog = false;
+    h.mintsStore.activeUnit = "sat";
+    h.p2pkStore.isValidPubkey.mockReturnValue(false);
+    w = useWalletStore();
+    w.handleBolt11InvoiceBolt11 = vi.fn(async () => undefined);
+    w.handleBolt12Offer = vi.fn(async () => undefined);
+    w.handleOnchainAddress = vi.fn(async () => undefined);
+    w.lnurlPayFirst = vi.fn(async () => undefined);
+  });
+
+  const ADDR = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+
+  it("routes Lightning invoices, offers and lightning: links", async () => {
+    await w.decodeRequest("  LNBC10n1xyz ");
+    expect(w.handleBolt11InvoiceBolt11).toHaveBeenCalledTimes(1);
+    expect(w.payInvoiceData.input.request).toBe("LNBC10n1xyz");
+    await w.decodeRequest("lightning:lnbc1abc");
+    expect(w.payInvoiceData.input.request).toBe("lnbc1abc");
+    await w.decodeRequest("lightning:lno1offer");
+    expect(w.handleBolt12Offer).toHaveBeenCalledWith("lno1offer");
+    await w.decodeRequest("lno1direct");
+    expect(w.handleBolt12Offer).toHaveBeenCalledWith("lno1direct");
+    expect(h.uiStore.closeDialogs).toHaveBeenCalled();
+  });
+
+  it("routes BIP-321 bitcoin: URIs by creq, lightning, then address", async () => {
+    const pr = vi.spyOn(w, "handlePaymentRequest").mockResolvedValue();
+    await w.decodeRequest(`bitcoin:${ADDR}?CREQ=creqAxyz`);
+    expect(pr).toHaveBeenCalledWith("creqAxyz");
+    await w.decodeRequest(`bitcoin:${ADDR}?lightning=lno1o`);
+    expect(w.handleBolt12Offer).toHaveBeenCalledWith("lno1o");
+    await w.decodeRequest(`bitcoin:${ADDR}?lightning=lnurl1abc`);
+    expect(w.lnurlPayFirst).toHaveBeenCalledWith("lnurl1abc");
+    await w.decodeRequest(`bitcoin:${ADDR}?lightning=lnbc1inv`);
+    expect(w.handleBolt11InvoiceBolt11).toHaveBeenCalled();
+    await w.decodeRequest(`bitcoin:${ADDR}?amount=0.1`);
+    expect(w.handleOnchainAddress).toHaveBeenCalledWith(ADDR);
+    await w.decodeRequest(ADDR);
+    expect(w.handleOnchainAddress).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to pattern matching for bitcoin: URIs that URL() rejects", async () => {
+    const pr = vi.spyOn(w, "handlePaymentRequest").mockResolvedValue();
+    const RealURL = globalThis.URL;
+    vi.stubGlobal(
+      "URL",
+      class extends RealURL {
+        constructor(u, b) {
+          if (String(u).startsWith("bitcoin://")) throw new TypeError("bad");
+          super(u, b);
+        }
+      }
+    );
+    await w.decodeRequest(`bitcoin:${ADDR}?creq=creqBfall`);
+    expect(pr).toHaveBeenCalledWith("creqBfall");
+    await w.decodeRequest(`bitcoin:${ADDR}?lightning=lno1fall`);
+    expect(w.handleBolt12Offer).toHaveBeenCalledWith("lno1fall");
+    await w.decodeRequest(`bitcoin:${ADDR}?lightning=lnbc1fall`);
+    expect(w.handleBolt11InvoiceBolt11).toHaveBeenCalled();
+    await w.decodeRequest(`bitcoin:${ADDR}`);
+    expect(w.handleOnchainAddress).toHaveBeenCalledWith(ADDR);
+    vi.unstubAllGlobals();
+  });
+
+  it("routes LNURLs and lightning addresses", async () => {
+    await w.decodeRequest("lnurl:lnurl1xyz");
+    expect(w.lnurlPayFirst).toHaveBeenLastCalledWith("lnurl1xyz");
+    await w.decodeRequest("https://shop.example/?lightning=lnurl1shop&x=1");
+    expect(w.lnurlPayFirst).toHaveBeenLastCalledWith("lnurl1shop");
+    await w.decodeRequest("satoshi@pay.example");
+    expect(w.lnurlPayFirst).toHaveBeenLastCalledWith("satoshi@pay.example");
+  });
+
+  it("opens Receive for tokens, token links and voucher words", async () => {
+    await w.decodeRequest("cashuBtoken");
+    expect(h.receiveTokensStore.receiveData.tokensBase64).toBe("cashuBtoken");
+    expect(h.receiveTokensStore.showReceiveTokens).toBe(true);
+    await w.decodeRequest("https://wallet.example/#token=cashuAlink");
+    expect(h.receiveTokensStore.receiveData.tokensBase64).toBe("cashuAlink");
+    words.tokenFromWords.mockResolvedValueOnce({
+      token: "cashuBwords",
+      repaired: 0,
+    });
+    await w.decodeRequest(PARAGRAPH);
+    expect(h.receiveTokensStore.receiveData.tokensBase64).toBe("cashuBwords");
+    expect(h.receiveTokensStore.receiveWords).toEqual({
+      token: "cashuBwords",
+      words: PARAGRAPH,
+    });
+  });
+
+  it("pays payment requests given as creq or as words, and warns on other words", async () => {
+    const pr = vi.spyOn(w, "handlePaymentRequest").mockResolvedValue();
+    words.requestFromWords.mockResolvedValueOnce({
+      request: "creqAw",
+      repaired: 0,
+    });
+    await w.decodeRequest(PARAGRAPH);
+    expect(pr).toHaveBeenLastCalledWith("creqAw");
+    await w.decodeRequest(PARAGRAPH);
+    expect(h.notifyWarning).toHaveBeenCalled();
+    words.requestFromWords.mockResolvedValueOnce({
+      request: "creqAshort",
+      repaired: 0,
+    });
+    await w.decodeRequest("Shortword");
+    expect(pr).toHaveBeenLastCalledWith("creqAshort");
+    await w.decodeRequest("creqAdirect");
+    expect(pr).toHaveBeenLastCalledWith("creqAdirect");
+  });
+
+  it("opens Send for a P2PK key and Add mine for a URL", async () => {
+    h.p2pkStore.isValidPubkey.mockReturnValueOnce(true);
+    await w.decodeRequest("02" + "ab".repeat(32));
+    expect(h.sendTokensStore.sendData.p2pkPubkey).toBe("02" + "ab".repeat(32));
+    expect(h.sendTokensStore.showSendTokens).toBe(true);
+    await w.decodeRequest("https://mint.example");
+    expect(h.mintsStore.addMintData).toEqual({
+      url: "https://mint.example",
+      nickname: "",
+    });
+    expect(h.mintsStore.showAddMintDialog).toBe(true);
+    expect(h.uiStore.setTab).toHaveBeenCalledWith("mints");
+  });
+
+  it("reports a payment request that cannot be decoded", async () => {
+    h.prStore.decodePaymentRequest.mockRejectedValueOnce(new Error("expired"));
+    await w.handlePaymentRequest("creqAbad");
+    expect(h.notifyError).toHaveBeenCalledWith(
+      "expired",
+      "Could not pay request"
+    );
+    await w.handlePaymentRequest("creqAgood");
+    expect(w.payInvoiceData.show).toBe(false);
+  });
+
+  it("recognises Bitcoin addresses", () => {
+    expect(w.isBitcoinAddress(ADDR)).toBe(true);
+    expect(w.isBitcoinAddress("1BoatSLRHtKNngkdXEeobR76b53LETtpyT")).toBe(true);
+    expect(w.isBitcoinAddress("mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn")).toBe(true);
+    expect(w.isBitcoinAddress("hello")).toBe(false);
+  });
+});
+
+describe("wallet store: LNURL pay", () => {
+  let w;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.mintsStore.activeUnit = "sat";
+    w = useWalletStore();
+  });
+
+  it("resolves a lightning address and fixes the amount when min = max", async () => {
+    const get = vi.spyOn(axios, "get").mockResolvedValue({
+      data: {
+        tag: "payRequest",
+        minSendable: 21000,
+        maxSendable: 21000,
+        callback: "https://pay.example/cb",
+      },
+    });
+    await w.lnurlPayFirst("alice@pay.example");
+    expect(get).toHaveBeenCalledWith(
+      "https://pay.example/.well-known/lnurlp/alice"
+    );
+    expect(w.payInvoiceData.lnurlpay.domain).toBe("pay.example");
+    expect(w.payInvoiceData.lnurlpay.lightningAddress).toBe(
+      "alice@pay.example"
+    );
+    expect(w.payInvoiceData.show).toBe(true);
+  });
+
+  it("decodes a bech32 LNURL and rejects anything else", async () => {
+    const { bech32 } = await import("bech32");
+    const url = "https://lnurl.example/pay/1";
+    const lnurl = bech32.encode(
+      "lnurl",
+      bech32.toWords(new TextEncoder().encode(url)),
+      2000
+    );
+    const get = vi.spyOn(axios, "get").mockResolvedValue({
+      data: {
+        tag: "payRequest",
+        minSendable: 1000,
+        maxSendable: 5000,
+        callback: "https://lnurl.example/cb?x=1",
+      },
+    });
+    await w.lnurlPayFirst(lnurl);
+    expect(get).toHaveBeenCalledWith(url);
+    expect(w.payInvoiceData.lnurlpay.lightningAddress).toBe("");
+    await w.lnurlPayFirst("nonsense");
+    expect(h.notifyError).toHaveBeenCalled();
+  });
+
+  it("asks the LNURL server for an invoice in sats or converted from USD", async () => {
+    const decode = vi.spyOn(w, "decodeRequest").mockResolvedValue();
+    w.payInvoiceData.lnurlpay = {
+      tag: "payRequest",
+      minSendable: 1000,
+      maxSendable: 1_000_000_000,
+      callback: "https://pay.example/cb?u=1",
+    };
+    w.payInvoiceData.input.amount = 50;
+    const get = vi
+      .spyOn(axios, "get")
+      .mockResolvedValue({ data: { pr: "lnbc50" } });
+    await w.lnurlPaySecond();
+    expect(get).toHaveBeenLastCalledWith(
+      "https://pay.example/cb?u=1&amount=50000"
+    );
+    expect(decode).toHaveBeenCalledWith("lnbc50");
+    h.mintsStore.activeUnit = "usd";
+    w.payInvoiceData.input.amount = 1; // $1 at $100k/BTC = 1000 sat
+    await w.lnurlPaySecond();
+    expect(get).toHaveBeenLastCalledWith(
+      "https://pay.example/cb?u=1&amount=1000000"
+    );
+    h.priceStore.bitcoinPrice = 0;
+    await w.lnurlPaySecond();
+    expect(h.notifyError).toHaveBeenCalledTimes(1);
+    h.priceStore.bitcoinPrice = 100_000;
+    h.mintsStore.activeUnit = "sat";
+    get.mockResolvedValueOnce({ data: { status: "ERROR", reason: "too big" } });
+    await w.lnurlPaySecond();
+    expect(h.notifyError).toHaveBeenLastCalledWith(
+      "too big",
+      expect.anything()
+    );
+    w.payInvoiceData.input.amount = null;
+    await w.lnurlPaySecond();
+    w.payInvoiceData.input.amount = 5;
+    w.payInvoiceData.lnurlpay = null;
+    await w.lnurlPaySecond();
+    expect(h.notifyError).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("wallet store: checking sent tokens", () => {
+  let w;
+  const proofs = [
+    { id: "00aa", amount: 2, secret: "a", C: "c" },
+    { id: "00aa", amount: 8, secret: "b", C: "c" },
+  ];
+  beforeEach(() => {
+    vi.clearAllMocks();
+    w = useWalletStore();
+    h.proofsStore.sumProofs.mockImplementation((ps) =>
+      ps.reduce((s, p) => s + p.amount, 0)
+    );
+    h.proofsStore.serializeProofs = vi.fn(
+      (ps) => `tok:${ps.map((p) => p.secret).join("")}`
+    );
+    h.tokensStore.editHistoryToken = vi.fn(() => ({
+      amount: -2,
+      unit: "sat",
+      mint: "https://mint-a.example",
+    }));
+    h.tokensStore.addPendingToken = vi.fn();
+    h.tokenModule.decodeFull.mockResolvedValue({ proofs });
+    h.tokenModule.getProofs.mockReturnValue(proofs);
+  });
+
+  function walletWithSpent(spent) {
+    return {
+      unit: "sat",
+      mint: { mintUrl: "https://mint-a.example" },
+      groupProofsByState: vi.fn(async () => ({ spent })),
+    };
+  }
+
+  it("removes spent proofs and records them as sent", async () => {
+    const mw = walletWithSpent([proofs[0]]);
+    const spent = await w.checkProofsSpendable(proofs, mw, true);
+    expect(spent).toEqual([proofs[0]]);
+    expect(h.proofsStore.removeProofs).toHaveBeenCalledWith([proofs[0]]);
+    expect(h.tokensStore.addPaidToken).toHaveBeenCalledWith({
+      amount: -2,
+      token: "tok:a",
+      unit: "sat",
+      mint: "https://mint-a.example",
+    });
+    expect(await w.checkProofsSpendable([], mw)).toBeUndefined();
+    const failing = {
+      groupProofsByState: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    };
+    await expect(w.checkProofsSpendable(proofs, failing)).rejects.toThrow(
+      "offline"
+    );
+    expect(h.notifyApiError).toHaveBeenCalled();
+  });
+
+  it("marks a fully spent token paid, splits a partly spent one, and says when nothing is spent", async () => {
+    const hist = {
+      token: "cashuBx",
+      mint: "https://mint-a.example",
+      unit: "sat",
+      amount: -10,
+    };
+    vi.spyOn(w, "mintWallet").mockResolvedValue(walletWithSpent(proofs));
+    expect(await w.checkTokenSpendable(hist)).toBe(true);
+    expect(h.tokensStore.setTokenPaid).toHaveBeenCalledWith("cashuBx");
+    w.mintWallet.mockResolvedValue(walletWithSpent([proofs[0]]));
+    expect(await w.checkTokenSpendable(hist)).toBe(true);
+    expect(h.tokensStore.editHistoryToken).toHaveBeenCalledWith("cashuBx", {
+      newAmount: 2,
+      newStatus: "paid",
+      newToken: "tok:a",
+    });
+    expect(h.tokensStore.addPendingToken).toHaveBeenCalledWith({
+      amount: -8,
+      token: "tok:b",
+      unit: "sat",
+      mint: "https://mint-a.example",
+    });
+    w.mintWallet.mockResolvedValue(walletWithSpent([]));
+    expect(await w.checkTokenSpendable(hist)).toBe(false);
+    expect(h.notify).toHaveBeenCalled();
+    await expect(
+      w.checkTokenSpendable({ ...hist, mint: "https://gone" })
+    ).rejects.toThrow("mint not found");
+    h.tokenModule.decodeFull.mockResolvedValue(undefined);
+    await expect(w.checkTokenSpendable(hist)).rejects.toThrow(
+      "no tokens provided."
+    );
   });
 });
