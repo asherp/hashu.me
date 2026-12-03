@@ -88,8 +88,7 @@ export const useUiStore = defineStore("ui", {
     expandHistory: useLocalStorage("cashu.ui.expandHistory", true as boolean),
     globalMutexLock: false,
     foregroundPaymentRequests: 0,
-    // Number of open BottomSheet instances (they register themselves), used
-    // by the back-button handler to know whether a sheet is open.
+    // Number of open BottomSheet instances (they register themselves).
     openLocalSheets: 0,
     // Bump (Date.now()) to signal all open BottomSheets to close.
     closeLocalSheetsSignal: 0,
@@ -101,7 +100,7 @@ export const useUiStore = defineStore("ui", {
     ),
   }),
   actions: {
-    // Used by the back-button handler (called as a method on purpose).
+    // Whether any dialog or bottom sheet is open.
     hasOpenDialogs() {
       return Boolean(
         this.showInvoiceDetails ||

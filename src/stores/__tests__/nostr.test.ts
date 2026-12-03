@@ -273,6 +273,42 @@ describe("nostr store: payments in messages", () => {
     );
   });
 
+  it("opens the receive dialog when it can't or shouldn't receive alone", async () => {
+    useMintsStore().mints = [] as any; // unknown mine
+    const pr = usePRStore();
+    pr.receivePaymentRequestsAutomatically = true;
+    pr.showPRDialog = true;
+    pr.registerIncomingPaymentForRequest = vi.fn(() => {
+      throw new Error("no such request");
+    }) as any;
+    const rs = useReceiveTokensStore();
+    rs.receiveIfDecodes = vi.fn(async () => true) as any;
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await useNostrStore().parseMessageForEcash(
+      JSON.stringify({ id: "pr2", mint: MINT, unit: "sat", proofs })
+    );
+    expect(err).toHaveBeenCalledWith(
+      "Failed to register incoming payment to PR:",
+      expect.any(Error)
+    );
+    expect(rs.receiveIfDecodes).not.toHaveBeenCalled();
+    expect(pr.showPRDialog).toBe(false);
+    expect(rs.showReceiveTokens).toBe(true);
+  });
+
+  it("ignores messages that aren't payment JSON", async () => {
+    // Plain text fails JSON.parse and returns early, so a bare voucher
+    // string in a DM is not picked up (upstream behaviour, kept as is).
+    const rs = useReceiveTokensStore();
+    rs.showReceiveTokens = false;
+    const t = tokenStr([{ id: KS, amount: 4, secret: "s9", C }]);
+    await useNostrStore().parseMessageForEcash(`here you go ${t} enjoy`);
+    // JSON null falls through to the plain-text scan, which finds nothing.
+    await useNostrStore().parseMessageForEcash("null");
+    expect(rs.showReceiveTokens).toBe(false);
+    expect(useTokensStore().tokenAlreadyInHistory(t)).toBeFalsy();
+  });
+
   it("keeps a token already in history out and rejects undecodable ones", async () => {
     const s = useNostrStore();
     const t = tokenStr();
