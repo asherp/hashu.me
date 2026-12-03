@@ -276,6 +276,12 @@
             </div>
           </div>
         </div>
+        <RedemptionShares
+          v-if="progressUrl"
+          :key="progressUrl"
+          :progress-url="progressUrl"
+          :delivered-tih="progress ? progress.filled_tih : 0"
+        />
         <!-- redeemer controls -->
         <template v-if="showControls">
           <div
@@ -457,6 +463,7 @@ import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import HashAmountInput from "src/components/HashAmountInput.vue";
+import RedemptionShares from "src/components/RedemptionShares.vue";
 import {
   isStratumUrl,
   resolvePoolUrl,
@@ -501,6 +508,7 @@ export default defineComponent({
     FallbackPoolsForm,
     HashuAmountSlider,
     HashAmountInput,
+    RedemptionShares,
   },
   setup() {
     return { PauseIcon, PlayIcon };
