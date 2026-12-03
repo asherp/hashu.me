@@ -118,6 +118,32 @@ describe("reading locks", () => {
     );
   });
 
+  it("never reads a lock it can't open as ours", () => {
+    const p2pk = useP2PKStore();
+    p2pk.generateKeypair();
+    const mine = p2pk.p2pkKeys[0].publicKey;
+    const other = "02" + "22".repeat(32);
+    const later = String(now() + 3600);
+    // A multisig whose keys are all someone else's shows their main key.
+    const theirs = lock(other, [
+      ["locktime", later],
+      ["pubkeys", "02" + "44".repeat(32)],
+      ["n_sigs", "1"],
+    ]);
+    expect(p2pk.getSecretP2PKPubkey(theirs)).toBe(other);
+    // Our refund key doesn't open a lock whose locktime hasn't passed.
+    const notYet = lock(other, [
+      ["locktime", later],
+      ["refund", mine],
+    ]);
+    expect(p2pk.getSecretP2PKPubkey(notYet)).toBe(other);
+    const proof = (secret: string) => ({ secret } as any);
+    expect(p2pk.isLocked([proof("plain"), proof(notYet)])).toBe(true);
+    expect(p2pk.isLockedToUs([proof(notYet)])).toBe(false);
+    expect(p2pk.isLockedToUs([proof(lock(mine))])).toBe(true);
+    expect(p2pk.isLocked([proof("plain"), proof("{not json")])).toBe(false);
+  });
+
   it("knows whether proofs are locked, and to us", async () => {
     const p2pk = useP2PKStore();
     p2pk.generateKeypair();

@@ -195,6 +195,21 @@ const tokenStore = useTokensStore();
 const proofsStore = useProofsStore();
 const RECEIVE_SUCCESS_HIDE_DELAY_MS = 5000;
 
+/** Whether `pr` is a BOLT11 invoice for exactly `msat` (LUD-06). */
+export function lnurlInvoiceMatches(pr: unknown, msat: number): boolean {
+  if (typeof pr !== "string") return false;
+  try {
+    const amount = bolt11Decoder
+      .decode(pr)
+      .sections.find((s: { name: string }) => s.name === "amount") as
+      | { value?: string }
+      | undefined;
+    return amount?.value != null && Number(amount.value) === msat;
+  } catch {
+    return false;
+  }
+}
+
 function amountToNumber(value: AmountLike | undefined): number {
   if (value === undefined) return 0;
   return Amount.from(value).toNumber();
@@ -1863,6 +1878,15 @@ export const useWalletStore = defineStore("wallet", {
         // check http error
         if (data.status == "ERROR") {
           notifyError(data.reason, this.t("wallet.notifications.lnurl_error"));
+          return;
+        }
+        // LUD-06: the invoice must be for the amount we asked for, or a
+        // malicious LNURL server could ask for more than the user typed.
+        if (!lnurlInvoiceMatches(data.pr, amount * 1000)) {
+          notifyError(
+            this.t("wallet.notifications.lnurl_wrong_amount"),
+            this.t("wallet.notifications.lnurl_error")
+          );
           return;
         }
         await this.decodeRequest(data.pr);

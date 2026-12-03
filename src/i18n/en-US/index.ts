@@ -85,6 +85,8 @@ export default {
       lnurl_error: "LNURL Error",
       no_amount: "No amount",
       no_lnurl_data: "No LNURL data",
+      lnurl_wrong_amount:
+        "The recipient's invoice is not for the amount you entered. Nothing was paid.",
       no_price_data: "No price data.",
       please_try_again: "Please try again.",
       trying_again: "Trying again...",

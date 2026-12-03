@@ -5,7 +5,10 @@ import {
   effectiveEpoch,
   epochBalances,
   epochPixels,
+  epochStartsAt,
   epochStatus,
+  fetchEpochIndex,
+  keysetEpoch,
   lockedKeysetIds,
   type HashuEpochIndex,
 } from "src/js/hashu-epochs";
@@ -118,5 +121,62 @@ describe("epochPixels", () => {
     // 977578 % 2016 = 1834 = 0b11100101010
     expect(epochPixels(977578)).toEqual([0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1]);
     expect(epochPixels(975743)).toEqual([1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1]); // 2015
+  });
+});
+
+describe("a mine's epoch index", () => {
+  const answer = (body: unknown, ok = true) =>
+    (async () => ({
+      ok,
+      json: async () => {
+        if (body instanceof Error) throw body;
+        return body;
+      },
+    })) as unknown as typeof fetch;
+
+  it("is trusted only when it is well formed", async () => {
+    let asked = "";
+    const good = (async (url: string) => {
+      asked = url;
+      return { ok: true, json: async () => index };
+    }) as unknown as typeof fetch;
+    expect(await fetchEpochIndex("https://mine.example//", good)).toBe(index);
+    expect(asked).toBe("https://mine.example/v1/hashu/epochs");
+    // Unreachable, an error status, not JSON, or the wrong shape: no
+    // epochs, rather than a half-read index deciding what is spendable.
+    const offline = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    for (const f of [
+      offline,
+      answer(index, false),
+      answer(new SyntaxError("not JSON")),
+      answer(null),
+      answer({ epoch: "470", epochs: [] }),
+      answer({ epoch: 470, epochs: {} }),
+    ]) {
+      expect(await fetchEpochIndex("https://mine.example", f)).toBeNull();
+    }
+  });
+
+  it("dates keysets and epochs only from what it lists", () => {
+    const withKeysets: HashuEpochIndex = {
+      ...index,
+      keysets: {
+        perm: { epoch: null, perpetual: true, active: true },
+        k9: { epoch: 9, perpetual: false, active: false },
+      },
+    };
+    expect(keysetEpoch(withKeysets, "perm")).toBeNull();
+    expect(keysetEpoch(withKeysets, "k9")).toBe(9);
+    expect(keysetEpoch(withKeysets, "k470")).toBe(470);
+    expect(keysetEpoch(withKeysets, "nobody")).toBeUndefined();
+    expect(epochStartsAt(index, 470)).toBe(index.epochs[0].starts_at);
+    expect(epochStartsAt(index, 99_999)).toBeUndefined();
+    const next = {
+      ...index,
+      epochs: index.epochs.filter((e) => e.epoch === 470),
+    };
+    expect(epochStartsAt(next, 471)).toBe(index.ends_at);
   });
 });
