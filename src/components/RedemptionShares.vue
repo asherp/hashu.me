@@ -60,6 +60,7 @@ import {
   type ShareRecord,
 } from "src/stores/redemptionShares";
 import { difficultyOf, workTih } from "src/js/share-proofs";
+import { downloadText } from "src/js/download";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -179,17 +180,7 @@ export default defineComponent({
     async exportShares() {
       const text = await this.exportJson(this.progressUrl);
       const id = this.progressUrl.split("/").pop() || "redemption";
-      const url = window.URL.createObjectURL(
-        new Blob([text], { type: "application/json" })
-      );
-      const a = document.createElement("a");
-      a.download = `hashu-shares-${id}.json`;
-      a.href = url;
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
+      downloadText(`hashu-shares-${id}.json`, text);
     },
   },
 });

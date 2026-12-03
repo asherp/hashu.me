@@ -1995,6 +1995,13 @@ export default {
       "{ count } redemption · { active } active | { count } redemptions · { active } active",
     caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
+    export: {
+      title: "Export",
+      shares: "Mined shares",
+      shares_caption: "Every share this wallet holds, all redemptions (JSON)",
+      wallet: "Wallet backup",
+      wallet_caption: "Vouchers, mines and history (JSON)",
+    },
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",

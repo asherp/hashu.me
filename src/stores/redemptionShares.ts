@@ -188,6 +188,19 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
       const rows = await this.sharesOf(key);
       return merkleRootHex(rows.map((r) => leafHash(r)));
     },
+    /** Every redemption's shares, one export per redemption, in one
+     * file. */
+    async exportAllJson(): Promise<string> {
+      const keys = (await sharesDb.records.toArray()).map((r) => r.key);
+      const redemptions = [];
+      for (const k of keys)
+        redemptions.push(JSON.parse(await this.exportJson(k)));
+      return JSON.stringify(
+        { v: 1, kind: "hashu-wallet-shares", redemptions },
+        null,
+        1
+      );
+    },
     /** Everything a third party needs to recheck the work: the shares,
      * the root, and where they came from. */
     async exportJson(key: string): Promise<string> {

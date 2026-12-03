@@ -186,6 +186,22 @@ describe("redemption shares store", () => {
     });
   });
 
+  it("exports every redemption in one file", async () => {
+    mine([share(0)]);
+    const s = useRedemptionSharesStore();
+    await s.sync(URL_);
+    mine([share(0), share(1)]);
+    await s.sync(URL_ + "2");
+    const out = JSON.parse(await s.exportAllJson());
+    expect(out.kind).toBe("hashu-wallet-shares");
+    expect(
+      out.redemptions.map((r: any) => [r.progress_url, r.leaf_count]).sort()
+    ).toEqual([
+      [URL_, 1],
+      [URL_ + "2", 2],
+    ]);
+  });
+
   it("has a fresh record and its own database", () => {
     expect(emptyRecord("k")).toMatchObject({
       key: "k",
