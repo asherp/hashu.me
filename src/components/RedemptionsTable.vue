@@ -42,13 +42,14 @@
             <q-item-label caption class="ellipsis text-grey-6">
               {{ poolLabel(poolOf(r)) }} · {{ mintHost(r.mint) }}
             </q-item-label>
-            <q-linear-progress
-              rounded
-              size="6px"
-              :color="pausedBy(r) ? 'grey-6' : 'primary'"
+            <ShareTransferBar
+              v-if="progress[r.quote]"
               class="q-mt-sm"
-              instant-feedback
-              :value="ratio(r)"
+              :amount-tih="progress[r.quote].amount_tih"
+              :filled-tih="progress[r.quote].filled_tih"
+              :paused="!!pausedBy(r)"
+              :spread-ms="POLL_MS"
+              :height="14"
             />
             <q-item-label
               caption
@@ -152,6 +153,7 @@ import axios from "axios";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { useWalletStore } from "src/stores/wallet";
+import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import { useUiStore } from "src/stores/ui";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import {
@@ -172,11 +174,12 @@ const PAGE = 10;
 
 export default defineComponent({
   name: "RedemptionsTable",
-  components: { PickaxeIcon },
+  components: { PickaxeIcon, ShareTransferBar },
   mixins: [windowMixin],
   data() {
     return {
       PAGE,
+      POLL_MS,
       pastLimit: PAGE,
       progress: {} as Record<string, RedemptionProgress>,
       unavailable: {} as Record<string, boolean>,
@@ -221,11 +224,6 @@ export default defineComponent({
       }
     },
     shortDate,
-    ratio(r: RedemptionEntry): number {
-      const p = this.progress[r.quote];
-      if (!p || !p.amount_tih) return 0;
-      return Math.min(1, p.filled_tih / p.amount_tih);
-    },
     /** The pool and worker the mint says it's using now (they change if
      * the redeemer changes pools), else the original request's. */
     poolOf(r: RedemptionEntry): string {

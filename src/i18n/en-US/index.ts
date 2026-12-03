@@ -1537,7 +1537,6 @@ export default {
       delivered: "Delivered { delivered } to { pool }.",
       stopped_change:
         "Stopped after delivering { delivered } to { pool }. { change } came back to your wallet.",
-      progress: "{ filled } of { amount } delivered",
       rate: "{ rate } · about { time } left",
       waiting: "Waiting for the first shares…",
       rig_wait:
@@ -1979,6 +1978,11 @@ export default {
       "{ count } redemption · { active } active | { count } redemptions · { active } active",
     caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
+  },
+  ShareTransferBar: {
+    remaining: "{ amount } remaining",
+    delivered: "{ filled } of { amount } delivered",
+    aria: "{ filled } of { amount } delivered",
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",
