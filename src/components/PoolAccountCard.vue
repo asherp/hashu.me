@@ -136,7 +136,11 @@
           </span>
           <q-tooltip>{{ $t("PoolAccounts.rate_tooltip") }}</q-tooltip>
         </div>
-        <div class="currency-unit-badge" data-testid="pool-account-workers">
+        <div
+          v-if="listsWorkers"
+          class="currency-unit-badge"
+          data-testid="pool-account-workers"
+        >
           <span class="currency-unit-text">
             {{ $t("PoolAccounts.workers", { n: stats.workers.length }) }}
           </span>
@@ -174,6 +178,34 @@
           </span>
           <q-tooltip>{{ $t("PoolAccounts.best_tooltip") }}</q-tooltip>
         </div>
+        <template v-if="stats.party">
+          <div class="currency-unit-badge" data-testid="pool-account-party">
+            <span class="currency-unit-text">
+              {{
+                $t("PoolAccounts.party", {
+                  rate: rate(stats.party.hashrate),
+                  n: stats.party.miners,
+                })
+              }}
+            </span>
+            <q-tooltip>{{ $t("PoolAccounts.party_tooltip") }}</q-tooltip>
+          </div>
+          <div
+            v-if="stats.party.sharePct > 0"
+            class="currency-unit-badge"
+            data-testid="pool-account-party-share"
+          >
+            <span class="currency-unit-text">
+              <BitcoinIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+                $t("PoolAccounts.party_share", {
+                  pct: pct(stats.party.sharePct),
+                  sats: sats(stats.party.rewardSats),
+                })
+              }}
+            </span>
+            <q-tooltip>{{ $t("PoolAccounts.party_share_tooltip") }}</q-tooltip>
+          </div>
+        </template>
         <div
           v-if="stats.lastShare"
           class="currency-unit-badge"
@@ -187,7 +219,7 @@
         </div>
       </div>
       <div
-        v-if="stats && stats.workers.length"
+        v-if="stats && listsWorkers && stats.workers.length"
         class="q-mt-sm"
         data-testid="pool-account-worker-list"
       >
@@ -228,6 +260,7 @@ import {
   type PoolAccount,
   type PoolSent,
   type PoolStats,
+  hasWorkerLabel,
   poolDashboardUrl,
   sentToAccount,
   poolName,
@@ -296,6 +329,10 @@ export default defineComponent({
         n: c.days ?? 0,
       });
     },
+    /** Block Party's one worker is the address itself: no list. */
+    listsWorkers(): boolean {
+      return hasWorkerLabel(this.account.provider);
+    },
     redeemRate(): number | null {
       return workerHashrate(this.stats, this.account.worker);
     },
@@ -331,6 +368,13 @@ export default defineComponent({
         notation: "compact",
         maximumFractionDigits: 1,
       }).format(d);
+    },
+    pct(p: number): string {
+      return (
+        new Intl.NumberFormat(this.$i18n.locale, {
+          maximumFractionDigits: p < 1 ? 2 : 1,
+        }).format(p) + "%"
+      );
     },
     ago(ts: number): string {
       return formatDuration(Math.max(0, Date.now() / 1000 - ts));

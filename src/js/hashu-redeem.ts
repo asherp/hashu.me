@@ -30,7 +30,23 @@ export type PoolPreset = {
   url: string;
   worker: string;
   hint: string;
+  /**
+   * Fixed first part of the worker name. The user types only what comes
+   * after the dot (their BTC payout address) and the wallet sends
+   * `${workerPrefix}.${input}`.
+   */
+  workerPrefix?: string;
 };
+
+/**
+ * Rigly Block Party: everyone mines solo on solo.ckpool.org under Rigly's
+ * address, with their own payout address after the dot. Rigly shares a
+ * block it finds by each worker's contribution. Rigly says the address
+ * rarely changes; this is the one place to update it.
+ * https://blockparty.rigly.io/
+ */
+export const RIGLY_BLOCK_PARTY_PREFIX = "3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH";
+export const RIGLY_BLOCK_PARTY_ID = "rigly-block-party";
 
 /**
  * Mirrors the checkout page's pool list (hashu-cli/src/checkout.html,
@@ -86,7 +102,59 @@ export const POOL_PRESETS: PoolPreset[] = [
     worker: "bc1q….hashu",
     hint: "Your BTC address, plus an optional .label. Pays only if a block is found.",
   },
+  {
+    id: RIGLY_BLOCK_PARTY_ID,
+    name: "Rigly Block Party (solo, shared)",
+    url: "stratum+tcp://solo.ckpool.org:3333",
+    worker: "bc1q…",
+    hint: "Only your BTC payout address. Rigly's address goes in front.",
+    workerPrefix: RIGLY_BLOCK_PARTY_PREFIX,
+  },
 ];
+
+/** Loose check for a mainnet or testnet BTC address (base58 or bech32). */
+export function isBtcAddress(s: string): boolean {
+  const a = (s ?? "").trim();
+  return (
+    /^(bc1|tb1|bcrt1)[02-9ac-hj-np-z]{8,87}$/i.test(a) ||
+    /^[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a)
+  );
+}
+
+/**
+ * What the worker field shows for a saved worker name: for a pool with a
+ * fixed prefix, only the part after `prefix.`.
+ */
+export function workerInputFor(poolId: string, workerName: string): string {
+  const prefix = poolPreset(poolId)?.workerPrefix;
+  const w = workerName ?? "";
+  return prefix && w.startsWith(`${prefix}.`) ? w.slice(prefix.length + 1) : w;
+}
+
+/**
+ * The worker name to save for what the user typed: for a pool with a
+ * fixed prefix, `prefix.input` (a pasted full name is kept as it is).
+ * Empty input stays empty, so "no worker yet" still reads as empty.
+ */
+export function workerNameFor(poolId: string, input: string): string {
+  const prefix = poolPreset(poolId)?.workerPrefix;
+  const v = (input ?? "").trim();
+  if (!prefix || !v) return input ?? "";
+  return v.startsWith(`${prefix}.`) ? v : `${prefix}.${v}`;
+}
+
+/**
+ * Whether a worker name will do for this pool: non-empty, and for a pool
+ * with a fixed prefix, exactly `prefix.<BTC address>` (Rigly reads the
+ * part after the dot as the payout address, so a label would break it).
+ */
+export function workerNameValid(poolId: string, workerName: string): boolean {
+  const w = (workerName ?? "").trim();
+  if (!w) return false;
+  const prefix = poolPreset(poolId)?.workerPrefix;
+  if (!prefix) return true;
+  return w.startsWith(`${prefix}.`) && isBtcAddress(w.slice(prefix.length + 1));
+}
 
 /** A backup pool in a melt request (`fallback_pools`). */
 export type FallbackPoolRequest = {
@@ -139,7 +207,7 @@ export function fallbackPoolsFor(
   for (const p of saved ?? []) {
     const url = resolvePoolUrl(p.poolId, p.poolUrl ?? "");
     const worker = (p.workerName ?? "").trim();
-    if (!isStratumUrl(url) || !worker) continue;
+    if (!isStratumUrl(url) || !workerNameValid(p.poolId, worker)) continue;
     const f: FallbackPoolRequest = {
       pool_url: url.trim(),
       worker_name: worker,

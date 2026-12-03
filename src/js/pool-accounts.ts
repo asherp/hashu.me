@@ -7,22 +7,34 @@
  * - Braiins Pool is read with an access-profile token. A token from a
  *   monitoring-only profile can't change anything at the pool.
  *
+ * - Rigly Block Party is read by payout address from Rigly's own list of
+ *   party workers on solo.ckpool.org (solo.ckpool itself has no CORS).
+ *
  * Nothing here goes through a Hashu mine: the wallet calls each pool
  * itself, so a pool token never leaves the device.
  */
 
-export type PoolProvider = "ocean" | "public-pool" | "braiins";
+import {
+  RIGLY_BLOCK_PARTY_ID,
+  RIGLY_BLOCK_PARTY_PREFIX,
+  isBtcAddress,
+} from "src/js/hashu-redeem";
+
+export { isBtcAddress };
+
+export type PoolProvider = "ocean" | "public-pool" | "braiins" | "rigly";
 
 export const POOL_PROVIDERS: readonly PoolProvider[] = [
   "ocean",
   "public-pool",
   "braiins",
+  "rigly",
 ];
 
 export type PoolAccount = {
   id: string;
   provider: PoolProvider;
-  /** BTC payout address (OCEAN, public-pool). */
+  /** BTC payout address (OCEAN, public-pool, Rigly Block Party). */
   address?: string;
   /** Read-only API token (Braiins). */
   token?: string;
@@ -57,8 +69,21 @@ export type PoolStats = {
   bestDifficulty?: number;
   /** Account name at the pool (Braiins). */
   username?: string;
+  /** Rigly Block Party: the whole party, and this worker's part of it. */
+  party?: PartyStats;
   /** The pool has no record of this address yet. */
   empty?: boolean;
+};
+
+export type PartyStats = {
+  /** Hashes per second of every party worker, last 5 minutes. */
+  hashrate: number;
+  /** Miners in the party (each payout address once). */
+  miners: number;
+  /** This worker's percent of the party's recent hashrate. */
+  sharePct: number;
+  /** Sats this worker would get if the party found a block now. */
+  rewardSats: number;
 };
 
 /**
@@ -67,12 +92,13 @@ export type PoolStats = {
  * - OCEAN: shares in the TIDES payout window, per worker.
  * - public-pool: shares in the last 24 hours, per worker.
  * - Braiins: shares per day for the whole account.
+ * - Rigly Block Party: every share solo.ckpool counted for the worker.
  */
 export type PoolCount = {
   tih: number;
   /** "worker" when the count is for the highlighted worker only. */
   scope: "worker" | "account";
-  window: "tides" | "24h" | "days";
+  window: "tides" | "24h" | "days" | "all";
   /** For window "days": how many days the pool returned. */
   days?: number;
 };
@@ -82,25 +108,33 @@ type Fetch = typeof fetch;
 export const OCEAN_API = "https://api.ocean.xyz/v1";
 export const PUBLIC_POOL_API = "https://public-pool.io:40557/api";
 export const BRAIINS_API = "https://pool.braiins.com";
+/** Rigly's list of Block Party workers on solo.ckpool.org (any origin). */
+export const RIGLY_WORKERS_API =
+  "https://blockparty.rigly.io/api/auctions/get-ck-workers";
+/** Pool host a Block Party redemption mines to. */
+export const RIGLY_POOL_HOST = "solo.ckpool.org";
 
 /** Braiins asks for no more than one call per five seconds. */
 export const MIN_REFRESH_MS: Record<PoolProvider, number> = {
   ocean: 30_000,
   "public-pool": 30_000,
   braiins: 60_000,
+  rigly: 60_000,
 };
 
-/** Loose check for a mainnet or testnet BTC address (base58 or bech32). */
-export function isBtcAddress(s: string): boolean {
-  const a = (s ?? "").trim();
-  return (
-    /^(bc1|tb1|bcrt1)[02-9ac-hj-np-z]{8,87}$/i.test(a) ||
-    /^[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a)
-  );
+export function needsAddress(p: PoolProvider): boolean {
+  return p === "ocean" || p === "public-pool" || p === "rigly";
 }
 
-export function needsAddress(p: PoolProvider): boolean {
-  return p === "ocean" || p === "public-pool";
+/** Whether the card takes a worker label to highlight. Block Party's
+ * worker is the payout address itself, so it has none. */
+export function hasWorkerLabel(p: PoolProvider): boolean {
+  return p !== "rigly";
+}
+
+/** The full solo.ckpool worker name for a Block Party payout address. */
+export function riglyWorkerName(address: string): string {
+  return `${RIGLY_BLOCK_PARTY_PREFIX}.${(address ?? "").trim()}`;
 }
 
 /** Splits "addr.label" (a redemption worker name) into its parts. */
@@ -123,6 +157,13 @@ export function accountFromPoolSetting(
   poolId: string,
   workerName: string
 ): { provider: PoolProvider; address: string; worker: string } | null {
+  if (poolId === RIGLY_BLOCK_PARTY_ID) {
+    const { address, label } = splitWorkerName(workerName);
+    if (address !== RIGLY_BLOCK_PARTY_PREFIX || !isBtcAddress(label)) {
+      return null;
+    }
+    return { provider: "rigly", address: label, worker: "" };
+  }
   if (poolId !== "ocean" && poolId !== "public-pool") return null;
   const { address, label } = splitWorkerName(workerName);
   if (!isBtcAddress(address)) return null;
@@ -152,6 +193,8 @@ export function poolDashboardUrl(a: PoolAccount): string {
       return `https://web.public-pool.io/#/app/${encodeURIComponent(
         a.address ?? ""
       )}`;
+    case "rigly":
+      return "https://blockparty.rigly.io/";
     default:
       return "https://pool.braiins.com/dashboard/";
   }
@@ -162,6 +205,8 @@ export function poolName(p: PoolProvider): string {
     ? "OCEAN"
     : p === "public-pool"
     ? "public-pool.io"
+    : p === "rigly"
+    ? "Rigly Block Party"
     : "Braiins Pool";
 }
 
@@ -187,6 +232,27 @@ export function unitToHs(value: unknown, unit: string | undefined): number {
     "eh/s": 1e18,
   };
   return num(value) * (scale[(unit ?? "gh/s").toLowerCase()] ?? 1e9);
+}
+
+/**
+ * Hashes per second from a ckpool rate string such as "709G" or "2.33P"
+ * (SI suffix, no unit). A bare number is H/s.
+ */
+export function parseCkRate(v: unknown): number {
+  const m = /^\s*([0-9.]+(?:e[+-]?\d+)?)\s*([kmgtpez])?\s*$/i.exec(
+    String(v ?? "")
+  );
+  if (!m) return 0;
+  const scale: Record<string, number> = {
+    k: 1e3,
+    m: 1e6,
+    g: 1e9,
+    t: 1e12,
+    p: 1e15,
+    e: 1e18,
+    z: 1e21,
+  };
+  return num(m[1]) * (m[2] ? scale[m[2].toLowerCase()] : 1);
 }
 
 export class PoolApiError extends Error {
@@ -388,6 +454,49 @@ export async function fetchBraiins(
   };
 }
 
+/**
+ * Rigly Block Party: the party's workers on solo.ckpool.org, from Rigly's
+ * list. Finds this address's worker (Rigly's address, a dot, the payout
+ * address) and reports its hashrate, best share and every share ckpool
+ * counted for it, plus the party's total and this worker's part of the
+ * block reward if the party found a block now.
+ */
+export async function fetchRigly(
+  address: string,
+  fetchFn: Fetch = fetch
+): Promise<PoolStats> {
+  const body = await getJson(fetchFn, RIGLY_WORKERS_API);
+  const data = body?.data;
+  if (!data || !Array.isArray(data.workers)) throw new PoolApiError("format");
+  const overview = data.overview ?? {};
+  const want = riglyWorkerName(address).toLowerCase();
+  const mine = data.workers.find(
+    (w: any) => String(w?.workername ?? "").toLowerCase() === want
+  );
+  const party: PartyStats = {
+    hashrate: parseCkRate(overview.hashrate5m),
+    miners: num(overview.workers) || data.workers.length,
+    sharePct: num(mine?.percentage),
+    rewardSats: btcToSats(mine?.reward_share_btc),
+  };
+  if (!mine) return { hashrate: 0, workers: [], party, empty: true };
+  const hashrate =
+    parseCkRate(mine.hashrate_5m_display) || num(mine.hashrate_5m_th) * 1e12;
+  const lastShare = num(mine.lastshare) || undefined;
+  return {
+    hashrate,
+    hashrate24h: parseCkRate(mine.hashrate_1d),
+    workers: [{ name: address.trim(), hashrate, lastShare }],
+    lastShare,
+    bestDifficulty: num(mine.bestever) || undefined,
+    // ckpool counts accepted difficulty: diff-1 shares.
+    counted: num(mine.shares)
+      ? { tih: sharesToTih(num(mine.shares)), scope: "worker", window: "all" }
+      : undefined,
+    party,
+  };
+}
+
 export function fetchPoolStats(
   a: PoolAccount,
   fetchFn: Fetch = fetch
@@ -397,6 +506,8 @@ export function fetchPoolStats(
       return fetchOcean(a.address ?? "", a.worker ?? "", fetchFn);
     case "public-pool":
       return fetchPublicPool(a.address ?? "", a.worker ?? "", fetchFn);
+    case "rigly":
+      return fetchRigly(a.address ?? "", fetchFn);
     default:
       return fetchBraiins(a.token ?? "", fetchFn);
   }
@@ -415,7 +526,7 @@ export function workerHashrate(
 }
 
 /** Pool host of each provider, as it appears in a stratum URL. */
-const PROVIDER_HOSTS: Record<PoolProvider, RegExp> = {
+const PROVIDER_HOSTS: Record<Exclude<PoolProvider, "rigly">, RegExp> = {
   ocean: /(^|\.)ocean\.xyz$/i,
   "public-pool": /(^|\.)public-pool\.io$/i,
   braiins: /(^|\.)braiins\.com$/i,
@@ -430,7 +541,12 @@ export function poolHost(poolUrl: string): string {
 export function providerForPoolUrl(poolUrl: string): PoolProvider | null {
   const host = poolHost(poolUrl);
   if (!host) return null;
-  return POOL_PROVIDERS.find((p) => PROVIDER_HOSTS[p].test(host)) ?? null;
+  // Block Party mines at solo.ckpool.org, which isn't only Rigly's: it
+  // is told apart by the worker name (see sentToAccount).
+  const found = (
+    Object.keys(PROVIDER_HOSTS) as (keyof typeof PROVIDER_HOSTS)[]
+  ).find((p) => PROVIDER_HOSTS[p].test(host));
+  return found ?? null;
 }
 
 /** TiH the wallet's redemptions sent to one pool and worker. */
@@ -510,6 +626,14 @@ export function sentToAccount(
   a: PoolAccount,
   username?: string
 ): PoolSent[] {
+  if (a.provider === "rigly") {
+    const want = riglyWorkerName(a.address ?? "").toLowerCase();
+    return rows.filter(
+      (r) =>
+        poolHost(r.poolUrl) === RIGLY_POOL_HOST &&
+        r.workerName.trim().toLowerCase() === want
+    );
+  }
   return rows.filter((r) => {
     if (providerForPoolUrl(r.poolUrl) !== a.provider) return false;
     const { address } = splitWorkerName(r.workerName);

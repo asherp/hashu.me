@@ -122,6 +122,51 @@ describe("pool form", () => {
   });
 });
 
+describe("Rigly Block Party worker", () => {
+  const PRE = "3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH";
+  const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+
+  it("takes the payout address and saves Rigly's worker name", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "rigly-block-party";
+    const w = await mountIt(PoolSettingsForm);
+    expect(w.vm.shortPrefix).toBe("3Gk1GfP3…sqAenH");
+    expect(w.find('[data-testid="pool-worker-prefix"]').text()).toContain(
+      "3Gk1GfP3…sqAenH.<your address>"
+    );
+    expect(w.text()).toContain("Your BTC payout address");
+    await w.find('[data-testid="pool-worker"]').setValue(ADDR);
+    await settle();
+    expect(settings.hashuWorkerName).toBe(`${PRE}.${ADDR}`);
+    expect(w.vm.workerInput).toBe(ADDR);
+    expect(w.vm.workerValid).toBe(true);
+    expect(w.vm.guideUrl).toMatch(/\/redeem\/rigly-block-party\.html$/);
+    await w.find('[data-testid="pool-worker"]').setValue(`${ADDR}.rig`);
+    await settle();
+    expect(w.vm.workerValid).toBe(false);
+    expect(w.text()).toContain("only your BTC payout address");
+  });
+
+  it("works the same for a backup pool", async () => {
+    const settings = useSettingsStore();
+    const w = await mountIt(FallbackPoolsForm);
+    w.vm.add();
+    w.vm.update(0, { poolId: "rigly-block-party" });
+    await settle();
+    expect(w.find('[data-testid="fallback-worker-prefix-0"]').text()).toContain(
+      "3Gk1GfP3…sqAenH."
+    );
+    await w.find('[data-testid="fallback-worker-0"]').setValue("nope");
+    await settle();
+    expect(settings.hashuFallbackPools[0].workerName).toBe(`${PRE}.nope`);
+    expect(w.vm.workerInput(settings.hashuFallbackPools[0])).toBe("nope");
+    expect(w.vm.workerValid(settings.hashuFallbackPools[0])).toBe(false);
+    expect(w.text()).toContain("only your BTC payout address");
+    await w.find('[data-testid="fallback-worker-0"]').setValue(ADDR);
+    expect(w.vm.workerValid(settings.hashuFallbackPools[0])).toBe(true);
+  });
+});
+
 describe("backup pools", () => {
   it("adds up to three, edits and removes them", async () => {
     const settings = useSettingsStore();

@@ -368,7 +368,7 @@
                   color="primary"
                   class="full-width"
                   :loading="actionBusy === 'pool'"
-                  :disable="!poolUrlValid || !workerName.trim()"
+                  :disable="!poolUrlValid || !workerValid"
                   :label="$t('RedeemPoolDialog.actions.apply_pool.label')"
                   data-testid="redeem-pool-apply"
                   @click="act('pool')"
@@ -484,6 +484,7 @@ import {
   shortDate,
   type RedemptionEntry,
   type RedemptionProgress,
+  workerNameValid,
 } from "src/js/hashu-redeem";
 import { TIH_PER_PIH, UNIT_TIH, formatTih, isDisplayUnit } from "src/js/hashu";
 
@@ -817,11 +818,16 @@ export default defineComponent({
       }
       return "";
     },
+    /** A worker name, and for Rigly Block Party a payout address after
+     * Rigly's prefix. */
+    workerValid(): boolean {
+      return workerNameValid(this.poolId, this.workerName);
+    },
     canRedeem(): boolean {
       return (
         !this.busy &&
         this.poolUrlValid &&
-        this.workerName.trim().length > 0 &&
+        this.workerValid &&
         this.amountTih != null &&
         this.amountError === ""
       );

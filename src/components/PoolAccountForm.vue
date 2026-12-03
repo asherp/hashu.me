@@ -1,6 +1,7 @@
 <template>
-  <!-- hashu.me: adds a pool card. OCEAN and public-pool take the payout
-       address the redemptions mine to; Braiins takes a read-only token. -->
+  <!-- hashu.me: adds a pool card. OCEAN, public-pool and Rigly Block
+       Party take the payout address the redemptions mine to; Braiins
+       takes a read-only token. -->
   <div data-testid="pool-account-form">
     <q-input
       v-if="needsAddress"
@@ -10,7 +11,11 @@
       v-model="address"
       data-testid="pool-account-address"
       :label="$t('PoolAccounts.form.address')"
-      :hint="$t('PoolAccounts.form.address_hint')"
+      :hint="
+        hasWorkerLabel
+          ? $t('PoolAccounts.form.address_hint')
+          : $t('PoolAccounts.form.address_hint_rigly')
+      "
       class="q-mb-md mint-input"
       @keydown.enter.prevent="submit"
     />
@@ -32,6 +37,7 @@
       </div>
     </template>
     <q-input
+      v-if="hasWorkerLabel"
       rounded
       outlined
       dense
@@ -71,6 +77,7 @@ import { mapState } from "pinia";
 import {
   type PoolProvider,
   accountFromPoolSetting,
+  hasWorkerLabel,
   needsAddress,
   poolName,
 } from "src/js/pool-accounts";
@@ -90,6 +97,9 @@ export default defineComponent({
     ...mapState(useSettingsStore, ["hashuPoolId", "hashuWorkerName"]),
     needsAddress(): boolean {
       return needsAddress(this.provider);
+    },
+    hasWorkerLabel(): boolean {
+      return hasWorkerLabel(this.provider);
     },
     poolLabel(): string {
       return poolName(this.provider);
@@ -125,7 +135,7 @@ export default defineComponent({
         ...(this.needsAddress
           ? { address: this.address }
           : { token: this.token }),
-        worker: this.worker,
+        worker: this.hasWorkerLabel ? this.worker : "",
       });
       if (typeof res === "string") {
         this.error = res;
