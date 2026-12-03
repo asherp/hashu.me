@@ -51,7 +51,12 @@
 
     <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
       <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
-        <PickaxeIcon :size="18" />
+        <RiglyIcon
+          v-if="account.provider === 'rigly'"
+          :size="20"
+          data-testid="pool-account-rigly-logo"
+        />
+        <PickaxeIcon v-else :size="18" />
       </q-avatar>
       <div class="col" style="min-width: 0">
         <div class="text-weight-bold ellipsis" data-testid="pool-account-name">
@@ -271,6 +276,7 @@ import { formatDuration, formatHashrate } from "src/js/hashu-redeem";
 import { formatSats } from "src/js/money";
 import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import RiglyIcon from "src/components/icons/RiglyIcon.vue";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 
@@ -279,7 +285,7 @@ const MAX_WORKERS = 5;
 
 export default defineComponent({
   name: "PoolAccountCard",
-  components: { BitcoinIcon, GaugeIcon, PickaxeIcon, TimerIcon },
+  components: { BitcoinIcon, GaugeIcon, PickaxeIcon, RiglyIcon, TimerIcon },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */

@@ -302,6 +302,9 @@ describe("Rigly Block Party card", () => {
     await settle(6);
     const card = wrapper.find('[data-testid="pool-account-card"]');
     expect(card.attributes("data-provider")).toBe("rigly");
+    expect(card.find('[data-testid="pool-account-rigly-logo"]').exists()).toBe(
+      true
+    );
     expect(card.find('[data-testid="pool-account-name"]').text()).toBe(
       "Rigly Block Party"
     );
