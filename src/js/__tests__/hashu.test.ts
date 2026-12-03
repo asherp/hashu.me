@@ -19,6 +19,8 @@ import {
   invoiceSats,
   minTihForSats,
   UNIT_TIH,
+  hashTypingBuffer,
+  hashTypingUnit,
 } from "src/js/hashu";
 
 describe("hashu.me defaults", () => {
@@ -197,5 +199,32 @@ describe("autoScaleDisplayUnit", () => {
 
   it("keeps the chosen unit for an empty balance", () => {
     expect(autoScaleDisplayUnit("PHD", 0)).toBe("PHD");
+  });
+});
+
+describe("typing hashes in the display unit", () => {
+  it("types in the display unit unless it is TiH", () => {
+    expect(hashTypingUnit("PiH")).toEqual({ factor: 1024, label: "PiH" });
+    expect(hashTypingUnit("THD")).toEqual({
+      factor: TIH_PER_THD,
+      label: "THd",
+    });
+    expect(hashTypingUnit("TiH")).toBe(null);
+    expect(hashTypingUnit("nope")).toBe(null);
+  });
+
+  it("keeps the typed text in step with the TiH amount", () => {
+    // Set elsewhere: shown in the unit, up to three decimals.
+    expect(hashTypingBuffer(1536, "", 1024)).toBe("1.5");
+    expect(hashTypingBuffer(1025, "", 1024)).toBe("1.001");
+    // Typed text that already rounds to the amount stays as typed.
+    expect(hashTypingBuffer(1024, "1.", 1024)).toBe("1.");
+    expect(hashTypingBuffer(1536, "1.50", 1024)).toBe("1.50");
+    expect(hashTypingBuffer(0, "0.0001", 1024)).toBe("0.0001");
+    // Cleared or replaced amounts replace the text.
+    expect(hashTypingBuffer(null, "2", 1024)).toBe("");
+    expect(hashTypingBuffer(0, "", 1024)).toBe("");
+    expect(hashTypingBuffer(4096, "2", 1024)).toBe("4");
+    expect(hashTypingBuffer(4096, "abc", 1024)).toBe("4");
   });
 });

@@ -92,13 +92,14 @@
             })
           }}
         </div>
-        <q-input
-          v-model.number="sendAmount"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          :max="sendRow.amount"
-          :label="$t('Epochs.send.amount', { max: sendRow.amount })"
+        <HashAmountInput
+          v-model="sendAmount"
+          :label="
+            $t('Epochs.send.amount', {
+              unit: typedUnit,
+              max: amount(sendRow.amount),
+            })
+          "
           class="q-mt-md"
           autofocus
           data-testid="epoch-send-amount"
@@ -145,7 +146,8 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
 import { useSendTokensStore } from "src/stores/sendTokensStore";
-import { formatTih } from "src/js/hashu";
+import { formatTih, hashTypingUnit } from "src/js/hashu";
+import HashAmountInput from "src/components/HashAmountInput.vue";
 import {
   EPOCH_SIZE,
   epochPixels,
@@ -159,7 +161,7 @@ import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 
 export default defineComponent({
   name: "EpochBalances",
-  components: { HashuLogoIcon },
+  components: { HashuLogoIcon, HashAmountInput },
   props: {
     mintUrl: { type: String, required: true },
     /** Inside a mint card: no frame, and shown even when every voucher
@@ -194,6 +196,10 @@ export default defineComponent({
     },
     canBuy(): boolean {
       return !!this.index && buyableEpochs(this.index).length > 0;
+    },
+    /** The unit the amount is typed in (the display unit). */
+    typedUnit(): string {
+      return hashTypingUnit(useSettingsStore().hashuUnit)?.label ?? "TiH";
     },
     sendValid(): boolean {
       const a = this.sendAmount;

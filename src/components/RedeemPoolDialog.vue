@@ -80,13 +80,13 @@
         >
           {{ $t("FallbackPools.unsupported") }}
         </div>
-        <q-input
-          v-model.number="amountTih"
-          type="number"
-          inputmode="numeric"
+        <HashAmountInput
+          v-model="amountTih"
           outlined
           rounded
-          :label="$t('RedeemPoolDialog.inputs.amount.label')"
+          :label="
+            $t('RedeemPoolDialog.inputs.amount.label', { unit: typedUnit })
+          "
           :hint="amountHint"
           :error="amountError !== ''"
           :error-message="amountError"
@@ -111,7 +111,7 @@
               </q-tooltip>
             </div>
           </template>
-        </q-input>
+        </HashAmountInput>
         <HashuAmountSlider
           v-if="balance > 0"
           :model-value="Number(amountTih) || 0"
@@ -456,6 +456,7 @@ import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
+import HashAmountInput from "src/components/HashAmountInput.vue";
 import {
   isStratumUrl,
   resolvePoolUrl,
@@ -486,7 +487,7 @@ import {
   type RedemptionProgress,
   workerNameValid,
 } from "src/js/hashu-redeem";
-import { TIH_PER_PIH, UNIT_TIH, formatTih, isDisplayUnit } from "src/js/hashu";
+import { TIH_PER_PIH, UNIT_TIH, hashTypingUnit } from "src/js/hashu";
 
 const POLL_MS = 5000;
 /** How often the open form refreshes the mint's hashrate and queue. */
@@ -500,6 +501,7 @@ export default defineComponent({
     PoolSettingsForm,
     FallbackPoolsForm,
     HashuAmountSlider,
+    HashAmountInput,
   },
   setup() {
     return { PauseIcon, PlayIcon };
@@ -757,7 +759,7 @@ export default defineComponent({
       if (a == null || (a as any) === "") return "";
       if (!Number.isInteger(a) || a < this.minTih) {
         return this.$t("RedeemPoolDialog.inputs.amount.min", {
-          min: formatTih(this.minTih, navigator.language),
+          min: this.formatCurrency(this.minTih, "tih", true),
         });
       }
       if (a > this.balance) {
@@ -767,15 +769,12 @@ export default defineComponent({
       }
       return "";
     },
+    /** The unit the amount is typed in (the display unit). */
+    typedUnit(): string {
+      return hashTypingUnit(useSettingsStore().hashuUnit)?.label ?? "TiH";
+    },
     amountHint(): string {
-      const unit = useSettingsStore().hashuUnit;
-      const parts: string[] = [];
-      if (this.amountTih && isDisplayUnit(unit) && unit !== "TiH") {
-        parts.push(formatTih(this.amountTih, navigator.language, unit));
-      }
-      const note = this.etaNote;
-      if (note) parts.push(note);
-      return parts.join(" · ");
+      return this.etaNote;
     },
     /** Rough seconds to deliver the typed amount; null when there is no
      * estimate (nothing typed, invalid amount, or no mint hashrate). */

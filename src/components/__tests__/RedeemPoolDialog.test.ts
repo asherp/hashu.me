@@ -138,6 +138,32 @@ describe("redeem form", () => {
     expect(w.vm.canRedeem).toBe(false);
   });
 
+  it("types the amount in the display unit", async () => {
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "PiH" as any;
+    settings.hashuAutoScaleUnit = false;
+    const w = await open();
+    expect(w.vm.typedUnit).toBe("PiH");
+    expect(text()).toContain("Amount (PiH)");
+    // The q-input puts the test id on its input element.
+    const input = document.body.querySelector(
+      'input[data-testid="redeem-amount"]'
+    ) as HTMLInputElement;
+    input.value = "2.5";
+    input.dispatchEvent(new Event("input"));
+    await settle();
+    expect(w.vm.amountTih).toBe(2560);
+    expect(w.vm.amountError).toBe("");
+    input.value = "0.5";
+    input.dispatchEvent(new Event("input"));
+    await settle();
+    // The minimum reads in the display unit too.
+    expect(w.vm.amountError).toBe("At least 1 PiH");
+    settings.hashuDisplayUnit = "TiH" as any;
+    await settle();
+    expect(w.vm.typedUnit).toBe("TiH");
+  });
+
   it("estimates delivery from the mine's hashrate and queue", async () => {
     const w = await open();
     const price = usePriceStore();

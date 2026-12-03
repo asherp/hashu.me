@@ -153,6 +153,10 @@
           <AmountInputComponent
             v-if="!showLockInput"
             v-model="sendData.amount"
+            :hashu-buffer="hashuDisplay ? hashuBuffer : null"
+            :hashu-factor="hashuDisplay ? hashuDisplay.factor : 1"
+            :hashu-label="hashuDisplay ? hashuDisplay.label : ''"
+            @update:hashu-buffer="(v: string) => (hashuBuffer = v)"
             :muted="insufficientFunds"
             :enabled="!sendData.tokens"
             :show-fiat-conversion="!insufficientFunds"
@@ -213,6 +217,7 @@
                 (activeUnit === 'sat' || activeUnit === 'msat') &&
                 !fiatKeyboardMode
               "
+              :show-decimal="!!hashuDisplay"
               :model-value="String(sendData.amount ?? 0)"
               @update:modelValue="(val: string | number) => (sendData.amount = Number(val))"
               @done="sendTokens"
@@ -289,6 +294,7 @@ import { useProofsStore } from "src/stores/proofs";
 import { useMintsStore } from "src/stores/mints";
 import { useTokensStore } from "src/stores/tokens";
 import { getShortUrl } from "src/js/wallet-helpers";
+import { UNIT_TIH, hashTypingBuffer, hashTypingUnit } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
 import { usePriceStore } from "src/stores/price";
@@ -327,9 +333,17 @@ export default defineComponent({
     return {
       fiatKeyboardMode: false as boolean,
       sendingEcash: false as boolean,
+      // hashu.me: the amount as typed in the display unit (e.g. "1.5" PiH);
+      // sendData.amount stays whole TiH.
+      hashuBuffer: "" as string,
     };
   },
   computed: {
+    /** hashu.me: hashes are typed in the display unit, unless it is TiH. */
+    hashuDisplay(): { factor: number; label: string } | null {
+      if (this.activeUnit !== UNIT_TIH) return null;
+      return hashTypingUnit(useSettingsStore().hashuUnit);
+    },
     ...mapWritableState(useSendTokensStore, [
       "showSendTokens",
       "showLockInput",
@@ -468,6 +482,18 @@ export default defineComponent({
     },
   },
   watch: {
+    // hashu.me: keep the typed display-unit amount on a TiH amount set
+    // elsewhere (payment request, epoch row, reset after sending).
+    "sendData.amount": {
+      handler: function (amount) {
+        this.syncHashuBuffer(amount);
+      },
+      immediate: true,
+    },
+    hashuDisplay: function () {
+      this.hashuBuffer = "";
+      this.syncHashuBuffer(this.sendData.amount);
+    },
     activeMintUrl: function (newUrl, oldUrl) {
       // When the user switches mint inside the Pay-PaymentRequest sheet, any
       // proofs we already prepared belong to the previous mint (and embed
@@ -527,6 +553,11 @@ export default defineComponent({
     },
   },
   methods: {
+    syncHashuBuffer(amount: unknown) {
+      const d = this.hashuDisplay;
+      if (!d) return;
+      this.hashuBuffer = hashTypingBuffer(amount, this.hashuBuffer, d.factor);
+    },
     ...mapActions(useTransactionWorkerStore, ["addOutgoingTokenToChecker"]),
     ...mapActions(useWalletStore, [
       "send",
