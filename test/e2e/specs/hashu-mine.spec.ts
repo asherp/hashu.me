@@ -84,10 +84,12 @@ test("redeems to a pool, and the change comes back when the mine settles", async
   await page.getByTestId("wallet-send").click();
   await page.getByTestId("send-hashrate-option").click();
   await page.getByTestId("pool-worker").fill(name);
-  // Below the mine's minimum: refused before anything is spent.
-  await page.getByTestId("redeem-amount").fill("512");
+  // Typed in the display unit (Auto scale: PiH at this balance).
+  await expect(page.getByTestId("redeem-amount")).toContainText("Amount (PiH)");
+  // Below the mine's minimum (512 TiH): refused before anything is spent.
+  await page.getByTestId("redeem-amount").fill("0.5");
   await expect(page.getByTestId("redeem-submit")).toBeDisabled();
-  await page.getByTestId("redeem-amount").fill("2048");
+  await page.getByTestId("redeem-amount").fill("2");
   await page.getByTestId("redeem-submit").click();
   await expect(page.getByTestId("redeem-status")).toBeVisible();
 

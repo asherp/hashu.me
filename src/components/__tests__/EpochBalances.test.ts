@@ -198,6 +198,8 @@ describe("EpochBalances", () => {
     await settle();
     expect(w.vm.sendOpen).toBe(true);
     expect(w.vm.sendAmount).toBe(20);
+    // Typed in TiH while the display unit is TiH.
+    expect(w.vm.typedUnit).toBe("TiH");
     w.vm.sendAmount = 25;
     expect(w.vm.sendValid).toBe(false);
     w.vm.sendAmount = 16;

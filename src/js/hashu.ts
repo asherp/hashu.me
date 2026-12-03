@@ -102,6 +102,35 @@ export function displayUnitLabel(unit: DisplayUnit): string {
   return DISPLAY_UNIT_LABELS[unit] ?? unit;
 }
 
+/**
+ * How a TiH amount is typed in the display unit: TiH per typed unit and its
+ * label, or null when amounts are typed in whole TiH (display unit TiH).
+ */
+export function hashTypingUnit(
+  unit: unknown
+): { factor: number; label: string } | null {
+  if (!isDisplayUnit(unit) || unit === "TiH") return null;
+  return { factor: DISPLAY_UNITS[unit], label: displayUnitLabel(unit) };
+}
+
+/**
+ * The typing buffer for a TiH amount something else set (slider, payment
+ * request, reset), in units of `factor` TiH. Keeps what was typed when it
+ * already rounds to the amount, so "1." or "1.50" survive.
+ */
+export function hashTypingBuffer(
+  amount: unknown,
+  buffer: string,
+  factor: number
+): string {
+  const tih = Number(amount) || 0;
+  const typed = Number(buffer);
+  if (buffer !== "" && !isNaN(typed)) {
+    if (Math.round(typed * factor) === tih) return buffer;
+  } else if (tih === 0) return buffer;
+  return tih ? String(Number((tih / factor).toFixed(3))) : "";
+}
+
 export const DEFAULT_DISPLAY_UNIT: DisplayUnit = "TiH";
 
 /**

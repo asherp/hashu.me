@@ -359,11 +359,10 @@ import { notifyError } from "src/js/notify";
 import { useNpubCashStore } from "src/stores/npubcash";
 import { lightningAddressToLnurl } from "src/js/lnurl";
 import {
-  DISPLAY_UNITS,
   TIH_PER_PIH,
   UNIT_TIH,
-  displayUnitLabel,
-  isDisplayUnit,
+  hashTypingBuffer,
+  hashTypingUnit,
   minTihForSats,
 } from "src/js/hashu";
 
@@ -689,9 +688,7 @@ export default defineComponent({
      */
     hashuDisplay(): { factor: number; label: string } | null {
       if (!this.isHashuBuy) return null;
-      const u = useSettingsStore().hashuUnit;
-      if (!isDisplayUnit(u) || u === "TiH") return null;
-      return { factor: DISPLAY_UNITS[u], label: displayUnitLabel(u) };
+      return hashTypingUnit(useSettingsStore().hashuUnit);
     },
     buyAmountError(): string {
       if (!this.isHashuBuy) return "";
@@ -867,12 +864,7 @@ export default defineComponent({
     syncHashuBuffer(amount: unknown) {
       const d = this.hashuDisplay;
       if (!d) return;
-      const tih = Number(amount) || 0;
-      const typed = Number(this.hashuBuffer);
-      if (this.hashuBuffer !== "" && !isNaN(typed)) {
-        if (Math.round(typed * d.factor) === tih) return;
-      } else if (tih === 0) return;
-      this.hashuBuffer = tih ? String(Number((tih / d.factor).toFixed(3))) : "";
+      this.hashuBuffer = hashTypingBuffer(amount, this.hashuBuffer, d.factor);
     },
     /** hashu.me: fresh stock for the buy slider (Hashu mints only). */
     refreshHashuStock() {
