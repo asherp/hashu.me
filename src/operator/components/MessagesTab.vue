@@ -126,6 +126,25 @@
             label="Amount (TiH)"
             :hint="amount ? fmtHashes(amount) : ''"
           />
+          <q-select
+            v-if="epochOptions.length > 1"
+            v-model="epoch"
+            :options="epochOptions"
+            emit-value
+            map-options
+            outlined
+            dense
+            label="Epoch"
+            data-testid="epoch-select"
+          />
+          <div
+            v-if="epoch != null"
+            class="text-caption op-muted"
+            data-testid="epoch-note"
+          >
+            Dated to epoch {{ epoch }}: owed in that epoch, not now. Wallets can
+            spend them once it starts; Hashu.me can pass them on before.
+          </div>
           <q-input v-model="note" outlined dense label="Note (optional)" />
         </q-card-section>
         <q-card-actions align="right">
@@ -150,7 +169,15 @@ import { defineComponent, type PropType } from "vue";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
-import { fmtAgo, fmtHashes, fmtTime } from "../format";
+import { fmtAgo, fmtDuration, fmtHashes, fmtTime } from "../format";
+
+/** An epoch hashes can be sent in, from the mine's plan. */
+type SendEpoch = {
+  epoch: number;
+  current: boolean;
+  starts_at?: number;
+  free_tih?: number | null;
+};
 
 export default defineComponent({
   name: "MessagesTab",
@@ -168,7 +195,15 @@ export default defineComponent({
       hashesOpen: false,
       amount: 1024 as number | null,
       note: "",
+      /** Epoch to date the hashes to; null is the current one. */
+      epoch: null as number | null,
+      epochs: [] as SendEpoch[],
     };
+  },
+  watch: {
+    hashesOpen(open: boolean) {
+      if (open) this.loadEpochs();
+    },
   },
   computed: {
     inbox(): any {
@@ -181,6 +216,22 @@ export default defineComponent({
     },
     current(): any {
       return this.conversations.find((c) => c.peer === this.peer);
+    },
+    /** Current epoch first, then future epochs that still have room. */
+    epochOptions(): { label: string; value: number | null }[] {
+      const nowS = Date.now() / 1000;
+      return this.epochs
+        .filter((e) => e.current || (e.free_tih ?? 0) > 0)
+        .map((e) =>
+          e.current
+            ? { label: `Current epoch ${e.epoch}`, value: null }
+            : {
+                label: `Epoch ${e.epoch} · starts in ${fmtDuration(
+                  (e.starts_at ?? nowS) - nowS
+                )} · ${fmtHashes(e.free_tih ?? 0)} free`,
+                value: e.epoch,
+              }
+        );
     },
   },
   methods: {
@@ -245,19 +296,44 @@ export default defineComponent({
         this.busy = "";
       }
     },
+    /** Epochs from the mine's plan; none when epochs are off. */
+    async loadEpochs() {
+      try {
+        const plan = await call(this.mint, "/api/plan");
+        this.epochs = (plan?.upcoming || [])
+          .filter((e: any) => e.current || e.in_window)
+          .map((e: any) => ({
+            epoch: Number(e.epoch),
+            current: !!e.current,
+            starts_at: e.starts_at,
+            free_tih: e.free_tih,
+          }));
+      } catch {
+        this.epochs = [];
+      }
+      if (!this.epochOptions.some((o) => o.value === this.epoch)) {
+        this.epoch = null;
+      }
+    },
     async sendHashes() {
       this.busy = "hashes";
       try {
-        await call(this.mint, "/api/inbox/send-hashes", {
-          body: {
-            peer: this.peer,
-            amount_tih: Math.round(Number(this.amount)),
-            note: this.note.trim(),
-          },
-        });
+        const body: Record<string, unknown> = {
+          peer: this.peer,
+          amount_tih: Math.round(Number(this.amount)),
+          note: this.note.trim(),
+        };
+        if (this.epoch != null) body.epoch = this.epoch;
+        await call(this.mint, "/api/inbox/send-hashes", { body });
+        const sent = this.epoch;
         this.hashesOpen = false;
         this.note = "";
-        this.$q.notify({ message: "Hashes sent", position: "top" });
+        this.epoch = null;
+        this.$q.notify({
+          message:
+            sent != null ? `Hashes for epoch ${sent} sent` : "Hashes sent",
+          position: "top",
+        });
         this.$emit("changed");
       } catch (e: any) {
         this.$q.notify({

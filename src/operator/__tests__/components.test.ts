@@ -498,6 +498,7 @@ describe("MessagesTab", () => {
     expect(w.vm.text).toBe("");
 
     w.vm.hashesOpen = true;
+    await settle();
     w.vm.amount = 2048;
     w.vm.note = " thanks ";
     await w.vm.sendHashes();
@@ -505,6 +506,62 @@ describe("MessagesTab", () => {
       body: { peer, amount_tih: 2048, note: "thanks" },
     });
     expect(w.vm.hashesOpen).toBe(false);
+  });
+
+  it("dates hashes to a future epoch picked from the plan", async () => {
+    const nowS = Math.round(NOW / 1000);
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/plan"
+        ? {
+            upcoming: [
+              { epoch: 460, current: true, in_window: true, free_tih: 50 },
+              {
+                epoch: 461,
+                in_window: true,
+                starts_at: nowS + 3 * 86_400,
+                free_tih: 4096,
+              },
+              { epoch: 462, in_window: true, free_tih: 0 },
+              { epoch: 463, in_window: false, free_tih: 9999 },
+            ],
+          }
+        : {}
+    );
+    const snap = opSnap();
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    const peer = snap.inbox.conversations[0].peer;
+    await w.vm.openPeer(peer);
+    w.vm.hashesOpen = true;
+    await settle();
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/plan");
+    // Current, and only future epochs in the window with room left.
+    expect(w.vm.epochOptions.map((o: any) => o.value)).toEqual([null, 461]);
+    expect(w.vm.epochOptions[1].label).toMatch(
+      /^Epoch 461 · starts in 3 d · .* free$/
+    );
+    w.vm.epoch = 461;
+    w.vm.amount = 1536;
+    await settle();
+    expect(document.body.textContent).toContain("Dated to epoch 461");
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    await w.vm.sendHashes();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/inbox/send-hashes", {
+      body: { peer, amount_tih: 1536, note: "", epoch: 461 },
+    });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Hashes for epoch 461 sent" })
+    );
+    expect(w.vm.epoch).toBeNull();
+
+    // A picked epoch that left the plan goes back to the current one.
+    w.vm.epoch = 462;
+    await w.vm.loadEpochs();
+    expect(w.vm.epoch).toBeNull();
+    // Epochs off: no plan, no picker.
+    call.mockRejectedValue(new Error("404"));
+    await w.vm.loadEpochs();
+    expect(w.vm.epochOptions).toEqual([]);
   });
 
   it("reports failed replies and sends", async () => {
