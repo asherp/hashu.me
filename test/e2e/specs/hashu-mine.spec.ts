@@ -85,7 +85,8 @@ test("redeems to a pool, and the change comes back when the mine settles", async
   await page.getByTestId("send-hashrate-option").click();
   await page.getByTestId("pool-worker").fill(name);
   // Typed in the display unit (Auto scale: PiH at this balance).
-  await expect(page.getByTestId("redeem-amount")).toContainText("Amount (PiH)");
+  // (The test id sits on the input itself; its label names the unit.)
+  await expect(page.getByLabel("Amount (PiH)")).toBeVisible();
   // Below the mine's minimum (512 TiH): refused before anything is spent.
   await page.getByTestId("redeem-amount").fill("0.5");
   await expect(page.getByTestId("redeem-submit")).toBeDisabled();
