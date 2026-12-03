@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const notify = vi.fn();
@@ -338,6 +338,7 @@ vi.mock("src/js/glossia", async (orig) => ({
 }));
 
 import axios from "axios";
+import * as bolt11Decoder from "light-bolt11-decoder";
 import { useWalletStore } from "src/stores/wallet";
 import { cashuDb } from "src/stores/dexie";
 import { PaymentMethod } from "src/stores/walletTypes";
@@ -2649,10 +2650,19 @@ describe("wallet store: reading what the user pastes or scans", () => {
 
 describe("wallet store: LNURL pay", () => {
   let w;
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     h.mintsStore.activeUnit = "sat";
     w = useWalletStore();
+    // Decode invoices for real: the amount check reads them.
+    const real = await vi.importActual("light-bolt11-decoder");
+    bolt11Decoder.decode.mockImplementation(real.decode);
+  });
+  afterEach(() => {
+    bolt11Decoder.decode.mockImplementation(() => ({
+      paymentRequest: "lnbc123",
+      sections: [],
+    }));
   });
 
   it("resolves a lightning address and fixes the amount when min = max", async () => {
@@ -2698,6 +2708,10 @@ describe("wallet store: LNURL pay", () => {
     expect(h.notifyError).toHaveBeenCalled();
   });
 
+  // A real 2,000 sat invoice (20u).
+  const INV_2000 =
+    "lnbc20u1p3y0x3hpp5743k2g0fsqqxj7n8qzuhns5gmkk4djeejk3wkp64ppevgekvc0jsdqcve5kzar2v9nr5gpqd4hkuetesp5ez2g297jduwc20t6lmqlsg3man0vf2jfd8ar9fh8fhn2g8yttfkqxqy9gcqcqzys9qrsgqrzjqtx3k77yrrav9hye7zar2rtqlfkytl094dsp0ms5majzth6gt7ca6uhdkxl983uywgqqqqlgqqqvx5qqjqrzjqd98kxkpyw0l9tyy8r8q57k7zpy9zjmh6sez752wj6gcumqnj3yxzhdsmg6qq56utgqqqqqqqqqqqeqqjq7jd56882gtxhrjm03c93aacyfy306m4fq0tskf83c0nmet8zc2lxyyg3saz8x6vwcp26xnrlagf9semau3qm2glysp7sv95693fphvsp54l567";
+
   it("asks the LNURL server for an invoice in sats or converted from USD", async () => {
     const decode = vi.spyOn(w, "decodeRequest").mockResolvedValue();
     w.payInvoiceData.lnurlpay = {
@@ -2706,21 +2720,22 @@ describe("wallet store: LNURL pay", () => {
       maxSendable: 1_000_000_000,
       callback: "https://pay.example/cb?u=1",
     };
-    w.payInvoiceData.input.amount = 50;
+    w.payInvoiceData.input.amount = 2000;
     const get = vi
       .spyOn(axios, "get")
-      .mockResolvedValue({ data: { pr: "lnbc50" } });
+      .mockResolvedValue({ data: { pr: INV_2000 } });
     await w.lnurlPaySecond();
     expect(get).toHaveBeenLastCalledWith(
-      "https://pay.example/cb?u=1&amount=50000"
+      "https://pay.example/cb?u=1&amount=2000000"
     );
-    expect(decode).toHaveBeenCalledWith("lnbc50");
+    expect(decode).toHaveBeenCalledWith(INV_2000);
     h.mintsStore.activeUnit = "usd";
-    w.payInvoiceData.input.amount = 1; // $1 at $100k/BTC = 1000 sat
+    w.payInvoiceData.input.amount = 2; // $2 at $100k/BTC = 2000 sat
     await w.lnurlPaySecond();
     expect(get).toHaveBeenLastCalledWith(
-      "https://pay.example/cb?u=1&amount=1000000"
+      "https://pay.example/cb?u=1&amount=2000000"
     );
+    expect(decode).toHaveBeenCalledTimes(2);
     h.priceStore.bitcoinPrice = 0;
     await w.lnurlPaySecond();
     expect(h.notifyError).toHaveBeenCalledTimes(1);
@@ -2738,6 +2753,30 @@ describe("wallet store: LNURL pay", () => {
     w.payInvoiceData.lnurlpay = null;
     await w.lnurlPaySecond();
     expect(h.notifyError).toHaveBeenCalledTimes(4);
+  });
+
+  it("refuses an LNURL invoice that isn't for the amount asked", async () => {
+    const decode = vi.spyOn(w, "decodeRequest").mockResolvedValue();
+    w.payInvoiceData.lnurlpay = {
+      tag: "payRequest",
+      minSendable: 1000,
+      maxSendable: 1_000_000_000,
+      callback: "https://pay.example/cb",
+    };
+    const get = vi.spyOn(axios, "get");
+    // The user typed 21 sat; the server answers with a 2,000 sat invoice,
+    // an invoice without an amount, garbage, or nothing at all.
+    w.payInvoiceData.input.amount = 21;
+    for (const pr of [INV_2000, "lnbc1notaninvoice", undefined, 42]) {
+      get.mockResolvedValueOnce({ data: { pr } });
+      await w.lnurlPaySecond();
+    }
+    expect(decode).not.toHaveBeenCalled();
+    expect(h.notifyError).toHaveBeenCalledTimes(4);
+    expect(h.notifyError).toHaveBeenLastCalledWith(
+      "wallet.notifications.lnurl_wrong_amount",
+      expect.anything()
+    );
   });
 });
 
