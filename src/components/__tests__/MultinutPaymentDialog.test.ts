@@ -64,6 +64,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   localStorage.clear();
+  // happy-dom has no vibration API; the real call rejects unhandled.
+  useUiStore().vibrate = vi.fn() as any;
   Object.values(notes).forEach((f) => f.mockReset());
   wallet.store = reactive({
     payInvoiceData: {

@@ -8,6 +8,7 @@ import { useMintsStore } from "src/stores/mints";
 import { useEpochsStore } from "src/stores/epochs";
 import { useProofsStore } from "src/stores/proofs";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
+import { useUiStore } from "src/stores/ui";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { PaymentMethod } from "src/stores/walletTypes";
 
@@ -123,6 +124,8 @@ beforeEach(() => {
   ms.activeUnit = "sat";
   ms.activeProofs = [] as any;
   useProofsStore().addProofs = vi.fn(async () => undefined) as any;
+  // happy-dom has no vibration API; the real call rejects unhandled.
+  useUiStore().vibrate = vi.fn() as any;
   const tw = useTransactionWorkerStore();
   tw.waitForMintQuoteRelease = vi.fn(async () => undefined) as any;
   tw.mintQuoteIsClaimed = vi.fn(() => false) as any;
