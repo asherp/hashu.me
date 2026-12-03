@@ -289,11 +289,17 @@ export const useNWCStore = defineStore("nwc", {
       const invoiceHistory = walletStore.invoiceHistory;
 
       for (const inv of invoiceHistory) {
-        const decoded = decodeBolt11(nwcCommand.params.invoice);
-        // @ts-ignore
-        const invHash = decoded.sections.find(
-          (s) => s.name === "payment_hash"
-        )?.value;
+        // Each stored invoice's own hash (a lookup by payment_hash alone
+        // has no invoice param to decode).
+        let invHash: string | undefined;
+        try {
+          // @ts-ignore
+          invHash = decodeBolt11(inv.request).sections.find(
+            (s) => s.name === "payment_hash"
+          )?.value;
+        } catch {
+          continue;
+        }
         if (invHash === hash) {
           return {
             result_type: nwcCommand.method,
