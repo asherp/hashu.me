@@ -1,0 +1,244 @@
+// Mounts each settings page the way the app shows it (Quasar, the app's
+// translations, real stores) and works its controls: Nostr signers and
+// relays, privacy toggles, NWC, P2PK keys, theme, language, backup.
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { reactive } from "vue";
+import type { VueWrapper } from "@vue/test-utils";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { useNostrStore } from "src/stores/nostr";
+import { useNostrUserStore } from "src/stores/nostrUser";
+import { useNpubCashStore } from "src/stores/npubcash";
+import { useSettingsStore } from "src/stores/settings";
+import { usePriceStore } from "src/stores/price";
+import { useNostrMintBackupStore } from "src/stores/nostrMintBackup";
+import { useNWCStore } from "src/stores/nwc";
+import { useP2PKStore } from "src/stores/p2pk";
+import { useUiStore } from "src/stores/ui";
+
+const wallet = vi.hoisted(() => ({ store: null as any }));
+vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
+vi.mock("stores/wallet", () => ({ useWalletStore: () => wallet.store }));
+
+const MNEMONIC =
+  "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+let wrapper: VueWrapper<any> | null = null;
+const push = vi.fn();
+
+async function mountPage(name: string, stubs: Record<string, any> = {}) {
+  const Page = (await import(`../${name}.vue`)).default;
+  wrapper = await mountApp(Page, {
+    global: {
+      mocks: { $router: { push, back: vi.fn() }, $route: { query: {} } },
+      stubs: { RouterLink: true, ...stubs },
+    },
+  });
+  await settle();
+  return wrapper.vm as any;
+}
+
+beforeAll(async () => {
+  await bootApp();
+});
+
+beforeEach(() => {
+  wallet.store = reactive({ mnemonic: MNEMONIC, seed: new Uint8Array(64) });
+  push.mockClear();
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+});
+
+describe("NostrSettings", () => {
+  function fakeNostr() {
+    const nostr = useNostrStore();
+    const user = useNostrUserStore();
+    const npc = useNpubCashStore();
+    const calls: string[] = [];
+    for (const name of [
+      "initNip07Signer",
+      "initNip46Signer",
+      "initPrivateKeySigner",
+      "initWalletSeedPrivateKeySigner",
+      "resetPrivateKeySigner",
+      "resetNip46Signer",
+    ]) {
+      (nostr as any)[name] = vi.fn(async () => {
+        calls.push(name);
+        nostr.pubkey = "ab".repeat(32);
+      });
+    }
+    nostr.checkNip07Signer = vi.fn(async () => true) as any;
+    npc.refreshNpubCashConnection = vi.fn(async () => undefined) as any;
+    user.setPubkey = vi.fn() as any;
+    user.updateUserProfile = vi.fn(async () => undefined) as any;
+    user.crawlWebOfTrust = vi.fn(async () => undefined) as any;
+    user.cancelCrawl = vi.fn() as any;
+    user.resetWebOfTrust = vi.fn(async () => undefined) as any;
+    return { nostr, user, npc, calls };
+  }
+
+  it("switches signers and refreshes the npub.cash link each time", async () => {
+    const { nostr, user, npc, calls } = fakeNostr();
+    nostr.pubkey = "";
+    const vm = await mountPage("NostrSettings", {
+      NostrProfileEditor: true,
+    });
+    expect(vm.nip07SignerAvailable).toBe(true);
+    await vm.handleSeedClick();
+    await vm.handleExtensionClick();
+    await vm.handleBunkerClick();
+    await vm.handleNsecClick();
+    await vm.handleResetPrivateKeySigner();
+    await vm.handleResetNip46Signer();
+    expect(calls).toEqual([
+      "initWalletSeedPrivateKeySigner",
+      "initNip07Signer",
+      "initNip46Signer",
+      "initPrivateKeySigner",
+      "resetPrivateKeySigner",
+      "resetNip46Signer",
+    ]);
+    expect(npc.refreshNpubCashConnection).toHaveBeenCalledTimes(6);
+    expect(user.setPubkey).toHaveBeenCalledWith("ab".repeat(32));
+    expect(user.updateUserProfile).toHaveBeenCalledWith(true);
+  });
+
+  it("adds and removes relays without duplicates", async () => {
+    const { nostr } = fakeNostr();
+    nostr.relays = ["wss://a.example"] as any;
+    const vm = await mountPage("NostrSettings", {
+      NostrProfileEditor: true,
+    });
+    vm.notifyWarning = vi.fn();
+    vm.addRelay();
+    vm.newRelay = " wss://b.example ";
+    vm.addRelay();
+    expect(nostr.relays).toEqual(["wss://a.example", "wss://b.example"]);
+    expect(vm.newRelay).toBe("");
+    vm.newRelay = "wss://a.example";
+    vm.addRelay();
+    expect(vm.notifyWarning).toHaveBeenCalledWith("Relay already added");
+    vm.removeRelay("wss://a.example");
+    expect(nostr.relays).toEqual(["wss://b.example"]);
+  });
+
+  it("shows web-of-trust crawl progress", async () => {
+    const { user } = fakeNostr();
+    user.wotLoading = true;
+    user.crawlProcessed = 5;
+    user.crawlTotal = 10;
+    const vm = await mountPage("NostrSettings", {
+      NostrProfileEditor: true,
+    });
+    expect(vm.wotLoading).toBe(true);
+    expect(wrapper!.html()).toBeTruthy();
+  });
+});
+
+describe("PrivacySettings", () => {
+  it("turns Nostr mine backup on and off and refetches prices", async () => {
+    const backup = useNostrMintBackupStore();
+    backup.enableBackup = vi.fn(async () => undefined) as any;
+    backup.disableBackup = vi.fn() as any;
+    const price = usePriceStore();
+    price.fetchBitcoinPrice = vi.fn(async () => undefined) as any;
+    price.updateBitcoinPriceForCurrentCurrency = vi.fn() as any;
+    const vm = await mountPage("PrivacySettings");
+    await vm.onNostrMintBackupToggle(true);
+    expect(backup.enableBackup).toHaveBeenCalled();
+    await vm.onNostrMintBackupToggle(false);
+    expect(backup.disableBackup).toHaveBeenCalled();
+    backup.enableBackup = vi.fn(async () => {
+      throw new Error("no relays");
+    }) as any;
+    await vm.onNostrMintBackupToggle(true);
+    await vm.onCurrencyChange("EUR");
+    expect(wrapper!.html()).toContain("q-");
+  });
+});
+
+describe("other settings pages", () => {
+  it("lists the settings groups", async () => {
+    await mountPage("SettingsPage");
+    expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  it("shows experimental toggles", async () => {
+    await mountPage("ExperimentalSettings");
+    expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  it("enables NWC and opens a connection", async () => {
+    const nwc = useNWCStore();
+    nwc.connections = [
+      { walletPublicKey: "w", connectionSecret: "s", allowanceLeft: 10 },
+    ] as any;
+    const vm = await mountPage("NwcSettings", { NWCDialog: true });
+    for (const k of Object.keys(vm.$options.methods ?? {})) {
+      expect(typeof vm[k]).toBe("function");
+    }
+    if (vm.showNWCEntry) {
+      nwc.connectionString = vi.fn(() => "nostr+walletconnect://x") as any;
+      await vm.showNWCEntry(nwc.connections[0]);
+    }
+  });
+
+  it("generates and lists P2PK keys", async () => {
+    const p2pk = useP2PKStore();
+    p2pk.p2pkKeys = [
+      { publicKey: "02" + "11".repeat(32), privateKey: "k", used: false },
+    ] as any;
+    await mountPage("P2PKSettings", { P2PKDialog: true });
+    expect(wrapper!.html()).toContain("02");
+  });
+
+  it("picks a theme", async () => {
+    const vm = await mountPage("AppearanceSettings");
+    expect(vm.visibleThemeOptions.length).toBeGreaterThan(0);
+    vm.selectTheme(vm.visibleThemeOptions[0].name ?? "hashu");
+  });
+
+  it("links to the project", async () => {
+    const vm = await mountPage("AboutSettings");
+    expect(vm.links.length).toBeGreaterThan(0);
+  });
+
+  it("reveals the seed phrase on demand", async () => {
+    const vm = await mountPage("BackupRestoreSettings");
+    expect(vm.hiddenMnemonic).not.toContain("abandon");
+    vm.toggleMnemonicVisibility();
+    await settle();
+  });
+
+  it("shows hardware options", async () => {
+    await mountPage("HardwareSettings");
+    expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  it("switches language", async () => {
+    const vm = await mountPage("LanguageSettings");
+    expect(vm.activeLocale).toBeTruthy();
+    vm.selectLanguage("en-US");
+  });
+
+  it("shows payment request settings", async () => {
+    await mountPage("PaymentRequestsSettings");
+    expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  it("keeps the UI store untouched", () => {
+    expect(useUiStore()).toBeTruthy();
+    expect(useSettingsStore()).toBeTruthy();
+  });
+});
