@@ -1,0 +1,143 @@
+// The price store (axios faked): the Bitcoin price feed with its refresh
+// interval and off switch, and a Hashu mine's info (price, stock,
+// delivery, on-chain rail, redeemer options) read defensively.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const http = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("axios", () => ({ default: { get: http.get } }));
+
+const { usePriceStore } = await import("src/stores/price");
+const { useSettingsStore } = await import("src/stores/settings");
+const { hashuInfoUrl } = await import("src/js/hashu");
+
+const MINT = "https://mint.example";
+
+beforeEach(() => {
+  http.get.mockReset();
+  localStorage.clear();
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(console, "debug").mockImplementation(() => undefined);
+});
+
+describe("the Bitcoin price", () => {
+  it("fetches rates, picks the chosen currency, and waits between fetches", async () => {
+    const settings = useSettingsStore();
+    settings.getBitcoinPrice = true;
+    settings.bitcoinPriceCurrency = "EUR";
+    const price = usePriceStore();
+    price.bitcoinPriceLastUpdated = 0;
+    http.get.mockResolvedValue({
+      data: { data: { rates: { USD: 100_000, EUR: 90_000 } } },
+    });
+    await price.fetchBitcoinPrice();
+    expect(price.bitcoinPrice).toBe(90_000);
+    await price.fetchBitcoinPrice(); // too soon: no second request
+    expect(http.get).toHaveBeenCalledTimes(1);
+
+    settings.bitcoinPriceCurrency = "USD";
+    price.updateBitcoinPriceForCurrentCurrency();
+    expect(price.bitcoinPrice).toBe(100_000);
+    settings.bitcoinPriceCurrency = "XYZ";
+    price.updateBitcoinPriceForCurrentCurrency();
+    expect(price.bitcoinPrice).toBe(100_000);
+
+    price.bitcoinPriceLastUpdated = 0;
+    http.get.mockRejectedValueOnce(new Error("offline"));
+    await price.fetchBitcoinPrice();
+    expect(price.bitcoinPrice).toBe(100_000);
+
+    settings.getBitcoinPrice = false;
+    await price.fetchBitcoinPrice();
+    expect(price.bitcoinPrice).toBe(0);
+    expect(price.bitcoinPrices).toEqual({});
+  });
+});
+
+describe("a Hashu mine's info", () => {
+  it("reads price, stock, delivery, on-chain rail and redeemer options", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({
+      data: {
+        msat_per_pih: 600,
+        min_redeem_tih: 1024,
+        usdt_per_pih: 0.42,
+        available_tih: 5000.7,
+        max_tih: 9000,
+        min_buy_tih: 1024,
+        redeemer_controls: true,
+        pool_check: true,
+        max_fallback_pools: 2.9,
+        onchain: { network: "bitcoin", confirmations: 0, min_sats: "2500" },
+        delivery: {
+          hashrate_hs: "7e12",
+          window_s: 3600,
+          queue_tih: 10,
+          open_redemptions: 1,
+          rigs: 2,
+          start_in_s: -5,
+        },
+        capacity_ends_ms: 123,
+      },
+    });
+    await price.fetchHashuPrice(MINT);
+    expect(http.get.mock.calls[0][0]).toBe(hashuInfoUrl(MINT));
+    expect(price.msatPerPihForMint(MINT)).toBe(600);
+    expect(price.hashuPrices[MINT]).toMatchObject({
+      minRedeemTih: 1024,
+      usdtPerPih: 0.42,
+    });
+    expect(price.hashuStock[MINT]).toMatchObject({
+      availableTih: 5000,
+      maxTih: 9000,
+      minBuyTih: 1024,
+    });
+    expect(price.hashuOnchain[MINT]).toEqual({
+      network: "bitcoin",
+      confirmations: 1,
+      minSats: 2500,
+    });
+    expect(price.hashuRedeemerControls[MINT]).toBe(true);
+    expect(price.hashuPoolCheck[MINT]).toBe(true);
+    expect(price.hashuMaxFallbackPools[MINT]).toBe(2);
+    expect(price.hashuDelivery[MINT]).toMatchObject({
+      hashrate_hs: 7e12,
+      rigs: 2,
+      start_in_s: 0,
+      capacityEndsMs: 123,
+    });
+    expect(price.money(MINT).usdtPerPih).toBe(0.42);
+
+    // Fresh: not fetched again.
+    await price.fetchHashuPrice(MINT);
+    expect(http.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops what the mine no longer publishes and skips non-Hashu mints", async () => {
+    const price = usePriceStore();
+    price.hashuOnchain = {
+      [MINT]: { network: "x", confirmations: 1, minSats: 0 },
+    };
+    http.get.mockResolvedValueOnce({
+      data: {
+        available_tih: null,
+        delivery: { rigs: null, start_in_s: null },
+      },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuOnchain[MINT]).toBeUndefined();
+    expect(price.hashuStock[MINT].availableTih).toBe(null);
+    expect(price.hashuDelivery[MINT]).toMatchObject({
+      rigs: null,
+      start_in_s: null,
+      hashrate_hs: 0,
+    });
+    expect(price.msatPerPihForMint(MINT)).toBe(0);
+
+    http.get.mockRejectedValueOnce(new Error("404"));
+    await price.fetchHashuInfo("https://cashu.example");
+    await price.fetchHashuInfo("");
+    await price.fetchHashuPrice("");
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+});

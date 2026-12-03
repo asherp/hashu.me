@@ -2937,3 +2937,150 @@ describe("wallet store: coin selection", () => {
     expect(wallet.selectProofsToSend.mock.calls[0][2]).toBe(true);
   });
 });
+
+describe("wallet store: receiving vouchers, the edge cases", () => {
+  let w;
+  const op = (result) => {
+    const o = {
+      keyset: vi.fn(() => o),
+      asDeterministic: vi.fn(() => o),
+      privkey: vi.fn(() => o),
+      proofsWeHave: vi.fn(() => o),
+      run: vi.fn(result),
+    };
+    return o;
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    w = useWalletStore();
+    h.receiveTokensStore.receiveData.tokensBase64 = "cashuBx";
+    h.receiveTokensStore.receiveData.p2pkPrivateKey = "pk";
+    h.tokenModule.decodeFull.mockResolvedValue({});
+    h.tokenModule.getProofs.mockReturnValue([
+      { id: "00aa", amount: 10, secret: "in" },
+    ]);
+    h.tokenModule.getMint.mockReturnValue("https://mint-a.example");
+    h.tokenModule.getUnit.mockReturnValue("sat");
+    h.proofsStore.sumProofs.mockImplementation((ps) =>
+      ps.reduce((s, p) => s + p.amount, 0)
+    );
+    h.tokensStore.historyTokens = [];
+    h.mintsStore.mints = [
+      {
+        url: "https://mint-a.example",
+        keys: [],
+        keysets: [{ id: "00aa", unit: "sat", active: true }],
+      },
+    ];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("refuses what isn't a voucher it can take", async () => {
+    h.receiveTokensStore.receiveData.tokensBase64 = "";
+    await expect(w.redeem()).rejects.toThrow("no tokens provided.");
+    h.receiveTokensStore.receiveData.tokensBase64 = "cashuBx";
+    h.tokenModule.decodeFull.mockResolvedValueOnce(undefined);
+    await expect(w.redeem()).rejects.toThrow("no tokens provided.");
+    h.tokenModule.getProofs.mockReturnValueOnce([]);
+    await expect(w.redeem()).rejects.toThrow("no proofs found.");
+    vi.spyOn(w, "mintWallet").mockResolvedValue({ ops: {} });
+    h.tokenModule.getMint.mockReturnValueOnce("https://gone.example");
+    await expect(w.redeem()).rejects.toThrow("mint not found");
+  });
+
+  it("reports a receive the mine refused, and unlocks", async () => {
+    vi.spyOn(w, "mintWallet").mockResolvedValue({
+      keysetId: "00aa",
+      ops: {
+        receive: () => op(async () => Promise.reject(new Error("spent"))),
+      },
+    });
+    await expect(w.redeem()).rejects.toThrow("Error receiving tokens");
+    expect(h.notifyApiError).toHaveBeenCalled();
+    expect(h.uiStore.unlockMutex).toHaveBeenCalled();
+    expect(h.proofsStore.addProofs).not.toHaveBeenCalled();
+  });
+
+  it("shows the fee, settles a self-sent voucher, and closes the dialog", async () => {
+    vi.spyOn(w, "mintWallet").mockResolvedValue({
+      keysetId: "00aa",
+      ops: {
+        receive: () => op(async () => [{ id: "00aa", amount: 9, secret: "o" }]),
+      },
+    });
+    h.tokensStore.historyTokens = [{ token: "cashuBx", amount: -10 }];
+    h.receiveTokensStore.showReceiveTokens = true;
+    await w.redeem();
+    expect(h.tokensStore.setTokenPaid).toHaveBeenCalledWith("cashuBx");
+    expect(h.tokensStore.addPaidToken).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 9, fee: 1 })
+    );
+    expect(h.notifySuccess).toHaveBeenCalledWith(
+      "wallet.notifications.receivedwallet.notifications.fee"
+    );
+    expect(h.receiveTokensStore.showReceiveTokens).toBe(false);
+    expect(h.uiStore.closeDialogs).toHaveBeenCalled();
+    expect(h.p2pkStore.setPrivateKeyUsed).toHaveBeenCalledWith("pk");
+
+    // Already received once: just marked paid, not added again.
+    h.tokensStore.addPaidToken.mockClear();
+    h.tokensStore.historyTokens = [{ token: "cashuBx", amount: 10 }];
+    await w.redeem();
+    expect(h.tokensStore.addPaidToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("wallet store: paying, by kind of request", () => {
+  let w;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    w = useWalletStore();
+  });
+
+  it("starts an on-chain payment, or says no mine can pay on-chain", async () => {
+    const addr = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+    const mint = (methods) => ({
+      url: "https://mint-a.example",
+      keys: [],
+      keysets: [{ id: "00aa", unit: "sat", active: true }],
+      info: { nuts: { 5: { methods } } },
+    });
+    h.mintsStore.activeMintUrl = "https://mint-a.example";
+    h.mintsStore.activeUnit = "sat";
+    h.mintsStore.mints = [mint([{ method: "onchain", unit: "sat" }])];
+    await w.handleOnchainAddress(addr);
+    expect(w.payInvoiceData.show).toBe(true);
+    expect(w.payInvoiceData.invoice).toMatchObject({
+      onchain: addr,
+      network: "bitcoin",
+    });
+    expect(w.payInvoiceData.meltQuote.error).toBe("");
+    h.mintsStore.mints = [mint([{ method: "bolt11", unit: "sat" }])];
+    await w.handleOnchainAddress("tb1qtest");
+    expect(w.payInvoiceData.meltQuote.error).toContain("on-chain");
+    expect(w.payInvoiceData.invoice.network).toBe("mutinynet");
+  });
+
+  it("checks only the last few pending sent vouchers", async () => {
+    const check = vi.spyOn(w, "checkTokenSpendable").mockResolvedValue(true);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    h.tokensStore.historyTokens = [
+      ...Array.from({ length: 7 }, (_, i) => ({
+        token: `t${i}`,
+        amount: -1,
+        status: "pending",
+      })),
+      { token: "in", amount: 5, status: "pending" },
+      { token: "done", amount: -5, status: "paid" },
+      { amount: -5, status: "pending" },
+    ];
+    await w.checkPendingTokens(false);
+    expect(check.mock.calls.map((c) => c[0].token)).toEqual([
+      "t6",
+      "t5",
+      "t4",
+      "t3",
+      "t2",
+    ]);
+  });
+});
