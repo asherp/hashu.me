@@ -36,7 +36,7 @@ export default defineConfig({
       reportsDirectory: "coverage",
       // Floor for line coverage; raised as tests are added (goal: 90%).
       // CI also fails a pull request that drops below main's coverage.
-      thresholds: { lines: 90.5 },
+      thresholds: { lines: 92.5 },
     },
   },
   plugins: [
