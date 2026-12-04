@@ -369,7 +369,7 @@ describe("Braiins", () => {
           throw new TypeError("Failed to fetch");
         }) as any
       )
-    ).rejects.toBeInstanceOf(PoolApiError);
+    ).rejects.toMatchObject({ code: "blocked" });
     await expect(
       fetchBraiins("tok", routes({ "/accounts/": () => json({}) }))
     ).rejects.toMatchObject({ code: "format" });

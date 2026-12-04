@@ -243,6 +243,24 @@ describe("pool cards", () => {
     );
   });
 
+  it("says Braiins blocks browsers, in grey, with a link to Braiins", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      })
+    );
+    usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    const err = wrapper.find('[data-testid="pool-account-error"]');
+    expect(err.text()).toContain("doesn't let browser wallets read its stats");
+    expect(err.classes()).toContain("text-grey-5");
+    const link = wrapper.find('[data-testid="pool-account-error-open"]');
+    expect(link.text()).toBe("Open Braiins Pool");
+    expect(link.attributes("href")).toContain("pool.braiins.com");
+  });
+
   it("explains a refused token", async () => {
     usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
     wrapper = await mountApp(PoolAccountsSection);
