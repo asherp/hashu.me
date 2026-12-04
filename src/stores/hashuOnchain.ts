@@ -1,17 +1,19 @@
 /**
  * hashu.me: buy TiH vouchers with bitcoin on-chain from a Hashu mint.
  *
- * A Hashu mint sells over the NUT-04 method `onchain` with a fixed TiH
+ * A Hashu mint sells over the NUT-04 method `btc` (`onchain` before cdk
+ * 0.18 took that name for NUT-26) with a fixed TiH
  * amount (hashu-mint/src/onchain.rs). This is not NUT-26, which Cashu.me's
  * own on-chain code speaks: there the quote is amountless and tracks
  * `amount_paid`/`amount_issued`. Here the quote is like a Lightning one:
  *
- *   POST /v1/mint/quote/onchain  { amount: <TiH>, unit: "tih", pubkey? }
+ *   POST /v1/mint/quote/btc  { amount: <TiH>, unit: "tih", pubkey? }
  *     -> { quote, request: "bitcoin:<addr>?amount=<btc>", amount, unit,
- *          state: UNPAID | PAID | ISSUED, expiry, address, amount_sats,
+ *          amount_paid, amount_issued (cdk 0.18; older mines send
+ *          state: UNPAID | PAID | ISSUED), expiry, address, amount_sats,
  *          amount_btc, amount_tih, confirmations, network }
- *   GET  /v1/mint/quote/onchain/{quote}  (same shape)
- *   POST /v1/mint/onchain  { quote, outputs, signature? }
+ *   GET  /v1/mint/quote/btc/{quote}  (same shape)
+ *   POST /v1/mint/btc  { quote, outputs, signature? }
  *
  * The wallet holds no bitcoin. It shows the address and amount, the buyer
  * pays from any Bitcoin wallet, and the mint marks the quote PAID once the
@@ -36,7 +38,21 @@ import { usePaymentHistoryStore } from "./paymentHistory";
 import type { InvoiceHistory } from "./wallet";
 
 /** NUT-04 method name the Hashu mint registers. */
-export const HASHU_ONCHAIN_METHOD = "onchain";
+export const HASHU_ONCHAIN_METHOD = "btc";
+/** The same rail's name on mines built before cdk 0.18. */
+export const LEGACY_ONCHAIN_METHOD = "onchain";
+
+/** The name `mintUrl` sells its on-chain rail under (from its info). */
+export function hashuOnchainMethod(mintUrl: string): string {
+  const mint = useMintsStore().mints.find((m: any) => m.url === mintUrl);
+  const nut4: any = mint?.info?.nuts?.[4] || mint?.info?.nuts?.["4"];
+  const listed = (name: string) =>
+    Array.isArray(nut4?.methods) &&
+    nut4.methods.some((m: any) => m.method === name);
+  return !listed(HASHU_ONCHAIN_METHOD) && listed(LEGACY_ONCHAIN_METHOD)
+    ? LEGACY_ONCHAIN_METHOD
+    : HASHU_ONCHAIN_METHOD;
+}
 
 /** How long the wallet keeps checking an unpaid order. */
 export const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -89,6 +105,18 @@ function toNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * The quote's state. cdk 0.18 mines report what was paid and issued
+ * instead of a state; older mines send the state itself.
+ */
+function quoteState(raw: Record<string, any>): string {
+  if (raw.state) return String(raw.state).toUpperCase();
+  const paid = toNumber(raw.amount_paid) ?? 0;
+  const issued = toNumber(raw.amount_issued) ?? 0;
+  if (paid > 0 && issued >= paid) return "ISSUED";
+  return paid > 0 ? "PAID" : "UNPAID";
+}
+
 /** Plain numbers for the fields the wallet reads and stores. */
 export function normalizeHashuOnchainQuote(
   raw: Record<string, any>
@@ -98,7 +126,7 @@ export function normalizeHashuOnchainQuote(
     quote: String(raw.quote),
     request: String(raw.request || ""),
     amount: toNumber(raw.amount),
-    state: String(raw.state || "UNPAID").toUpperCase(),
+    state: quoteState(raw),
     expiry: toNumber(raw.expiry),
     amount_sats: toNumber(raw.amount_sats) ?? undefined,
     amount_tih: toNumber(raw.amount_tih) ?? undefined,
@@ -108,8 +136,8 @@ export function normalizeHashuOnchainQuote(
 }
 
 /**
- * Quote calls go straight to the mint: cashu-ts reads any `onchain` quote
- * as NUT-26 and fails on the missing `amount_paid`/`amount_issued`.
+ * Quote calls go straight to the mint: cashu-ts reads an `onchain` quote
+ * (older mines) as NUT-26, and a `btc` one as an unknown method.
  */
 async function mintApi(
   mintUrl: string,
@@ -120,7 +148,7 @@ async function mintApi(
   const url = `${mintUrl.replace(
     /\/+$/,
     ""
-  )}/v1/mint/quote/${HASHU_ONCHAIN_METHOD}${path}`;
+  )}/v1/mint/quote/${hashuOnchainMethod(mintUrl)}${path}`;
   const res = await fetch(url, {
     method,
     headers: body ? { "Content-Type": "application/json" } : undefined,
@@ -264,7 +292,7 @@ export const useHashuOnchainStore = defineStore("hashuOnchain", {
           mintWallet.keysetId,
           async () =>
             mintWallet.mintProofs(
-              HASHU_ONCHAIN_METHOD,
+              hashuOnchainMethod(invoice.mint),
               invoice.amount,
               quote,
               {

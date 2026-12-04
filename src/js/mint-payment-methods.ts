@@ -45,6 +45,23 @@ export function mintPaymentMethodLimits(
   return { minAmount, maxAmount };
 }
 
+/**
+ * A Hashu mine sells TiH on-chain as NUT-04 method `btc` (cdk 0.18 took
+ * `onchain` for NUT-26); the wallet offers it under its on-chain choice.
+ */
+function isHashuOnchainFor(
+  m: { method: string; unit?: string },
+  method: PaymentMethod,
+  operation: MintOperation
+): boolean {
+  return (
+    operation === "mint" &&
+    method === PaymentMethod.Onchain &&
+    m.method === "btc" &&
+    m.unit === "tih"
+  );
+}
+
 export function mintSupportsPaymentMethod(
   mint: StoredMint,
   method: PaymentMethod,
@@ -61,7 +78,7 @@ export function mintSupportsPaymentMethod(
   return nut.methods.some(
     (m: { method: string; unit?: string; disabled?: boolean }) =>
       m.disabled !== true &&
-      m.method === method &&
+      (m.method === method || isHashuOnchainFor(m, method, operation)) &&
       (!unit || !m.unit || m.unit === unit)
   );
 }

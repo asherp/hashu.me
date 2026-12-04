@@ -22,6 +22,38 @@ describe("mint payment method helpers", () => {
     },
   };
 
+  it("offers a Hashu mine's btc rail as its on-chain choice", () => {
+    const mine = {
+      url: "https://mint.hashu.example",
+      keys: [],
+      keysets: [{ id: "01aa", unit: "tih", active: true }],
+      info: {
+        nuts: {
+          4: {
+            methods: [
+              { method: "bolt11", unit: "tih" },
+              { method: "btc", unit: "tih" },
+            ],
+          },
+          5: { methods: [{ method: "btc", unit: "tih" }] },
+        },
+      },
+    };
+    const has = (op, unit) =>
+      mintSupportsPaymentMethod(mine, PaymentMethod.Onchain, op, unit);
+    expect(has("mint", "tih")).toBe(true);
+    // Only for buying, only in TiH.
+    expect(has("melt", "tih")).toBe(false);
+    expect(has("mint", "sat")).toBe(false);
+    const satBtc = {
+      ...mine,
+      info: { nuts: { 4: { methods: [{ method: "btc", unit: "sat" }] } } },
+    };
+    expect(
+      mintSupportsPaymentMethod(satBtc, PaymentMethod.Onchain, "mint")
+    ).toBe(false);
+  });
+
   it("does not treat an on-chain-only mint as Lightning-capable", () => {
     expect(
       mintSupportsPaymentMethod(
