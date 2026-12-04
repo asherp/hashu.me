@@ -117,7 +117,7 @@ describe("EpochBalances", () => {
     expect(w.vm.show).toBe(false);
   });
 
-  it("lists vouchers by epoch, with the block pixels on the current one", async () => {
+  it("lists vouchers by epoch, each with the bits of the TiH it holds", async () => {
     const w = await mountWith([
       { id: "k470", amount: 4 },
       { id: "k471", amount: 8 },
@@ -127,8 +127,17 @@ describe("EpochBalances", () => {
     for (const s of ["current", "future", "expired", "perpetual"]) {
       expect(w.find(`[data-testid="epoch-row-${s}"]`).exists()).toBe(true);
     }
-    expect(w.find('[data-testid="epoch-pixels"]').exists()).toBe(true);
-    expect(w.vm.pixels.length).toBeGreaterThan(0);
+    const pixels = w.findAll('[data-testid="epoch-pixels"]');
+    expect(pixels.map((p) => p.attributes("data-tih"))).toEqual(
+      expect.arrayContaining(["4", "8", "16", "32"])
+    );
+    // 4 TiH = 100, highest bit first
+    const current = w.find('[data-testid="epoch-row-current"]');
+    expect(
+      current
+        .findAll(".epoch-pixel")
+        .map((p) => p.classes().includes("epoch-pixel--on"))
+    ).toEqual([true, false, false]);
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
     expect(w.text()).toContain("Expired. Convert to the current epoch");
@@ -143,8 +152,12 @@ describe("EpochBalances", () => {
   it("hides amounts with the balance", async () => {
     const w = await mountWith([{ id: "k470", amount: 4 }], { embedded: true });
     expect(w.vm.show).toBe(true);
+    expect(w.find('[data-testid="epoch-pixels"]').exists()).toBe(true);
     useUiStore().hideBalance = true;
     expect(w.vm.amount(4)).toBe("****");
+    // The bits would give the amount away too.
+    await settle();
+    expect(w.find('[data-testid="epoch-pixels"]').exists()).toBe(false);
   });
 
   it("converts an expired epoch and says where it went", async () => {

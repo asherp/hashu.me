@@ -373,7 +373,8 @@ describe("a redemption", () => {
     expect(w.vm.progressUrl).toMatch(
       /^https:\/\/mine\.example\/checkout\/api\/redemption\/[0-9a-f]{32}$/
     );
-    expect(w.vm.progressRatio).toBe(0.25);
+    const bar = document.querySelector('[data-testid="share-transfer"]')!;
+    expect(bar.textContent).toMatch(/remaining.*of .* delivered/s);
     expect(w.vm.showControls).toBe(true);
     expect(w.vm.backupNotice).toMatch(/backup\.example/);
     expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
