@@ -103,6 +103,19 @@
           autofocus
           data-testid="epoch-send-amount"
         />
+        <q-input
+          v-model="sendLock"
+          outlined
+          dense
+          clearable
+          class="q-mt-md"
+          :label="$t('Epochs.send.lock')"
+          :placeholder="$t('Epochs.send.lock_placeholder')"
+          :hint="lockHint"
+          :error="lockInvalid"
+          :error-message="$t('Epochs.send.lock_invalid')"
+          data-testid="epoch-send-lock"
+        />
         <div class="row justify-end q-gutter-sm q-mt-md">
           <q-btn
             flat
@@ -145,6 +158,7 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
 import { useSendTokensStore } from "src/stores/sendTokensStore";
+import { useP2PKStore } from "src/stores/p2pk";
 import { formatTih, hashTypingUnit } from "src/js/hashu";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import {
@@ -172,6 +186,8 @@ export default defineComponent({
       sendOpen: false,
       sendRow: null as EpochBalanceRow | null,
       sendAmount: null as number | null,
+      /** Receiver's P2PK pubkey or npub; empty sends an unlocked token. */
+      sendLock: "" as string | null,
       sending: false,
       timer: null as ReturnType<typeof setInterval> | null,
     };
@@ -191,9 +207,34 @@ export default defineComponent({
     typedUnit(): string {
       return hashTypingUnit(useSettingsStore().hashuUnit)?.label ?? "TiH";
     },
+    /** The lock key as hex (an npub converted), or "" for none. */
+    lockKey(): string {
+      const raw = (this.sendLock || "").trim();
+      if (!raw) return "";
+      try {
+        return useP2PKStore().maybeConvertNpub(raw);
+      } catch {
+        return raw;
+      }
+    },
+    lockInvalid(): boolean {
+      if (!this.lockKey) return false;
+      try {
+        return !useP2PKStore().isValidPubkey(this.lockKey);
+      } catch {
+        // A malformed npub.
+        return true;
+      }
+    },
+    lockHint(): string {
+      return this.lockKey
+        ? this.$t("Epochs.send.lock_on")
+        : this.$t("Epochs.send.lock_off");
+    },
     sendValid(): boolean {
       const a = this.sendAmount;
       return (
+        !this.lockInvalid &&
         !!this.sendRow &&
         typeof a === "number" &&
         Number.isInteger(a) &&
@@ -265,6 +306,7 @@ export default defineComponent({
     openSend(row: EpochBalanceRow) {
       this.sendRow = row;
       this.sendAmount = row.amount;
+      this.sendLock = "";
       this.sendOpen = true;
     },
     async send() {
@@ -274,7 +316,12 @@ export default defineComponent({
       try {
         const amount = this.sendAmount as number;
         const { token, proofs, historyToken } =
-          await useEpochsStore().sendFuture(this.mintUrl, row.epoch, amount);
+          await useEpochsStore().sendFuture(
+            this.mintUrl,
+            row.epoch,
+            amount,
+            this.lockKey || undefined
+          );
         const sendStore = useSendTokensStore();
         sendStore.sendData.amount = amount;
         sendStore.sendData.historyAmount = -amount;

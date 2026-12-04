@@ -774,6 +774,13 @@ export default {
       amount: "Amount in {unit} (up to {max})",
       confirm: "Create token",
       failed: "Could not send",
+      lock: "Lock to receiver (optional)",
+      lock_placeholder: "P2PK key or npub",
+      lock_on:
+        "Only the receiver can claim it, so the send is final now, even before the epoch starts.",
+      lock_off:
+        "Unlocked: anyone with the token can claim it, and it isn't final until someone does.",
+      lock_invalid: "Not a valid public key or npub",
     },
     picker: {
       label: "Difficulty epoch",

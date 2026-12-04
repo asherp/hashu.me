@@ -97,4 +97,40 @@ test("future-epoch vouchers move between Hashu wallets and stay in their epoch @
   await bob.closeFullscreenDialog().catch(() => {});
   await expect(await futureRow(bob, next)).toContainText("1,024");
   await expect(bob.balance).toHaveText(/^\s*0 TiH\s*$/);
+
+  // Locked to Bob's key (P2PK), the send is final before the epoch starts:
+  // only Bob can claim it, and the mine checks his signature on a swap
+  // inside the epoch.
+  await bob.settings("p2pk");
+  await bob.page
+    .getByRole("button", { name: "Generate key", exact: true })
+    .click();
+  const bobKey = await bob.page
+    .locator(".q-item__label")
+    .filter({ hasText: /^0[23][a-f0-9]{64}$/ })
+    .first()
+    .innerText();
+  await bob.home();
+
+  const row = await futureRow(alice, next);
+  await row.getByTestId(`epoch-send-${next}`).click();
+  await amount.fill("512");
+  await alice.page
+    .locator(
+      '[data-testid="epoch-send-lock"] input, input[data-testid="epoch-send-lock"]'
+    )
+    .fill(bobKey);
+  await expect(alice.page.getByText(/final now/)).toBeVisible();
+  await alice.page.getByTestId("epoch-send-confirm").click();
+  await alice.page.getByTestId("copy-ecash-token").click();
+  const locked = await alice.page.evaluate(() =>
+    navigator.clipboard.readText()
+  );
+  expect(locked).toMatch(/^cashuB/);
+  await alice.closeFullscreenDialog().catch(() => {});
+  await expect(await futureRow(alice, next)).toContainText("512");
+
+  await receiveToken(bob, locked);
+  await bob.closeFullscreenDialog().catch(() => {});
+  await expect(await futureRow(bob, next)).toContainText("1,536");
 });
