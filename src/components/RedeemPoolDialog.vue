@@ -205,25 +205,18 @@
           <div class="col">{{ poolCheckText }}</div>
         </div>
         <template v-if="progress">
-          <q-linear-progress
-            rounded
-            size="10px"
-            :color="paused ? 'grey-6' : 'primary'"
-            instant-feedback
-            :value="progressRatio"
+          <ShareTransferBar
+            :amount-tih="progress.amount_tih"
+            :filled-tih="progress.filled_tih"
+            :paused="paused"
+            :spread-ms="POLL_MS"
+            labels
           />
           <div
-            v-if="progress.filled_tih > 0 || !rigWaitText"
+            v-if="!(progress.filled_tih > 0) && !rigWaitText"
             class="text-grey-5 text-body2"
           >
-            {{
-              progress.filled_tih > 0
-                ? $t("RedeemPoolDialog.status.progress", {
-                    filled: formatCurrency(progress.filled_tih, "tih"),
-                    amount: formatCurrency(progress.amount_tih, "tih"),
-                  })
-                : $t("RedeemPoolDialog.status.waiting")
-            }}
+            {{ $t("RedeemPoolDialog.status.waiting") }}
           </div>
         </template>
         <div
@@ -464,6 +457,7 @@ import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import RedemptionShares from "src/components/RedemptionShares.vue";
+import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import {
   isStratumUrl,
   resolvePoolUrl,
@@ -509,9 +503,10 @@ export default defineComponent({
     HashuAmountSlider,
     HashAmountInput,
     RedemptionShares,
+    ShareTransferBar,
   },
   setup() {
-    return { PauseIcon, PlayIcon };
+    return { PauseIcon, PlayIcon, POLL_MS };
   },
   mixins: [windowMixin],
   data() {
@@ -937,11 +932,6 @@ export default defineComponent({
         charge: this.formatCurrency(p.stop_charge_tih ?? 0, "tih"),
         change: this.formatCurrency(p.stop_change_tih ?? 0, "tih"),
       });
-    },
-    progressRatio(): number {
-      const p = this.progress;
-      if (!p || !p.amount_tih) return 0;
-      return Math.min(1, p.filled_tih / p.amount_tih);
     },
   },
   watch: {
