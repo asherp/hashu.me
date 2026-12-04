@@ -10,6 +10,7 @@ import {
   type OperatorMint,
 } from "./api";
 import { alertsFor, type Alert } from "./alerts";
+import { NOTIFICATION_BADGE } from "src/js/notification-badge";
 
 /** What one poll of a mint read. Kept in memory only. */
 export type MintSnapshot = {
@@ -169,7 +170,12 @@ export const useOperatorStore = defineStore("operator", {
           const title = `${m.label}: ${a.title}`;
           // Tapping it opens this mine's page (sw: notification-click.js).
           const url = `/mint/${encodeURIComponent(m.id)}`;
-          const opts = { body: a.detail, tag: key, data: { url } };
+          const opts = {
+            body: a.detail,
+            tag: key,
+            badge: NOTIFICATION_BADGE,
+            data: { url },
+          };
           navigator.serviceWorker?.getRegistration().then((reg) => {
             if (reg) return reg.showNotification(title, opts);
             const n = new Notification(title, opts);
