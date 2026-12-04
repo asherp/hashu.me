@@ -441,9 +441,17 @@ export const useEpochsStore = defineStore("hashuEpochs", {
      * Make a token of `amount` TiH dated to future epoch `epoch`. The mine
      * swaps future vouchers only into the same epoch, so change and the
      * token keep the epoch's keyset; the receiving Hashu wallet keeps it
-     * too. Returns the token, its proofs and its pending history entry.
+     * too. With `lockPubkey` (hex, 33 bytes) the token is locked to that
+     * key (NUT-11 P2PK): only its holder can claim it, so the send is
+     * final even before the epoch starts, when stock wallets can't claim
+     * it yet. Returns the token, its proofs and its pending history entry.
      */
-    async sendFuture(mintUrl: string, epoch: number, amount: number) {
+    async sendFuture(
+      mintUrl: string,
+      epoch: number,
+      amount: number,
+      lockPubkey?: string
+    ) {
       const proofs = this.futureProofs(mintUrl, epoch);
       if (!proofs.length) throw new Error(`no vouchers of epoch ${epoch}`);
       const keysetId = proofs[0].id;
@@ -455,15 +463,24 @@ export const useEpochsStore = defineStore("hashuEpochs", {
         true,
         keysetId
       );
-      const { sendProofs } = await wallet.send(
-        proofs,
-        mintWallet,
-        amount,
-        true,
-        false,
-        "normal",
-        keysetId
-      );
+      const { sendProofs } = lockPubkey
+        ? await wallet.sendToLock(
+            proofs,
+            mintWallet,
+            amount,
+            lockPubkey,
+            "normal",
+            keysetId
+          )
+        : await wallet.send(
+            proofs,
+            mintWallet,
+            amount,
+            true,
+            false,
+            "normal",
+            keysetId
+          );
       const token = useProofsStore().serializeProofs(sendProofs);
       const historyToken = {
         amount: -amount,

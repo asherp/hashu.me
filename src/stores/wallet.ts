@@ -692,8 +692,13 @@ export const useWalletStore = defineStore("wallet", {
       wallet: Wallet,
       amount: number,
       receiverPubkey: string | P2PKOptions,
-      mutexPriority: MutexPriority = "normal"
+      mutexPriority: MutexPriority = "normal",
+      keysetId?: string
     ) {
+      // hashu.me: `keysetId` makes the swap's outputs use that keyset (a
+      // future epoch's: its vouchers stay in their epoch), as in `send`.
+      // The wallet's own keysetId can be the current epoch's.
+      const outputKeyset = keysetId ?? wallet.keysetId;
       // Accept a bare pubkey (manual lock flow) or a full P2PKOptions so a
       // NUT-18 payment request can reproduce its requested NUT-10 condition
       // (P2PK or HTLC). Going through the `.asP2PK()` builder keeps the
@@ -713,10 +718,10 @@ export const useWalletStore = defineStore("wallet", {
           true
         );
         const { keep: keepProofs, send: sendProofs } =
-          await this.retryOnceOnRecoverableError(wallet.keysetId, async () =>
+          await this.retryOnceOnRecoverableError(outputKeyset, async () =>
             wallet.ops
               .send(amount, toProofs(proofsToSend))
-              .keyset(wallet.keysetId)
+              .keyset(outputKeyset)
               .asP2PK(p2pkOptions)
               .run()
           );

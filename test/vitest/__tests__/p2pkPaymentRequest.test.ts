@@ -106,6 +106,12 @@ describe("walletStore.sendToLock pubkey normalization", () => {
     expect(result.sendProofs).toEqual(sendProofs);
   });
 
+  test("makes the outputs on a keyset it is given (a future epoch's)", async () => {
+    const { wallet, mockWallet, keyset } = setup();
+    await wallet.sendToLock([], mockWallet, 21, PUBKEY, "normal", "ks-future");
+    expect(keyset).toHaveBeenCalledWith("ks-future");
+  });
+
   test("passes full P2PKOptions through untouched", async () => {
     const { wallet, mockWallet, asP2PK } = setup();
     const lockOptions = {

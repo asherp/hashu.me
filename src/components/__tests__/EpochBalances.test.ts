@@ -217,14 +217,56 @@ describe("EpochBalances", () => {
     expect(w.vm.sendValid).toBe(false);
     w.vm.sendAmount = 16;
     expect(w.vm.sendValid).toBe(true);
+    // No lock by default; a bad key blocks the send.
+    expect(w.vm.lockKey).toBe("");
+    expect(w.vm.lockHint).toContain("Unlocked");
+    w.vm.sendLock = "not a key";
+    expect(w.vm.lockInvalid).toBe(true);
+    expect(w.vm.sendValid).toBe(false);
+    w.vm.sendLock = null;
+    expect(w.vm.lockInvalid).toBe(false);
     await w.vm.send();
-    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16);
+    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16, undefined);
     const send = useSendTokensStore();
     expect(send.sendData.tokensBase64).toBe("cashuBfuture");
     expect(send.sendData.historyToken).toEqual(history);
     expect(send.showSendTokens).toBe(true);
     expect(w.vm.sendOpen).toBe(false);
     expect(w.vm.sending).toBe(false);
+  });
+
+  it("locks a future send to the receiver's npub or key", async () => {
+    const w = await mountWith([{ id: "k471", amount: 16 }]);
+    const epochs = useEpochsStore();
+    epochs.sendFuture = vi.fn(async () => ({
+      token: "cashuBlocked",
+      proofs: [{ id: "k471", amount: 16 }],
+      historyToken: { amount: -16 },
+    })) as any;
+    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
+    await settle();
+    expect(
+      document.body.querySelector('[data-testid="epoch-send-lock"]')
+    ).not.toBeNull();
+    // An npub becomes its x-only key with the 02 prefix.
+    const hex =
+      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    w.vm.sendLock =
+      " npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d ";
+    expect(w.vm.lockKey).toBe("02" + hex);
+    expect(w.vm.lockInvalid).toBe(false);
+    expect(w.vm.lockHint).toContain("final now");
+    await w.vm.send();
+    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16, "02" + hex);
+    // A key that isn't an npub passes through as typed; a broken npub
+    // is refused.
+    w.vm.sendLock = "03" + hex;
+    expect(w.vm.lockKey).toBe("03" + hex);
+    w.vm.sendLock = "npub1broken";
+    expect(w.vm.lockInvalid).toBe(true);
+    // Reopening clears the lock.
+    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
+    expect(w.vm.sendLock).toBe("");
   });
 
   it("reports a failed send and keeps the dialog open", async () => {
