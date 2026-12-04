@@ -3,6 +3,8 @@ import { RIGLY_BLOCK_PARTY_PREFIX } from "src/js/hashu-redeem";
 import {
   PoolApiError,
   accountFromPoolSetting,
+  autoPoolCards,
+  poolNameForHost,
   fetchBraiins,
   fetchOcean,
   fetchPoolStats,
@@ -666,5 +668,115 @@ describe("Rigly Block Party", () => {
     expect(
       sentToAccount(rows, { id: "o", provider: "ocean", address: ADDR })
     ).toEqual([]);
+  });
+});
+
+describe("auto pool cards", () => {
+  const OCEAN_URL = "stratum+tcp://mine.ocean.xyz:3334";
+  const CK = "stratum+tcp://solo.ckpool.org:3333";
+  const BRAIINS_URL = "stratum+ssl://stratum.braiins.com:3443";
+  const ADDR2 = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+  const PRE = RIGLY_BLOCK_PARTY_PREFIX;
+  const row = (poolUrl: string, workerName: string, chargedTih: number) => ({
+    poolUrl,
+    workerName,
+    chargedTih,
+    active: false,
+    poolTih: [],
+  });
+  const rows = () =>
+    tihSentByPool([
+      row(OCEAN_URL, `${ADDR}.hashu`, 3000),
+      row(OCEAN_URL, `${ADDR}.rig2`, 5000),
+      row(OCEAN_URL, `${ADDR2}.hashu`, 1024),
+      row(CK, `${PRE}.${ADDR}`, 2048),
+      row(CK, `${ADDR}.solo`, 4096),
+      row(BRAIINS_URL, "alice.hashu", 6000),
+      row("stratum+tcp://btc.f2pool.com:1314", "bob.1", 1500),
+      row("stratum+tcp://pool.example.org:3333", "x.1", 1100),
+      row("stratum+tcp://pool.example.org:3333", "y.2", 1200),
+    ]);
+
+  it("groups what was sent by pool and payout address, largest first", () => {
+    const cards = autoPoolCards(rows(), []);
+    expect(cards.map((c) => [c.key, c.tih])).toEqual([
+      [`ocean:${ADDR}`, 8000],
+      ["host:stratum.braiins.com", 6000],
+      ["host:solo.ckpool.org", 4096],
+      ["host:pool.example.org", 2300],
+      [`rigly:${ADDR}`, 2048],
+      ["host:btc.f2pool.com", 1500],
+      [`ocean:${ADDR2}`, 1024],
+    ]);
+    const ocean = cards[0];
+    expect(ocean).toMatchObject({
+      name: "OCEAN",
+      provider: "ocean",
+      owner: ADDR,
+      workers: [`${ADDR}.rig2`, `${ADDR}.hashu`],
+      redemptions: 2,
+      setup: { provider: "ocean", address: ADDR, worker: "rig2" },
+    });
+    const braiins = cards[1];
+    expect(braiins).toMatchObject({
+      name: "Braiins Pool",
+      provider: "braiins",
+      owner: "alice",
+      setup: null,
+    });
+    expect(cards[2]).toMatchObject({ provider: null, setup: null });
+    expect(cards[2].name).toBe("solo.ckpool.org");
+    expect(cards[3]).toMatchObject({
+      name: "pool.example.org",
+      workers: ["y.2", "x.1"],
+    });
+    expect(cards[4]).toMatchObject({
+      name: "Rigly Block Party",
+      provider: "rigly",
+      setup: { provider: "rigly", address: ADDR },
+    });
+    expect(cards[4].setup).not.toHaveProperty("worker");
+    expect(cards[5].name).toBe("F2Pool");
+  });
+
+  it("leaves out what a card the user added shows, and hidden cards", () => {
+    const cards = autoPoolCards(
+      rows(),
+      [
+        { id: "a", provider: "ocean", address: ADDR },
+        { id: "b", provider: "rigly", address: ADDR },
+        { id: "c", provider: "braiins", token: "tok-123456" },
+      ],
+      ["host:btc.f2pool.com"]
+    );
+    expect(cards.map((c) => c.key)).toEqual([
+      "host:solo.ckpool.org",
+      "host:pool.example.org",
+      `ocean:${ADDR2}`,
+    ]);
+  });
+
+  it("marks a pool still being delivered to, and skips empty input", () => {
+    const sent = tihSentByPool([
+      {
+        poolUrl: OCEAN_URL,
+        workerName: `${ADDR}.hashu`,
+        chargedTih: null,
+        active: true,
+        poolTih: [
+          { pool_url: OCEAN_URL, worker_name: `${ADDR}.hashu`, tih: 50 },
+        ],
+      },
+    ]);
+    expect(autoPoolCards(sent, [])[0].active).toBe(true);
+    expect(autoPoolCards(undefined as any, undefined as any)).toEqual([]);
+    expect(
+      autoPoolCards([{ ...sent[0], tih: 0 }], [], undefined as any)
+    ).toEqual([]);
+  });
+
+  it("names an unknown host by itself", () => {
+    expect(poolNameForHost("mine.ocean.xyz")).toBe("OCEAN");
+    expect(poolNameForHost("nowhere.example")).toBe("nowhere.example");
   });
 });

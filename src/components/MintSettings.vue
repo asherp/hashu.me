@@ -624,7 +624,12 @@ import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
-import { POOL_PROVIDERS, poolName } from "src/js/pool-accounts";
+import {
+  POOL_PROVIDERS,
+  autoPoolCards,
+  poolName,
+  tihSentByPool,
+} from "src/js/pool-accounts";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -633,6 +638,7 @@ import {
   balanceRedeemEta,
   formatDuration,
   formatHashrate,
+  redemptionEntries,
 } from "src/js/hashu-redeem";
 import { UNIT_TIH, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
@@ -743,8 +749,18 @@ export default defineComponent({
       return ACCOUNT_KINDS.map((key) => ({ key, mints: groups[key] }));
     },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
+    /** Pool cards under Pools: added by the user, and added by the
+     * wallet for pools its redemptions sent hashes to. */
     poolAccountCount(): number {
-      return usePoolAccountsStore().accounts.length;
+      const store = usePoolAccountsStore();
+      const auto = autoPoolCards(
+        tihSentByPool(
+          redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
+        ),
+        store.accounts,
+        store.hiddenAuto
+      );
+      return store.accounts.length + auto.length;
     },
     poolAddOptions(): { label: string; value: string }[] {
       return [

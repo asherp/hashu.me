@@ -1132,6 +1132,16 @@ export default {
       "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
+    auto: {
+      note: "Added because your redemptions mined here. Shows only this wallet's own records.",
+      sent_tooltip:
+        "TiH your redemptions sent to this pool, from this wallet's own records.",
+      redemptions: "{n} redemption | {n} redemptions",
+      active: "Delivering",
+      workers_more: "{worker} and {n} more",
+      setup: "Show {pool} stats",
+      hide: "Hide card",
+    },
     errors: {
       network:
         "Couldn't reach the pool. It may block requests from this browser.",
