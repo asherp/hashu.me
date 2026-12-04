@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bip21Address,
+  hashuOnchainMethod,
   isPendingHashuOnchain,
   networkLabel,
   normalizeHashuOnchainQuote,
@@ -124,6 +125,43 @@ describe("Hashu on-chain helpers", () => {
     expect(q.amount).toBe(10240);
   });
 
+  it("reads the state from amount_paid/amount_issued (cdk 0.18)", () => {
+    const { state: _, ...noState } = QUOTE;
+    const at = (paid: number, issued: number) =>
+      normalizeHashuOnchainQuote({
+        ...noState,
+        amount_paid: paid,
+        amount_issued: issued,
+      }).state;
+    expect(at(0, 0)).toBe("UNPAID");
+    expect(at(10240, 0)).toBe("PAID");
+    expect(at(10240, 10240)).toBe("ISSUED");
+    expect(normalizeHashuOnchainQuote(noState).state).toBe("UNPAID");
+  });
+
+  it("uses the mine's rail name: btc, or onchain on older mines", () => {
+    const mints = useMintsStore();
+    const withMethods = (methods: string[]) => {
+      mints.mints = [
+        {
+          url: MINT,
+          keysets: [],
+          info: {
+            nuts: { 4: { methods: methods.map((method) => ({ method })) } },
+          },
+        } as any,
+      ];
+    };
+    withMethods(["bolt11", "onchain"]);
+    expect(hashuOnchainMethod(MINT)).toBe("onchain");
+    withMethods(["bolt11", "btc"]);
+    expect(hashuOnchainMethod(MINT)).toBe("btc");
+    withMethods(["bolt11"]);
+    expect(hashuOnchainMethod(MINT)).toBe("btc");
+    mints.mints = [];
+    expect(hashuOnchainMethod(MINT)).toBe("btc");
+  });
+
   it("keeps checking pending orders for two weeks only", () => {
     const base = {
       type: PaymentMethod.HashuOnchain,
@@ -165,7 +203,7 @@ describe("useHashuOnchainStore", () => {
       10240
     );
 
-    expect(calls[0].url).toBe(`${MINT}/v1/mint/quote/onchain`);
+    expect(calls[0].url).toBe(`${MINT}/v1/mint/quote/btc`);
     expect(calls[0].init.method).toBe("POST");
     const body = JSON.parse(calls[0].init.body);
     expect(body.amount).toBe(10240);
@@ -216,9 +254,9 @@ describe("useHashuOnchainStore", () => {
     await store.requestQuote(ws, mw as any, 10240);
     expect(await store.check(ws, "q1")).toBe("minted");
 
-    expect(calls[1].url).toBe(`${MINT}/v1/mint/quote/onchain/q1`);
+    expect(calls[1].url).toBe(`${MINT}/v1/mint/quote/btc/q1`);
     const args = mw.mintProofs.mock.calls[0] as any[];
-    expect(args[0]).toBe("onchain");
+    expect(args[0]).toBe("btc");
     expect(args[1]).toBe(10240);
     expect(args[2].quote).toBe("q1");
     expect(args[3].privkey).toBe(ws.invoiceHistory[0].privKey);
