@@ -15,6 +15,7 @@ import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { useProofsStore } from "src/stores/proofs";
+import { cashuDb } from "src/stores/dexie";
 import { MINT_LOCKED } from "src/stores/walletMelt";
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -96,7 +97,14 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const VOUCHER = { id: "kt", amount: 8192, secret: "s", C: "c" };
+
 async function open() {
+  // The proofs store reloads the active mint's vouchers from the database
+  // whenever its live query fires, which on a busy CI runner can be after
+  // the settles below. Keep the voucher in the database too, so a late
+  // reload finds it instead of emptying the balance.
+  await cashuDb.proofs.put({ ...VOUCHER, reserved: false } as any);
   // Opened after mounting, as the app does: opening starts it.
   useUiStore().showRedeemPoolDialog = false;
   wrapper = await mountApp(RedeemPoolDialog);
@@ -104,9 +112,7 @@ async function open() {
   await settle();
   // Mounting starts the proofs store, which recomputes the balance from
   // the (empty) database: give the active mint its vouchers again.
-  useMintsStore().activeProofs = [
-    { id: "kt", amount: 8192, secret: "s", C: "c" } as any,
-  ];
+  useMintsStore().activeProofs = [{ ...VOUCHER } as any];
   await settle();
   return wrapper;
 }
