@@ -3,16 +3,15 @@
  * sits on the left; what it has delivered, in binary with its lowest bit
  * first, sits on the right; each share flies from one to the other.
  *
- * The mint reports delivered TiH every few seconds. Each increase is split
- * into share-sized pieces (random sizes, as real shares come) that leave
- * over the time until the next report, so the bar keeps moving between
- * polls and always ends on the mint's number.
+ * Only real shares fly. Each one the mine sends (over its stream, or
+ * replayed from a poll spaced as the mine credited them) leaves when it
+ * arrives ({@link ShareTransfer.arrive}), sized by how far it moved the
+ * delivered total. Without shares to show (a mine that keeps none), the
+ * bar jumps to the mine's reported number: nothing is made up.
  */
 
 /** How long one share takes to cross, in ms. */
 export const FLIGHT_MS = 850;
-/** Shares sent per second while an increase is being shown. */
-export const SHARES_PER_S = 4;
 /** Distance between bit slots, and the size of a bit, in SVG units. */
 export const SLOT = 10;
 export const BIT = 7;
@@ -44,6 +43,9 @@ export function slotsFor(total: number): number {
   return Math.max(MIN_SLOTS, 2 * bits(total).length + 3);
 }
 
+const whole = (x: number, max: number) =>
+  Math.min(max, Math.max(0, Math.floor(Number(x) || 0)));
+
 export class ShareTransfer {
   total = 0;
   /** Not yet sent (shrinks as shares leave). */
@@ -51,124 +53,76 @@ export class ShareTransfer {
   /** Landed (grows as shares arrive). */
   right = 0;
   flights: Flight[] = [];
-  /** Delivered by the mint but not yet sent. */
-  pending = 0;
+  /** Delivered as far as the bar knows (landed or flying). */
   private known: number | null = null;
-  private windowStart = 0;
-  private windowEnd = 0;
-  private windowCount = 0;
-  private windowSent = 0;
-  private seed: number;
+  /** When the last share arrived, and the gap before it. */
+  lastArrivalMs: number | null = null;
+  lastGapMs: number | null = null;
 
-  constructor(seed = 1234567) {
-    this.seed = seed >>> 0;
+  /**
+   * The mine's reported numbers. They're taken (as a jump, never animated)
+   * on first sight, on a new total, or whenever shares don't drive the
+   * bar. While `sharesDrive` (real shares are coming for this redemption),
+   * a report only matters for those first two: the shares bring the rest.
+   */
+  update(totalTih: number, filledTih: number, sharesDrive = false): void {
+    const total = whole(totalTih, Number.MAX_SAFE_INTEGER);
+    if (sharesDrive && this.known !== null && total === this.total) return;
+    this.jump(total, whole(filledTih, total));
   }
 
-  /** A number in (0, 1), the same sequence for the same seed. */
-  private rand(): number {
-    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
-    return Math.max(1e-10, this.seed / 4294967296);
+  private jump(total: number, filled: number): void {
+    this.total = total;
+    this.left = total - filled;
+    this.right = filled;
+    this.flights = [];
+    this.known = filled;
   }
 
   /**
-   * The mint's latest numbers. A first report, a new total, a drop, or
-   * `animate: false` (reduced motion) jumps straight to them; an increase
-   * is sent as shares over the next `spreadMs`.
+   * A real share arrived, taking the delivered total to `filledTih`. What
+   * it added leaves now, as one share. Before any report, for a new total,
+   * or with `animate: false` (reduced motion), it jumps there instead.
    */
-  update(
+  arrive(
     totalTih: number,
     filledTih: number,
     nowMs: number,
-    spreadMs: number,
     animate = true
   ): void {
-    const total = Math.max(0, Math.floor(Number(totalTih) || 0));
-    const filled = Math.min(
-      total,
-      Math.max(0, Math.floor(Number(filledTih) || 0))
-    );
-    if (
-      !animate ||
-      this.known === null ||
-      total !== this.total ||
-      filled < this.known
-    ) {
-      this.total = total;
-      this.left = total - filled;
-      this.right = filled;
-      this.flights = [];
-      this.pending = 0;
-      this.windowCount = this.windowSent = 0;
-      this.known = filled;
+    if (this.lastArrivalMs !== null) {
+      this.lastGapMs = Math.max(0, nowMs - this.lastArrivalMs);
+    }
+    this.lastArrivalMs = nowMs;
+    const total = whole(totalTih, Number.MAX_SAFE_INTEGER);
+    const filled = whole(filledTih, total);
+    if (!animate || this.known === null || total !== this.total) {
+      this.jump(total, filled);
       return;
     }
-    if (filled === this.known) return;
-    this.pending += filled - this.known;
+    if (filled <= this.known) return;
+    const value = filled - this.known;
     this.known = filled;
-    // What wasn't sent from the last window goes out in this one.
-    this.windowStart = nowMs;
-    this.windowEnd = nowMs + Math.max(0, spreadMs);
-    this.windowSent = 0;
-    this.windowCount = Math.max(
-      1,
-      Math.min(this.pending, Math.round((spreadMs / 1000) * SHARES_PER_S))
-    );
+    const before = bits(this.left).length;
+    const width = bits(value).length;
+    this.left -= value;
+    this.flights.push({
+      value,
+      from: Math.max(0, before - width),
+      to: slotsFor(this.total) - width,
+      bornMs: nowMs,
+    });
   }
 
-  /** Sends the shares due by `nowMs` and lands the ones that arrived.
-   * True while anything is still moving or waiting to be sent. */
+  /** Lands the shares that have arrived by `nowMs`. True while any is
+   * still moving. */
   step(nowMs: number): boolean {
-    if (this.pending > 0) {
-      const span = this.windowEnd - this.windowStart;
-      // One share leaves as soon as the window opens, then evenly.
-      const due =
-        span > 0 && nowMs < this.windowEnd
-          ? Math.min(
-              this.windowCount,
-              Math.floor(
-                (this.windowCount * Math.max(0, nowMs - this.windowStart)) /
-                  span
-              ) + 1
-            )
-          : this.windowCount;
-      while (this.windowSent < due && this.pending > 0) this.send(nowMs);
-      // Rounding can leave a sliver once every planned share has left.
-      if (this.windowSent >= this.windowCount && this.pending > 0) {
-        this.send(nowMs, this.pending);
-      }
-    }
     const landed = this.flights.filter((f) => nowMs - f.bornMs >= FLIGHT_MS);
     if (landed.length) {
       this.flights = this.flights.filter((f) => nowMs - f.bornMs < FLIGHT_MS);
       for (const f of landed) this.right += f.value;
     }
-    return this.pending > 0 || this.flights.length > 0;
-  }
-
-  /** Sends one share: random size around an even split of what's left of
-   * the window, the last share taking the rest. */
-  private send(nowMs: number, size?: number): void {
-    const sharesLeft = Math.max(1, this.windowCount - this.windowSent);
-    let value = size ?? this.pending;
-    if (size === undefined && sharesLeft > 1) {
-      const mean = this.pending / sharesLeft;
-      value = Math.min(
-        this.pending,
-        Math.max(1, Math.round(-Math.log(this.rand()) * mean))
-      );
-    }
-    const before = bits(this.left).length;
-    const width = bits(value).length;
-    const slots = slotsFor(this.total);
-    this.left -= value;
-    this.pending -= value;
-    this.windowSent++;
-    this.flights.push({
-      value,
-      from: Math.max(0, before - width),
-      to: slots - width,
-      bornMs: nowMs,
-    });
+    return this.flights.length > 0;
   }
 
   /** Where everything is at `nowMs`. */

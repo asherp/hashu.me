@@ -1448,6 +1448,7 @@ export default {
     best: "Hardest share",
     status: {
       syncing: "Fetching shares from the mine…",
+      live: "Live: each share arrives as it's mined and is checked here.",
       empty: "No shares yet. They arrive as the rigs mine.",
       verified: "Every share checked. Their root matches the mine's.",
       mismatch:

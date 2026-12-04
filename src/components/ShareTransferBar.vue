@@ -82,6 +82,10 @@ import {
   ShareTransfer,
   type TransferFrame,
 } from "src/js/share-transfer";
+import {
+  useRedemptionSharesStore,
+  type ArrivedShare,
+} from "src/stores/redemptionShares";
 
 let nextId = 0;
 
@@ -96,8 +100,10 @@ function reducedMotion(): boolean {
 
 /**
  * A redemption's progress as bits moving from what's owed (left) to
- * what's delivered (right). Feed it the mint's numbers as they're polled;
- * it spreads each increase over `spreadMs` (the poll interval).
+ * what's delivered (right). With `progressUrl`, it listens for the mine's
+ * real shares (streamed, or replayed from polling) and sends each across
+ * as it arrives. The polled numbers set where it starts, and are jumped
+ * to when no shares come: nothing is made up.
  */
 export default defineComponent({
   name: "ShareTransferBar",
@@ -106,9 +112,10 @@ export default defineComponent({
     amountTih: { type: Number, required: true },
     filledTih: { type: Number, default: 0 },
     paused: { type: Boolean, default: false },
-    spreadMs: { type: Number, default: 5000 },
     labels: { type: Boolean, default: false },
     height: { type: Number, default: 18 },
+    /** The redemption's progress URL: listen to its share stream. */
+    progressUrl: { type: String, default: "" },
   },
   data() {
     const model = new ShareTransfer();
@@ -119,6 +126,7 @@ export default defineComponent({
       frame: model.frame(0) as TransferFrame,
       clipId: `share-transfer-clip-${nextId++}`,
       raf: 0,
+      unwatch: null as null | (() => void),
     };
   },
   computed: {
@@ -150,25 +158,47 @@ export default defineComponent({
     filledTih() {
       this.sync();
     },
+    progressUrl() {
+      this.listen();
+    },
   },
   mounted() {
     this.sync();
+    this.listen();
   },
   beforeUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.unwatch?.();
+    this.unwatch = null;
   },
   methods: {
-    sync() {
+    listen() {
+      this.unwatch?.();
+      this.unwatch = this.progressUrl
+        ? useRedemptionSharesStore().watch(this.progressUrl, (s) =>
+            this.arrived(s)
+          )
+        : null;
+    },
+    /** A real share: it leaves now. One without the delivered total
+     * after it can't be sized: take the polled number instead. */
+    arrived(s: ArrivedShare) {
       const now = performance.now();
-      this.model.update(
-        this.amountTih,
-        this.filledTih,
-        now,
-        this.spreadMs,
-        !reducedMotion()
-      );
+      if (s.filledTih === null) {
+        this.model.update(this.amountTih, this.filledTih);
+      } else {
+        this.model.arrive(this.amountTih, s.filledTih, now, !reducedMotion());
+      }
       this.draw(now);
+    },
+    sync() {
+      const driven =
+        !!this.progressUrl &&
+        !reducedMotion() &&
+        useRedemptionSharesStore().driven[this.progressUrl] === true;
+      this.model.update(this.amountTih, this.filledTih, driven);
+      this.draw(performance.now());
     },
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {

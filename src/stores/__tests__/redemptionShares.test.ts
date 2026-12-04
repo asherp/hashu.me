@@ -34,6 +34,9 @@ function mine(all: MinedShare[], per = 2, root?: string | null) {
   const realRoot = merkleRootHex(all.map(leafHash));
   http.get.mockImplementation(async (url: string) => {
     const from = Number(new URL(url).searchParams.get("from"));
+    if (url.includes("/shares/rejected")) {
+      return { data: { from, next: from, count: 0, more: false, shares: [] } };
+    }
     const shares = all.slice(from, from + per);
     return {
       data: {
@@ -48,6 +51,10 @@ function mine(all: MinedShare[], per = 2, root?: string | null) {
     };
   });
 }
+
+/** GETs of credited-share pages (rejected-share fetches left out). */
+const shareCalls = () =>
+  http.get.mock.calls.filter((c) => !String(c[0]).includes("/rejected")).length;
 
 beforeEach(async () => {
   http.get.mockReset();
@@ -68,7 +75,7 @@ describe("redemption shares store", () => {
       5n * 2n ** 32n - 5n * 2n ** 20n
     );
     expect(r.bestHash).toMatch(/^0000000000/);
-    expect(http.get).toHaveBeenCalledTimes(3);
+    expect(shareCalls()).toBe(3);
     expect(http.get.mock.calls[0][0]).toBe(`${URL_}/shares?from=0`);
     expect((await s.sharesOf(URL_)).map((x) => x.seq)).toEqual([0, 1, 2, 3, 4]);
     expect(s.records[URL_].status).toBe("verified");
@@ -137,7 +144,7 @@ describe("redemption shares store", () => {
     });
     const r = await useRedemptionSharesStore().sync(URL_);
     expect(r.status).toBe("pending");
-    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(shareCalls()).toBe(1);
   });
 
   it("fetches a bounded number of pages per sync", async () => {
@@ -155,7 +162,7 @@ describe("redemption shares store", () => {
     const s = useRedemptionSharesStore();
     const [a, b] = await Promise.all([s.sync(URL_), s.sync(URL_)]);
     expect(a).toBe(b);
-    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(shareCalls()).toBe(1);
   });
 
   it("exports shares with the root", async () => {
@@ -209,5 +216,100 @@ describe("redemption shares store", () => {
       status: "pending",
     });
     expect(new SharesDexie("other").name).toBe("other");
+  });
+});
+
+describe("rejected shares", () => {
+  const rej = (seq: number, reason: string | null = "stale") => ({
+    seq,
+    header: null,
+    target_bits: 0x1d00ffff,
+    ntime: 5,
+    at_ms: 1000 + seq,
+    reason,
+  });
+
+  it("keeps the shares the pool refused, page by page, and exports them", async () => {
+    const all = [rej(0), rej(1, null), rej(2)];
+    http.get.mockImplementation(async (url: string) => {
+      const from = Number(new URL(url).searchParams.get("from"));
+      if (url.includes("/shares/rejected")) {
+        const shares = all.slice(from, from + 2);
+        return {
+          data: {
+            from,
+            next: from + shares.length,
+            count: all.length,
+            more: from + shares.length < all.length,
+            shares,
+          },
+        };
+      }
+      return {
+        data: {
+          id: "ab",
+          from,
+          next: 0,
+          leaf_count: 0,
+          more: false,
+          root: null,
+          shares: [],
+        },
+      };
+    });
+    const s = useRedemptionSharesStore();
+    const r = await s.sync(URL_);
+    expect(r).toMatchObject({
+      status: "empty",
+      rejectedHeld: 3,
+      rejectedCount: 3,
+    });
+    expect(http.get).toHaveBeenCalledWith(
+      `${URL_}/shares/rejected?from=2`,
+      expect.anything()
+    );
+    expect((await s.rejectedOf(URL_)).map((x) => x.reason)).toEqual([
+      "stale",
+      null,
+      "stale",
+    ]);
+    const out = JSON.parse(await s.exportJson(URL_));
+    expect(out.rejected).toHaveLength(3);
+    expect(out.rejected[0]).not.toHaveProperty("key");
+  });
+
+  it("does without them on a mine that has none, or answers nonsense", async () => {
+    const s = useRedemptionSharesStore();
+    http.get.mockImplementation(async (url: string) => {
+      if (url.includes("/shares/rejected")) throw { response: { status: 404 } };
+      return {
+        data: {
+          id: "ab",
+          from: 0,
+          next: 0,
+          leaf_count: 0,
+          more: false,
+          root: null,
+          shares: [],
+        },
+      };
+    });
+    expect((await s.sync(URL_)).rejectedHeld ?? 0).toBe(0);
+    http.get.mockImplementation(async (url: string) => {
+      if (url.includes("/shares/rejected"))
+        return { data: { from: 4, count: 9, shares: [] } };
+      return {
+        data: {
+          id: "ab",
+          from: 0,
+          next: 0,
+          leaf_count: 0,
+          more: false,
+          root: null,
+          shares: [],
+        },
+      };
+    });
+    expect((await s.sync(URL_)).rejectedHeld ?? 0).toBe(0);
   });
 });
