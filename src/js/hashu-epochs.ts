@@ -23,17 +23,12 @@ export const EPOCH_METHOD = "epoch";
 export const EPOCH_SIZE = 2016;
 /**
  * The tiny per-epoch indicator: the whole TiH held in that epoch as bits,
- * least significant first (pixel i = bit i), the same way the share
- * transfer bar draws delivered hashes. Empty for nothing held.
+ * most significant first with no leading zeros, the way a redemption of
+ * that amount starts out on the share transfer bar. Empty for nothing held.
  */
 export function tihPixels(tih: number): number[] {
-  let n = Math.max(0, Math.floor(Number(tih) || 0));
-  const out: number[] = [];
-  while (n > 0) {
-    out.push(n % 2);
-    n = Math.floor(n / 2);
-  }
-  return out;
+  const n = Math.max(0, Math.floor(Number(tih) || 0));
+  return n > 0 ? Array.from(n.toString(2), (b) => (b === "1" ? 1 : 0)) : [];
 }
 
 /** One epoch the mint sells, from `GET /v1/hashu/epochs`. */

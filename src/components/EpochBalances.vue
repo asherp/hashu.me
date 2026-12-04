@@ -28,7 +28,7 @@
       <div class="col text-left">
         <div class="text-weight-medium row items-center no-wrap">
           {{ title(row) }}
-          <!-- hashu.me: hashes held in this epoch, whole TiH as bits, bit 0 first -->
+          <!-- hashu.me: hashes held in this epoch, whole TiH as bits, highest first -->
           <span
             v-if="pixels(row).length"
             class="epoch-pixels q-ml-sm"

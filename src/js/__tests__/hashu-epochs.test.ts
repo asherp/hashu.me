@@ -115,14 +115,15 @@ describe("hashu epochs", () => {
 });
 
 describe("tihPixels", () => {
-  it("is the whole TiH held, as bits, least significant first", () => {
+  it("is the whole TiH held, as bits, most significant first", () => {
     expect(tihPixels(0)).toEqual([]);
     expect(tihPixels(-5)).toEqual([]);
     expect(tihPixels(NaN)).toEqual([]);
     expect(tihPixels(1)).toEqual([1]);
-    expect(tihPixels(6.9)).toEqual([0, 1, 1]);
+    expect(tihPixels(6.9)).toEqual([1, 1, 0]);
     // 1 PiH = 1,024 TiH
-    expect(tihPixels(1024)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(tihPixels(1024)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(tihPixels(3648)).toEqual([1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
     expect(tihPixels(2 ** 40 + 1)).toHaveLength(41);
   });
 });

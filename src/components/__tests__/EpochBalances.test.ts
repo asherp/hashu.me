@@ -131,13 +131,13 @@ describe("EpochBalances", () => {
     expect(pixels.map((p) => p.attributes("data-tih"))).toEqual(
       expect.arrayContaining(["4", "8", "16", "32"])
     );
-    // 4 TiH = bits 0, 0, 1
+    // 4 TiH = 100, highest bit first
     const current = w.find('[data-testid="epoch-row-current"]');
     expect(
       current
         .findAll(".epoch-pixel")
         .map((p) => p.classes().includes("epoch-pixel--on"))
-    ).toEqual([false, false, true]);
+    ).toEqual([true, false, false]);
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
     expect(w.text()).toContain("Expired. Convert to the current epoch");
