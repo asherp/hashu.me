@@ -52,19 +52,45 @@
         @update:model-value="(v) => update(i, { poolUrl: String(v ?? '') })"
       />
       <q-input
-        :model-value="pool.workerName"
+        :model-value="workerInput(pool)"
         outlined
         rounded
         dense
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
-        :label="$t('RedeemPoolDialog.inputs.worker.label')"
+        :label="
+          preset(pool)?.workerPrefix
+            ? $t('RedeemPoolDialog.inputs.worker.address_label')
+            : $t('RedeemPoolDialog.inputs.worker.label')
+        "
         :placeholder="preset(pool)?.worker"
         :hint="preset(pool)?.hint"
+        :error="
+          !!preset(pool)?.workerPrefix &&
+          workerInput(pool).length > 0 &&
+          !workerValid(pool)
+        "
+        :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
         :data-testid="`fallback-worker-${i}`"
-        @update:model-value="(v) => update(i, { workerName: String(v ?? '') })"
+        @update:model-value="
+          (v) =>
+            update(i, {
+              workerName: workerNameFor(pool.poolId, String(v ?? '')),
+            })
+        "
       />
+      <div
+        v-if="preset(pool)?.workerPrefix"
+        class="text-grey-5 text-caption"
+        :data-testid="`fallback-worker-prefix-${i}`"
+      >
+        {{
+          $t("RedeemPoolDialog.inputs.worker.prefix_note", {
+            prefix: shortAddress(preset(pool)?.workerPrefix ?? ""),
+          })
+        }}
+      </div>
       <q-input
         :model-value="pool.workerPassword"
         outlined
@@ -106,8 +132,12 @@ import {
   isStratumUrl,
   poolPreset,
   resolvePoolUrl,
+  workerInputFor,
+  workerNameFor,
+  workerNameValid,
   type SavedPool,
 } from "src/js/hashu-redeem";
+import { shortAddress } from "src/js/pool-accounts";
 
 /**
  * Backup pools, tried in order when the main pool can't be reached or
@@ -133,6 +163,14 @@ export default defineComponent({
   methods: {
     preset(pool: SavedPool) {
       return poolPreset(pool.poolId);
+    },
+    shortAddress,
+    workerNameFor,
+    workerInput(pool: SavedPool): string {
+      return workerInputFor(pool.poolId, pool.workerName ?? "");
+    },
+    workerValid(pool: SavedPool): boolean {
+      return workerNameValid(pool.poolId, pool.workerName ?? "");
     },
     urlValid(pool: SavedPool): boolean {
       return isStratumUrl(resolvePoolUrl(pool.poolId, pool.poolUrl));

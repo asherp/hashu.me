@@ -14,6 +14,7 @@ import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+const RIGLY_PRE = "3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH";
 const OCEAN = "stratum+tcp://mine.ocean.xyz:3334";
 
 // Two redemptions to OCEAN: one reported per pool, one finished unreported.
@@ -67,6 +68,24 @@ function oceanFetch() {
         workers: [{ name: "hashu", hashRate: 1e12, lastSeen: "x" }],
       });
     if (url.includes("braiins")) return new Response("no", { status: 403 });
+    if (url.includes("blockparty.rigly.io"))
+      return json({
+        status: "success",
+        data: {
+          overview: { hashrate5m: "420T", workers: 43 },
+          workers: [
+            {
+              workername: `${RIGLY_PRE}.${ADDR}`,
+              hashrate_5m_display: "5.58T",
+              percentage: 0.5,
+              reward_share_btc: 0.0157,
+              lastshare: Math.floor(Date.now() / 1000) - 60,
+              shares: 51200,
+              bestever: 8273145419,
+            },
+          ],
+        },
+      });
     throw new Error(url);
   });
 }
@@ -261,7 +280,107 @@ describe("pool cards", () => {
   });
 });
 
+describe("Rigly Block Party card", () => {
+  it("shows the party, this address's share and what was sent", async () => {
+    wallet.invoiceHistory = [
+      {
+        quote: "qr",
+        type: "hashrate",
+        request: JSON.stringify({
+          amount_tih: 2048,
+          pool_url: "stratum+tcp://solo.ckpool.org:3333",
+          worker_name: `${RIGLY_PRE}.${ADDR}`,
+        }),
+        amount: -1500,
+        status: "paid",
+        date: "2026-12-01 10:00:00",
+      },
+    ];
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    const card = wrapper.find('[data-testid="pool-account-card"]');
+    expect(card.attributes("data-provider")).toBe("rigly");
+    expect(card.find('[data-testid="pool-account-rigly-logo"]').exists()).toBe(
+      true
+    );
+    expect(card.find('[data-testid="pool-account-name"]').text()).toBe(
+      "Rigly Block Party"
+    );
+    expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
+      "1,500"
+    );
+    expect(card.find('[data-testid="pool-account-counted"]').text()).toContain(
+      "200"
+    );
+    expect(card.find('[data-testid="pool-account-party"]').text()).toContain(
+      "43 miners"
+    );
+    const share = card.find('[data-testid="pool-account-party-share"]').text();
+    expect(share).toContain("0.5%");
+    expect(share).toContain("if a block is found");
+    expect(card.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
+      false
+    );
+    expect(card.find('[data-testid="pool-account-workers"]').exists()).toBe(
+      false
+    );
+    expect(card.find('[data-testid="pool-account-worker-list"]').exists()).toBe(
+      false
+    );
+    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    expect(vm.countedTooltip).toContain("solo.ckpool.org");
+    expect(vm.pct(12.345)).toBe("12.3%");
+  });
+
+  it("hides the share chip when this address has no part yet", async () => {
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(6);
+    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    usePoolAccountsStore().byId[vm.account.id] = {
+      stats: {
+        hashrate: 0,
+        workers: [],
+        empty: true,
+        party: { hashrate: 1e15, miners: 9, sharePct: 0, rewardSats: 0 },
+      },
+    };
+    await settle();
+    expect(wrapper.find('[data-testid="pool-account-party"]').exists()).toBe(
+      true
+    );
+    expect(
+      wrapper.find('[data-testid="pool-account-party-share"]').exists()
+    ).toBe(false);
+    expect(wrapper.find('[data-testid="pool-account-empty"]').exists()).toBe(
+      true
+    );
+  });
+});
+
 describe("pool card form", () => {
+  it("prefills a Block Party address and adds a card with no worker label", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "rigly-block-party";
+    settings.hashuWorkerName = `${RIGLY_PRE}.${ADDR}`;
+    wrapper = await mountApp(PoolAccountForm, { props: { provider: "rigly" } });
+    await settle();
+    const input = wrapper.find('[data-testid="pool-account-address"]');
+    expect((input.element as HTMLInputElement).value).toBe(ADDR);
+    expect(wrapper.find('[data-testid="pool-account-worker"]').exists()).toBe(
+      false
+    );
+    expect(wrapper.text()).toContain("asks Rigly directly");
+    await wrapper.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle();
+    expect(usePoolAccountsStore().accounts[0]).toEqual({
+      id: expect.any(String),
+      provider: "rigly",
+      address: ADDR,
+    });
+  });
+
   it("prefills the redemption address and adds an OCEAN card", async () => {
     const settings = useSettingsStore();
     settings.hashuPoolId = "ocean";

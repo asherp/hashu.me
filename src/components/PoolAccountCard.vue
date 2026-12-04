@@ -51,7 +51,12 @@
 
     <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
       <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
-        <PickaxeIcon :size="18" />
+        <RiglyIcon
+          v-if="account.provider === 'rigly'"
+          :size="20"
+          data-testid="pool-account-rigly-logo"
+        />
+        <PickaxeIcon v-else :size="18" />
       </q-avatar>
       <div class="col" style="min-width: 0">
         <div class="text-weight-bold ellipsis" data-testid="pool-account-name">
@@ -136,7 +141,11 @@
           </span>
           <q-tooltip>{{ $t("PoolAccounts.rate_tooltip") }}</q-tooltip>
         </div>
-        <div class="currency-unit-badge" data-testid="pool-account-workers">
+        <div
+          v-if="listsWorkers"
+          class="currency-unit-badge"
+          data-testid="pool-account-workers"
+        >
           <span class="currency-unit-text">
             {{ $t("PoolAccounts.workers", { n: stats.workers.length }) }}
           </span>
@@ -174,6 +183,34 @@
           </span>
           <q-tooltip>{{ $t("PoolAccounts.best_tooltip") }}</q-tooltip>
         </div>
+        <template v-if="stats.party">
+          <div class="currency-unit-badge" data-testid="pool-account-party">
+            <span class="currency-unit-text">
+              {{
+                $t("PoolAccounts.party", {
+                  rate: rate(stats.party.hashrate),
+                  n: stats.party.miners,
+                })
+              }}
+            </span>
+            <q-tooltip>{{ $t("PoolAccounts.party_tooltip") }}</q-tooltip>
+          </div>
+          <div
+            v-if="stats.party.sharePct > 0"
+            class="currency-unit-badge"
+            data-testid="pool-account-party-share"
+          >
+            <span class="currency-unit-text">
+              <BitcoinIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+                $t("PoolAccounts.party_share", {
+                  pct: pct(stats.party.sharePct),
+                  sats: sats(stats.party.rewardSats),
+                })
+              }}
+            </span>
+            <q-tooltip>{{ $t("PoolAccounts.party_share_tooltip") }}</q-tooltip>
+          </div>
+        </template>
         <div
           v-if="stats.lastShare"
           class="currency-unit-badge"
@@ -187,7 +224,7 @@
         </div>
       </div>
       <div
-        v-if="stats && stats.workers.length"
+        v-if="stats && listsWorkers && stats.workers.length"
         class="q-mt-sm"
         data-testid="pool-account-worker-list"
       >
@@ -228,6 +265,7 @@ import {
   type PoolAccount,
   type PoolSent,
   type PoolStats,
+  hasWorkerLabel,
   poolDashboardUrl,
   sentToAccount,
   poolName,
@@ -238,6 +276,7 @@ import { formatDuration, formatHashrate } from "src/js/hashu-redeem";
 import { formatSats } from "src/js/money";
 import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import RiglyIcon from "src/components/icons/RiglyIcon.vue";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 
@@ -246,7 +285,7 @@ const MAX_WORKERS = 5;
 
 export default defineComponent({
   name: "PoolAccountCard",
-  components: { BitcoinIcon, GaugeIcon, PickaxeIcon, TimerIcon },
+  components: { BitcoinIcon, GaugeIcon, PickaxeIcon, RiglyIcon, TimerIcon },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
@@ -296,6 +335,10 @@ export default defineComponent({
         n: c.days ?? 0,
       });
     },
+    /** Block Party's one worker is the address itself: no list. */
+    listsWorkers(): boolean {
+      return hasWorkerLabel(this.account.provider);
+    },
     redeemRate(): number | null {
       return workerHashrate(this.stats, this.account.worker);
     },
@@ -331,6 +374,13 @@ export default defineComponent({
         notation: "compact",
         maximumFractionDigits: 1,
       }).format(d);
+    },
+    pct(p: number): string {
+      return (
+        new Intl.NumberFormat(this.$i18n.locale, {
+          maximumFractionDigits: p < 1 ? 2 : 1,
+        }).format(p) + "%"
+      );
     },
     ago(ts: number): string {
       return formatDuration(Math.max(0, Date.now() / 1000 - ts));

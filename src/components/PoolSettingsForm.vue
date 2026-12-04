@@ -35,17 +35,34 @@
       data-testid="pool-url"
     />
     <q-input
-      v-model="hashuWorkerName"
+      v-model="workerInput"
       outlined
       rounded
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"
-      :label="$t('RedeemPoolDialog.inputs.worker.label')"
+      :label="
+        preset?.workerPrefix
+          ? $t('RedeemPoolDialog.inputs.worker.address_label')
+          : $t('RedeemPoolDialog.inputs.worker.label')
+      "
       :placeholder="preset?.worker"
       :hint="preset?.hint"
+      :error="!!preset?.workerPrefix && workerInput.length > 0 && !workerValid"
+      :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
       data-testid="pool-worker"
     />
+    <div
+      v-if="preset?.workerPrefix"
+      class="text-grey-5 text-caption"
+      data-testid="pool-worker-prefix"
+    >
+      {{
+        $t("RedeemPoolDialog.inputs.worker.prefix_note", {
+          prefix: shortPrefix,
+        })
+      }}
+    </div>
     <q-input
       v-model="hashuWorkerPassword"
       outlined
@@ -79,7 +96,11 @@ import {
   isStratumUrl,
   poolPreset,
   resolvePoolUrl,
+  workerInputFor,
+  workerNameFor,
+  workerNameValid,
 } from "src/js/hashu-redeem";
+import { shortAddress } from "src/js/pool-accounts";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
 
 /**
@@ -164,6 +185,22 @@ export default defineComponent({
     },
     preset() {
       return poolPreset(this.hashuPoolId);
+    },
+    /** The worker field: for a pool with a fixed prefix (Rigly Block
+     * Party), only the payout address after it. */
+    workerInput: {
+      get(): string {
+        return workerInputFor(this.hashuPoolId, this.hashuWorkerName);
+      },
+      set(v: string) {
+        this.hashuWorkerName = workerNameFor(this.hashuPoolId, v ?? "");
+      },
+    },
+    workerValid(): boolean {
+      return workerNameValid(this.hashuPoolId, this.hashuWorkerName);
+    },
+    shortPrefix(): string {
+      return shortAddress(this.preset?.workerPrefix ?? "");
     },
     poolUrlValid(): boolean {
       return isStratumUrl(resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl));

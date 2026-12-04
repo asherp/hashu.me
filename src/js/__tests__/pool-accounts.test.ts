@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { RIGLY_BLOCK_PARTY_PREFIX } from "src/js/hashu-redeem";
 import {
   PoolApiError,
   accountFromPoolSetting,
@@ -6,7 +7,12 @@ import {
   fetchOcean,
   fetchPoolStats,
   fetchPublicPool,
+  fetchRigly,
+  hasWorkerLabel,
   isBtcAddress,
+  needsAddress,
+  parseCkRate,
+  riglyWorkerName,
   poolDashboardUrl,
   poolHost,
   poolName,
@@ -486,5 +492,179 @@ describe("TiH sent to each pool", () => {
     expect(sum(sentToAccount(rows, b))).toBe(512);
     expect(sum(sentToAccount(rows, b, "SATOSHI"))).toBe(512);
     expect(sum(sentToAccount(rows, b, "someone"))).toBe(0);
+  });
+});
+
+describe("Rigly Block Party", () => {
+  const PRE = RIGLY_BLOCK_PARTY_PREFIX;
+  const POOL = "stratum+tcp://solo.ckpool.org:3333";
+  const party = (workers: any[]) =>
+    json({
+      status: "success",
+      data: {
+        overview: { hashrate5m: "420T", workers: 43 },
+        workers,
+      },
+    });
+  const me = {
+    workername: `${PRE}.${ADDR}`,
+    alliance_miner_id: ADDR,
+    hashrate_5m_th: 5.6,
+    hashrate_5m_display: "5.58T",
+    percentage: 1.33,
+    reward_share_btc: 0.0419,
+    hashrate_1d: "2.66T",
+    lastshare: 1796273535,
+    shares: 25600,
+    bestever: 8273145419,
+  };
+
+  it("reads ckpool rate strings", () => {
+    expect(parseCkRate("709G")).toBe(709e9);
+    expect(parseCkRate("2.33P")).toBeCloseTo(2.33e15);
+    expect(parseCkRate("10.8K")).toBeCloseTo(10800);
+    expect(parseCkRate("0")).toBe(0);
+    expect(parseCkRate("12")).toBe(12);
+    expect(parseCkRate("fast")).toBe(0);
+    expect(parseCkRate(undefined)).toBe(0);
+  });
+
+  it("is read by payout address, with no worker label", () => {
+    expect(needsAddress("rigly")).toBe(true);
+    expect(hasWorkerLabel("rigly")).toBe(false);
+    expect(hasWorkerLabel("ocean")).toBe(true);
+    expect(riglyWorkerName(` ${ADDR} `)).toBe(`${PRE}.${ADDR}`);
+    expect(poolName("rigly")).toBe("Rigly Block Party");
+    expect(
+      poolDashboardUrl({ id: "r", provider: "rigly", address: ADDR })
+    ).toBe("https://blockparty.rigly.io/");
+    expect(validatePoolAccount({ provider: "rigly", address: ADDR })).toBe(
+      null
+    );
+    expect(validatePoolAccount({ provider: "rigly", address: "x" })).toBe(
+      "address"
+    );
+  });
+
+  it("prefills from a Block Party redemption setting", () => {
+    expect(
+      accountFromPoolSetting("rigly-block-party", `${PRE}.${ADDR}`)
+    ).toEqual({ provider: "rigly", address: ADDR, worker: "" });
+    expect(accountFromPoolSetting("rigly-block-party", `${PRE}.nope`)).toBe(
+      null
+    );
+    expect(
+      accountFromPoolSetting("rigly-block-party", `${OTHER}.${ADDR}`)
+    ).toBe(null);
+  });
+
+  it("finds this address's worker and its share of the party", async () => {
+    const f = routes({
+      "blockparty.rigly.io": () =>
+        party([
+          { workername: `${PRE}.${OTHER}`, hashrate_5m_display: "400T" },
+          { ...me, workername: me.workername.toUpperCase() },
+        ]),
+    });
+    const s = await fetchRigly(ADDR, f);
+    expect(f.mock.calls[0][0]).toBe(
+      "https://blockparty.rigly.io/api/auctions/get-ck-workers"
+    );
+    expect(s.hashrate).toBeCloseTo(5.58e12);
+    expect(s.hashrate24h).toBeCloseTo(2.66e12);
+    expect(s.workers).toEqual([
+      { name: ADDR, hashrate: s.hashrate, lastShare: 1796273535 },
+    ]);
+    expect(s.bestDifficulty).toBe(8273145419);
+    expect(s.counted).toEqual({ tih: 100, scope: "worker", window: "all" });
+    expect(s.party).toEqual({
+      hashrate: 420e12,
+      miners: 43,
+      sharePct: 1.33,
+      rewardSats: 4_190_000,
+    });
+    expect(s.empty).toBeUndefined();
+  });
+
+  it("falls back to whole TH/s and leaves out a zero count", async () => {
+    const f = routes({
+      "rigly.io": () =>
+        party([{ workername: `${PRE}.${ADDR}`, hashrate_5m_th: 2 }]),
+    });
+    const s = await fetchRigly(ADDR, f);
+    expect(s.hashrate).toBe(2e12);
+    expect(s.counted).toBeUndefined();
+    expect(s.lastShare).toBeUndefined();
+    expect(s.bestDifficulty).toBeUndefined();
+  });
+
+  it("is empty when the address isn't in the party", async () => {
+    const s = await fetchRigly(
+      ADDR,
+      routes({
+        "rigly.io": () =>
+          json({ data: { workers: [{ workername: `${PRE}.${OTHER}` }] } }),
+      })
+    );
+    expect(s.empty).toBe(true);
+    expect(s.workers).toEqual([]);
+    expect(s.party).toEqual({
+      hashrate: 0,
+      miners: 1,
+      sharePct: 0,
+      rewardSats: 0,
+    });
+  });
+
+  it("reports an unexpected answer as a format error", async () => {
+    await expect(
+      fetchRigly(ADDR, routes({ "rigly.io": () => json({ status: "x" }) }))
+    ).rejects.toMatchObject({ code: "format" });
+  });
+
+  it("is picked by fetchPoolStats", async () => {
+    const f = routes({ "rigly.io": () => party([me]) });
+    const s = await fetchPoolStats(
+      { id: "r", provider: "rigly", address: ADDR },
+      f
+    );
+    expect(s.party?.miners).toBe(43);
+  });
+
+  it("matches only Block Party redemptions to its card", () => {
+    const rows = tihSentByPool([
+      {
+        poolUrl: POOL,
+        workerName: `${PRE}.${ADDR}`,
+        chargedTih: 3000,
+        active: false,
+        poolTih: [],
+      },
+      // plain solo.ckpool to the same address is not the party
+      {
+        poolUrl: POOL,
+        workerName: `${ADDR}.hashu`,
+        chargedTih: 5000,
+        active: false,
+        poolTih: [],
+      },
+      {
+        poolUrl: POOL,
+        workerName: `${PRE}.${OTHER}`,
+        chargedTih: 7000,
+        active: false,
+        poolTih: [],
+      },
+    ]);
+    expect(providerForPoolUrl(POOL)).toBe(null);
+    const got = sentToAccount(rows, {
+      id: "r",
+      provider: "rigly",
+      address: ADDR,
+    });
+    expect(got.map((r) => r.tih)).toEqual([3000]);
+    expect(
+      sentToAccount(rows, { id: "o", provider: "ocean", address: ADDR })
+    ).toEqual([]);
   });
 });
