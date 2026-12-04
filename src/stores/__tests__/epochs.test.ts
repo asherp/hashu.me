@@ -383,7 +383,7 @@ describe("sending future vouchers", () => {
     mint.keysets.push({ id: "k471", unit: "tih", active: false });
     const future = [{ id: "k471", amount: 16 }];
     p.proofs = [...future];
-    w.mintWallet = { mint: { mintUrl: MINT }, keysetId: "k471" };
+    w.mintWallet = { mint: { mintUrl: MINT }, keysetId: "k470" };
     w.mintWalletArgs = [];
     w.send.mockClear();
     w.sendToLock.mockResolvedValue({
@@ -395,7 +395,16 @@ describe("sending future vouchers", () => {
     // The lock swap's outputs stay in the epoch: the wallet is bound to
     // its keyset.
     expect(w.mintWalletArgs[0]).toEqual([MINT, "tih", true, "k471"]);
-    expect(w.sendToLock).toHaveBeenCalledWith(future, w.mintWallet, 16, key);
+    // The lock swap's outputs name the epoch's keyset, not the wallet's
+    // default (which can be the current epoch's).
+    expect(w.sendToLock).toHaveBeenCalledWith(
+      future,
+      w.mintWallet,
+      16,
+      key,
+      "normal",
+      "k471"
+    );
     expect(w.send).not.toHaveBeenCalled();
     expect(res.proofs[0].secret).toContain("P2PK");
   });

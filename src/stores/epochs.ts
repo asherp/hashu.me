@@ -464,7 +464,14 @@ export const useEpochsStore = defineStore("hashuEpochs", {
         keysetId
       );
       const { sendProofs } = lockPubkey
-        ? await wallet.sendToLock(proofs, mintWallet, amount, lockPubkey)
+        ? await wallet.sendToLock(
+            proofs,
+            mintWallet,
+            amount,
+            lockPubkey,
+            "normal",
+            keysetId
+          )
         : await wallet.send(
             proofs,
             mintWallet,
