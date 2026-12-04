@@ -1118,11 +1118,6 @@ export default {
       "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
-    sent_title: "TiH sent to pools",
-    sent_caption:
-      "From your redemptions, as each mine reported per pool. Finished redemptions without a report count what delivery cost.",
-    redemptions: "{n} redemption | {n} redemptions",
-    in_progress: "in progress",
     errors: {
       network:
         "Couldn't reach the pool. It may block requests from this browser.",

@@ -186,12 +186,11 @@ describe("pool cards", () => {
     const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
     expect(vm.countedTooltip).toContain("worker hashu");
     expect(vm.countedTooltip).toContain("TIDES");
-    // the summary lists every pool the redemptions reached
-    const rows = wrapper.findAll('[data-testid="pool-sent-row"]');
-    expect(rows).toHaveLength(1);
-    expect(rows[0].text()).toContain("mine.ocean.xyz");
-    expect(rows[0].text()).toContain("2 redemptions");
-    expect(text).toContain("TiH sent to pools");
+    // per-pool totals live in the burger menu, not under Pools
+    expect(wrapper.find('[data-testid="pool-sent-summary"]').exists()).toBe(
+      false
+    );
+    expect(text).not.toContain("sent to pools");
   });
 
   it("masks sats when the balance is hidden, lists workers and best share", async () => {
