@@ -333,6 +333,7 @@ describe("Accounts tab", () => {
       "ocean",
       "public-pool",
       "braiins",
+      "rigly",
     ]);
     w.vm.poolAddKind = "ocean";
     await settle();

@@ -55,9 +55,13 @@
           />
           <div class="col op-mono ellipsis q-ml-sm">{{ current?.npub }}</div>
         </div>
-        <div class="column q-gutter-y-sm op-thread">
+        <div
+          ref="thread"
+          class="column no-wrap q-gutter-y-sm op-thread"
+          data-testid="thread"
+        >
           <div
-            v-for="msg in current?.messages || []"
+            v-for="msg in thread"
             :key="msg.id"
             class="op-bubble"
             :class="msg.outgoing ? 'op-bubble-out' : 'op-bubble-in'"
@@ -200,11 +204,6 @@ export default defineComponent({
       epochs: [] as SendEpoch[],
     };
   },
-  watch: {
-    hashesOpen(open: boolean) {
-      if (open) this.loadEpochs();
-    },
-  },
   computed: {
     inbox(): any {
       return this.snap.inbox;
@@ -232,6 +231,21 @@ export default defineComponent({
                 value: e.epoch,
               }
         );
+    },
+    /** The open conversation's messages, oldest first. */
+    thread(): any[] {
+      return [...(this.current?.messages || [])].sort(
+        (a, b) => (a.created_at || 0) - (b.created_at || 0)
+      );
+    },
+  },
+  watch: {
+    hashesOpen(open: boolean) {
+      if (open) this.loadEpochs();
+    },
+    // Keep the newest message in view when a thread opens or grows.
+    "thread.length"() {
+      this.$nextTick(this.scrollToEnd);
     },
   },
   methods: {
@@ -265,6 +279,10 @@ export default defineComponent({
       } catch {
         return null;
       }
+    },
+    scrollToEnd() {
+      const el = this.$refs.thread as HTMLElement | undefined;
+      if (el) el.scrollTop = el.scrollHeight;
     },
     async openPeer(peer: string) {
       this.peer = peer;

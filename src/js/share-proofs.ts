@@ -25,6 +25,33 @@ export type MinedShare = {
   /** Compact (nBits-style) share target. */
   target_bits: number;
   ntime: number;
+  /** When the mine credited it, ms since the epoch (null on shares the
+   * mine journaled before it kept this). Not part of the leaf. */
+  credited_ms?: number | null;
+  /** The redemption's delivered TiH right after it (null as above). Not
+   * part of the leaf. */
+  filled_tih?: number | null;
+};
+
+/** A share the pool refused (`GET .../shares/rejected`): never credited,
+ * in no tree. */
+export type RejectedShare = {
+  seq: number;
+  /** 80-byte header, hex; null when the mine couldn't rebuild it. */
+  header: string | null;
+  target_bits: number;
+  ntime: number;
+  at_ms: number;
+  reason: string | null;
+};
+
+/** One page of `GET .../shares/rejected`. */
+export type RejectedPage = {
+  from: number;
+  next: number;
+  count: number;
+  more: boolean;
+  shares: RejectedShare[];
 };
 
 /** One page of `GET .../shares`. */
@@ -161,6 +188,13 @@ export function parseSharesPage(v: any): SharesPage | null {
       typeof s.header === "string"
   );
   if (shares.length !== v.shares.length) return null;
+  for (const s of shares) {
+    s.credited_ms = num(s.credited_ms) ? s.credited_ms : null;
+    s.filled_tih =
+      typeof s.filled_tih === "number" && s.filled_tih >= 0
+        ? s.filled_tih
+        : null;
+  }
   return {
     id: String(v.id ?? ""),
     from: v.from,
@@ -170,6 +204,50 @@ export function parseSharesPage(v: any): SharesPage | null {
     root: typeof v.root === "string" ? v.root.toLowerCase() : null,
     shares,
   };
+}
+
+/** A rejected-shares page, cleaned up; null if malformed. */
+export function parseRejectedPage(v: any): RejectedPage | null {
+  if (!v || typeof v !== "object" || !Array.isArray(v.shares)) return null;
+  const num = (x: unknown): x is number =>
+    typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+  if (!num(v.count) || !num(v.from)) return null;
+  const shares: RejectedShare[] = [];
+  for (const s of v.shares) {
+    const r = parseRejectedShare(s);
+    if (!r) return null;
+    shares.push(r);
+  }
+  return {
+    from: v.from,
+    next: num(v.next) ? v.next : v.from + shares.length,
+    count: v.count,
+    more: v.more === true,
+    shares,
+  };
+}
+
+/** One rejected share, cleaned up; null if malformed. */
+export function parseRejectedShare(s: any): RejectedShare | null {
+  const num = (x: unknown): x is number =>
+    typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+  if (!s || !num(s.seq) || !num(s.target_bits) || !num(s.ntime)) return null;
+  return {
+    seq: s.seq,
+    header:
+      typeof s.header === "string" && /^[0-9a-fA-F]{160}$/.test(s.header)
+        ? s.header.toLowerCase()
+        : null,
+    target_bits: s.target_bits,
+    ntime: s.ntime,
+    at_ms: num(s.at_ms) ? s.at_ms : 0,
+    reason: typeof s.reason === "string" ? s.reason : null,
+  };
+}
+
+/** `GET` target for a redemption's rejected shares. */
+export function rejectedUrl(progressUrl: string, from: number): string {
+  return `${progressUrl.replace(/\/+$/, "")}/shares/rejected?from=${from}`;
 }
 
 /** Work in TiH, as a float for display. */

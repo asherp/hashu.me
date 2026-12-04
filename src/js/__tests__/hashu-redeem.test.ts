@@ -20,6 +20,11 @@ import {
   poolCheckUrl,
   poolCheckClear,
   poolCheckKey,
+  RIGLY_BLOCK_PARTY_ID,
+  RIGLY_BLOCK_PARTY_PREFIX,
+  workerInputFor,
+  workerNameFor,
+  workerNameValid,
 } from "src/js/hashu-redeem";
 
 describe("hashrate melt request", () => {
@@ -526,5 +531,64 @@ describe("redemptionsByPool", () => {
       []
     );
     expect(redemptionsByPool(undefined as any)).toEqual([]);
+  });
+});
+
+describe("pools with a fixed worker prefix (Rigly Block Party)", () => {
+  const ID = RIGLY_BLOCK_PARTY_ID;
+  const PRE = RIGLY_BLOCK_PARTY_PREFIX;
+  const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+
+  it("is a preset on solo.ckpool.org with Rigly's address in front", () => {
+    const p = POOL_PRESETS.find((x) => x.id === ID)!;
+    expect(p.url).toBe("stratum+tcp://solo.ckpool.org:3333");
+    expect(p.workerPrefix).toBe(PRE);
+    expect(PRE).toBe("3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH");
+  });
+
+  it("shows only the payout address and saves the full worker", () => {
+    expect(workerNameFor(ID, ` ${ADDR} `)).toBe(`${PRE}.${ADDR}`);
+    expect(workerNameFor(ID, `${PRE}.${ADDR}`)).toBe(`${PRE}.${ADDR}`);
+    expect(workerNameFor(ID, "")).toBe("");
+    expect(workerInputFor(ID, `${PRE}.${ADDR}`)).toBe(ADDR);
+    expect(workerInputFor(ID, `${ADDR}.hashu`)).toBe(`${ADDR}.hashu`);
+    // other pools pass through untouched
+    expect(workerNameFor("ocean", `${ADDR}.x `)).toBe(`${ADDR}.x `);
+    expect(workerInputFor("ocean", `${PRE}.${ADDR}`)).toBe(`${PRE}.${ADDR}`);
+    expect(workerNameFor("ocean", undefined as any)).toBe("");
+    expect(workerInputFor("ocean", undefined as any)).toBe("");
+  });
+
+  it("needs exactly a BTC address after the prefix", () => {
+    expect(workerNameValid(ID, `${PRE}.${ADDR}`)).toBe(true);
+    expect(workerNameValid(ID, `${PRE}.${ADDR}.hashu`)).toBe(false);
+    expect(workerNameValid(ID, ADDR)).toBe(false);
+    expect(workerNameValid(ID, "")).toBe(false);
+    expect(workerNameValid("ocean", "anything")).toBe(true);
+    expect(workerNameValid("ocean", "  ")).toBe(false);
+  });
+
+  it("skips a backup Block Party pool without a payout address", () => {
+    expect(
+      fallbackPoolsFor([
+        {
+          poolId: ID,
+          poolUrl: "",
+          workerName: `${PRE}.oops`,
+          workerPassword: "",
+        },
+        {
+          poolId: ID,
+          poolUrl: "",
+          workerName: `${PRE}.${ADDR}`,
+          workerPassword: "",
+        },
+      ])
+    ).toEqual([
+      {
+        pool_url: "stratum+tcp://solo.ckpool.org:3333",
+        worker_name: `${PRE}.${ADDR}`,
+      },
+    ]);
   });
 });

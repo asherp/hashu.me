@@ -135,14 +135,14 @@ function opSnap(extra: any = {}) {
           last_at: NOW - 1000,
           unread: 1,
           messages: [
-            { text: "hello", outgoing: false, at: NOW - 2000 },
+            { text: "hello", outgoing: false, created_at: (NOW - 2000) / 1000 },
             {
               text: JSON.stringify({
                 proofs: [{ amount: 1024 }],
                 memo: "tip",
               }),
               outgoing: true,
-              at: NOW - 1000,
+              created_at: (NOW - 1000) / 1000,
             },
           ],
         },
@@ -150,7 +150,13 @@ function opSnap(extra: any = {}) {
           peer: "npub1short",
           last_at: NOW - 5000,
           unread: 0,
-          messages: [{ text: "{not json", outgoing: false, at: NOW - 5000 }],
+          messages: [
+            {
+              text: "{not json",
+              outgoing: false,
+              created_at: (NOW - 5000) / 1000,
+            },
+          ],
         },
       ],
     },
@@ -562,6 +568,31 @@ describe("MessagesTab", () => {
     call.mockRejectedValue(new Error("404"));
     await w.vm.loadEpochs();
     expect(w.vm.epochOptions).toEqual([]);
+  });
+
+  it("shows a long thread as one oldest-first column that scrolls to the newest", async () => {
+    const snap = opSnap();
+    const conv = snap.inbox.conversations[0];
+    conv.messages = Array.from({ length: 30 }, (_, i) => ({
+      id: `m${i}`,
+      text: `msg ${i}`,
+      outgoing: i % 2 === 0,
+      created_at: 1_000 + ((i * 7) % 30),
+    }));
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    await w.vm.openPeer(conv.peer);
+    await settle();
+    const thread = w.get('[data-testid="thread"]');
+    expect(thread.classes()).toContain("no-wrap");
+    const times = w.vm.thread.map((m: any) => m.created_at);
+    expect(times).toEqual([...times].sort((a: number, b: number) => a - b));
+    const el = thread.element as HTMLElement;
+    Object.defineProperty(el, "scrollHeight", { value: 900 });
+    w.vm.scrollToEnd();
+    expect(el.scrollTop).toBe(900);
+    w.vm.peer = "";
+    await settle();
+    w.vm.scrollToEnd();
   });
 
   it("reports failed replies and sends", async () => {

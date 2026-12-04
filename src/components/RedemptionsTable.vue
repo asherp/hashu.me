@@ -48,8 +48,8 @@
               :amount-tih="progress[r.quote].amount_tih"
               :filled-tih="progress[r.quote].filled_tih"
               :paused="!!pausedBy(r)"
-              :spread-ms="POLL_MS"
               :height="14"
+              :progress-url="liveUrl(r)"
             />
             <q-item-label
               caption
@@ -179,7 +179,6 @@ export default defineComponent({
   data() {
     return {
       PAGE,
-      POLL_MS,
       pastLimit: PAGE,
       progress: {} as Record<string, RedemptionProgress>,
       unavailable: {} as Record<string, boolean>,
@@ -287,6 +286,14 @@ export default defineComponent({
           this.$t("RedemptionsTable.left", { time: formatDuration(left) });
       }
       return t;
+    },
+    /** Where to stream a running redemption's shares from ("" when
+     * finished). */
+    liveUrl(r: RedemptionEntry): string {
+      const s = this.progress[r.quote]?.state;
+      return s === "completed" || s === "settled"
+        ? ""
+        : this.urls[r.quote] || "";
     },
     async urlFor(r: RedemptionEntry): Promise<string> {
       if (!this.urls[r.quote]) {

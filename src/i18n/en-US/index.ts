@@ -1110,7 +1110,14 @@ export default {
       "24h":
         "Shares public-pool counted for {who} in the last 24 hours, as TiH (1 TiH = 256 difficulty-1 shares).",
       days: "Shares Braiins counted for {who} over the last {n} days, as TiH (1 TiH = 256 difficulty-1 shares).",
+      all: "Every share solo.ckpool.org has counted for your Block Party worker, as TiH (1 TiH = 256 difficulty-1 shares).",
     },
+    party: "Party {rate} · {n} miners",
+    party_tooltip:
+      "Everyone mining in Rigly's Block Party now, last 5 minutes, from Rigly's list.",
+    party_share: "{pct} ≈ {sats} if a block is found",
+    party_share_tooltip:
+      "Your part of the party's recent hashrate, and the reward Rigly would send you for a block found now. Rigly decides the final split.",
     worker_tooltip: "Hashrate the pool sees on worker {worker} now.",
     rate_tooltip: "Hashrate the pool sees on all workers, last 5 minutes.",
     workers: "{n} worker | {n} workers",
@@ -1137,6 +1144,8 @@ export default {
         "Watch a mining pool to see your redeemed hashrate arrive there.",
       address: "BTC payout address",
       address_hint: "The address in your worker name (address.label).",
+      address_hint_rigly:
+        "The payout address you mine to in the Block Party, the part after Rigly's address and the dot.",
       token: "Read-only API token",
       token_hint:
         "In Braiins Pool, open Settings > Access Profiles, make a profile with only monitoring rights, allow web API access and generate a token.",
@@ -1149,6 +1158,8 @@ export default {
           "Your wallet asks public-pool.io directly. It already shows this address's stats publicly.",
         braiins:
           "The token stays on this device. Your wallet asks Braiins directly, never through a mine.",
+        rigly:
+          "Your wallet asks Rigly directly. Rigly already lists every party worker publicly.",
       },
       errors: {
         provider: "Pick a pool.",
@@ -1444,6 +1455,7 @@ export default {
     best: "Hardest share",
     status: {
       syncing: "Fetching shares from the mine…",
+      live: "Live: each share arrives as it's mined and is checked here.",
       empty: "No shares yet. They arrive as the rigs mine.",
       verified: "Every share checked. Their root matches the mine's.",
       mismatch:
@@ -1484,7 +1496,14 @@ export default {
         invalid:
           "Use stratum+tcp://host:port, stratum+ssl://host:port, or stratum2+tcp://host/key for Stratum V2",
       },
-      worker: { label: "Worker name" },
+      worker: {
+        label: "Worker name",
+        address_label: "Your BTC payout address",
+        prefix_note:
+          "Sent to the pool as {prefix}.<your address>. Rigly shares a block the party finds by each worker's work.",
+        invalid_address:
+          "Type only your BTC payout address here, with no .label.",
+      },
       password: { label: "Worker password (optional)" },
       amount: {
         label: "Amount ({ unit })",
