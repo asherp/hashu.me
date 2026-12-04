@@ -5,7 +5,10 @@
  * - OCEAN and public-pool are read by BTC payout address, with no login.
  *   Both answer browser calls from any origin (CORS).
  * - Braiins Pool is read with an access-profile token. A token from a
- *   monitoring-only profile can't change anything at the pool.
+ *   monitoring-only profile can't change anything at the pool. Braiins
+ *   answers no CORS preflight (checked 2026-12-04: OPTIONS is 403, no
+ *   Access-Control headers), so browsers block the answer; the card then
+ *   says so ("blocked") and shows only what this wallet sent there.
  *
  * - Rigly Block Party is read by payout address from Rigly's own list of
  *   party workers on solo.ckpool.org (solo.ckpool itself has no CORS).
@@ -256,7 +259,10 @@ export function parseCkRate(v: unknown): number {
 }
 
 export class PoolApiError extends Error {
-  constructor(public code: "network" | "auth" | "http" | "format", msg = "") {
+  constructor(
+    public code: "network" | "auth" | "http" | "format" | "blocked",
+    msg = ""
+  ) {
     super(msg || code);
   }
 }
@@ -418,7 +424,11 @@ export async function fetchBraiins(
       `${BRAIINS_API}/accounts/hash_rate_daily/json/btc`,
       headers
     ).catch(() => null),
-  ]);
+  ]).catch((e) => {
+    // Braiins answers no CORS preflight, so a browser never sees its
+    // answer: say so rather than "couldn't reach".
+    throw e?.code === "network" ? new PoolApiError("blocked", e.message) : e;
+  });
   const days: any[] = Array.isArray(daily?.btc) ? daily.btc : [];
   const counted: PoolCount | undefined = days.length
     ? {

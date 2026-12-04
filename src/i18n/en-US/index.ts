@@ -1100,7 +1100,7 @@ export default {
     no_activity: "The pool has no shares from this address yet.",
     sent: "Sent",
     sent_tooltip:
-      "TiH your redemptions sent to this pool, as the mines counted it.",
+      "TiH your redemptions sent to this pool, from this wallet's own records, as the mines counted it.",
     counted: "Pool counted",
     counted_worker: "worker {worker}",
     counted_account: "all workers",
@@ -1138,7 +1138,10 @@ export default {
       auth: "The pool refused the token. Check it in your Braiins access profile.",
       http: "The pool answered with an error.",
       format: "The pool answered in a format this wallet doesn't read.",
+      blocked:
+        "Braiins doesn't let browser wallets read its stats, so they can't show here. Sent below is from this wallet's own records.",
     },
+    open_pool: "Open {pool}",
     form: {
       description:
         "Watch a mining pool to see your redeemed hashrate arrive there.",
@@ -1157,7 +1160,7 @@ export default {
         "public-pool":
           "Your wallet asks public-pool.io directly. It already shows this address's stats publicly.",
         braiins:
-          "The token stays on this device. Your wallet asks Braiins directly, never through a mine.",
+          "The token stays on this device and goes only to Braiins, never through a mine. Braiins blocks browser wallets, so this card may show only what this wallet sent there.",
         rigly:
           "Your wallet asks Rigly directly. Rigly already lists every party worker publicly.",
       },

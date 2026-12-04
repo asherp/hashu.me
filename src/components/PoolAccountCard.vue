@@ -80,10 +80,20 @@
     <div class="q-pb-md q-pl-lg q-pr-md">
       <div
         v-if="entry.error && !stats"
-        class="text-caption text-negative q-mb-xs"
+        class="text-caption q-mb-xs"
+        :class="entry.error === 'blocked' ? 'text-grey-5' : 'text-negative'"
         data-testid="pool-account-error"
       >
         {{ $t(`PoolAccounts.errors.${entry.error}`) }}
+        <a
+          v-if="entry.error === 'blocked'"
+          :href="dashboardUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-primary"
+          data-testid="pool-account-error-open"
+          >{{ $t("PoolAccounts.open_pool", { pool: name }) }}</a
+        >
       </div>
       <div
         v-else-if="stats?.empty"
