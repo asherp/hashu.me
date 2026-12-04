@@ -1435,6 +1435,21 @@ export default {
     on_backup:
       "Your pool isn't taking the work right now, so hashrate is going to your backup { pool }.",
   },
+  RedemptionShares: {
+    title: "Shares in this wallet",
+    count_of: "{held} of {total}",
+    work: "Work they prove",
+    best: "Hardest share",
+    status: {
+      syncing: "Fetching shares from the mine…",
+      empty: "No shares yet. They arrive as the rigs mine.",
+      verified: "Every share checked. Their root matches the mine's.",
+      mismatch:
+        "The shares don't add up to the root the mine reports. Export them from the menu and contact the mine.",
+      bad_share:
+        "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
+    },
+  },
   RedeemPoolDialog: {
     title: "Redeem to pool",
     held_by_mint:
@@ -1978,6 +1993,13 @@ export default {
       "{ count } redemption · { active } active | { count } redemptions · { active } active",
     caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
+    export: {
+      title: "Export",
+      shares: "Mined shares",
+      shares_caption: "Every share this wallet holds, all redemptions (JSON)",
+      wallet: "Wallet backup",
+      wallet_caption: "Vouchers, mines and history (JSON)",
+    },
   },
   ShareTransferBar: {
     remaining: "{ amount } remaining",

@@ -1,0 +1,168 @@
+<template>
+  <div
+    v-if="record && record.status !== 'unavailable'"
+    class="redeem-details text-body2"
+    data-testid="redemption-shares"
+  >
+    <div class="row no-wrap items-center">
+      <div class="text-grey-5 col">
+        {{ $t("RedemptionShares.title") }}
+      </div>
+      <div class="text-weight-medium" data-testid="redemption-shares-count">
+        {{ countText }}
+      </div>
+    </div>
+    <div v-if="record.held > 0" class="row no-wrap">
+      <div class="text-grey-5 q-mr-md">
+        {{ $t("RedemptionShares.work") }}
+      </div>
+      <div class="col text-right ellipsis" data-testid="redemption-shares-work">
+        {{ workText }}
+      </div>
+    </div>
+    <div v-if="bestDifficulty" class="row no-wrap">
+      <div class="text-grey-5 q-mr-md">
+        {{ $t("RedemptionShares.best") }}
+      </div>
+      <div class="col text-right ellipsis" data-testid="redemption-shares-best">
+        {{ bestDifficulty }}
+      </div>
+    </div>
+    <div
+      class="row no-wrap items-start q-mt-xs"
+      :class="statusClass"
+      data-testid="redemption-shares-status"
+    >
+      <q-icon :name="statusIcon" size="18px" class="q-mr-xs q-mt-xs" />
+      <div class="col">{{ statusText }}</div>
+    </div>
+  </div>
+</template>
+
+<script lang="ts">
+import { defineComponent } from "vue";
+import { mapActions, mapState } from "pinia";
+import {
+  useRedemptionSharesStore,
+  type ShareRecord,
+} from "src/stores/redemptionShares";
+import { difficultyOf, workTih } from "src/js/share-proofs";
+
+/** Least time between two syncs started by progress updates. */
+export const SYNC_EVERY_MS = 5000;
+
+const SI = ["", "k", "M", "G", "T", "P", "E"];
+
+/** "12.3 G" style difficulty. */
+export function formatDifficulty(d: number): string {
+  if (!Number.isFinite(d) || d <= 0) return "";
+  let i = 0;
+  while (d >= 1000 && i < SI.length - 1) {
+    d /= 1000;
+    i++;
+  }
+  const s = d >= 100 ? d.toFixed(0) : d >= 10 ? d.toFixed(1) : d.toFixed(2);
+  return SI[i] ? `${s} ${SI[i]}` : s;
+}
+
+export default defineComponent({
+  name: "RedemptionShares",
+  mixins: [windowMixin],
+  props: {
+    /** The redemption's progress URL; shares are fetched next to it. */
+    progressUrl: { type: String, required: true },
+    /** Delivered TiH as the mine last reported; a rise triggers a sync. */
+    deliveredTih: { type: Number, default: 0 },
+  },
+  data() {
+    return { lastSync: 0 };
+  },
+  computed: {
+    ...mapState(useRedemptionSharesStore, ["records"]),
+    record(): ShareRecord | undefined {
+      return this.records[this.progressUrl];
+    },
+    countText(): string {
+      const r = this.record!;
+      const held = r.held.toLocaleString();
+      return r.mineLeafCount > r.held
+        ? this.$t("RedemptionShares.count_of", {
+            held,
+            total: r.mineLeafCount.toLocaleString(),
+          })
+        : held;
+    },
+    workText(): string {
+      return `≈ ${(this as any).formatCurrency(
+        workTih(BigInt(this.record!.workHashes)),
+        "tih"
+      )}`;
+    },
+    bestDifficulty(): string {
+      const h = this.record?.bestHash;
+      return h ? formatDifficulty(difficultyOf(BigInt("0x" + h))) : "";
+    },
+    statusText(): string {
+      const r = this.record!;
+      switch (r.status) {
+        case "verified":
+          return this.$t("RedemptionShares.status.verified");
+        case "mismatch":
+          return this.$t("RedemptionShares.status.mismatch");
+        case "bad_share":
+          return this.$t("RedemptionShares.status.bad_share", {
+            seq: r.badSeq,
+          });
+        case "empty":
+          return this.$t("RedemptionShares.status.empty");
+        default:
+          return this.$t("RedemptionShares.status.syncing");
+      }
+    },
+    statusIcon(): string {
+      const s = this.record!.status;
+      return s === "verified"
+        ? "verified"
+        : s === "mismatch" || s === "bad_share"
+        ? "error_outline"
+        : "sync";
+    },
+    statusClass(): string {
+      const s = this.record!.status;
+      return s === "verified"
+        ? "text-positive"
+        : s === "mismatch" || s === "bad_share"
+        ? "text-negative"
+        : "text-grey-5";
+    },
+  },
+  watch: {
+    deliveredTih(now: number, before: number) {
+      if (now > before && Date.now() - this.lastSync >= SYNC_EVERY_MS) {
+        this.refresh();
+      }
+    },
+  },
+  async mounted() {
+    // Without IndexedDB (some private windows) there is nothing to keep:
+    // the section stays hidden.
+    try {
+      await this.load(this.progressUrl);
+    } catch {
+      return;
+    }
+    this.refresh();
+  },
+  methods: {
+    ...mapActions(useRedemptionSharesStore, ["load", "sync"]),
+    async refresh() {
+      this.lastSync = Date.now();
+      try {
+        await this.sync(this.progressUrl);
+      } catch {
+        // Storage failed; the next progress update tries again.
+      }
+    },
+  },
+});
+</script>
