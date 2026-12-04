@@ -178,9 +178,11 @@ describe("supplier mints", () => {
 describe("notifications", () => {
   function withNotifications(permission: string, viaWorker = false) {
     const shown: any[] = [];
-    const N: any = vi.fn((title: string, opts: any) =>
-      shown.push([title, opts])
-    );
+    const N: any = vi.fn(function (this: any, title: string, opts: any) {
+      shown.push([title, opts]);
+      this.close = vi.fn();
+      N.last = this;
+    });
     N.permission = permission;
     vi.stubGlobal("Notification", N);
     const reg = viaWorker
@@ -215,7 +217,11 @@ describe("notifications", () => {
     expect(shown).toEqual([
       [
         "Rig Co: Not selling",
-        { body: "Set an ask price to sell.", tag: "s:not-selling" },
+        {
+          body: "Set an ask price to sell.",
+          tag: "s:not-selling",
+          data: { url: "/mint/s" },
+        },
       ],
     ]);
     store.notifyNew();
@@ -245,6 +251,36 @@ describe("notifications", () => {
     store.notifyNew();
     await flush();
     expect(shown[0][2]).toBe("sw");
+    expect(shown[0][1].data).toEqual({ url: "/mint/s" });
+  });
+
+  it("opens the mine's page when a window notification is clicked", async () => {
+    withNotifications("granted");
+    const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const store = useOperatorStore();
+    store.notify = true;
+    store.mints = [
+      {
+        id: "a b",
+        kind: "supplier",
+        label: "S",
+        api: "https://s",
+        mintUrl: "https://s",
+        key: "k",
+        addedMs: 0,
+      },
+    ];
+    store.snapshots = { "a b": { supplier: { selling: false } } };
+    store.notifyNew();
+    await flush();
+    const n = (Notification as any).last;
+    n.onclick();
+    expect(focus).toHaveBeenCalled();
+    expect(n.close).toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith("/mint/a%20b");
+    focus.mockRestore();
   });
 
   it("stays quiet when off or not allowed", () => {

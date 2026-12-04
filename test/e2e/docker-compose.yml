@@ -64,6 +64,12 @@ services:
       - --enable-logging
     environment:
       CDK_MINTD_MNEMONIC: "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+    # The fake wallet prices usd/eur quotes from mempool.space and falls back
+    # to fixed rates only when that fetch fails. A fetch that hangs instead
+    # (seen from CI runners) stalls every fiat quote, so point the name at
+    # nothing: the fetch fails at once and the fixed rates are used.
+    extra_hosts:
+      - "mempool.space:127.0.0.1"
     ports:
       - "127.0.0.1:8087:8087"
     volumes:

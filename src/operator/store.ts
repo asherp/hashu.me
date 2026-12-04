@@ -167,9 +167,17 @@ export const useOperatorStore = defineStore("operator", {
           live.push(key);
           if (a.level === "info" || seen.has(key)) continue;
           const title = `${m.label}: ${a.title}`;
+          // Tapping it opens this mine's page (sw: notification-click.js).
+          const url = `/mint/${encodeURIComponent(m.id)}`;
+          const opts = { body: a.detail, tag: key, data: { url } };
           navigator.serviceWorker?.getRegistration().then((reg) => {
-            if (reg) reg.showNotification(title, { body: a.detail, tag: key });
-            else new Notification(title, { body: a.detail, tag: key });
+            if (reg) return reg.showNotification(title, opts);
+            const n = new Notification(title, opts);
+            n.onclick = () => {
+              window.focus();
+              n.close();
+              window.location.assign(url);
+            };
           });
         }
       }
