@@ -220,6 +220,7 @@ describe("notifications", () => {
         {
           body: "Set an ask price to sell.",
           tag: "s:not-selling",
+          badge: "/icons/badge-96x96.png",
           data: { url: "/mint/s" },
         },
       ],
