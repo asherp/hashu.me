@@ -45,6 +45,7 @@ const w = vi.hoisted(() => ({
   mintWallet: null as any,
   mintWalletArgs: [] as any[],
   send: vi.fn(),
+  sendToLock: vi.fn(),
 }));
 vi.mock("src/stores/wallet", () => ({
   useWalletStore: () => ({
@@ -56,6 +57,7 @@ vi.mock("src/stores/wallet", () => ({
       return w.mintWallet;
     },
     send: w.send,
+    sendToLock: w.sendToLock,
   }),
 }));
 
@@ -371,6 +373,31 @@ describe("sending future vouchers", () => {
       })
     );
     expect(res.historyToken.id).toBe("h1");
+  });
+
+  it("locks the token to the receiver's key when asked", async () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    epochs.tick();
+    const mint = addMint({ keys: [keys("k471")] });
+    mint.keysets.push({ id: "k471", unit: "tih", active: false });
+    const future = [{ id: "k471", amount: 16 }];
+    p.proofs = [...future];
+    w.mintWallet = { mint: { mintUrl: MINT }, keysetId: "k471" };
+    w.mintWalletArgs = [];
+    w.send.mockClear();
+    w.sendToLock.mockResolvedValue({
+      keepProofs: [],
+      sendProofs: [{ id: "k471", amount: 16, secret: '["P2PK",{}]' }],
+    });
+    const key = "02" + "ab".repeat(32);
+    const res = await epochs.sendFuture(MINT, 471, 16, key);
+    // The lock swap's outputs stay in the epoch: the wallet is bound to
+    // its keyset.
+    expect(w.mintWalletArgs[0]).toEqual([MINT, "tih", true, "k471"]);
+    expect(w.sendToLock).toHaveBeenCalledWith(future, w.mintWallet, 16, key);
+    expect(w.send).not.toHaveBeenCalled();
+    expect(res.proofs[0].secret).toContain("P2PK");
   });
 
   it("refuses when there is nothing of that epoch", async () => {
