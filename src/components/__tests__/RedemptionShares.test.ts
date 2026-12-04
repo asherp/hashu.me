@@ -1,0 +1,168 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import {
+  emptyRecord,
+  useRedemptionSharesStore,
+  type ShareRecord,
+} from "src/stores/redemptionShares";
+
+const URL_ = "https://mine.example/checkout/api/redemption/ab";
+
+let RedemptionShares: any;
+let formatDifficulty: (d: number) => string;
+let SYNC_EVERY_MS: number;
+
+beforeAll(async () => {
+  await bootApp();
+  const m: any = await import("src/components/RedemptionShares.vue");
+  ({ formatDifficulty, SYNC_EVERY_MS } = m);
+  RedemptionShares = m.default;
+});
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Mounts with the store's sync stubbed to set `rec`. */
+async function mountWith(rec: Partial<ShareRecord> | null, delivered = 0) {
+  const store = useRedemptionSharesStore();
+  vi.spyOn(store, "load").mockImplementation(async (key: string) => {
+    store.records[key] = emptyRecord(key);
+    return store.records[key];
+  });
+  const sync = vi
+    .spyOn(store, "sync")
+    .mockImplementation(async (key: string) => {
+      if (rec) {
+        store.records[key] = {
+          key,
+          status: "pending",
+          held: 0,
+          mineLeafCount: 0,
+          mineRoot: null,
+          root: null,
+          workHashes: "0",
+          bestHash: "",
+          updated: 1,
+          ...rec,
+        };
+      }
+      return store.records[key];
+    });
+  const w = await mountApp(RedemptionShares, {
+    props: { progressUrl: URL_, deliveredTih: delivered },
+  });
+  await settle(5);
+  return { w, sync, store };
+}
+
+const best = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
+
+describe("RedemptionShares", () => {
+  it("shows held shares, their work and a verified root", async () => {
+    const { w, sync } = await mountWith({
+      status: "verified",
+      held: 1200,
+      mineLeafCount: 1200,
+      workHashes: String(4096n * 2n ** 40n),
+      bestHash: best,
+    });
+    expect(sync).toHaveBeenCalledWith(URL_);
+    expect(w.find('[data-testid="redemption-shares-count"]').text()).toBe(
+      (1200).toLocaleString()
+    );
+    expect(w.find('[data-testid="redemption-shares-work"]').text()).toMatch(
+      /^≈ /
+    );
+    expect(w.find('[data-testid="redemption-shares-best"]').text()).toMatch(
+      /k$/
+    );
+    const status = w.find('[data-testid="redemption-shares-status"]');
+    expect(status.classes()).toContain("text-positive");
+    expect(status.text()).toContain("root matches");
+    w.unmount();
+  });
+
+  it("counts shares still to fetch", async () => {
+    const { w } = await mountWith({ held: 2, mineLeafCount: 5 });
+    expect(w.find('[data-testid="redemption-shares-count"]').text()).toBe(
+      "2 of 5"
+    );
+    expect(w.find('[data-testid="redemption-shares-status"]').text()).toContain(
+      "Fetching"
+    );
+    w.unmount();
+  });
+
+  it.each([
+    ["mismatch", "don't add up", "text-negative"],
+    ["bad_share", "Share 3", "text-negative"],
+    ["empty", "No shares yet", "text-grey-5"],
+  ])("shows %s", async (status, says, cls) => {
+    const { w } = await mountWith({
+      status: status as any,
+      badSeq: 3,
+      held: status === "empty" ? 0 : 1,
+      mineLeafCount: 1,
+    });
+    const el = w.find('[data-testid="redemption-shares-status"]');
+    expect(el.text()).toContain(says);
+    expect(el.classes()).toContain(cls);
+    w.unmount();
+  });
+
+  it("hides on a mine that doesn't send shares", async () => {
+    const { w } = await mountWith({ status: "unavailable" });
+    expect(w.find('[data-testid="redemption-shares"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("syncs again when more work is delivered, at most every few seconds", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const { w, sync } = await mountWith({ held: 1, mineLeafCount: 1 }, 1);
+    expect(sync).toHaveBeenCalledTimes(1);
+    await w.setProps({ deliveredTih: 2 });
+    expect(sync).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1_000_000 + SYNC_EVERY_MS);
+    await w.setProps({ deliveredTih: 3 });
+    expect(sync).toHaveBeenCalledTimes(2);
+    // A drop doesn't.
+    now.mockReturnValue(1_000_000 + 3 * SYNC_EVERY_MS);
+    await w.setProps({ deliveredTih: 1 });
+    expect(sync).toHaveBeenCalledTimes(2);
+    w.unmount();
+  });
+
+  it("stays hidden without storage, and survives a failing sync", async () => {
+    const store = useRedemptionSharesStore();
+    vi.spyOn(store, "load").mockRejectedValue(new Error("no IndexedDB"));
+    const sync = vi.spyOn(store, "sync");
+    const w = await mountApp(RedemptionShares, {
+      props: { progressUrl: URL_ },
+    });
+    await settle();
+    expect(sync).not.toHaveBeenCalled();
+    expect(w.find('[data-testid="redemption-shares"]').exists()).toBe(false);
+    w.unmount();
+
+    vi.restoreAllMocks();
+    const s2 = useRedemptionSharesStore();
+    vi.spyOn(s2, "load").mockResolvedValue(emptyRecord(URL_));
+    const failing = vi.spyOn(s2, "sync").mockRejectedValue(new Error("quota"));
+    const w2 = await mountApp(RedemptionShares, {
+      props: { progressUrl: URL_ },
+    });
+    await settle();
+    expect(failing).toHaveBeenCalled();
+    w2.unmount();
+  });
+
+  it("formats difficulty", () => {
+    expect(formatDifficulty(0)).toBe("");
+    expect(formatDifficulty(NaN)).toBe("");
+    expect(formatDifficulty(5)).toBe("5.00");
+    expect(formatDifficulty(12_345)).toBe("12.3 k");
+    expect(formatDifficulty(123_456_789)).toBe("123 M");
+    expect(formatDifficulty(1e30)).toMatch(/ E$/);
+  });
+});

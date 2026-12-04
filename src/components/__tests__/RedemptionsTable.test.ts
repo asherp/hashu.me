@@ -127,8 +127,11 @@ describe("RedemptionsTable", () => {
     expect(vm.active.map((e: any) => e.quote)).toEqual(["a", "b"]);
     expect(vm.past.map((e: any) => e.quote)).toEqual(["c"]);
     const [a, b] = vm.active;
-    expect(vm.ratio(a)).toBe(0.25);
-    expect(vm.ratio(vm.past[0])).toBe(0);
+    // Each polled redemption gets a share transfer bar; "a" is paused.
+    const bars = w0.findAll('[data-testid="share-transfer"]');
+    expect(bars).toHaveLength(2);
+    expect(bars[0].classes()).toContain("share-transfer--paused");
+    expect(bars[1].classes()).not.toContain("share-transfer--paused");
     expect(vm.poolOf(a)).toBe("stratum+ssl://new.example:1");
     expect(vm.workerOf(a)).toBe("me.new");
     expect(vm.workerOf(b)).toBe("me.b");

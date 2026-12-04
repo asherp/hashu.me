@@ -143,6 +143,36 @@ describe("RedemptionsMenu", () => {
 });
 
 describe("MainHeader", () => {
+  it("exports every share, and the wallet backup", async () => {
+    const shares = (
+      await import("src/stores/redemptionShares")
+    ).useRedemptionSharesStore();
+    const storage = (await import("src/stores/storage")).useStorageStore();
+    const all = vi.spyOn(shares, "exportAllJson").mockResolvedValue("{}");
+    const backup = vi
+      .spyOn(storage, "exportWalletState")
+      .mockResolvedValue(undefined as any);
+    const dl = await import("src/js/download");
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    Object.assign(window.URL, {
+      createObjectURL: vi.fn(() => "blob:x"),
+      revokeObjectURL: vi.fn(),
+    });
+    const w = await mount(RedemptionsMenu);
+    await w.find('[data-testid="menu-export"] .q-item').trigger("click");
+    await settle();
+    await w.find('[data-testid="menu-export-shares"]').trigger("click");
+    await settle();
+    expect(all).toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    await w.find('[data-testid="menu-export-wallet"]').trigger("click");
+    await settle();
+    expect(backup).toHaveBeenCalled();
+    expect(dl.downloadText).toBeTypeOf("function");
+  });
+
   it("opens the menu from the burger and settings from the gear", async () => {
     const ui = useUiStore();
     // The header only renders inside its layout.

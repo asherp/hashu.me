@@ -751,7 +751,7 @@ export default {
   Epochs: {
     epoch: "Epoch {epoch}",
     pixels:
-      "Block {height}: block {block} of {size} in this epoch (pixels are its bits, lowest first)",
+      "{amount} held in this epoch ({tih} TiH; pixels are its bits, highest first)",
     perpetual: "Perpetual",
     status: {
       current: "Current epoch, ends {date}",
@@ -1118,11 +1118,6 @@ export default {
       "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
-    sent_title: "TiH sent to pools",
-    sent_caption:
-      "From your redemptions, as each mine reported per pool. Finished redemptions without a report count what delivery cost.",
-    redemptions: "{n} redemption | {n} redemptions",
-    in_progress: "in progress",
     errors: {
       network:
         "Couldn't reach the pool. It may block requests from this browser.",
@@ -1435,6 +1430,21 @@ export default {
     on_backup:
       "Your pool isn't taking the work right now, so hashrate is going to your backup { pool }.",
   },
+  RedemptionShares: {
+    title: "Shares in this wallet",
+    count_of: "{held} of {total}",
+    work: "Work they prove",
+    best: "Hardest share",
+    status: {
+      syncing: "Fetching shares from the mine…",
+      empty: "No shares yet. They arrive as the rigs mine.",
+      verified: "Every share checked. Their root matches the mine's.",
+      mismatch:
+        "The shares don't add up to the root the mine reports. Export them from the menu and contact the mine.",
+      bad_share:
+        "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
+    },
+  },
   RedeemPoolDialog: {
     title: "Redeem to pool",
     held_by_mint:
@@ -1537,7 +1547,6 @@ export default {
       delivered: "Delivered { delivered } to { pool }.",
       stopped_change:
         "Stopped after delivering { delivered } to { pool }. { change } came back to your wallet.",
-      progress: "{ filled } of { amount } delivered",
       rate: "{ rate } · about { time } left",
       waiting: "Waiting for the first shares…",
       rig_wait:
@@ -1979,6 +1988,18 @@ export default {
       "{ count } redemption · { active } active | { count } redemptions · { active } active",
     caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
+    export: {
+      title: "Export",
+      shares: "Mined shares",
+      shares_caption: "Every share this wallet holds, all redemptions (JSON)",
+      wallet: "Wallet backup",
+      wallet_caption: "Vouchers, mines and history (JSON)",
+    },
+  },
+  ShareTransferBar: {
+    remaining: "{ amount } remaining",
+    delivered: "{ filled } of { amount } delivered",
+    aria: "{ filled } of { amount } delivered",
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",

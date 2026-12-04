@@ -47,6 +47,52 @@
 
     <q-separator />
     <q-list>
+      <q-expansion-item
+        class="q-px-none"
+        header-class="q-px-md q-py-md"
+        data-testid="menu-export"
+      >
+        <template #header>
+          <q-item-section avatar style="min-width: 40px">
+            <q-icon name="download" color="primary" />
+          </q-item-section>
+          <q-item-section>{{
+            $t("RedemptionsMenu.export.title")
+          }}</q-item-section>
+        </template>
+        <q-item
+          clickable
+          v-ripple
+          class="q-pl-xl"
+          data-testid="menu-export-shares"
+          @click="exportShares"
+        >
+          <q-item-section>
+            <q-item-label>{{
+              $t("RedemptionsMenu.export.shares")
+            }}</q-item-label>
+            <q-item-label caption class="text-grey-6">
+              {{ $t("RedemptionsMenu.export.shares_caption") }}
+            </q-item-label>
+          </q-item-section>
+        </q-item>
+        <q-item
+          clickable
+          v-ripple
+          class="q-pl-xl"
+          data-testid="menu-export-wallet"
+          @click="exportWallet"
+        >
+          <q-item-section>
+            <q-item-label>{{
+              $t("RedemptionsMenu.export.wallet")
+            }}</q-item-label>
+            <q-item-label caption class="text-grey-6">
+              {{ $t("RedemptionsMenu.export.wallet_caption") }}
+            </q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-expansion-item>
       <q-item
         clickable
         v-ripple
@@ -71,6 +117,9 @@ import { mapState, mapWritableState } from "pinia";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
+import { useRedemptionSharesStore } from "src/stores/redemptionShares";
+import { useStorageStore } from "src/stores/storage";
+import { downloadText } from "src/js/download";
 import {
   redemptionEntries,
   redemptionsByPool,
@@ -79,8 +128,8 @@ import {
 
 /**
  * hashu.me: the burger menu. TiH sent to each pool, totalled over the
- * wallet's redemptions. Settings sits at the foot (it also has its own
- * gear in the header).
+ * wallet's redemptions. Export (shares, wallet backup) and Settings sit
+ * at the foot (Settings also has its own gear in the header).
  */
 export default defineComponent({
   name: "RedemptionsMenu",
@@ -106,6 +155,16 @@ export default defineComponent({
             { count: pool.entries.length },
             pool.entries.length
           );
+    },
+    /** Every share this wallet holds, all redemptions in one file. */
+    async exportShares() {
+      const text = await useRedemptionSharesStore().exportAllJson();
+      const day = new Date().toISOString().slice(0, 10);
+      downloadText(`hashu-shares-${day}.json`, text);
+    },
+    /** The wallet backup Settings also offers. */
+    async exportWallet() {
+      await useStorageStore().exportWalletState();
     },
     goToSettings() {
       this.showMainMenu = false;

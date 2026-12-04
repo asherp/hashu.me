@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import {
   afterEach,
   beforeAll,
@@ -373,7 +374,8 @@ describe("a redemption", () => {
     expect(w.vm.progressUrl).toMatch(
       /^https:\/\/mine\.example\/checkout\/api\/redemption\/[0-9a-f]{32}$/
     );
-    expect(w.vm.progressRatio).toBe(0.25);
+    const bar = document.querySelector('[data-testid="share-transfer"]')!;
+    expect(bar.textContent).toMatch(/remaining.*of .* delivered/s);
     expect(w.vm.showControls).toBe(true);
     expect(w.vm.backupNotice).toMatch(/backup\.example/);
     expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
@@ -490,6 +492,37 @@ describe("a redemption", () => {
     expect(w.vm.controlsUnsupported).toBe(false);
     w.vm.progress = { ...w.vm.progress, can_stop: false };
     expect(w.vm.controlsUnsupported).toBe(true);
+    w.vm.stopPolling();
+  });
+
+  it("keeps the shares the mine sends for a running one", async () => {
+    historyEntry("pending");
+    const GENESIS =
+      "0100000000000000000000000000000000000000000000000000000000000000" +
+      "000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa" +
+      "4b1e5e4a29ab5f49ffff001d1dac2b7c";
+    const one = { seq: 0, header: GENESIS, target_bits: 0x1d00ffff, ntime: 1 };
+    const { leafHash, merkleRootHex } = await import("src/js/share-proofs");
+    http.get.mockImplementation(async (url: string) =>
+      url.includes("/shares?")
+        ? {
+            data: {
+              from: 0,
+              next: 1,
+              leaf_count: 1,
+              more: false,
+              root: merkleRootHex([leafHash(one)]),
+              shares: [one],
+            },
+          }
+        : { data: { state: "active", amount_tih: 4096, filled_tih: 1 } }
+    );
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle(10);
+    const shares = document.querySelector('[data-testid="redemption-shares"]');
+    expect(shares?.textContent).toContain("Shares in this wallet");
+    expect(shares?.textContent).toContain("root matches");
     w.vm.stopPolling();
   });
 
