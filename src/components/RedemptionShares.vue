@@ -36,19 +36,6 @@
       <q-icon :name="statusIcon" size="18px" class="q-mr-xs q-mt-xs" />
       <div class="col">{{ statusText }}</div>
     </div>
-    <q-btn
-      v-if="record.held > 0"
-      flat
-      dense
-      no-caps
-      size="sm"
-      color="primary"
-      icon="download"
-      class="q-mt-xs"
-      data-testid="redemption-shares-export"
-      :label="$t('RedemptionShares.export')"
-      @click="exportShares"
-    />
   </div>
 </template>
 
@@ -60,7 +47,6 @@ import {
   type ShareRecord,
 } from "src/stores/redemptionShares";
 import { difficultyOf, workTih } from "src/js/share-proofs";
-import { downloadText } from "src/js/download";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -168,7 +154,7 @@ export default defineComponent({
     this.refresh();
   },
   methods: {
-    ...mapActions(useRedemptionSharesStore, ["load", "sync", "exportJson"]),
+    ...mapActions(useRedemptionSharesStore, ["load", "sync"]),
     async refresh() {
       this.lastSync = Date.now();
       try {
@@ -176,11 +162,6 @@ export default defineComponent({
       } catch {
         // Storage failed; the next progress update tries again.
       }
-    },
-    async exportShares() {
-      const text = await this.exportJson(this.progressUrl);
-      const id = this.progressUrl.split("/").pop() || "redemption";
-      downloadText(`hashu-shares-${id}.json`, text);
     },
   },
 });

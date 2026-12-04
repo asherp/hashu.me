@@ -108,9 +108,6 @@ describe("RedemptionShares", () => {
     const el = w.find('[data-testid="redemption-shares-status"]');
     expect(el.text()).toContain(says);
     expect(el.classes()).toContain(cls);
-    expect(w.find('[data-testid="redemption-shares-export"]').exists()).toBe(
-      status !== "empty"
-    );
     w.unmount();
   });
 
@@ -133,26 +130,6 @@ describe("RedemptionShares", () => {
     now.mockReturnValue(1_000_000 + 3 * SYNC_EVERY_MS);
     await w.setProps({ deliveredTih: 1 });
     expect(sync).toHaveBeenCalledTimes(2);
-    w.unmount();
-  });
-
-  it("exports the shares as a file", async () => {
-    const { w, store } = await mountWith({ held: 1, mineLeafCount: 1 });
-    vi.spyOn(store, "exportJson").mockResolvedValue("{}");
-    const create = vi.fn(() => "blob:x");
-    const revoke = vi.fn();
-    Object.assign(window.URL, {
-      createObjectURL: create,
-      revokeObjectURL: revoke,
-    });
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => undefined);
-    await w.find('[data-testid="redemption-shares-export"]').trigger("click");
-    await settle();
-    expect(store.exportJson).toHaveBeenCalledWith(URL_);
-    expect(click).toHaveBeenCalled();
-    expect(revoke).toHaveBeenCalledWith("blob:x");
     w.unmount();
   });
 
