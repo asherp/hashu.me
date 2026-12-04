@@ -751,7 +751,7 @@ export default {
   Epochs: {
     epoch: "Epoch {epoch}",
     pixels:
-      "Block {height}: block {block} of {size} in this epoch (pixels are its bits, lowest first)",
+      "{amount} held in this epoch ({tih} TiH; pixels are its bits, lowest first)",
     perpetual: "Perpetual",
     status: {
       current: "Current epoch, ends {date}",

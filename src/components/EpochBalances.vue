@@ -28,24 +28,23 @@
       <div class="col text-left">
         <div class="text-weight-medium row items-center no-wrap">
           {{ title(row) }}
-          <!-- hashu.me: block height within the epoch, 11 bits, bit 0 first -->
+          <!-- hashu.me: hashes held in this epoch, whole TiH as bits, bit 0 first -->
           <span
-            v-if="row.status === 'current' && tipHeight !== null"
+            v-if="pixels(row).length"
             class="epoch-pixels q-ml-sm"
             data-testid="epoch-pixels"
-            :data-height="tipHeight"
+            :data-tih="row.amount"
           >
             <span
-              v-for="(bit, i) in pixels"
+              v-for="(bit, i) in pixels(row)"
               :key="i"
               class="epoch-pixel"
               :class="{ 'epoch-pixel--on': bit }"
             />
             <q-tooltip>{{
               $t("Epochs.pixels", {
-                height: tipHeight.toLocaleString(),
-                block: (tipHeight % epochSize).toLocaleString(),
-                size: epochSize.toLocaleString(),
+                amount: amount(row.amount),
+                tih: Math.floor(row.amount).toLocaleString(),
               })
             }}</q-tooltip>
           </span>
@@ -149,8 +148,7 @@ import { useSendTokensStore } from "src/stores/sendTokensStore";
 import { formatTih, hashTypingUnit } from "src/js/hashu";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import {
-  EPOCH_SIZE,
-  epochPixels,
+  tihPixels,
   buyableEpochs,
   formatEpochDate,
   type EpochBalanceRow,
@@ -175,7 +173,6 @@ export default defineComponent({
       sendRow: null as EpochBalanceRow | null,
       sendAmount: null as number | null,
       sending: false,
-      epochSize: EPOCH_SIZE,
       timer: null as ReturnType<typeof setInterval> | null,
     };
   },
@@ -183,13 +180,6 @@ export default defineComponent({
     ...mapWritableState(useUiStore, ["showCreateInvoiceDialog"]),
     index() {
       return useEpochsStore().index(this.mintUrl);
-    },
-    tipHeight(): number | null {
-      const h = this.index?.tip_height;
-      return typeof h === "number" && h >= 0 ? h : null;
-    },
-    pixels(): number[] {
-      return this.tipHeight === null ? [] : epochPixels(this.tipHeight);
     },
     rows(): EpochBalanceRow[] {
       return useEpochsStore().balances(this.mintUrl);
@@ -235,6 +225,11 @@ export default defineComponent({
     if (this.timer) clearInterval(this.timer);
   },
   methods: {
+    /** Bits of the TiH held in a row's epoch; none while balances are
+     * hidden. */
+    pixels(row: EpochBalanceRow): number[] {
+      return useUiStore().hideBalance ? [] : tihPixels(row.amount);
+    },
     amount(tih: number): string {
       if (useUiStore().hideBalance) return "****";
       return formatTih(tih, navigator.language, useSettingsStore().hashuUnit);
