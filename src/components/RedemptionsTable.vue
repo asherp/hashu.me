@@ -48,7 +48,6 @@
               :amount-tih="progress[r.quote].amount_tih"
               :filled-tih="progress[r.quote].filled_tih"
               :paused="!!pausedBy(r)"
-              :spread-ms="POLL_MS"
               :height="14"
               :progress-url="liveUrl(r)"
             />
@@ -180,7 +179,6 @@ export default defineComponent({
   data() {
     return {
       PAGE,
-      POLL_MS,
       pastLimit: PAGE,
       progress: {} as Record<string, RedemptionProgress>,
       unavailable: {} as Record<string, boolean>,

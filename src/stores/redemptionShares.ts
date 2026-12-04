@@ -10,8 +10,11 @@
  * A mine that streams shares (`{progressUrl}/shares/ws`) pushes each one
  * as it is mined: {@link watch} keeps one socket per redemption open while
  * anything shows it, stores each share the same way, and tells listeners
- * (the progress animation) the moment one arrives. Where the socket can't
- * be had, polling the HTTP route carries on as before.
+ * (the progress animation) the moment one arrives. While the socket is
+ * down it polls the HTTP route instead and replays each new share to the
+ * listeners spaced as the mine credited them: always real shares, about
+ * one poll late. Shares the pool rejected are kept too (no tree, never
+ * counted as work).
  *
  * Shares live in their own IndexedDB database ("hashu-shares"), one row
  * per share, so the main wallet database keeps its schema.
@@ -24,9 +27,12 @@ import {
   leafHash,
   merkleRootHex,
   parseSharesPage,
+  parseRejectedPage,
+  rejectedUrl,
   sharesUrl,
   workTih,
   type MinedShare,
+  type RejectedShare,
   type SharesPage,
 } from "src/js/share-proofs";
 import {
@@ -37,6 +43,7 @@ import {
 } from "src/js/share-stream";
 
 export type ShareRow = MinedShare & { key: string };
+export type RejectedRow = RejectedShare & { key: string };
 
 export type ShareSyncStatus =
   /** Nothing fetched yet. */
@@ -69,18 +76,27 @@ export type ShareRecord = {
   bestHash: string;
   /** seq of the first share that failed its check. */
   badSeq?: number;
+  /** Rejected shares held (seq 0..n-1) and how many the mine reports. */
+  rejectedHeld?: number;
+  rejectedCount?: number;
   updated: number;
 };
 
 export class SharesDexie extends Dexie {
   shares!: Table<ShareRow>;
   records!: Table<ShareRecord>;
+  rejected!: Table<RejectedRow>;
 
   constructor(name = "hashu-shares") {
     super(name);
     this.version(1).stores({
       shares: "[key+seq], key",
       records: "key",
+    });
+    this.version(2).stores({
+      shares: "[key+seq], key",
+      records: "key",
+      rejected: "[key+seq], key",
     });
   }
 }
@@ -120,23 +136,41 @@ function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** A share as it arrived on the stream, for the animation. */
+/** A share as it reached the listeners, for the animation. */
 export type ArrivedShare = {
   seq: number;
-  /** The redemption's delivered TiH right after it. */
-  filledTih: number;
+  /** The redemption's delivered TiH right after it; null when the mine
+   * didn't say (shares it journaled before it kept this). */
+  filledTih: number | null;
   /** Work it proves, TiH. */
   workTih: number;
-  /** When it arrived (`performance.now()` clock). */
+  /** When it reached the listeners (`performance.now()` clock). */
   atMs: number;
-  /** When the mine credited it, ms since the epoch (0 if unknown). */
-  creditedMs: number;
+  /** When the mine credited it, ms since the epoch (null if unknown). */
+  creditedMs: number | null;
+  /** Straight off the stream (true) or replayed from a poll (false). */
+  live: boolean;
 };
 export type ShareListener = (s: ArrivedShare) => void;
+
+/** How often a watched redemption polls for shares while its stream is
+ * down. */
+export const FALLBACK_POLL_MS = 5000;
+/** Replay never falls further behind than this; past it, shares go out
+ * at once. */
+export const REPLAY_MAX_LAG_MS = 20000;
 
 type Watch = {
   stream: ShareStream;
   listeners: Set<ShareListener>;
+  /** The mine's share count when watching began (from the first page):
+   * shares from here on reach the listeners. Null until known. */
+  baseline: number | null;
+  poll: ReturnType<typeof setInterval> | null;
+  /** Replay timeline: when the last share goes out, and its credit time. */
+  replayAt: number;
+  replayCredited: number | null;
+  timers: Set<ReturnType<typeof setTimeout>>;
 };
 const watches = new Map<string, Watch>();
 
@@ -145,6 +179,56 @@ export const streamDeps: {
   open?: ShareStreamOptions["open"];
   now: () => number;
 } = { now: () => performance.now() };
+
+/** Sends `rows` (new, checked shares of the watched redemption `key`) to
+ * its listeners: now if `live`, else spaced by their credit times. */
+function deliver(key: string, rows: ShareRow[], live: boolean): void {
+  const w = watches.get(key);
+  if (!w || w.baseline === null) return;
+  for (const r of rows) {
+    if (r.seq < w.baseline) continue;
+    const c = checkShare(r);
+    if (!c.ok) continue;
+    const now = streamDeps.now();
+    let at = now;
+    if (!live) {
+      const gap =
+        r.credited_ms != null && w.replayCredited !== null
+          ? Math.max(0, r.credited_ms - w.replayCredited)
+          : 0;
+      at = Math.max(now, w.replayAt + gap);
+      if (at - now > REPLAY_MAX_LAG_MS) at = now;
+    }
+    w.replayAt = at;
+    if (r.credited_ms != null) w.replayCredited = r.credited_ms;
+    const send = () => {
+      const arrived: ArrivedShare = {
+        seq: r.seq,
+        filledTih: r.filled_tih ?? null,
+        workTih: workTih(c.work),
+        atMs: streamDeps.now(),
+        creditedMs: r.credited_ms ?? null,
+        live,
+      };
+      for (const l of w.listeners) l(arrived);
+    };
+    if (at <= now) {
+      send();
+    } else {
+      const t = setTimeout(() => {
+        w.timers.delete(t);
+        send();
+      }, at - now);
+      w.timers.add(t);
+    }
+  }
+}
+
+/** First sight of the mine's share count for a watched redemption. */
+function setBaseline(key: string, leafCount: number): void {
+  const w = watches.get(key);
+  if (w && w.baseline === null) w.baseline = leafCount;
+}
 
 /**
  * Checks `shares` (in seq order) against what `rec` holds and adds the
@@ -188,6 +272,8 @@ function extend(
       header: s.header.toLowerCase(),
       target_bits: s.target_bits,
       ntime: s.ntime,
+      credited_ms: s.credited_ms ?? null,
+      filled_tih: s.filled_tih ?? null,
     });
   }
   rec.held += rows.length;
@@ -206,6 +292,8 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
     records: {} as Record<string, ShareRecord>,
     /** Stream state per watched redemption. */
     streams: {} as Record<string, StreamStatus>,
+    /** Watched redemptions whose bar real shares now drive. */
+    driven: {} as Record<string, boolean>,
   }),
   actions: {
     async load(key: string): Promise<ShareRecord> {
@@ -246,25 +334,77 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
         }
         const p = parseSharesPage(data);
         if (!p || p.from !== rec.held) break;
+        this.baseline(key, p.leaf_count);
         rec.mineLeafCount = p.leaf_count;
         rec.mineRoot = p.root;
-        const { bad } = await this.store(key, rec, p.shares, true);
+        const { bad } = await this.store(key, rec, p.shares, true, false);
         if (bad !== undefined) break;
         if (p.more && p.shares.length > 0) continue;
         await this.settle(key, rec, p.leaf_count, p.root);
         break;
       }
+      if (rec.status !== "unavailable") await this.pullRejected(key, rec);
       return this.save(rec);
     },
-    /** Checks and stores shares that extend `rec`, in seq order. */
+    /** Fetches rejected shares past what's held (older mines have none). */
+    async pullRejected(key: string, rec: ShareRecord) {
+      for (let page = 0; page < MAX_PAGES_PER_SYNC; page++) {
+        let data: any;
+        try {
+          ({ data } = await axios.get(rejectedUrl(key, rec.rejectedHeld ?? 0), {
+            timeout: 15000,
+          }));
+        } catch {
+          return;
+        }
+        const p = parseRejectedPage(data);
+        if (!p || p.from !== (rec.rejectedHeld ?? 0)) return;
+        await this.storeRejected(key, rec, p.shares, p.count);
+        if (!p.more || p.shares.length === 0) return;
+      }
+    },
+    /** Stores rejected shares that extend what's held, in seq order. */
+    async storeRejected(
+      key: string,
+      rec: ShareRecord,
+      shares: RejectedShare[],
+      count: number
+    ) {
+      const rows: RejectedRow[] = [];
+      let gap = false;
+      for (const s of shares) {
+        const want = (rec.rejectedHeld ?? 0) + rows.length;
+        if (s.seq < want) continue;
+        if (s.seq > want) {
+          gap = true;
+          break;
+        }
+        rows.push({ ...s, key });
+      }
+      if (rows.length) await sharesDb.rejected.bulkPut(rows);
+      rec.rejectedHeld = (rec.rejectedHeld ?? 0) + rows.length;
+      rec.rejectedCount = Math.max(count, rec.rejectedHeld);
+      return gap;
+    },
+    /** Marks where a watched redemption's listeners start hearing shares. */
+    baseline(key: string, leafCount: number) {
+      setBaseline(key, leafCount);
+      if (watches.has(key)) this.driven[key] = true;
+    },
+    /** Checks and stores shares that extend `rec`, in seq order, and
+     * hands the new ones to a watch's listeners (`live`: right now). */
     async store(
       key: string,
       rec: ShareRecord,
       shares: MinedShare[],
-      strict = false
+      strict: boolean,
+      live: boolean
     ) {
       const r = extend(key, rec, shares, strict);
-      if (r.rows.length) await sharesDb.shares.bulkPut(r.rows);
+      if (r.rows.length) {
+        await sharesDb.shares.bulkPut(r.rows);
+        deliver(key, r.rows, live);
+      }
       return r;
     },
     /** With the mine's tree size and root: done when all are held. */
@@ -297,20 +437,43 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
     ingest(key: string, m: StreamMessage): Promise<ShareRecord> {
       return withLock(key, async () => {
         const rec = { ...(await this.load(key)) };
+        if (m.type === "rejected_shares" || m.type === "rejected") {
+          const gap =
+            m.type === "rejected"
+              ? await this.storeRejected(key, rec, [m], m.seq + 1)
+              : await this.storeRejected(key, rec, m.shares, m.count);
+          if (gap) void this.sync(key);
+          return this.save(rec);
+        }
         if (rec.status === "bad_share") return rec;
         if (m.type === "end") {
-          if (rec.held < m.leaf_count) {
+          if (
+            rec.held < m.leaf_count ||
+            (rec.rejectedHeld ?? 0) < (m.rejected_count ?? 0)
+          ) {
             // Missed some: fetch them over HTTP.
             void this.sync(key);
           }
           await this.settle(key, rec, m.leaf_count, m.root);
           return this.save(rec);
         }
+        if (m.type === "shares") this.baseline(key, m.leaf_count);
+        else this.baseline(key, m.seq);
         const page: Pick<SharesPage, "shares" | "leaf_count" | "root"> =
           m.type === "shares"
             ? m
-            : { shares: [m], leaf_count: m.seq + 1, root: null };
-        const { gap, bad } = await this.store(key, rec, page.shares);
+            : {
+                shares: [{ ...m, credited_ms: m.credited_ms || null }],
+                leaf_count: m.seq + 1,
+                root: null,
+              };
+        const { gap, bad } = await this.store(
+          key,
+          rec,
+          page.shares,
+          false,
+          m.type === "share"
+        );
         if (gap) void this.sync(key);
         if (bad === undefined) {
           if (m.type === "shares") {
@@ -327,41 +490,57 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
       });
     },
     /**
-     * Keep the mine's share stream for `progressUrl` open while anything
-     * watches it; `listener` hears each share the moment it arrives.
+     * Keep the mine's shares for `progressUrl` coming while anything
+     * watches it: over its stream, or by polling while the stream is
+     * down. `listener` hears each new share (see {@link ArrivedShare}).
      * Returns the function that stops watching.
      */
     watch(progressUrl: string, listener?: ShareListener): () => void {
       let w = watches.get(progressUrl);
       if (!w) {
         const listeners = new Set<ShareListener>();
+        const poll = (on: boolean) => {
+          const me = watches.get(progressUrl);
+          if (!me || me.stream !== stream) return;
+          if (on && !me.poll) {
+            me.poll = setInterval(
+              () => this.sync(progressUrl).catch(() => undefined),
+              FALLBACK_POLL_MS
+            );
+            this.sync(progressUrl).catch(() => undefined);
+          } else if (!on && me.poll) {
+            clearInterval(me.poll);
+            me.poll = null;
+          }
+        };
         const stream: ShareStream = new ShareStream({
           progressUrl,
           from: () => this.records[progressUrl]?.held ?? 0,
+          rejectedFrom: () => this.records[progressUrl]?.rejectedHeld ?? 0,
           open: streamDeps.open,
           onStatus: (st) => {
             this.streams[progressUrl] = st;
+            // Down (or never there): poll. Live, or nothing more to come:
+            // don't.
+            poll(st === "connecting" || st === "unavailable");
           },
           onMessage: (m) => {
-            if (m.type === "share") {
-              const c = checkShare(m);
-              if (c.ok) {
-                const arrived: ArrivedShare = {
-                  seq: m.seq,
-                  filledTih: m.filled_tih,
-                  workTih: workTih(c.work),
-                  atMs: streamDeps.now(),
-                  creditedMs: m.credited_ms,
-                };
-                for (const l of listeners) l(arrived);
-              }
-            }
             this.ingest(progressUrl, m).catch(() => undefined);
           },
         });
-        w = { stream, listeners };
+        w = {
+          stream,
+          listeners,
+          baseline: null,
+          poll: null,
+          replayAt: 0,
+          replayCredited: null,
+          timers: new Set(),
+        };
         watches.set(progressUrl, w);
         this.streams[progressUrl] = stream.status;
+        // Until the stream is up, poll.
+        poll(true);
         // Start from what's held (loaded first), not from 0.
         this.load(progressUrl)
           .catch(() => undefined)
@@ -377,7 +556,10 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
         if (mine.listeners.size === 0 && watches.get(progressUrl) === mine) {
           watches.delete(progressUrl);
           mine.stream.close();
+          if (mine.poll) clearInterval(mine.poll);
+          for (const t of mine.timers) clearTimeout(t);
           delete this.streams[progressUrl];
+          delete this.driven[progressUrl];
         }
       };
     },
@@ -387,6 +569,12 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
     },
     async sharesOf(key: string): Promise<ShareRow[]> {
       return sharesDb.shares
+        .where("[key+seq]")
+        .between([key, Dexie.minKey], [key, Dexie.maxKey])
+        .toArray();
+    },
+    async rejectedOf(key: string): Promise<RejectedRow[]> {
+      return sharesDb.rejected
         .where("[key+seq]")
         .between([key, Dexie.minKey], [key, Dexie.maxKey])
         .toArray();
@@ -431,6 +619,8 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
             target_bits,
             ntime,
           })),
+          // Refused by the pool: never counted, in no tree.
+          rejected: (await this.rejectedOf(key)).map(({ key: _k, ...r }) => r),
         },
         null,
         1

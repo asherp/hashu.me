@@ -100,10 +100,10 @@ function reducedMotion(): boolean {
 
 /**
  * A redemption's progress as bits moving from what's owed (left) to
- * what's delivered (right). With `progressUrl`, it listens to the mine's
- * share stream and sends each share across the moment it arrives. It is
- * also fed the mint's numbers as they're polled, and spreads any increase
- * the stream didn't bring over `spreadMs` (the poll interval).
+ * what's delivered (right). With `progressUrl`, it listens for the mine's
+ * real shares (streamed, or replayed from polling) and sends each across
+ * as it arrives. The polled numbers set where it starts, and are jumped
+ * to when no shares come: nothing is made up.
  */
 export default defineComponent({
   name: "ShareTransferBar",
@@ -112,7 +112,6 @@ export default defineComponent({
     amountTih: { type: Number, required: true },
     filledTih: { type: Number, default: 0 },
     paused: { type: Boolean, default: false },
-    spreadMs: { type: Number, default: 5000 },
     labels: { type: Boolean, default: false },
     height: { type: Number, default: 18 },
     /** The redemption's progress URL: listen to its share stream. */
@@ -182,22 +181,24 @@ export default defineComponent({
           )
         : null;
     },
-    /** A share from the stream: it leaves now. */
+    /** A real share: it leaves now. One without the delivered total
+     * after it can't be sized: take the polled number instead. */
     arrived(s: ArrivedShare) {
       const now = performance.now();
-      this.model.arrive(this.amountTih, s.filledTih, now, !reducedMotion());
+      if (s.filledTih === null) {
+        this.model.update(this.amountTih, this.filledTih);
+      } else {
+        this.model.arrive(this.amountTih, s.filledTih, now, !reducedMotion());
+      }
       this.draw(now);
     },
     sync() {
-      const now = performance.now();
-      this.model.update(
-        this.amountTih,
-        this.filledTih,
-        now,
-        this.spreadMs,
-        !reducedMotion()
-      );
-      this.draw(now);
+      const driven =
+        !!this.progressUrl &&
+        !reducedMotion() &&
+        useRedemptionSharesStore().driven[this.progressUrl] === true;
+      this.model.update(this.amountTih, this.filledTih, driven);
+      this.draw(performance.now());
     },
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {

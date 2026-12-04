@@ -209,7 +209,6 @@
             :amount-tih="progress.amount_tih"
             :filled-tih="progress.filled_tih"
             :paused="paused"
-            :spread-ms="POLL_MS"
             :progress-url="settled ? '' : progressUrl"
             labels
           />
@@ -507,7 +506,7 @@ export default defineComponent({
     ShareTransferBar,
   },
   setup() {
-    return { PauseIcon, PlayIcon, POLL_MS };
+    return { PauseIcon, PlayIcon };
   },
   mixins: [windowMixin],
   data() {

@@ -7,6 +7,8 @@
  * - `shares`: a page of what the mine already holds from `from` on (the
  *   HTTP shares page, plus `filled_tih`, `amount_tih` and `state`);
  * - `share`: one share just credited, with the delivered total after it;
+ * - `rejected_shares` / `rejected`: shares the pool refused (a page, or
+ *   one just now), with the pool's reason;
  * - `end`: the redemption finished and every share was sent.
  *
  * {@link ShareStream} keeps one socket open, reconnecting with backoff
@@ -14,8 +16,12 @@
  * socket (an older mine) is given up on, so the wallet keeps polling.
  */
 import {
+  parseRejectedPage,
+  parseRejectedShare,
   parseSharesPage,
   type MinedShare,
+  type RejectedPage,
+  type RejectedShare,
   type SharesPage,
 } from "./share-proofs";
 
@@ -32,15 +38,24 @@ export type StreamShare = MinedShare & {
   filled_tih: number;
 };
 
+export type StreamRejectedPage = RejectedPage & { type: "rejected_shares" };
+export type StreamRejected = RejectedShare & { type: "rejected" };
+
 export type StreamEnd = {
   type: "end";
   leaf_count: number;
   root: string | null;
+  rejected_count: number | null;
   filled_tih: number | null;
   state: string | null;
 };
 
-export type StreamMessage = StreamPage | StreamShare | StreamEnd;
+export type StreamMessage =
+  | StreamPage
+  | StreamShare
+  | StreamRejectedPage
+  | StreamRejected
+  | StreamEnd;
 
 export type StreamStatus =
   /** Opening (or reopening) the socket. */
@@ -61,9 +76,13 @@ export const RETRY_MIN_MS = 1000;
 export const RETRY_MAX_MS = 30000;
 
 /** The stream's URL next to a redemption's progress URL. */
-export function shareStreamUrl(progressUrl: string, from: number): string {
+export function shareStreamUrl(
+  progressUrl: string,
+  from: number,
+  rejectedFrom = 0
+): string {
   const base = progressUrl.replace(/\/+$/, "").replace(/^http/i, "ws");
-  return `${base}/shares/ws?from=${from}`;
+  return `${base}/shares/ws?from=${from}&rejected_from=${rejectedFrom}`;
 }
 
 const num = (x: unknown): x is number =>
@@ -117,9 +136,18 @@ export function parseStreamMessage(text: unknown): StreamMessage | null {
         type: "end",
         leaf_count: v.leaf_count,
         root: typeof v.root === "string" ? v.root.toLowerCase() : null,
+        rejected_count: orNull(whole(v.rejected_count), v.rejected_count),
         filled_tih: orNull(num(v.filled_tih), v.filled_tih),
         state: orNull(typeof v.state === "string", v.state),
       };
+    case "rejected_shares": {
+      const p = parseRejectedPage(v);
+      return p ? { ...p, type: "rejected_shares" } : null;
+    }
+    case "rejected": {
+      const r = parseRejectedShare(v);
+      return r ? { ...r, type: "rejected" } : null;
+    }
     default:
       return null;
   }
@@ -138,6 +166,8 @@ export type ShareStreamOptions = {
   progressUrl: string;
   /** Where to start: the wallet's next missing seq, asked at each open. */
   from: () => number;
+  /** The same for rejected shares. */
+  rejectedFrom?: () => number;
   onMessage: (m: StreamMessage) => void;
   onStatus?: (s: StreamStatus) => void;
   open?: (url: string) => SocketLike;
@@ -192,7 +222,11 @@ export class ShareStream {
   private connect(): void {
     this.timer = null;
     this.set("connecting");
-    const url = shareStreamUrl(this.opts.progressUrl, this.opts.from());
+    const url = shareStreamUrl(
+      this.opts.progressUrl,
+      this.opts.from(),
+      this.opts.rejectedFrom?.() ?? 0
+    );
     let s: SocketLike;
     try {
       s = (this.opts.open ?? ((u: string) => new WebSocket(u)))(url);

@@ -73,59 +73,9 @@ describe("ShareTransferBar", () => {
     expect(w.find("svg").attributes("style")).toContain("height: 14px");
   });
 
-  it("animates shares to the new number, then stops", async () => {
-    const frames = manualFrames();
-    vi.spyOn(performance, "now").mockReturnValue(0);
-    const w = await mountBar({ amountTih: 4096, filledTih: 0, spreadMs: 1000 });
-    expect(frames.queue).toHaveLength(0);
-    await w.setProps({ filledTih: 2048 });
-    expect(frames.queue).toHaveLength(1);
-    frames.run(10);
-    await settle();
-    expect(count(w, "share-flight-bit")).toBeGreaterThan(0);
-    for (let t = 50; t <= 1000 + FLIGHT_MS + 100; t += 50) frames.run(t);
-    await settle();
-    expect(frames.queue).toHaveLength(0);
-    expect(count(w, "share-flight-bit")).toBe(0);
-    expect(w.vm.model.right).toBe(2048);
-    // 2048 = 1 followed by 11 zeros.
-    expect(count(w, "share-right-bit")).toBe(12);
-  });
-
-  it("jumps straight to the number when motion is reduced", async () => {
-    const frames = manualFrames();
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const w = await mountBar({ amountTih: 4096, filledTih: 0 });
-    await w.setProps({ filledTih: 2048 });
-    expect(frames.queue).toHaveLength(0);
-    expect(w.vm.model.right).toBe(2048);
-  });
-
-  it("animates when the motion setting can't be read", async () => {
-    const frames = manualFrames();
-    vi.stubGlobal("matchMedia", () => {
-      throw new Error("no matchMedia");
-    });
-    const w = await mountBar({ amountTih: 4096, filledTih: 0 });
-    await w.setProps({ filledTih: 100 });
-    expect(frames.queue).toHaveLength(1);
-  });
-
-  it("resets on a new amount and stops its frames when closed", async () => {
-    const frames = manualFrames();
-    const w = await mountBar({ amountTih: 4096, filledTih: 0 });
-    await w.setProps({ filledTih: 1000 });
-    await w.setProps({ amountTih: 8192 });
-    expect(w.vm.model.left).toBe(7192);
-    await w.setProps({ filledTih: 3000 });
-    w.unmount();
-    wrapper = null;
-    expect(frames.cancel).toHaveBeenCalled();
-  });
-
-  it("sends each streamed share across as it arrives", async () => {
-    const frames = manualFrames();
-    vi.spyOn(performance, "now").mockReturnValue(100);
+  /** Stubs the store's watch; returns a way to send shares and what was
+   * let go. */
+  async function shares() {
     const { useRedemptionSharesStore } = await import(
       "src/stores/redemptionShares"
     );
@@ -136,20 +86,102 @@ describe("ShareTransferBar", () => {
       listeners[url] = l;
       return () => stops.push(url);
     });
+    const send = (url: string, filledTih: number | null) =>
+      listeners[url]({ seq: 0, filledTih, workTih: 1, atMs: 0, live: true });
+    return { store, listeners, stops, send };
+  }
+
+  it("never animates a polled number: it jumps", async () => {
+    const frames = manualFrames();
+    const w = await mountBar({ amountTih: 4096, filledTih: 0 });
+    await w.setProps({ filledTih: 2048 });
+    expect(frames.queue).toHaveLength(0);
+    expect(w.vm.model.right).toBe(2048);
+    expect(count(w, "share-flight-bit")).toBe(0);
+  });
+
+  it("sends each real share across as it arrives, then stops", async () => {
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { store, stops, send } = await shares();
     const w = await mountBar({
       amountTih: 4096,
       filledTih: 0,
       progressUrl: "https://m/r/a",
     });
     expect(store.watch).toHaveBeenCalledTimes(1);
-    listeners["https://m/r/a"]({ seq: 0, filledTih: 512, atMs: 100 });
+    send("https://m/r/a", 512);
     expect(frames.queue).toHaveLength(1);
     expect(w.vm.model.flights.map((f: any) => f.value)).toEqual([512]);
-    // A new redemption: the old stream is let go.
+    frames.run(110);
+    await settle();
+    expect(count(w, "share-flight-bit")).toBeGreaterThan(0);
+    for (let t = 150; t <= 100 + FLIGHT_MS + 100; t += 50) frames.run(t);
+    await settle();
+    expect(frames.queue).toHaveLength(0);
+    expect(w.vm.model.right).toBe(512);
+
+    // Shares drive it: a poll doesn't move it, until the total changes.
+    store.driven["https://m/r/a"] = true;
+    await w.setProps({ filledTih: 900 });
+    expect(w.vm.model.right).toBe(512);
+    await w.setProps({ amountTih: 8192 });
+    expect(w.vm.model.right).toBe(900);
+    // A share the mine couldn't size: take the polled number.
+    await w.setProps({ filledTih: 1000 });
+    send("https://m/r/a", null);
+    expect(w.vm.model.right).toBe(1000);
+    delete store.driven["https://m/r/a"];
+
+    // A new redemption: the old watch is let go.
     await w.setProps({ progressUrl: "https://m/r/b" });
     expect(stops).toEqual(["https://m/r/a"]);
     await w.setProps({ progressUrl: "" });
     expect(stops).toEqual(["https://m/r/a", "https://m/r/b"]);
     expect(store.watch).toHaveBeenCalledTimes(2);
+  });
+
+  it("jumps straight to a share's number when motion is reduced", async () => {
+    const frames = manualFrames();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const { send } = await shares();
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/c",
+    });
+    send("https://m/r/c", 2048);
+    expect(frames.queue).toHaveLength(0);
+    expect(w.vm.model.right).toBe(2048);
+  });
+
+  it("animates when the motion setting can't be read", async () => {
+    const frames = manualFrames();
+    vi.stubGlobal("matchMedia", () => {
+      throw new Error("no matchMedia");
+    });
+    const { send } = await shares();
+    await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/d",
+    });
+    send("https://m/r/d", 100);
+    expect(frames.queue).toHaveLength(1);
+  });
+
+  it("stops its frames and its watch when closed", async () => {
+    const frames = manualFrames();
+    const { send, stops } = await shares();
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/e",
+    });
+    send("https://m/r/e", 1000);
+    w.unmount();
+    wrapper = null;
+    expect(frames.cancel).toHaveBeenCalled();
+    expect(stops).toEqual(["https://m/r/e"]);
   });
 });

@@ -22,9 +22,11 @@ describe("share stream messages", () => {
   it("builds the socket URL next to the progress URL", () => {
     expect(
       shareStreamUrl("https://m.example/checkout/api/redemption/ab/", 7)
-    ).toBe("wss://m.example/checkout/api/redemption/ab/shares/ws?from=7");
+    ).toBe(
+      "wss://m.example/checkout/api/redemption/ab/shares/ws?from=7&rejected_from=0"
+    );
     expect(shareStreamUrl("http://localhost:8085/x", 0)).toBe(
-      "ws://localhost:8085/x/shares/ws?from=0"
+      "ws://localhost:8085/x/shares/ws?from=0&rejected_from=0"
     );
   });
 
@@ -92,6 +94,7 @@ describe("share stream messages", () => {
           type: "end",
           leaf_count: 5,
           root: "CD",
+          rejected_count: 2,
           filled_tih: 8,
           state: "completed",
         })
@@ -100,6 +103,7 @@ describe("share stream messages", () => {
       type: "end",
       leaf_count: 5,
       root: "cd",
+      rejected_count: 2,
       filled_tih: 8,
       state: "completed",
     });
@@ -111,10 +115,63 @@ describe("share stream messages", () => {
       type: "end",
       leaf_count: 0,
       root: null,
+      rejected_count: null,
       filled_tih: null,
       state: null,
     });
     expect(parseStreamMessage(JSON.stringify({ type: "end" }))).toBeNull();
+
+    // Rejected shares: a page, and one at a time.
+    const rej = {
+      seq: 2,
+      header: HDR.toUpperCase().replace(/0/g, "A"),
+      target_bits: 1,
+      ntime: 3,
+      at_ms: 44,
+      reason: "stale",
+    };
+    expect(
+      parseStreamMessage(
+        JSON.stringify({
+          type: "rejected_shares",
+          from: 2,
+          count: 3,
+          shares: [rej],
+        })
+      )
+    ).toEqual({
+      type: "rejected_shares",
+      from: 2,
+      next: 3,
+      count: 3,
+      more: false,
+      shares: [{ ...rej, header: "aa".repeat(80) }],
+    });
+    expect(
+      parseStreamMessage(
+        JSON.stringify({
+          type: "rejected",
+          ...rej,
+          header: null,
+          reason: 5,
+          at_ms: "x",
+        })
+      )
+    ).toEqual({
+      type: "rejected",
+      ...rej,
+      header: null,
+      reason: null,
+      at_ms: 0,
+    });
+    for (const bad of [
+      { type: "rejected", seq: -1 },
+      { type: "rejected_shares", from: 0, count: 1, shares: [{ seq: "x" }] },
+      { type: "rejected_shares", from: 0, shares: [] },
+      { type: "rejected_shares", shares: "x" },
+    ]) {
+      expect(parseStreamMessage(JSON.stringify(bad))).toBeNull();
+    }
 
     expect(parseStreamMessage("not json")).toBeNull();
     expect(parseStreamMessage(new ArrayBuffer(2))).toBeNull();
@@ -141,7 +198,9 @@ describe("ShareStream", () => {
     const { s, messages, statuses } = stream(() => 3);
     s.start();
     const sock = FakeSocket.all[0];
-    expect(sock.url).toBe("wss://m.example/r/ab/shares/ws?from=3");
+    expect(sock.url).toBe(
+      "wss://m.example/r/ab/shares/ws?from=3&rejected_from=0"
+    );
     sock.open();
     expect(s.status).toBe("live");
     sock.send({
@@ -174,7 +233,7 @@ describe("ShareStream", () => {
     vi.advanceTimersByTime(RETRY_MIN_MS - 1);
     expect(FakeSocket.all).toHaveLength(1);
     vi.advanceTimersByTime(1);
-    expect(FakeSocket.all[1].url).toMatch(/from=5$/);
+    expect(FakeSocket.all[1].url).toMatch(/from=5&rejected_from=0$/);
     // Fails again without opening: it has opened before, so keeps trying,
     // waiting longer each time, up to the cap.
     for (let i = 1; i < 8; i++) {
@@ -259,7 +318,7 @@ describe("ShareStream", () => {
     });
     s.start();
     s.close();
-    expect(made).toEqual(["ws://m/r/ab/shares/ws?from=0"]);
+    expect(made).toEqual(["ws://m/r/ab/shares/ws?from=0&rejected_from=0"]);
     vi.unstubAllGlobals();
   });
 });
