@@ -153,4 +153,47 @@ describe("ShareTransfer", () => {
     expect(m.frame(FLIGHT_MS * 2).flights[0].x).toBe(44);
     expect(m.frame(-5).flights[0].x).toBe(8);
   });
+
+  it("sends a streamed share the moment it arrives, sized by what it added", () => {
+    const m = new ShareTransfer();
+    // Before any report it jumps.
+    m.arrive(1024, 100, 0);
+    expect([m.left, m.right, m.flights.length]).toEqual([924, 100, 0]);
+    m.arrive(1024, 112.9, 2000);
+    expect(m.flights.map((f) => [f.value, f.bornMs])).toEqual([[12, 2000]]);
+    expect(m.lastGapMs).toBe(2000);
+    // A share under 1 TiH moves nothing yet; the next carries it.
+    m.arrive(1024, 112.95, 2400);
+    expect(m.flights).toHaveLength(1);
+    m.arrive(1024, 130, 5400);
+    expect(m.flights.map((f) => f.value)).toEqual([12, 18]);
+    expect(m.lastGapMs).toBe(3000);
+    conserved(m);
+    expect(run(m, 5400, 5400 + FLIGHT_MS)).toBe(false);
+    expect([m.left, m.right]).toEqual([894, 130]);
+  });
+
+  it("ignores a poll that lags the stream, but takes one ahead of it", () => {
+    const m = new ShareTransfer();
+    m.update(1024, 100, 0, 5000);
+    m.arrive(1024, 140, 100);
+    // An older poll answer: no jump back.
+    m.update(1024, 120, 200, 5000);
+    expect(m.flights).toHaveLength(1);
+    conserved(m);
+    // A poll ahead (a share the stream missed) is spread as before.
+    m.update(1024, 160, 300, 5000);
+    expect(m.pending).toBe(20);
+    run(m, 300, 6000);
+    expect([m.left, m.right]).toEqual([864, 160]);
+  });
+
+  it("jumps on a streamed share for a new total or with reduced motion", () => {
+    const m = new ShareTransfer();
+    m.update(1024, 100, 0, 5000);
+    m.arrive(2048, 300, 10);
+    expect([m.total, m.right, m.flights.length]).toEqual([2048, 300, 0]);
+    m.arrive(2048, 400, 20, false);
+    expect([m.right, m.flights.length]).toEqual([400, 0]);
+  });
 });

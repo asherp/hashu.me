@@ -122,4 +122,34 @@ describe("ShareTransferBar", () => {
     wrapper = null;
     expect(frames.cancel).toHaveBeenCalled();
   });
+
+  it("sends each streamed share across as it arrives", async () => {
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { useRedemptionSharesStore } = await import(
+      "src/stores/redemptionShares"
+    );
+    const store = useRedemptionSharesStore();
+    const listeners: Record<string, (s: any) => void> = {};
+    const stops: string[] = [];
+    vi.spyOn(store, "watch").mockImplementation((url: string, l?: any) => {
+      listeners[url] = l;
+      return () => stops.push(url);
+    });
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/a",
+    });
+    expect(store.watch).toHaveBeenCalledTimes(1);
+    listeners["https://m/r/a"]({ seq: 0, filledTih: 512, atMs: 100 });
+    expect(frames.queue).toHaveLength(1);
+    expect(w.vm.model.flights.map((f: any) => f.value)).toEqual([512]);
+    // A new redemption: the old stream is let go.
+    await w.setProps({ progressUrl: "https://m/r/b" });
+    expect(stops).toEqual(["https://m/r/a"]);
+    await w.setProps({ progressUrl: "" });
+    expect(stops).toEqual(["https://m/r/a", "https://m/r/b"]);
+    expect(store.watch).toHaveBeenCalledTimes(2);
+  });
 });

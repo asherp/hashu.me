@@ -210,6 +210,7 @@
             :filled-tih="progress.filled_tih"
             :paused="paused"
             :spread-ms="POLL_MS"
+            :progress-url="settled ? '' : progressUrl"
             labels
           />
           <div

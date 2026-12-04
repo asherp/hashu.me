@@ -82,6 +82,10 @@ import {
   ShareTransfer,
   type TransferFrame,
 } from "src/js/share-transfer";
+import {
+  useRedemptionSharesStore,
+  type ArrivedShare,
+} from "src/stores/redemptionShares";
 
 let nextId = 0;
 
@@ -96,8 +100,10 @@ function reducedMotion(): boolean {
 
 /**
  * A redemption's progress as bits moving from what's owed (left) to
- * what's delivered (right). Feed it the mint's numbers as they're polled;
- * it spreads each increase over `spreadMs` (the poll interval).
+ * what's delivered (right). With `progressUrl`, it listens to the mine's
+ * share stream and sends each share across the moment it arrives. It is
+ * also fed the mint's numbers as they're polled, and spreads any increase
+ * the stream didn't bring over `spreadMs` (the poll interval).
  */
 export default defineComponent({
   name: "ShareTransferBar",
@@ -109,6 +115,8 @@ export default defineComponent({
     spreadMs: { type: Number, default: 5000 },
     labels: { type: Boolean, default: false },
     height: { type: Number, default: 18 },
+    /** The redemption's progress URL: listen to its share stream. */
+    progressUrl: { type: String, default: "" },
   },
   data() {
     const model = new ShareTransfer();
@@ -119,6 +127,7 @@ export default defineComponent({
       frame: model.frame(0) as TransferFrame,
       clipId: `share-transfer-clip-${nextId++}`,
       raf: 0,
+      unwatch: null as null | (() => void),
     };
   },
   computed: {
@@ -150,15 +159,35 @@ export default defineComponent({
     filledTih() {
       this.sync();
     },
+    progressUrl() {
+      this.listen();
+    },
   },
   mounted() {
     this.sync();
+    this.listen();
   },
   beforeUnmount() {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    this.unwatch?.();
+    this.unwatch = null;
   },
   methods: {
+    listen() {
+      this.unwatch?.();
+      this.unwatch = this.progressUrl
+        ? useRedemptionSharesStore().watch(this.progressUrl, (s) =>
+            this.arrived(s)
+          )
+        : null;
+    },
+    /** A share from the stream: it leaves now. */
+    arrived(s: ArrivedShare) {
+      const now = performance.now();
+      this.model.arrive(this.amountTih, s.filledTih, now, !reducedMotion());
+      this.draw(now);
+    },
     sync() {
       const now = performance.now();
       this.model.update(

@@ -3,10 +3,15 @@
  * sits on the left; what it has delivered, in binary with its lowest bit
  * first, sits on the right; each share flies from one to the other.
  *
- * The mint reports delivered TiH every few seconds. Each increase is split
- * into share-sized pieces (random sizes, as real shares come) that leave
- * over the time until the next report, so the bar keeps moving between
- * polls and always ends on the mint's number.
+ * A mine that streams shares sends each one as it is mined: it leaves the
+ * moment it arrives ({@link ShareTransfer.arrive}), sized by how far it
+ * moved the delivered total, so the bar moves exactly when, and as much
+ * as, the rigs deliver.
+ *
+ * Without the stream, the mint reports delivered TiH every few seconds.
+ * Each increase is split into share-sized pieces (random sizes, as real
+ * shares come) that leave over the time until the next report, so the bar
+ * keeps moving between polls and always ends on the mint's number.
  */
 
 /** How long one share takes to cross, in ms. */
@@ -54,6 +59,11 @@ export class ShareTransfer {
   /** Delivered by the mint but not yet sent. */
   pending = 0;
   private known: number | null = null;
+  /** Fed by real shares: a poll that lags behind them is not a drop. */
+  private streamed = false;
+  /** When the last real share arrived, and the gap before it. */
+  lastArrivalMs: number | null = null;
+  lastGapMs: number | null = null;
   private windowStart = 0;
   private windowEnd = 0;
   private windowCount = 0;
@@ -88,6 +98,16 @@ export class ShareTransfer {
       Math.max(0, Math.floor(Number(filledTih) || 0))
     );
     if (
+      this.streamed &&
+      animate &&
+      total === this.total &&
+      this.known !== null &&
+      filled < this.known
+    ) {
+      // An older poll answer than the last streamed share.
+      return;
+    }
+    if (
       !animate ||
       this.known === null ||
       total !== this.total ||
@@ -113,6 +133,39 @@ export class ShareTransfer {
       1,
       Math.min(this.pending, Math.round((spreadMs / 1000) * SHARES_PER_S))
     );
+  }
+
+  /**
+   * A real share just arrived, taking the delivered total to `filledTih`.
+   * What it added leaves now, as one share. Before any report, or with
+   * `animate: false`, it jumps there instead.
+   */
+  arrive(
+    totalTih: number,
+    filledTih: number,
+    nowMs: number,
+    animate = true
+  ): void {
+    if (this.lastArrivalMs !== null) {
+      this.lastGapMs = Math.max(0, nowMs - this.lastArrivalMs);
+    }
+    this.lastArrivalMs = nowMs;
+    const total = Math.max(0, Math.floor(Number(totalTih) || 0));
+    const filled = Math.min(
+      total,
+      Math.max(0, Math.floor(Number(filledTih) || 0))
+    );
+    if (!animate || this.known === null || total !== this.total) {
+      this.update(totalTih, filledTih, nowMs, 0, false);
+      this.streamed = true;
+      return;
+    }
+    this.streamed = true;
+    if (filled <= this.known) return;
+    const value = filled - this.known;
+    this.known = filled;
+    this.pending += value;
+    this.launch(value, nowMs);
   }
 
   /** Sends the shares due by `nowMs` and lands the ones that arrived.
@@ -157,12 +210,17 @@ export class ShareTransfer {
         Math.max(1, Math.round(-Math.log(this.rand()) * mean))
       );
     }
+    this.windowSent++;
+    this.launch(value, nowMs);
+  }
+
+  /** One share of `value` leaves the remaining pile now. */
+  private launch(value: number, nowMs: number): void {
     const before = bits(this.left).length;
     const width = bits(value).length;
     const slots = slotsFor(this.total);
     this.left -= value;
     this.pending -= value;
-    this.windowSent++;
     this.flights.push({
       value,
       from: Math.max(0, before - width),
