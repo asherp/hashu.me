@@ -4,7 +4,7 @@
        reports and what this wallet sent there, by section. -->
   <div class="bg-dark text-white q-pa-md flex flex-center">
     <div class="pool-details-page-content">
-      <div v-if="account" class="pool-content-container q-px-md">
+      <div v-if="account || autoCard" class="pool-content-container q-px-md">
         <div class="pool-header-container q-mb-lg">
           <div class="pool-header q-pa-md">
             <q-avatar
@@ -12,7 +12,7 @@
               class="pool-avatar q-mb-sm"
               text-color="white"
             >
-              <RiglyIcon v-if="account.provider === 'rigly'" :size="32" />
+              <RiglyIcon v-if="provider === 'rigly'" :size="32" />
               <PickaxeIcon v-else :size="30" />
             </q-avatar>
             <div class="pool-name q-mb-xs" data-testid="pool-details-name">
@@ -42,6 +42,19 @@
             data-testid="pool-details-empty"
           >
             {{ $t("PoolAccounts.no_activity") }}
+          </div>
+          <div
+            v-else-if="autoCard"
+            class="pool-note q-mt-md text-grey-6"
+            data-testid="pool-details-auto-note"
+          >
+            {{
+              $t(
+                autoCard.setup
+                  ? "PoolAccounts.auto.note_setup"
+                  : "PoolAccounts.auto.note"
+              )
+            }}
           </div>
         </div>
 
@@ -127,7 +140,7 @@
                 <div class="detail-name">
                   {{
                     $t("PoolAccounts.details.worker_rate", {
-                      worker: account.worker,
+                      worker: account?.worker,
                     })
                   }}
                 </div>
@@ -164,7 +177,7 @@
               <div class="detail-value text-right">
                 {{ sats(stats.earnedSats) }}
                 <div class="text-caption text-grey-6 wrap">
-                  {{ $t(`PoolAccounts.earned_tooltip.${account.provider}`) }}
+                  {{ $t(`PoolAccounts.earned_tooltip.${provider}`) }}
                 </div>
               </div>
             </div>
@@ -313,7 +326,7 @@
             <div class="detail-value">{{ name }}</div>
           </div>
           <div
-            v-if="account.address"
+            v-if="address"
             class="detail-item q-mb-md"
             data-testid="pool-details-address"
           >
@@ -323,9 +336,9 @@
                 {{ $t("PoolAccounts.details.address") }}
               </div>
             </div>
-            <div class="detail-value">{{ shortAddress(account.address) }}</div>
+            <div class="detail-value">{{ shortAddress(address) }}</div>
           </div>
-          <div v-else class="detail-item q-mb-md">
+          <div v-else-if="accountName" class="detail-item q-mb-md">
             <div class="detail-label">
               <UserIcon :size="20" color="#9E9E9E" class="detail-icon" />
               <div class="detail-name">
@@ -333,10 +346,10 @@
               </div>
             </div>
             <div class="detail-value">
-              {{ stats?.username || $t("PoolAccounts.details.token_only") }}
+              {{ accountName }}
             </div>
           </div>
-          <div v-if="account.worker" class="detail-item q-mb-md">
+          <div v-if="account?.worker" class="detail-item q-mb-md">
             <div class="detail-label">
               <TagIcon :size="20" color="#9E9E9E" class="detail-icon" />
               <div class="detail-name">
@@ -344,6 +357,32 @@
               </div>
             </div>
             <div class="detail-value">{{ account.worker }}</div>
+          </div>
+          <div
+            v-if="autoCard"
+            class="detail-item q-mb-md"
+            data-testid="pool-details-workers"
+          >
+            <div class="detail-label">
+              <TagIcon :size="20" color="#9E9E9E" class="detail-icon" />
+              <div class="detail-name">
+                {{ $t("PoolAccounts.details.workers") }}
+              </div>
+            </div>
+            <div class="detail-value text-right">
+              <div v-for="w in autoCard.workers" :key="w" class="ellipsis">
+                {{ autoCard.owner ? workerLabel(w) : shortAddress(w) }}
+              </div>
+            </div>
+          </div>
+          <div v-if="autoCard" class="detail-item q-mb-md">
+            <div class="detail-label">
+              <ServerIcon :size="20" color="#9E9E9E" class="detail-icon" />
+              <div class="detail-name">
+                {{ $t("PoolAccounts.details.pool_url") }}
+              </div>
+            </div>
+            <div class="detail-value">{{ autoCard.poolUrl }}</div>
           </div>
           <div
             v-if="entry.fetchedAt"
@@ -376,6 +415,7 @@
         </div>
         <div class="action-buttons-section">
           <a
+            v-if="dashboardUrl"
             class="action-button cursor-pointer text-white"
             :href="dashboardUrl"
             target="_blank"
@@ -387,7 +427,32 @@
               {{ $t("PoolAccounts.open_pool", { pool: name }) }}
             </div>
           </a>
+          <template v-if="autoCard?.setup">
+            <div
+              class="action-button cursor-pointer"
+              data-testid="auto-pool-setup"
+              @click="configuring = !configuring"
+            >
+              <GaugeIcon :size="20" color="#9E9E9E" />
+              <div class="action-label">
+                {{ $t("PoolAccounts.auto.setup", { pool: name }) }}
+              </div>
+            </div>
+            <div
+              v-if="configuring"
+              class="q-mb-md"
+              data-testid="auto-pool-form"
+            >
+              <PoolAccountForm
+                :provider="autoCard.setup.provider"
+                :initial-address="autoCard.setup.address"
+                :initial-worker="autoCard.setup.worker"
+                @added="onAdded"
+              />
+            </div>
+          </template>
           <div
+            v-if="account"
             class="action-button cursor-pointer"
             data-testid="pool-account-refresh"
             @click="store.refresh(account.id, true)"
@@ -396,10 +461,10 @@
             <div class="action-label">{{ $t("PoolAccounts.refresh") }}</div>
           </div>
           <div
-            v-if="account.address"
+            v-if="address"
             class="action-button cursor-pointer"
             data-testid="pool-account-copy"
-            @click="copyText(account.address)"
+            @click="copyText(address)"
           >
             <CopyIcon :size="20" color="#9E9E9E" />
             <div class="action-label">
@@ -407,12 +472,22 @@
             </div>
           </div>
           <div
+            v-if="account"
             class="action-button delete-button cursor-pointer"
             data-testid="pool-account-remove"
             @click="remove"
           >
             <TrashIcon :size="20" color="#FF453A" />
             <div class="action-label">{{ $t("PoolAccounts.remove") }}</div>
+          </div>
+          <div
+            v-else
+            class="action-button delete-button cursor-pointer"
+            data-testid="auto-pool-hide"
+            @click="hide"
+          >
+            <EyeOffIcon :size="20" color="#FF453A" />
+            <div class="action-label">{{ $t("PoolAccounts.auto.hide") }}</div>
           </div>
         </div>
       </div>
@@ -434,6 +509,7 @@ import {
   Bitcoin as BitcoinIcon,
   Copy as CopyIcon,
   ExternalLink as ExternalLinkIcon,
+  EyeOff as EyeOffIcon,
   Gauge as GaugeIcon,
   Hash as HashIcon,
   Pickaxe as PickaxeIcon,
@@ -448,9 +524,14 @@ import {
   Wallet as WalletIcon,
 } from "lucide-vue-next";
 import {
+  type AutoPoolCard,
   type PoolAccount,
+  type PoolProvider,
   type PoolSent,
   type PoolStats,
+  autoCardWho,
+  autoKeyOf,
+  autoPoolCards,
   hasWorkerLabel,
   poolDashboardUrl,
   poolName,
@@ -472,6 +553,7 @@ import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 import { useWalletStore } from "src/stores/wallet";
 import RiglyIcon from "src/components/icons/RiglyIcon.vue";
+import PoolAccountForm from "src/components/PoolAccountForm.vue";
 
 /** Workers listed before "and N more". */
 const MAX_WORKERS = 20;
@@ -483,9 +565,11 @@ export default defineComponent({
     BitcoinIcon,
     CopyIcon,
     ExternalLinkIcon,
+    EyeOffIcon,
     GaugeIcon,
     HashIcon,
     PickaxeIcon,
+    PoolAccountForm,
     RefreshIcon,
     RiglyIcon,
     ServerIcon,
@@ -500,6 +584,9 @@ export default defineComponent({
   setup() {
     return { store: usePoolAccountsStore() };
   },
+  data() {
+    return { configuring: false };
+  },
   computed: {
     ...mapState(useSettingsStore, ["hashuUnit", "moneyUnit"]),
     ...mapState(useUiStore, ["hideBalance"]),
@@ -507,6 +594,40 @@ export default defineComponent({
     account(): PoolAccount | undefined {
       const id = String(this.$route.query.id ?? "");
       return this.store.accounts.find((a) => a.id === id);
+    },
+    /** Every row of what this wallet's redemptions sent, per pool worker. */
+    allSent(): PoolSent[] {
+      return tihSentByPool(
+        redemptionEntries((this.invoiceHistory as any[]) ?? [])
+      );
+    },
+    /** A card the wallet added by itself (?auto=<key>), when no account. */
+    autoCard(): AutoPoolCard | undefined {
+      const key = this.$route.query.auto;
+      if (this.account || !key) return undefined;
+      return autoPoolCards(
+        this.allSent,
+        this.store.accounts,
+        this.store.hiddenAuto
+      ).find((c) => c.key === key);
+    },
+    provider(): PoolProvider | null {
+      return this.account?.provider ?? this.autoCard?.provider ?? null;
+    },
+    /** The payout address, for pools read by address. */
+    address(): string {
+      if (this.account) return this.account.address ?? "";
+      const c = this.autoCard;
+      return c?.provider && c.provider !== "braiins" ? c.owner : "";
+    },
+    /** The account at the pool, for pools read by token. */
+    accountName(): string {
+      if (this.account) {
+        return (
+          this.stats?.username || this.$t("PoolAccounts.details.token_only")
+        );
+      }
+      return this.autoCard?.provider === "braiins" ? this.autoCard.owner : "";
     },
     entry(): {
       stats?: PoolStats;
@@ -520,22 +641,33 @@ export default defineComponent({
       return this.entry.stats;
     },
     name(): string {
+      if (this.autoCard) return this.autoCard.name;
       return this.account ? poolName(this.account.provider) : "";
     },
     who(): string {
+      if (this.autoCard) {
+        return autoCardWho(this.autoCard, (worker, n) =>
+          this.$t("PoolAccounts.auto.workers_more", { worker, n })
+        );
+      }
       if (this.account?.address) return shortAddress(this.account.address);
       return this.stats?.username || this.$t("PoolAccounts.token_account");
     },
     dashboardUrl(): string {
-      return this.account ? poolDashboardUrl(this.account) : "";
+      if (this.account) return poolDashboardUrl(this.account);
+      const setup = this.autoCard?.setup;
+      return setup ? poolDashboardUrl({ id: "", ...setup }) : "";
     },
     /** This wallet's redemptions to this account, per pool worker. */
     sentRows(): PoolSent[] {
+      const card = this.autoCard;
+      if (card) {
+        return this.allSent.filter(
+          (r) => r.tih > 0 && autoKeyOf(r).key === card.key
+        );
+      }
       if (!this.account) return [];
-      const all = tihSentByPool(
-        redemptionEntries((this.invoiceHistory as any[]) ?? [])
-      );
-      return sentToAccount(all, this.account, this.stats?.username);
+      return sentToAccount(this.allSent, this.account, this.stats?.username);
     },
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
@@ -618,6 +750,16 @@ export default defineComponent({
     },
     ago(ts: number): string {
       return formatDuration(Math.max(0, Date.now() / 1000 - ts));
+    },
+    /** The auto card became a full card: show that one. */
+    onAdded(a: PoolAccount) {
+      this.configuring = false;
+      this.$router.replace({ path: "/pooldetails", query: { id: a.id } });
+    },
+    hide() {
+      if (!this.autoCard) return;
+      this.store.hideAuto(this.autoCard.key);
+      this.$router.push("/");
     },
     remove() {
       if (!this.account) return;

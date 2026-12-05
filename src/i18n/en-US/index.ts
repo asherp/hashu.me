@@ -1136,11 +1136,12 @@ export default {
     auto: {
       sent_tooltip:
         "TiH your redemptions sent to this pool, from this wallet's own records.",
-      redemptions: "{n} redemption | {n} redemptions",
-      active: "Delivering",
       workers_more: "{worker} and {n} more",
       setup: "Show {pool} stats",
       hide: "Hide card",
+      note: "Added from this wallet's redemptions. This wallet can't read this pool's stats.",
+      note_setup:
+        "Added from this wallet's redemptions. The wallet asks the pool nothing until you turn on its stats.",
     },
     errors: {
       network:
@@ -1170,6 +1171,8 @@ export default {
       account: "Account",
       token_only: "Read-only token",
       worker: "Worker label",
+      workers: "Workers",
+      pool_url: "Pool URL",
       checked: "Last checked",
       copy_address: "Copy payout address",
       missing: "This pool card was removed.",
