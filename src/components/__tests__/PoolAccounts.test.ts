@@ -105,6 +105,7 @@ beforeEach(() => {
   wallet.invoiceHistory = [];
   const store = usePoolAccountsStore();
   store.accounts = [];
+  store.hiddenAuto = [];
   store.byId = {};
   useUiStore().hideBalance = false;
   vi.stubGlobal("fetch", oceanFetch());
@@ -448,5 +449,112 @@ describe("pool card form", () => {
       token: "tok-123456",
       worker: "hashu",
     });
+  });
+});
+
+describe("auto pool cards", () => {
+  const CK = "stratum+tcp://solo.ckpool.org:3333";
+  const other = (quote: string, poolUrl: string, worker: string) => ({
+    quote,
+    type: "hashrate",
+    request: JSON.stringify({
+      amount_tih: 2048,
+      pool_url: poolUrl,
+      worker_name: worker,
+    }),
+    amount: -1500,
+    status: "paid",
+    date: "2026-12-02 10:00:00",
+  });
+
+  it("adds a card for each pool the wallet mined to, calling no pool", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {}),
+      other("q2", CK, `${ADDR}.solo`),
+      other("q3", CK, `${ADDR}.solo2`),
+    ];
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(4);
+    const cards = wrapper.findAll('[data-testid="auto-pool-card"]');
+    expect(cards.map((c) => c.attributes("data-key"))).toEqual([
+      "host:solo.ckpool.org",
+      `ocean:${ADDR}`,
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+    const ck = cards[0];
+    expect(ck.find('[data-testid="auto-pool-name"]').text()).toBe(
+      "solo.ckpool.org"
+    );
+    expect(ck.find('[data-testid="auto-pool-who"]').text()).toContain(
+      "and 1 more"
+    );
+    expect(ck.find('[data-testid="auto-pool-sent"]').text()).toContain("3,000");
+    expect(ck.find('[data-testid="auto-pool-redemptions"]').text()).toBe(
+      "2 redemptions"
+    );
+    expect(ck.find('[data-testid="auto-pool-setup"]').exists()).toBe(false);
+    const ocean = cards[1];
+    expect(ocean.find('[data-testid="auto-pool-name"]').text()).toBe("OCEAN");
+    expect(ocean.find('[data-testid="auto-pool-who"]').text()).toBe(
+      `${ADDR.slice(0, 8)}…${ADDR.slice(-6)}`
+    );
+    const vm: any = wrapper.findAllComponents({ name: "AutoPoolCard" })[1].vm;
+    expect(vm.dashboardUrl).toContain(`ocean.xyz/stats/${ADDR}`);
+    expect(
+      (wrapper.findAllComponents({ name: "AutoPoolCard" })[0].vm as any)
+        .dashboardUrl
+    ).toBe("");
+  });
+
+  it("sets an auto card up as a full pool card, prefilled", async () => {
+    wallet.invoiceHistory = [redemption("q1", {})];
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(2);
+    // an icon beside the dots, no label
+    const setup = wrapper.find('[data-testid="auto-pool-setup"]');
+    expect(setup.text()).not.toContain("Show");
+    expect(setup.attributes("aria-label")).toBe("Show OCEAN stats");
+    await setup.trigger("click");
+    await settle(2);
+    const form = wrapper.findComponent({ name: "PoolAccountForm" });
+    expect((form.vm as any).address).toBe(ADDR);
+    expect((form.vm as any).worker).toBe("hashu");
+    await wrapper.find('[data-testid="auto-pool-cancel"]').trigger("click");
+    await settle(1);
+    expect(wrapper.find('[data-testid="auto-pool-form"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="auto-pool-setup"]').trigger("click");
+    await settle(2);
+    await wrapper.find('[data-testid="pool-account-add"]').trigger("click");
+    await settle(6);
+    const store = usePoolAccountsStore();
+    expect(store.accounts).toHaveLength(1);
+    expect(store.accounts[0]).toMatchObject({
+      provider: "ocean",
+      address: ADDR,
+      worker: "hashu",
+    });
+    // the full card took over: no auto card left for OCEAN
+    expect(wrapper.find('[data-testid="auto-pool-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="pool-account-card"]').exists()).toBe(
+      true
+    );
+  });
+
+  it("hides an auto card for good", async () => {
+    wallet.invoiceHistory = [redemption("q1", { status: "pending" })];
+    wallet.invoiceHistory[0].poolTih = [
+      { pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 10 },
+    ];
+    wrapper = await mountApp(PoolAccountsSection);
+    await settle(2);
+    expect(wrapper.find('[data-testid="auto-pool-active"]').exists()).toBe(
+      true
+    );
+    const store = usePoolAccountsStore();
+    store.hideAuto(`ocean:${ADDR}`);
+    store.hideAuto(`ocean:${ADDR}`);
+    expect(store.hiddenAuto).toEqual([`ocean:${ADDR}`]);
+    await settle(2);
+    expect(wrapper.find('[data-testid="auto-pool-card"]').exists()).toBe(false);
   });
 });

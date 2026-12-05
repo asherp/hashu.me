@@ -88,6 +88,10 @@ export default defineComponent({
   name: "PoolAccountForm",
   props: {
     provider: { type: String as PropType<PoolProvider>, required: true },
+    /** Prefill from an auto pool card: the address and worker label the
+     * wallet's redemptions mined to. */
+    initialAddress: { type: String, default: "" },
+    initialWorker: { type: String, default: "" },
   },
   emits: ["added"],
   data() {
@@ -120,8 +124,14 @@ export default defineComponent({
     },
   },
   methods: {
-    /** The redemption pool in Settings, when it is this pool. */
+    /** The auto card's pool, else the redemption pool in Settings when
+     * it is this pool. */
     prefill() {
+      if (this.initialAddress) {
+        this.address = this.initialAddress;
+        if (this.initialWorker) this.worker = this.initialWorker;
+        return;
+      }
       const s = accountFromPoolSetting(this.hashuPoolId, this.hashuWorkerName);
       if (s && s.provider === this.provider) {
         this.address = s.address;

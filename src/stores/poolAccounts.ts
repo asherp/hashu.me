@@ -31,6 +31,8 @@ function newId(): string {
 export const usePoolAccountsStore = defineStore("poolAccounts", {
   state: () => ({
     accounts: useLocalStorage<PoolAccount[]>("hashu.poolAccounts", []),
+    /** Keys of auto pool cards the user hid (see autoPoolCards). */
+    hiddenAuto: useLocalStorage<string[]>("hashu.poolAccountsHidden", []),
     byId: {} as Record<string, Entry>,
   }),
   actions: {
@@ -55,6 +57,12 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       if (dup) return "duplicate";
       this.accounts = [...this.accounts, account];
       return account;
+    },
+    /** Hides an auto pool card; it stays hidden. */
+    hideAuto(key: string) {
+      if (!this.hiddenAuto.includes(key)) {
+        this.hiddenAuto = [...this.hiddenAuto, key];
+      }
     },
     remove(id: string) {
       this.accounts = this.accounts.filter((a) => a.id !== id);

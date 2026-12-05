@@ -18,6 +18,7 @@
  */
 
 import {
+  POOL_PRESETS,
   RIGLY_BLOCK_PARTY_ID,
   RIGLY_BLOCK_PARTY_PREFIX,
   isBtcAddress,
@@ -650,4 +651,127 @@ export function sentToAccount(
     if (needsAddress(a.provider)) return address === a.address;
     return !username || address.toLowerCase() === username.toLowerCase();
   });
+}
+
+/**
+ * A pool card the wallet adds by itself, for a pool its redemptions sent
+ * hashes to that no card the user added covers yet. It shows only the
+ * wallet's own records (pool, worker, TiH sent) and calls no pool.
+ */
+export type AutoPoolCard = {
+  /** Stable key, used to hide the card: provider and payout address
+   * when the pool is read by address, else the pool host. */
+  key: string;
+  host: string;
+  poolUrl: string;
+  /** The pool's display name: a known pool's, else its host. */
+  name: string;
+  /** A pool this wallet can read stats from, when it is one. */
+  provider: PoolProvider | null;
+  /** Payout address (address pools) or account name (Braiins), else "". */
+  owner: string;
+  /** Worker names the redemptions mined as, most TiH first. */
+  workers: string[];
+  tih: number;
+  redemptions: number;
+  /** Some of it is still being delivered. */
+  active: boolean;
+  /** A full card for this pool, prefilled, when the wallet can read the
+   * pool's own stats without a secret. Adding it is the user's choice. */
+  setup: Omit<PoolAccount, "id"> | null;
+};
+
+/** The display name of a pool host: the pool picker's name without its
+ * "(solo, lottery)" note, else the host. */
+export function poolNameForHost(host: string): string {
+  const preset = POOL_PRESETS.find((p) => poolHost(p.url) === host);
+  return preset ? preset.name.replace(/\s*\(.*\)$/, "") : host;
+}
+
+/** Which auto card a row of tihSentByPool belongs to. */
+function autoKeyOf(r: PoolSent): {
+  key: string;
+  provider: PoolProvider | null;
+  owner: string;
+} {
+  const host = poolHost(r.poolUrl) || r.host;
+  const { address, label } = splitWorkerName(r.workerName);
+  if (
+    host === RIGLY_POOL_HOST &&
+    address === RIGLY_BLOCK_PARTY_PREFIX &&
+    isBtcAddress(label)
+  ) {
+    return { key: `rigly:${label}`, provider: "rigly", owner: label };
+  }
+  const provider = providerForPoolUrl(r.poolUrl);
+  if (provider && needsAddress(provider) && isBtcAddress(address)) {
+    return { key: `${provider}:${address}`, provider, owner: address };
+  }
+  return {
+    key: `host:${host}`,
+    provider,
+    owner: provider === "braiins" ? address : "",
+  };
+}
+
+/**
+ * Auto pool cards: what the wallet's redemptions sent, grouped by pool
+ * (and payout address, for pools read by address), leaving out what a
+ * card the user added already shows and the cards they hid. Largest first.
+ */
+export function autoPoolCards(
+  rows: PoolSent[],
+  accounts: PoolAccount[],
+  hidden: string[] = []
+): AutoPoolCard[] {
+  const claimed = new Set<PoolSent>();
+  for (const a of accounts ?? []) {
+    for (const r of sentToAccount(rows, a)) claimed.add(r);
+  }
+  const hide = new Set(hidden ?? []);
+  const byKey = new Map<string, AutoPoolCard>();
+  const workerTih = new Map<string, Map<string, number>>();
+  for (const r of rows ?? []) {
+    if (claimed.has(r) || r.tih <= 0) continue;
+    const { key, provider, owner } = autoKeyOf(r);
+    if (hide.has(key)) continue;
+    const host = poolHost(r.poolUrl) || r.host;
+    const card = byKey.get(key) ?? {
+      key,
+      host,
+      poolUrl: r.poolUrl,
+      name: provider ? poolName(provider) : poolNameForHost(host),
+      provider,
+      owner,
+      workers: [],
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      setup: null,
+    };
+    card.tih += r.tih;
+    card.redemptions += r.redemptions;
+    card.active = card.active || r.active;
+    byKey.set(key, card);
+    const w = workerTih.get(key) ?? new Map<string, number>();
+    w.set(r.workerName, (w.get(r.workerName) ?? 0) + r.tih);
+    workerTih.set(key, w);
+  }
+  const cards = [...byKey.values()];
+  for (const c of cards) {
+    const w = workerTih.get(c.key) as Map<string, number>;
+    c.workers = [...w.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name);
+    if (c.provider && needsAddress(c.provider) && c.owner) {
+      c.setup = {
+        provider: c.provider,
+        address: c.owner,
+        ...(hasWorkerLabel(c.provider)
+          ? { worker: splitWorkerName(c.workers[0]).label }
+          : {}),
+      };
+    }
+  }
+  return cards.sort((a, b) => b.tih - a.tih);
 }
