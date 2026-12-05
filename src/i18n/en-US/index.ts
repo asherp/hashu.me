@@ -1133,7 +1133,6 @@ export default {
     last_share: "{ago} ago",
     more_workers: "and {n} more",
     auto: {
-      note: "Added because your redemptions mined here. Shows only this wallet's own records.",
       sent_tooltip:
         "TiH your redemptions sent to this pool, from this wallet's own records.",
       redemptions: "{n} redemption | {n} redemptions",

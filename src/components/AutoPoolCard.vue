@@ -95,12 +95,6 @@
           </span>
         </div>
       </div>
-      <div
-        class="text-caption text-grey-6 q-mt-xs"
-        data-testid="auto-pool-note"
-      >
-        {{ $t("PoolAccounts.auto.note") }}
-      </div>
       <template v-if="card.setup">
         <q-btn
           v-if="!configuring"
