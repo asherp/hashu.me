@@ -689,7 +689,7 @@ export function poolNameForHost(host: string): string {
 }
 
 /** Which auto card a row of tihSentByPool belongs to. */
-function autoKeyOf(r: PoolSent): {
+export function autoKeyOf(r: PoolSent): {
   key: string;
   provider: PoolProvider | null;
   owner: string;
@@ -774,4 +774,16 @@ export function autoPoolCards(
     }
   }
   return cards.sort((a, b) => b.tih - a.tih);
+}
+
+/** An auto card's account line: the payout address or account, else its
+ * first worker (and how many more), else the pool host. */
+export function autoCardWho(
+  card: AutoPoolCard,
+  more: (worker: string, n: number) => string
+): string {
+  if (card.owner) return shortAddress(card.owner);
+  const base = shortAddress(card.workers[0] || card.host);
+  const n = card.workers.length - 1;
+  return n > 0 ? more(base, n) : base;
 }

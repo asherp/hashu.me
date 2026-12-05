@@ -88,6 +88,13 @@ const walletRoutes = [
     ],
   },
   {
+    path: "/pooldetails",
+    component: () => import("layouts/FullscreenLayout.vue"),
+    children: [
+      { path: "", component: () => import("src/pages/PoolDetailsPage.vue") },
+    ],
+  },
+  {
     path: "/discoverMints",
     component: () => import("layouts/FullscreenLayout.vue"),
     children: [

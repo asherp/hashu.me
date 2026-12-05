@@ -1093,6 +1093,7 @@ export default {
   },
   PoolAccounts: {
     menu: "Pool card options",
+    open_details: "Pool card details",
     open: "Open at the pool",
     refresh: "Refresh now",
     remove: "Remove card",
@@ -1135,8 +1136,6 @@ export default {
     auto: {
       sent_tooltip:
         "TiH your redemptions sent to this pool, from this wallet's own records.",
-      redemptions: "{n} redemption | {n} redemptions",
-      active: "Delivering",
       workers_more: "{worker} and {n} more",
       setup: "Show {pool} stats",
       hide: "Hide card",
@@ -1148,9 +1147,33 @@ export default {
       http: "The pool answered with an error.",
       format: "The pool answered in a format this wallet doesn't read.",
       blocked:
-        "Braiins doesn't let browser wallets read its stats, so they can't show here. Sent below is from this wallet's own records.",
+        "Braiins doesn't let browser wallets read its stats, so they can't show here. Sent is from this wallet's own records.",
     },
     open_pool: "Open {pool}",
+    details: {
+      sent_title: "Sent from this wallet",
+      stats_title: "What the pool reports",
+      account_title: "Account",
+      redemptions: "{n} redemption | {n} redemptions",
+      delivering: "still delivering",
+      hashrate: "Hashrate",
+      worker_rate: "Worker {worker}",
+      earned: "Earned",
+      party: "Party",
+      party_value: "{rate} · {n} miners",
+      party_share: "Your share",
+      last_share: "Last share",
+      pool: "Pool",
+      address: "Payout address",
+      account: "Account",
+      token_only: "Read-only token",
+      worker: "Worker label",
+      workers: "Workers",
+      pool_url: "Pool URL",
+      checked: "Last checked",
+      copy_address: "Copy payout address",
+      missing: "This pool card was removed.",
+    },
     form: {
       description:
         "Watch a mining pool to see your redeemed hashrate arrive there.",
