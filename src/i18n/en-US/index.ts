@@ -1139,9 +1139,6 @@ export default {
       workers_more: "{worker} and {n} more",
       setup: "Show {pool} stats",
       hide: "Hide card",
-      note: "Added from this wallet's redemptions. This wallet can't read this pool's stats.",
-      note_setup:
-        "Added from this wallet's redemptions. The wallet asks the pool nothing until you turn on its stats.",
     },
     errors: {
       network:

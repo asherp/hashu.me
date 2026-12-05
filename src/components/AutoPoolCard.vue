@@ -9,7 +9,23 @@
     data-testid="auto-pool-card"
     :data-key="card.key"
   >
-    <div class="more-vert-icon">
+    <div class="more-vert-icon row no-wrap">
+      <!-- Pools the wallet can read: opens the stats setup -->
+      <q-btn
+        v-if="card.setup"
+        flat
+        round
+        icon="query_stats"
+        color="white"
+        class="more-vert-btn"
+        data-testid="auto-pool-setup"
+        :aria-label="$t('PoolAccounts.auto.setup', { pool: card.name })"
+        @click="openDetails(true)"
+      >
+        <q-tooltip>{{
+          $t("PoolAccounts.auto.setup", { pool: card.name })
+        }}</q-tooltip>
+      </q-btn>
       <q-btn
         flat
         round
@@ -18,11 +34,14 @@
         class="more-vert-btn"
         data-testid="auto-pool-menu"
         :aria-label="$t('PoolAccounts.open_details')"
-        @click="openDetails"
+        @click="openDetails(false)"
       />
     </div>
 
-    <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
+    <div
+      class="row items-center no-wrap q-pa-md"
+      :style="{ paddingRight: card.setup ? '96px' : '48px' }"
+    >
       <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
         <RiglyIcon
           v-if="card.provider === 'rigly'"
@@ -85,10 +104,12 @@ export default defineComponent({
     },
   },
   methods: {
-    openDetails() {
+    openDetails(setup: boolean) {
       this.$router.push({
         path: "/pooldetails",
-        query: { auto: this.card.key },
+        query: setup
+          ? { auto: this.card.key, setup: "1" }
+          : { auto: this.card.key },
       });
     },
     tih(n: number): string {

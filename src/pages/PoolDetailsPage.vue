@@ -43,19 +43,6 @@
           >
             {{ $t("PoolAccounts.no_activity") }}
           </div>
-          <div
-            v-else-if="autoCard"
-            class="pool-note q-mt-md text-grey-6"
-            data-testid="pool-details-auto-note"
-          >
-            {{
-              $t(
-                autoCard.setup
-                  ? "PoolAccounts.auto.note_setup"
-                  : "PoolAccounts.auto.note"
-              )
-            }}
-          </div>
         </div>
 
         <!-- What this wallet's redemptions sent here -->
@@ -585,7 +572,8 @@ export default defineComponent({
     return { store: usePoolAccountsStore() };
   },
   data() {
-    return { configuring: false };
+    // ?setup=1: the card's stats icon opens the setup form at once
+    return { configuring: this.$route.query.setup === "1" };
   },
   computed: {
     ...mapState(useSettingsStore, ["hashuUnit", "moneyUnit"]),
