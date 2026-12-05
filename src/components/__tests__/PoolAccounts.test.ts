@@ -92,17 +92,21 @@ function oceanFetch() {
 
 let PoolAccountsSection: any;
 let PoolAccountForm: any;
+let PoolDetailsPage: any;
+let push: ReturnType<typeof vi.fn>;
 let wrapper: VueWrapper<any> | null = null;
 
 beforeAll(async () => {
   await bootApp();
   PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
   PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
+  PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
 });
 
 beforeEach(() => {
   localStorage.clear();
   wallet.invoiceHistory = [];
+  push = vi.fn();
   const store = usePoolAccountsStore();
   store.accounts = [];
   store.hiddenAuto = [];
@@ -169,120 +173,249 @@ describe("pool accounts store", () => {
   });
 });
 
+/** Mounts a pool card's detailed view, as the card's dots open it. */
+async function mountDetails(id: string) {
+  wrapper = await mountApp(PoolDetailsPage, {
+    global: { mocks: { $route: { query: { id } }, $router: { push } } },
+  });
+  await settle(6);
+  return wrapper;
+}
+
+const addOcean = (extra: Record<string, unknown> = {}) =>
+  usePoolAccountsStore().add({
+    provider: "ocean",
+    address: ADDR,
+    worker: "hashu",
+    ...extra,
+  }) as any;
+
 describe("pool cards", () => {
-  it("shows TiH sent, the pool's count and its stats", async () => {
+  it("stays compact: name, account, Sent and hashrate; dots open details", async () => {
     wallet.invoiceHistory = [
       redemption("q1", {
         poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
       }),
       redemption("q2", {}),
     ];
-    usePoolAccountsStore().add({
-      provider: "ocean",
-      address: ADDR,
-      worker: "hashu",
+    const a = addOcean();
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
     });
-    wrapper = await mountApp(PoolAccountsSection);
     await settle(6);
-    const text = wrapper.text();
     const card = wrapper.find('[data-testid="pool-account-card"]');
     expect(card.attributes("data-provider")).toBe("ocean");
     expect(card.find('[data-testid="pool-account-name"]').text()).toBe("OCEAN");
     expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
       "3,024"
     );
-    expect(card.find('[data-testid="pool-account-counted"]').text()).toContain(
-      "3,000"
-    );
-    expect(card.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
-      true
-    );
-    expect(card.find('[data-testid="pool-account-earned"]').exists()).toBe(
-      true
-    );
-    expect(card.find('[data-testid="pool-account-last-share"]').exists()).toBe(
-      true
-    );
-    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
-    expect(vm.countedTooltip).toContain("worker hashu");
-    expect(vm.countedTooltip).toContain("TIDES");
-    // per-pool totals live in the burger menu, not under Pools
-    expect(wrapper.find('[data-testid="pool-sent-summary"]').exists()).toBe(
-      false
-    );
-    expect(text).not.toContain("sent to pools");
+    expect(card.find('[data-testid="pool-account-rate"]').exists()).toBe(true);
+    // the details moved to the detailed view
+    for (const id of [
+      "pool-account-counted",
+      "pool-account-earned",
+      "pool-account-worker-list",
+      "pool-account-error",
+    ]) {
+      expect(card.find(`[data-testid="${id}"]`).exists()).toBe(false);
+    }
+    expect(wrapper.text()).not.toContain("sent to pools");
+    await card.find('[data-testid="pool-account-menu"]').trigger("click");
+    expect(push).toHaveBeenCalledWith({
+      path: "/pooldetails",
+      query: { id: a.id },
+    });
   });
 
-  it("masks sats when the balance is hidden, lists workers and best share", async () => {
-    useUiStore().hideBalance = true;
-    usePoolAccountsStore().add({
-      provider: "public-pool",
-      address: ADDR,
-      worker: "hashu",
-    });
-    usePoolAccountsStore().add({
-      provider: "ocean",
-      address: ADDR,
-    });
-    wrapper = await mountApp(PoolAccountsSection);
-    await settle(6);
-    const cards = wrapper.findAll('[data-testid="pool-account-card"]');
-    expect(
-      cards[0].find('[data-testid="pool-account-counted"]').text()
-    ).toContain("100");
-    expect(cards[0].find('[data-testid="pool-account-best"]').text()).toContain(
-      "5K"
-    );
-    expect(
-      cards[0].find('[data-testid="pool-account-worker-list"]').text()
-    ).toContain("hashu");
-    expect(
-      cards[1].find('[data-testid="pool-account-earned"]').text()
-    ).toContain("****");
-    expect(wrapper.find('[data-testid="pool-sent-summary"]').exists()).toBe(
-      false
-    );
-  });
-
-  it("says Braiins blocks browsers, in grey, with a link to Braiins", async () => {
+  it("shows no explanation on a Braiins card, only what was sent", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
         throw new TypeError("Failed to fetch");
       })
     );
+    wallet.invoiceHistory = [
+      redemption("qb", {
+        request: JSON.stringify({
+          amount_tih: 2048,
+          pool_url: "stratum+tcp://stratum.braiins.com:3333",
+          worker_name: "asher.hashu",
+        }),
+      }),
+    ];
     usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
     wrapper = await mountApp(PoolAccountsSection);
     await settle(6);
-    const err = wrapper.find('[data-testid="pool-account-error"]');
-    expect(err.text()).toContain("doesn't let browser wallets read its stats");
-    expect(err.classes()).toContain("text-grey-5");
-    const link = wrapper.find('[data-testid="pool-account-error-open"]');
-    expect(link.text()).toBe("Open Braiins Pool");
-    expect(link.attributes("href")).toContain("pool.braiins.com");
-  });
-
-  it("explains a refused token", async () => {
-    usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
-    wrapper = await mountApp(PoolAccountsSection);
-    await settle(6);
-    expect(wrapper.find('[data-testid="pool-account-error"]').text()).toContain(
-      "refused the token"
-    );
+    expect(wrapper.text()).not.toContain("browser wallets");
     expect(wrapper.find('[data-testid="pool-account-who"]').text()).toBe(
       "Braiins account"
     );
-    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    expect(wrapper.find('[data-testid="pool-account-sent"]').text()).toContain(
+      "1,024"
+    );
+    expect(wrapper.find('[data-testid="pool-account-rate"]').exists()).toBe(
+      false
+    );
+  });
+});
+
+describe("pool details view", () => {
+  it("shows what was sent and what the pool reports, by section", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
+      }),
+      redemption("q2", {}),
+    ];
+    const a = addOcean();
+    await mountDetails(a.id);
+    const w = wrapper!;
+    expect(w.find('[data-testid="pool-details-name"]').text()).toBe("OCEAN");
+    expect(w.find('[data-testid="pool-details-sent-tih"]').text()).toContain(
+      "3,024"
+    );
+    expect(w.find('[data-testid="pool-details-sent"]').text()).toContain(
+      "2 redemptions"
+    );
+    expect(w.find('[data-testid="pool-account-counted"]').text()).toContain(
+      "3,000"
+    );
+    expect(w.find('[data-testid="pool-account-counted"]').text()).toContain(
+      "worker hashu"
+    );
+    expect(w.find('[data-testid="pool-account-counted"]').text()).toContain(
+      "TIDES"
+    );
+    expect(w.find('[data-testid="pool-account-worker-rate"]').text()).toContain(
+      "Worker hashu"
+    );
+    expect(w.find('[data-testid="pool-account-earned"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pool-account-last-share"]').exists()).toBe(
+      true
+    );
+    expect(w.find('[data-testid="pool-details-checked"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pool-details-address"]').text()).toContain(
+      "bc1qxy2k"
+    );
+    expect(w.find('[data-testid="pool-account-open"]').attributes("href")).toBe(
+      `https://ocean.xyz/stats/${ADDR}`
+    );
+    const vm: any = w.vm;
+    vm.copyText = vi.fn();
+    await w.find('[data-testid="pool-account-copy"]').trigger("click");
+    expect(vm.copyText).toHaveBeenCalledWith(ADDR);
+    const calls = (fetch as any).mock.calls.length;
+    await w.find('[data-testid="pool-account-refresh"]').trigger("click");
+    await settle(6);
+    expect((fetch as any).mock.calls.length).toBeGreaterThan(calls);
+    await w.find('[data-testid="pool-account-remove"]').trigger("click");
+    expect(usePoolAccountsStore().accounts).toHaveLength(0);
+    expect(push).toHaveBeenCalledWith("/");
+    await settle();
+    expect(w.find('[data-testid="pool-details-missing"]').exists()).toBe(true);
+    vm.remove();
+  });
+
+  it("splits sent by worker and says when delivery is still running", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        status: "pending",
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 500 }],
+      }),
+      redemption("q2", {
+        request: JSON.stringify({
+          amount_tih: 2048,
+          pool_url: OCEAN,
+          worker_name: `${ADDR}.rig2`,
+        }),
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.rig2`, tih: 700 }],
+      }),
+    ];
+    const a = addOcean();
+    await mountDetails(a.id);
+    const rows = wrapper!.findAll('[data-testid="pool-details-sent-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.text()).join(" ")).toContain("rig2");
+    const vm: any = wrapper!.vm;
+    expect(vm.workerLabel(ADDR)).toBe("—");
+  });
+
+  it("masks sats when the balance is hidden, lists workers and best share", async () => {
+    useUiStore().hideBalance = true;
+    const p = usePoolAccountsStore().add({
+      provider: "public-pool",
+      address: ADDR,
+      worker: "hashu",
+    }) as any;
+    await mountDetails(p.id);
+    expect(
+      wrapper!.find('[data-testid="pool-account-counted"]').text()
+    ).toContain("100");
+    expect(wrapper!.find('[data-testid="pool-account-best"]').text()).toContain(
+      "5K"
+    );
+    expect(
+      wrapper!.find('[data-testid="pool-account-worker-list"]').text()
+    ).toContain("hashu");
+    wrapper!.unmount();
+    const o = addOcean({ worker: undefined });
+    await mountDetails(o.id);
+    expect(
+      wrapper!.find('[data-testid="pool-account-earned"]').text()
+    ).toContain("****");
+  });
+
+  it("explains here that Braiins blocks browsers", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      })
+    );
+    const b = usePoolAccountsStore().add({
+      provider: "braiins",
+      token: "tok-123456",
+    }) as any;
+    await mountDetails(b.id);
+    const err = wrapper!.find('[data-testid="pool-details-error"]');
+    expect(err.text()).toContain("doesn't let browser wallets read its stats");
+    expect(err.classes()).toContain("text-grey-5");
+    expect(wrapper!.find('[data-testid="pool-account-open"]').text()).toBe(
+      "Open Braiins Pool"
+    );
+    expect(wrapper!.find('[data-testid="pool-details-who"]').text()).toBe(
+      "Braiins account"
+    );
+    expect(wrapper!.text()).toContain("Read-only token");
+    expect(wrapper!.find('[data-testid="pool-account-copy"]').exists()).toBe(
+      false
+    );
+  });
+
+  it("explains a refused token and a Braiins count over days", async () => {
+    const b = usePoolAccountsStore().add({
+      provider: "braiins",
+      token: "tok-123456",
+    }) as any;
+    await mountDetails(b.id);
+    const vm: any = wrapper!.vm;
+    expect(
+      wrapper!.find('[data-testid="pool-details-error"]').text()
+    ).toContain("refused the token");
     expect(vm.countedTooltip).toBe("");
-    usePoolAccountsStore().byId[vm.account.id] = {
+    usePoolAccountsStore().byId[b.id] = {
       stats: {
         hashrate: 0,
+        username: "asher",
         workers: [],
         counted: { tih: 1, scope: "account", window: "days", days: 3 },
       },
     };
     await settle();
     expect(vm.countedTooltip).toContain("all workers over the last 3 days");
+    expect(wrapper!.find('[data-testid="pool-details-who"]').text()).toBe(
+      "asher"
+    );
   });
 
   it("shows an empty state for an address the pool hasn't seen", async () => {
@@ -290,16 +423,25 @@ describe("pool cards", () => {
       "fetch",
       vi.fn(async () => json({ error: "No such user" }))
     );
-    usePoolAccountsStore().add({ provider: "ocean", address: ADDR });
-    wrapper = await mountApp(PoolAccountsSection);
-    await settle(6);
-    expect(wrapper.find('[data-testid="pool-account-empty"]').exists()).toBe(
+    const a = addOcean();
+    await mountDetails(a.id);
+    expect(wrapper!.find('[data-testid="pool-details-empty"]').exists()).toBe(
+      true
+    );
+    expect(wrapper!.find('[data-testid="pool-details-stats"]').exists()).toBe(
+      false
+    );
+  });
+
+  it("says when the card no longer exists", async () => {
+    await mountDetails("gone");
+    expect(wrapper!.find('[data-testid="pool-details-missing"]').exists()).toBe(
       true
     );
   });
 });
 
-describe("Rigly Block Party card", () => {
+describe("Rigly Block Party details", () => {
   it("shows the party, this address's share and what was sent", async () => {
     wallet.invoiceHistory = [
       {
@@ -315,7 +457,10 @@ describe("Rigly Block Party card", () => {
         date: "2026-12-01 10:00:00",
       },
     ];
-    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    const r = usePoolAccountsStore().add({
+      provider: "rigly",
+      address: ADDR,
+    }) as any;
     wrapper = await mountApp(PoolAccountsSection);
     await settle(6);
     const card = wrapper.find('[data-testid="pool-account-card"]');
@@ -323,58 +468,55 @@ describe("Rigly Block Party card", () => {
     expect(card.find('[data-testid="pool-account-rigly-logo"]').exists()).toBe(
       true
     );
-    expect(card.find('[data-testid="pool-account-name"]').text()).toBe(
-      "Rigly Block Party"
-    );
     expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
       "1,500"
     );
-    expect(card.find('[data-testid="pool-account-counted"]').text()).toContain(
+    wrapper.unmount();
+    const w = await mountDetails(r.id);
+    expect(w.find('[data-testid="pool-details-name"]').text()).toBe(
+      "Rigly Block Party"
+    );
+    expect(w.find('[data-testid="pool-account-counted"]').text()).toContain(
       "200"
     );
-    expect(card.find('[data-testid="pool-account-party"]').text()).toContain(
+    expect(w.find('[data-testid="pool-account-party"]').text()).toContain(
       "43 miners"
     );
-    const share = card.find('[data-testid="pool-account-party-share"]').text();
+    const share = w.find('[data-testid="pool-account-party-share"]').text();
     expect(share).toContain("0.5%");
     expect(share).toContain("if a block is found");
-    expect(card.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
+    expect(w.find('[data-testid="pool-account-worker-rate"]').exists()).toBe(
       false
     );
-    expect(card.find('[data-testid="pool-account-workers"]').exists()).toBe(
+    expect(w.find('[data-testid="pool-account-worker-list"]').exists()).toBe(
       false
     );
-    expect(card.find('[data-testid="pool-account-worker-list"]').exists()).toBe(
-      false
-    );
-    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
+    const vm: any = w.vm;
     expect(vm.countedTooltip).toContain("solo.ckpool.org");
     expect(vm.pct(12.345)).toBe("12.3%");
+    expect(vm.pct(0.5)).toBe("0.5%");
   });
 
-  it("hides the share chip when this address has no part yet", async () => {
-    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
-    wrapper = await mountApp(PoolAccountsSection);
-    await settle(6);
-    const vm: any = wrapper.findComponent({ name: "PoolAccountCard" }).vm;
-    usePoolAccountsStore().byId[vm.account.id] = {
+  it("hides the share row when this address has no part yet", async () => {
+    const r = usePoolAccountsStore().add({
+      provider: "rigly",
+      address: ADDR,
+    }) as any;
+    await mountDetails(r.id);
+    usePoolAccountsStore().byId[r.id] = {
       stats: {
         hashrate: 0,
         workers: [],
-        empty: true,
         party: { hashrate: 1e15, miners: 9, sharePct: 0, rewardSats: 0 },
       },
     };
     await settle();
-    expect(wrapper.find('[data-testid="pool-account-party"]').exists()).toBe(
+    expect(wrapper!.find('[data-testid="pool-account-party"]').exists()).toBe(
       true
     );
     expect(
-      wrapper.find('[data-testid="pool-account-party-share"]').exists()
+      wrapper!.find('[data-testid="pool-account-party-share"]').exists()
     ).toBe(false);
-    expect(wrapper.find('[data-testid="pool-account-empty"]').exists()).toBe(
-      true
-    );
   });
 });
 
