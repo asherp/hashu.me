@@ -1092,7 +1092,9 @@ export default {
     },
   },
   PoolAccounts: {
-    menu: "Pool card details",
+    menu: "Pool card options",
+    open_details: "Pool card details",
+    open: "Open at the pool",
     refresh: "Refresh now",
     remove: "Remove card",
     token_account: "Braiins account",

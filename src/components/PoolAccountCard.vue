@@ -15,7 +15,7 @@
         color="white"
         class="more-vert-btn"
         data-testid="pool-account-menu"
-        :aria-label="$t('PoolAccounts.menu')"
+        :aria-label="$t('PoolAccounts.open_details')"
         @click="openDetails"
       />
     </div>
