@@ -510,7 +510,11 @@ describe("auto pool cards", () => {
     wallet.invoiceHistory = [redemption("q1", {})];
     wrapper = await mountApp(PoolAccountsSection);
     await settle(2);
-    await wrapper.find('[data-testid="auto-pool-setup"]').trigger("click");
+    // an icon beside the dots, no label
+    const setup = wrapper.find('[data-testid="auto-pool-setup"]');
+    expect(setup.text()).not.toContain("Show");
+    expect(setup.attributes("aria-label")).toBe("Show OCEAN stats");
+    await setup.trigger("click");
     await settle(2);
     const form = wrapper.findComponent({ name: "PoolAccountForm" });
     expect((form.vm as any).address).toBe(ADDR);

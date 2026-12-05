@@ -7,7 +7,23 @@
     data-testid="auto-pool-card"
     :data-key="card.key"
   >
-    <div class="more-vert-icon">
+    <div class="more-vert-icon row no-wrap">
+      <!-- Pools the wallet can read: opens the stats setup form -->
+      <q-btn
+        v-if="card.setup"
+        flat
+        round
+        icon="query_stats"
+        :color="configuring ? 'primary' : 'white'"
+        class="more-vert-btn"
+        data-testid="auto-pool-setup"
+        :aria-label="$t('PoolAccounts.auto.setup', { pool: card.name })"
+        @click="configuring = !configuring"
+      >
+        <q-tooltip>{{
+          $t("PoolAccounts.auto.setup", { pool: card.name })
+        }}</q-tooltip>
+      </q-btn>
       <q-btn
         flat
         round
@@ -44,7 +60,10 @@
       </q-btn>
     </div>
 
-    <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
+    <div
+      class="row items-center no-wrap q-pa-md"
+      :style="{ paddingRight: card.setup ? '96px' : '48px' }"
+    >
       <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
         <RiglyIcon
           v-if="card.provider === 'rigly'"
@@ -96,20 +115,7 @@
         </div>
       </div>
       <template v-if="card.setup">
-        <q-btn
-          v-if="!configuring"
-          flat
-          dense
-          no-caps
-          color="primary"
-          class="q-mt-xs"
-          data-testid="auto-pool-setup"
-          @click="configuring = true"
-        >
-          <q-icon name="tune" size="18px" class="q-mr-xs" />
-          {{ $t("PoolAccounts.auto.setup", { pool: card.name }) }}
-        </q-btn>
-        <div v-else class="q-mt-sm" data-testid="auto-pool-form">
+        <div v-if="configuring" class="q-mt-sm" data-testid="auto-pool-form">
           <PoolAccountForm
             :provider="card.setup.provider"
             :initial-address="card.setup.address"
