@@ -12,6 +12,7 @@ import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
+import { OTHER_POOL_ID } from "src/js/hashu-redeem";
 
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
 const RIGLY_PRE = "3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH";
@@ -764,5 +765,219 @@ describe("auto pool cards", () => {
     await settle(2);
     expect(w.find('[data-testid="pool-details-missing"]').exists()).toBe(true);
     (w.vm as any).hide();
+  });
+});
+
+describe("default pool from pool cards", () => {
+  const CK = "stratum+tcp://solo.ckpool.org:3333";
+  const VIA = "stratum+tcp://btc.viabtc.io:3333";
+  const sentTo = (
+    quote: string,
+    poolUrl: string,
+    worker: string,
+    tih = 1500
+  ) => ({
+    quote,
+    type: "hashrate",
+    request: JSON.stringify({
+      amount_tih: 2048,
+      pool_url: poolUrl,
+      worker_name: worker,
+    }),
+    amount: -tih,
+    status: "paid",
+    date: "2026-12-02 10:00:00",
+  });
+  const mountCards = async () => {
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    return wrapper;
+  };
+  beforeEach(() => {
+    const s = useSettingsStore();
+    s.hashuPoolId = OTHER_POOL_ID;
+    s.hashuPoolUrl = "";
+    s.hashuWorkerName = "";
+    s.hashuWorkerPassword = "";
+    s.hashuFallbackPools = [];
+  });
+
+  it("lists a card's workers with TiH sent; tapping the card makes it the default", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [
+          { pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 },
+          { pool_url: OCEAN, worker_name: `${ADDR}.rig2`, tih: 500 },
+        ],
+      }),
+    ];
+    addOcean();
+    const w = await mountCards();
+    const card = w.find('[data-testid="pool-account-card"]');
+    expect(card.attributes("data-default")).toBe("false");
+    const rows = card.findAll('[data-testid="pool-card-worker"]');
+    expect(
+      rows.map((r) => r.find('[data-testid="pool-card-worker-label"]').text())
+    ).toEqual(["hashu", "rig2"]);
+    expect(
+      rows[0].find('[data-testid="pool-card-worker-tih"]').text()
+    ).toContain("2,000");
+    // the card's own address isn't repeated as a heading
+    expect(card.find('[data-testid="pool-card-account"]').exists()).toBe(false);
+    // the dots open details without changing the default
+    await card.find('[data-testid="pool-account-menu"]').trigger("click");
+    expect(useSettingsStore().hashuWorkerName).toBe("");
+    await card.trigger("click");
+    await settle(2);
+    const s = useSettingsStore();
+    expect(s.hashuPoolId).toBe("ocean");
+    expect(s.hashuWorkerName).toBe(`${ADDR}.hashu`);
+    const after = w.find('[data-testid="pool-account-card"]');
+    expect(after.attributes("data-default")).toBe("true");
+    expect(after.find('[data-testid="pool-account-default"]').text()).toContain(
+      "Redeems here"
+    );
+    expect(
+      after
+        .findAll('[data-testid="pool-card-worker"]')[0]
+        .attributes("aria-pressed")
+    ).toBe("true");
+    // a worker row picks that worker
+    await after.findAll('[data-testid="pool-card-worker"]')[1].trigger("click");
+    await settle(2);
+    expect(s.hashuWorkerName).toBe(`${ADDR}.rig2`);
+    // tapping the card again keeps the chosen worker
+    await w.find('[data-testid="pool-account-card"]').trigger("click");
+    expect(s.hashuWorkerName).toBe(`${ADDR}.rig2`);
+  });
+
+  it("builds the worker from a card nothing was sent to yet", async () => {
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    const w = await mountCards();
+    const card = w.find('[data-testid="pool-account-card"]');
+    expect(card.find('[data-testid="pool-card-workers"]').exists()).toBe(false);
+    await card.trigger("click");
+    await settle(2);
+    const s = useSettingsStore();
+    expect(s.hashuPoolId).toBe("rigly-block-party");
+    expect(s.hashuWorkerName).toBe(`${RIGLY_PRE}.${ADDR}`);
+    expect(
+      w.find('[data-testid="pool-account-card"]').attributes("data-default")
+    ).toBe("true");
+  });
+
+  it("opens Settings > Pool for a Braiins card that doesn't know its username", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      })
+    );
+    usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
+    const w = await mountCards();
+    await w.find('[data-testid="pool-account-card"]').trigger("click");
+    expect(useSettingsStore().hashuPoolId).toBe("braiins");
+    expect(useSettingsStore().hashuWorkerName).toBe("");
+    expect(push).toHaveBeenCalledWith("/settings/pool");
+  });
+
+  it("groups an auto card's workers by account; Rigly's account is after the dot", async () => {
+    wallet.invoiceHistory = [
+      sentTo("q1", VIA, "alice.rig1", 3000),
+      sentTo("q2", VIA, "alice.rig2", 1000),
+      sentTo("q3", VIA, "bob.rig1", 2000),
+      sentTo("q4", CK, `${RIGLY_PRE}.${ADDR}`, 1200),
+    ];
+    useSettingsStore().hashuFallbackPools = [
+      {
+        poolId: "viabtc",
+        poolUrl: "",
+        workerName: "bob.rig1",
+        workerPassword: "",
+      },
+    ];
+    const w = await mountCards();
+    const cards = w.findAll('[data-testid="auto-pool-card"]');
+    const via = cards.find(
+      (c) => c.attributes("data-key") === "host:btc.viabtc.io"
+    )!;
+    expect(
+      via.findAll('[data-testid="pool-card-account"]').map((a) => a.text())
+    ).toEqual([
+      expect.stringMatching(/^alice\s*4,000/),
+      expect.stringMatching(/^bob\s*2,000/),
+    ]);
+    // the dots and stats icon don't pick a pool
+    await via.find('[data-testid="auto-pool-menu"]').trigger("click");
+    expect(useSettingsStore().hashuWorkerName).toBe("");
+    await via.findAll('[data-testid="pool-card-worker"]')[2].trigger("click");
+    await settle(2);
+    const s = useSettingsStore();
+    expect(s.hashuPoolId).toBe("viabtc");
+    expect(s.hashuWorkerName).toBe("bob.rig1");
+    // the new main pool is no longer a backup
+    expect(s.hashuFallbackPools).toEqual([]);
+    const viaAfter = w.find('[data-key="host:btc.viabtc.io"]');
+    expect(viaAfter.attributes("data-default")).toBe("true");
+    expect(viaAfter.find('[data-testid="auto-pool-default"]').exists()).toBe(
+      true
+    );
+    // tapping the card again keeps bob.rig1
+    await viaAfter.trigger("click");
+    expect(s.hashuWorkerName).toBe("bob.rig1");
+
+    const rigly = w.find(`[data-key="rigly:${ADDR}"]`);
+    const row = rigly.find('[data-testid="pool-card-worker"]');
+    // no label: the payout address stands for the worker
+    expect(row.find('[data-testid="pool-card-worker-label"]').text()).toBe(
+      `${ADDR.slice(0, 8)}…${ADDR.slice(-6)}`
+    );
+    expect(rigly.find('[data-testid="pool-card-account"]').exists()).toBe(
+      false
+    );
+    await rigly.trigger("click");
+    await settle(2);
+    expect(s.hashuPoolId).toBe("rigly-block-party");
+    expect(s.hashuWorkerName).toBe(`${RIGLY_PRE}.${ADDR}`);
+  });
+
+  it("marks a worker still being delivered", async () => {
+    wallet.invoiceHistory = [
+      {
+        ...sentTo("q1", VIA, "alice.rig1"),
+        status: "pending",
+        poolTih: [{ pool_url: VIA, worker_name: "alice.rig1", tih: 700 }],
+      },
+    ];
+    const w = await mountCards();
+    expect(w.find('[data-testid="pool-card-worker-active"]').exists()).toBe(
+      true
+    );
+  });
+
+  it("does nothing on an auto card with no rows", async () => {
+    const AutoPoolCard = (await import("../AutoPoolCard.vue")).default;
+    wrapper = await mountApp(AutoPoolCard, {
+      props: {
+        card: {
+          key: "host:x",
+          host: "x",
+          poolUrl: "",
+          name: "x",
+          provider: null,
+          owner: "",
+          workers: [],
+          tih: 0,
+          redemptions: 0,
+          active: false,
+          sent: [],
+          setup: null,
+        },
+      },
+    });
+    await wrapper.find('[data-testid="auto-pool-card"]').trigger("click");
+    expect(useSettingsStore().hashuPoolId).toBe(OTHER_POOL_ID);
   });
 });

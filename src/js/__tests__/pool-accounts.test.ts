@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import { RIGLY_BLOCK_PARTY_PREFIX } from "src/js/hashu-redeem";
+import {
+  OTHER_POOL_ID,
+  RIGLY_BLOCK_PARTY_ID,
+  RIGLY_BLOCK_PARTY_PREFIX,
+} from "src/js/hashu-redeem";
 import {
   PoolApiError,
   accountFromPoolSetting,
+  accountPoolChoice,
+  cardAccounts,
+  choiceName,
+  choiceUrl,
+  isDefaultPool,
+  poolChoiceFor,
+  setDefaultPool,
+  workerParts,
   autoPoolCards,
   poolNameForHost,
   fetchBraiins,
@@ -778,5 +790,220 @@ describe("auto pool cards", () => {
   it("names an unknown host by itself", () => {
     expect(poolNameForHost("mine.ocean.xyz")).toBe("OCEAN");
     expect(poolNameForHost("nowhere.example")).toBe("nowhere.example");
+  });
+});
+
+describe("default pool from pool cards", () => {
+  const CK = "stratum+tcp://solo.ckpool.org:3333";
+  const OCEAN_URL = "stratum+tcp://mine.ocean.xyz:3334";
+  const row = (poolUrl: string, workerName: string, tih: number) => ({
+    host: poolHost(poolUrl),
+    poolUrl,
+    workerName,
+    tih,
+    redemptions: 1,
+    active: false,
+  });
+  const rigly = `${RIGLY_BLOCK_PARTY_PREFIX}.${ADDR}`;
+
+  it("reads the account before the dot, but after it for Rigly", () => {
+    expect(workerParts(OCEAN_URL, `${ADDR}.rig1`)).toEqual({
+      account: ADDR,
+      label: "rig1",
+    });
+    expect(workerParts(CK, rigly)).toEqual({ account: ADDR, label: "" });
+    // solo.ckpool with an ordinary label: account first
+    expect(workerParts(CK, `${ADDR}.solo`)).toEqual({
+      account: ADDR,
+      label: "solo",
+    });
+  });
+
+  it("groups a card's workers by account, most TiH first", () => {
+    const groups = cardAccounts([
+      row("stratum+tcp://btc.viabtc.io:3333", "alice.a", 10),
+      row("stratum+tcp://btc.viabtc.io:3333", "bob.x", 50),
+      row("stratum+tcp://btc.viabtc.io:3333", "alice.b", 30),
+      row("stratum+tcp://btc.viabtc.io:3333", "alice.c", 0),
+    ]);
+    expect(groups.map((g) => [g.account, g.tih])).toEqual([
+      ["bob", 50],
+      ["alice", 40],
+    ]);
+    expect(groups[1].workers.map((w) => w.label)).toEqual(["b", "a"]);
+    expect(cardAccounts(undefined as any)).toEqual([]);
+  });
+
+  it("maps a pool and worker to the pool picker's choice", () => {
+    expect(poolChoiceFor(CK, rigly)).toEqual({
+      poolId: RIGLY_BLOCK_PARTY_ID,
+      poolUrl: "",
+      workerName: rigly,
+    });
+    expect(poolChoiceFor(CK, ` ${ADDR}.solo `)).toEqual({
+      poolId: "ckpool-solo",
+      poolUrl: "",
+      workerName: `${ADDR}.solo`,
+    });
+    // an old port still picks the preset (its current URL)
+    expect(
+      poolChoiceFor("stratum+tcp://public-pool.io:21496", ADDR).poolId
+    ).toBe("public-pool");
+    expect(
+      poolChoiceFor("stratum+tcp://pool.example.com:3333 ", "me.x")
+    ).toEqual({
+      poolId: OTHER_POOL_ID,
+      poolUrl: "stratum+tcp://pool.example.com:3333",
+      workerName: "me.x",
+    });
+    expect(poolChoiceFor(undefined as any, undefined as any).poolId).toBe(
+      OTHER_POOL_ID
+    );
+  });
+
+  it("builds a choice from a card the wallet hasn't redeemed to", () => {
+    expect(
+      accountPoolChoice({ id: "a", provider: "ocean", address: ADDR })
+    ).toEqual({ poolId: "ocean", poolUrl: "", workerName: ADDR });
+    // the card's highlighted label isn't added: the mine labels it
+    expect(
+      accountPoolChoice({
+        id: "a",
+        provider: "public-pool",
+        address: ADDR,
+        worker: "rig",
+      })?.workerName
+    ).toBe(ADDR);
+    expect(
+      accountPoolChoice({ id: "a", provider: "rigly", address: ADDR })
+    ).toEqual({ poolId: RIGLY_BLOCK_PARTY_ID, poolUrl: "", workerName: rigly });
+    expect(accountPoolChoice({ id: "a", provider: "rigly" })?.workerName).toBe(
+      `${RIGLY_BLOCK_PARTY_PREFIX}.`
+    );
+    expect(
+      accountPoolChoice({ id: "b", provider: "braiins", token: "t" })
+    ).toBe(null);
+    expect(
+      accountPoolChoice({ id: "b", provider: "braiins", token: "t" }, "asher")
+    ).toEqual({ poolId: "braiins", poolUrl: "", workerName: "asher" });
+  });
+
+  it("tells whether settings send to a pool and worker", () => {
+    const s = {
+      hashuPoolId: "ocean",
+      hashuPoolUrl: "",
+      hashuWorkerName: `${ADDR}.Hashu`,
+    };
+    expect(isDefaultPool(s, OCEAN_URL, ` ${ADDR}.hashu`)).toBe(true);
+    expect(isDefaultPool(s, OCEAN_URL, `${ADDR}.rig`)).toBe(false);
+    expect(isDefaultPool(s, CK, `${ADDR}.hashu`)).toBe(false);
+    expect(
+      isDefaultPool(
+        { hashuPoolId: OTHER_POOL_ID, hashuPoolUrl: "", hashuWorkerName: "" },
+        "",
+        ""
+      )
+    ).toBe(false);
+    expect(
+      isDefaultPool(
+        {
+          hashuPoolId: OTHER_POOL_ID,
+          hashuPoolUrl: undefined as any,
+          hashuWorkerName: undefined as any,
+        },
+        "",
+        ""
+      )
+    ).toBe(false);
+  });
+
+  it("saves a choice, keeping the password only on the same pool, dropping it from backups", () => {
+    const s = {
+      hashuPoolId: "ocean",
+      hashuPoolUrl: "",
+      hashuWorkerName: `${ADDR}.hashu`,
+      hashuWorkerPassword: "pw",
+      hashuFallbackPools: [
+        {
+          poolId: "ckpool-solo",
+          poolUrl: "",
+          workerName: `${ADDR}.solo`,
+          workerPassword: "",
+        },
+        {
+          poolId: OTHER_POOL_ID,
+          poolUrl: "stratum+tcp://pool.example.com:3333",
+          workerName: "me.x",
+          workerPassword: "",
+        },
+      ],
+    };
+    setDefaultPool(s, {
+      poolId: "ocean",
+      poolUrl: "",
+      workerName: `${ADDR}.b`,
+    });
+    expect(s.hashuWorkerPassword).toBe("pw");
+    expect(s.hashuFallbackPools).toHaveLength(2);
+    setDefaultPool(s, poolChoiceFor(CK, `${ADDR}.SOLO`));
+    expect(s).toMatchObject({
+      hashuPoolId: "ckpool-solo",
+      hashuPoolUrl: "",
+      hashuWorkerName: `${ADDR}.SOLO`,
+      hashuWorkerPassword: "",
+    });
+    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual(["me.x"]);
+    // no backups saved at all
+    const bare: any = {
+      hashuPoolId: OTHER_POOL_ID,
+      hashuPoolUrl: undefined,
+      hashuWorkerName: "",
+      hashuWorkerPassword: "",
+      hashuFallbackPools: undefined,
+    };
+    setDefaultPool(bare, { poolId: "ocean", poolUrl: "", workerName: ADDR });
+    expect(bare.hashuFallbackPools).toBeUndefined();
+    expect(bare.hashuPoolId).toBe("ocean");
+    const nb: any = {
+      ...bare,
+      hashuFallbackPools: [{ poolId: "x", workerName: "y" }],
+    };
+    setDefaultPool(nb, { poolId: "ocean", poolUrl: "", workerName: ADDR });
+    expect(nb.hashuFallbackPools).toHaveLength(1);
+  });
+
+  it("names a choice by its preset, else its host", () => {
+    expect(choiceName(poolChoiceFor(CK, rigly))).toBe("Rigly Block Party");
+    expect(choiceName({ poolId: "ocean", poolUrl: "", workerName: "" })).toBe(
+      "OCEAN"
+    );
+    expect(
+      choiceName({
+        poolId: OTHER_POOL_ID,
+        poolUrl: "stratum+tcp://pool.example.com:3333",
+        workerName: "",
+      })
+    ).toBe("pool.example.com");
+    expect(
+      choiceName({ poolId: OTHER_POOL_ID, poolUrl: "nope", workerName: "" })
+    ).toBe("nope");
+    expect(choiceUrl({ poolId: "ocean", poolUrl: "", workerName: "" })).toBe(
+      OCEAN_URL
+    );
+  });
+
+  it("keeps each auto card's own rows", () => {
+    const cards = autoPoolCards(
+      [
+        row(CK, rigly, 20),
+        row(CK, `${ADDR}.solo`, 5),
+        row(CK, `${ADDR}.s2`, 9),
+      ],
+      []
+    );
+    expect(cards.map((c) => [c.key, c.sent.map((r) => r.workerName)])).toEqual([
+      [`rigly:${ADDR}`, [rigly]],
+      ["host:solo.ckpool.org", [`${ADDR}.s2`, `${ADDR}.solo`]],
+    ]);
   });
 });

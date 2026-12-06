@@ -1,11 +1,16 @@
 <template>
   <!-- hashu.me: a pool card. Compact: the pool, the account, what this
-       wallet sent there and the pool's hashrate. The vertical dots open
-       the pool's detailed view (PoolDetailsPage), like a mine's. -->
+       wallet sent there and the pool's hashrate, and the workers this
+       wallet redeemed to. Tapping the card makes it the pool redemptions
+       go to. The vertical dots open the pool's detailed view
+       (PoolDetailsPage), like a mine's. -->
   <div
-    class="pool-account-card q-mb-md"
+    class="pool-account-card q-mb-md cursor-pointer"
+    :class="{ 'is-default': isDefault }"
     data-testid="pool-account-card"
     :data-provider="account.provider"
+    :data-default="isDefault ? 'true' : 'false'"
+    @click="pickCard"
   >
     <div class="more-vert-icon">
       <q-btn
@@ -16,7 +21,7 @@
         class="more-vert-btn"
         data-testid="pool-account-menu"
         :aria-label="$t('PoolAccounts.open_details')"
-        @click="openDetails"
+        @click.stop="openDetails"
       />
     </div>
 
@@ -50,9 +55,21 @@
     </div>
 
     <div
-      v-if="sentTih > 0 || stats"
-      class="row q-gutter-x-sm q-pb-md q-pl-lg q-pr-md"
+      v-if="sentTih > 0 || stats || isDefault"
+      class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md"
     >
+      <div
+        v-if="isDefault"
+        class="currency-unit-badge default-badge"
+        data-testid="pool-account-default"
+      >
+        <span class="currency-unit-text text-primary">
+          <q-icon name="check" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.default.badge")
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
       <div
         v-if="sentTih > 0"
         class="currency-unit-badge redeem-badge"
@@ -79,6 +96,7 @@
         <q-tooltip>{{ $t("PoolAccounts.rate_tooltip") }}</q-tooltip>
       </div>
     </div>
+    <PoolCardWorkers :rows="sentRows" :owner="owner" @pick="pickWorker" />
   </div>
 </template>
 
@@ -90,10 +108,16 @@ import {
   type PoolAccount,
   type PoolSent,
   type PoolStats,
+  accountPoolChoice,
+  choiceUrl,
+  isDefaultPool,
+  poolChoiceFor,
   poolName,
   sentToAccount,
   shortAddress,
 } from "src/js/pool-accounts";
+import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import { pickDefaultPool } from "src/js/pool-default";
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
@@ -102,7 +126,7 @@ import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
-  components: { GaugeIcon, PickaxeIcon, PoolLogo },
+  components: { GaugeIcon, PickaxeIcon, PoolCardWorkers, PoolLogo },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
@@ -113,6 +137,9 @@ export default defineComponent({
   },
   computed: {
     ...mapState(useSettingsStore, [
+      "hashuPoolId",
+      "hashuPoolUrl",
+      "hashuWorkerName",
       "hashuUnit",
       "hashuRateUnit",
       "hashuAutoScaleSpeed",
@@ -130,16 +157,54 @@ export default defineComponent({
       if (this.account.address) return shortAddress(this.account.address);
       return this.stats?.username || this.$t("PoolAccounts.token_account");
     },
+    /** What this wallet sent to this account, per pool and worker. */
+    sentRows(): PoolSent[] {
+      return sentToAccount(this.sent, this.account, this.stats?.username);
+    },
     /** TiH this wallet sent to this account, as the mines counted it. */
     sentTih(): number {
-      return sentToAccount(
-        this.sent,
-        this.account,
-        this.stats?.username
-      ).reduce((s, r) => s + r.tih, 0);
+      return this.sentRows.reduce((s, r) => s + r.tih, 0);
+    },
+    /** The account the pool pays, as the card shows it above. */
+    owner(): string {
+      return this.account.address || this.stats?.username || "";
+    },
+    /** Redemptions go to this account now (any of its workers). */
+    isDefault(): boolean {
+      const s = {
+        hashuPoolId: this.hashuPoolId,
+        hashuPoolUrl: this.hashuPoolUrl,
+        hashuWorkerName: this.hashuWorkerName,
+      };
+      if (this.sentRows.some((r) => isDefaultPool(s, r.poolUrl, r.workerName)))
+        return true;
+      const c = accountPoolChoice(this.account, this.stats?.username);
+      return !!c && isDefaultPool(s, choiceUrl(c), c.workerName);
     },
   },
   methods: {
+    /** Tap on the card: the worker most hashes went to, else one built
+     * from the card's account. A worker already the default stays. */
+    pickCard() {
+      if (this.isDefault) return;
+      const top = this.sentRows[0];
+      const c = top
+        ? poolChoiceFor(top.poolUrl, top.workerName)
+        : accountPoolChoice(this.account, this.stats?.username);
+      pickDefaultPool(
+        c,
+        this.$t.bind(this),
+        this.$router,
+        this.account.provider
+      );
+    },
+    pickWorker(w: PoolSent) {
+      pickDefaultPool(
+        poolChoiceFor(w.poolUrl, w.workerName),
+        this.$t.bind(this),
+        this.$router
+      );
+    },
     openDetails() {
       this.$router.push({
         path: "/pooldetails",
@@ -169,5 +234,8 @@ export default defineComponent({
 }
 .redeem-badge {
   outline: 1px solid var(--q-primary);
+}
+.pool-account-card.is-default {
+  border-color: var(--q-primary);
 }
 </style>

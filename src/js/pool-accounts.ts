@@ -18,10 +18,14 @@
  */
 
 import {
+  OTHER_POOL_ID,
   POOL_PRESETS,
   RIGLY_BLOCK_PARTY_ID,
   RIGLY_BLOCK_PARTY_PREFIX,
+  type SavedPool,
   isBtcAddress,
+  poolPreset,
+  resolvePoolUrl,
 } from "src/js/hashu-redeem";
 
 export { isBtcAddress };
@@ -676,6 +680,8 @@ export type AutoPoolCard = {
   redemptions: number;
   /** Some of it is still being delivered. */
   active: boolean;
+  /** The rows of tihSentByPool on this card, most TiH first. */
+  sent: PoolSent[];
   /** A full card for this pool, prefilled, when the wallet can read the
    * pool's own stats without a secret. Adding it is the user's choice. */
   setup: Omit<PoolAccount, "id"> | null;
@@ -747,8 +753,10 @@ export function autoPoolCards(
       tih: 0,
       redemptions: 0,
       active: false,
+      sent: [],
       setup: null,
     };
+    card.sent.push(r);
     card.tih += r.tih;
     card.redemptions += r.redemptions;
     card.active = card.active || r.active;
@@ -759,6 +767,7 @@ export function autoPoolCards(
   }
   const cards = [...byKey.values()];
   for (const c of cards) {
+    c.sent.sort((a, b) => b.tih - a.tih);
     const w = workerTih.get(c.key) as Map<string, number>;
     c.workers = [...w.entries()]
       .sort((a, b) => b[1] - a[1])
@@ -786,4 +795,180 @@ export function autoCardWho(
   const base = shortAddress(card.workers[0] || card.host);
   const n = card.workers.length - 1;
   return n > 0 ? more(base, n) : base;
+}
+
+/**
+ * A worker name split the way its pool reads it: the account the pool
+ * pays, and the label after it. Most pools pay the part before the first
+ * dot ("account.label"). Rigly Block Party is the other way round: the
+ * part before the dot is Rigly's own address, and the account is the
+ * payout address after it, with no label.
+ */
+export function workerParts(
+  poolUrl: string,
+  workerName: string
+): { account: string; label: string } {
+  const { address, label } = splitWorkerName(workerName);
+  if (
+    poolHost(poolUrl) === RIGLY_POOL_HOST &&
+    address === RIGLY_BLOCK_PARTY_PREFIX &&
+    isBtcAddress(label)
+  ) {
+    return { account: label, label: "" };
+  }
+  return { account: address, label };
+}
+
+/** One worker on a pool card: a worker name the wallet redeemed to. */
+export type CardWorker = PoolSent & { label: string };
+
+/** A pool card's workers, grouped by the account the pool pays. */
+export type CardAccount = {
+  account: string;
+  tih: number;
+  workers: CardWorker[];
+};
+
+/**
+ * The workers on a pool card, grouped by account, most TiH first, from
+ * the wallet's own records (rows of tihSentByPool already on the card).
+ */
+export function cardAccounts(rows: PoolSent[]): CardAccount[] {
+  const byAccount = new Map<string, CardAccount>();
+  for (const r of rows ?? []) {
+    if (r.tih <= 0) continue;
+    const { account, label } = workerParts(r.poolUrl, r.workerName);
+    const g = byAccount.get(account) ?? { account, tih: 0, workers: [] };
+    g.tih += r.tih;
+    g.workers.push({ ...r, label });
+    byAccount.set(account, g);
+  }
+  const groups = [...byAccount.values()];
+  for (const g of groups) g.workers.sort((a, b) => b.tih - a.tih);
+  return groups.sort((a, b) => b.tih - a.tih);
+}
+
+/** The pool choice in settings that sends redemptions to a pool and
+ * worker: a known pool's preset (with its current URL), else "other". */
+export type PoolChoice = {
+  poolId: string;
+  /** The stratum URL for "other"; "" for a preset, which has its own. */
+  poolUrl: string;
+  workerName: string;
+};
+
+export function poolChoiceFor(poolUrl: string, workerName: string): PoolChoice {
+  const host = poolHost(poolUrl);
+  const worker = (workerName ?? "").trim();
+  if (
+    workerParts(poolUrl, worker).account !== splitWorkerName(worker).address
+  ) {
+    return { poolId: RIGLY_BLOCK_PARTY_ID, poolUrl: "", workerName: worker };
+  }
+  const preset = POOL_PRESETS.find(
+    (p) => !p.workerPrefix && host && poolHost(p.url) === host
+  );
+  return preset
+    ? { poolId: preset.id, poolUrl: "", workerName: worker }
+    : {
+        poolId: OTHER_POOL_ID,
+        poolUrl: (poolUrl ?? "").trim(),
+        workerName: worker,
+      };
+}
+
+/** The preset pool each card provider mines at. */
+const PROVIDER_POOL_ID: Record<PoolProvider, string> = {
+  ocean: "ocean",
+  "public-pool": "public-pool",
+  braiins: "braiins",
+  rigly: RIGLY_BLOCK_PARTY_ID,
+};
+
+/**
+ * The pool choice for a card the wallet hasn't redeemed to yet, built
+ * from the card itself: the payout address, or the Braiins username once
+ * the pool has told us, with no label (the mine labels it with its name). null when the card
+ * doesn't say enough (a Braiins card whose username is unknown).
+ */
+export function accountPoolChoice(
+  a: PoolAccount,
+  username?: string
+): PoolChoice | null {
+  const poolId = PROVIDER_POOL_ID[a.provider];
+  if (a.provider === "rigly") {
+    return {
+      poolId,
+      poolUrl: "",
+      workerName: riglyWorkerName(a.address ?? ""),
+    };
+  }
+  const account = needsAddress(a.provider) ? a.address : username;
+  if (!account) return null;
+  // No label: the mine adds its own name as the worker label.
+  return { poolId, poolUrl: "", workerName: account };
+}
+
+/** The pool and worker the settings send redemptions to. */
+export type PoolSetting = {
+  hashuPoolId: string;
+  hashuPoolUrl: string;
+  hashuWorkerName: string;
+  hashuWorkerPassword: string;
+  hashuFallbackPools: SavedPool[];
+};
+
+const sameWorker = (a: string, b: string) =>
+  (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+
+/** Whether the settings send redemptions to this pool and worker. */
+export function isDefaultPool(
+  s: Pick<PoolSetting, "hashuPoolId" | "hashuPoolUrl" | "hashuWorkerName">,
+  poolUrl: string,
+  workerName: string
+): boolean {
+  const host = poolHost(resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? ""));
+  return (
+    !!host &&
+    host === poolHost(poolUrl) &&
+    sameWorker(s.hashuWorkerName, workerName)
+  );
+}
+
+/** The stratum URL a choice sends to. */
+export function choiceUrl(c: PoolChoice): string {
+  return resolvePoolUrl(c.poolId, c.poolUrl);
+}
+
+/**
+ * Makes a choice the pool redemptions go to. The worker password stays
+ * when the pool is the same one, else it is cleared. A backup pool that
+ * is now the main pool is dropped from the backups.
+ */
+export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
+  const url = choiceUrl(c);
+  const samePool =
+    poolHost(resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? "")) ===
+    poolHost(url);
+  s.hashuPoolId = c.poolId;
+  s.hashuPoolUrl = c.poolUrl;
+  s.hashuWorkerName = c.workerName;
+  if (!samePool) s.hashuWorkerPassword = "";
+  const backups = s.hashuFallbackPools ?? [];
+  const kept = backups.filter(
+    (b) =>
+      !(
+        poolHost(resolvePoolUrl(b.poolId, b.poolUrl ?? "")) === poolHost(url) &&
+        sameWorker(b.workerName, c.workerName)
+      )
+  );
+  if (kept.length !== backups.length) s.hashuFallbackPools = kept;
+}
+
+/** The name a pool choice shows: its preset's, else its host. */
+export function choiceName(c: PoolChoice): string {
+  const preset = poolPreset(c.poolId);
+  return preset
+    ? preset.name.replace(/\s*\(.*\)$/, "")
+    : poolHost(c.poolUrl) || c.poolUrl;
 }

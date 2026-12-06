@@ -1159,6 +1159,14 @@ export default {
       "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
+    default: {
+      badge: "Redeems here",
+      tooltip:
+        "Redemptions go to this pool and the checked worker. Tap another card or worker to change it.",
+      set: "Redemptions now go to {pool} as {worker}",
+      pick_worker: "Send redemptions to worker {worker}",
+      active: "A redemption is still sending hashes here",
+    },
     auto: {
       sent_tooltip:
         "TiH your redemptions sent to this pool, from this wallet's own records.",
