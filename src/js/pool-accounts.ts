@@ -887,8 +887,8 @@ const PROVIDER_POOL_ID: Record<PoolProvider, string> = {
 
 /**
  * The pool choice for a card the wallet hasn't redeemed to yet, built
- * from the card itself: the payout address (and its worker label), or
- * the Braiins username once the pool has told us. null when the card
+ * from the card itself: the payout address, or the Braiins username once
+ * the pool has told us, with no label (the mine labels it with its name). null when the card
  * doesn't say enough (a Braiins card whose username is unknown).
  */
 export function accountPoolChoice(
@@ -905,8 +905,8 @@ export function accountPoolChoice(
   }
   const account = needsAddress(a.provider) ? a.address : username;
   if (!account) return null;
-  const label = (a.worker ?? "").trim() || "hashu";
-  return { poolId, poolUrl: "", workerName: `${account}.${label}` };
+  // No label: the mine adds its own name as the worker label.
+  return { poolId, poolUrl: "", workerName: account };
 }
 
 /** The pool and worker the settings send redemptions to. */

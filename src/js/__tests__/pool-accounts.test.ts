@@ -864,7 +864,8 @@ describe("default pool from pool cards", () => {
   it("builds a choice from a card the wallet hasn't redeemed to", () => {
     expect(
       accountPoolChoice({ id: "a", provider: "ocean", address: ADDR })
-    ).toEqual({ poolId: "ocean", poolUrl: "", workerName: `${ADDR}.hashu` });
+    ).toEqual({ poolId: "ocean", poolUrl: "", workerName: ADDR });
+    // the card's highlighted label isn't added: the mine labels it
     expect(
       accountPoolChoice({
         id: "a",
@@ -872,7 +873,7 @@ describe("default pool from pool cards", () => {
         address: ADDR,
         worker: "rig",
       })?.workerName
-    ).toBe(`${ADDR}.rig`);
+    ).toBe(ADDR);
     expect(
       accountPoolChoice({ id: "a", provider: "rigly", address: ADDR })
     ).toEqual({ poolId: RIGLY_BLOCK_PARTY_ID, poolUrl: "", workerName: rigly });
@@ -884,7 +885,7 @@ describe("default pool from pool cards", () => {
     ).toBe(null);
     expect(
       accountPoolChoice({ id: "b", provider: "braiins", token: "t" }, "asher")
-    ).toEqual({ poolId: "braiins", poolUrl: "", workerName: "asher.hashu" });
+    ).toEqual({ poolId: "braiins", poolUrl: "", workerName: "asher" });
   });
 
   it("tells whether settings send to a pool and worker", () => {
