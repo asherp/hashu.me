@@ -31,6 +31,7 @@ import {
   rejectedUrl,
   sharesUrl,
   workTih,
+  expectedFindMs,
   type MinedShare,
   type RejectedShare,
   type SharesPage,
@@ -159,6 +160,10 @@ export type ArrivedShare = {
   atMs: number;
   /** When the mine credited it, ms since the epoch (null if unknown). */
   creditedMs: number | null;
+  /** How long its rig was expected to take to find it (difficulty ×
+   * 2^32 / the rig's hashrate), ms; null when the mine didn't say the
+   * rig's rate. */
+  findMs: number | null;
   /** Straight off the stream (true) or replayed from a poll (false). */
   live: boolean;
 };
@@ -220,6 +225,7 @@ function deliver(key: string, rows: ShareRow[], live: boolean): void {
         workTih: c.ok ? workTih(c.work) : 0,
         atMs: streamDeps.now(),
         creditedMs: r.credited_ms ?? null,
+        findMs: expectedFindMs(r.target_bits, r.rig_hashrate_hs),
         live,
       };
       for (const l of w.listeners) l(arrived);
@@ -293,6 +299,8 @@ function extend(
       ntime: s.ntime,
       credited_ms: s.credited_ms ?? null,
       filled_tih: s.filled_tih ?? null,
+      sent_ms: s.sent_ms ?? null,
+      rig_hashrate_hs: s.rig_hashrate_hs ?? null,
       ...(c.ok ? {} : { bad: true }),
     });
   }
