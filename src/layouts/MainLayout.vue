@@ -13,7 +13,12 @@
       <RedemptionsMenu />
     </q-drawer>
     <q-page-container>
-      <router-view />
+      <!-- hashu.me: pulling down does what the header's refresh does.
+           Never bind :disable here: toggling it remounts the whole page
+           (open sheets lose their state). reloadApp skips while locked. -->
+      <q-pull-to-refresh data-testid="pull-to-refresh" @refresh="pullRefresh">
+        <router-view />
+      </q-pull-to-refresh>
     </q-page-container>
   </q-layout>
 </template>
@@ -32,7 +37,12 @@ export default defineComponent({
     RedemptionsMenu,
   },
   setup() {
-    return { uiStore: useUiStore() };
+    const uiStore = useUiStore();
+    const pullRefresh = (done: () => void) => {
+      uiStore.startReload();
+      done();
+    };
+    return { uiStore, pullRefresh };
   },
 });
 </script>

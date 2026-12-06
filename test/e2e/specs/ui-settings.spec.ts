@@ -181,9 +181,9 @@ for (const directNavigation of [false, true]) {
         await wallet.settings("lightning-address");
       } else {
         await wallet.home();
-        await page
-          .getByRole("button", { name: "Settings", exact: true })
-          .click();
+        // Settings is in the burger menu (no gear in the header).
+        await page.getByTestId("menu-button").click();
+        await page.getByTestId("menu-settings").click();
         await page.getByText("Lightning Address", { exact: true }).click();
       }
       await wallet.toggleSetting("Enable", true);

@@ -42,9 +42,10 @@
       <transition-group appear enter-active-class="animated pulse">
         <q-badge
           v-if="countdown > 0"
-          color="negative"
+          color="positive"
           text-color="white"
           class="q-mr-sm"
+          data-testid="reload-countdown"
           @click="reload"
         >
           {{ $t("MainHeader.reload.warning.text", { countdown }) }}
@@ -63,31 +64,20 @@
         round
         size="0.8em"
         :icon="countdown > 0 ? 'close' : 'refresh'"
-        :color="countdown > 0 ? 'negative' : 'primary'"
+        :color="countdown > 0 ? 'positive' : 'primary'"
         aria-label="Refresh"
+        data-testid="refresh-button"
         @click="reload"
         :disable="uiStore.globalMutexLock && countdown === 0"
       >
       </q-btn>
-      <q-btn
-        flat
-        dense
-        round
-        icon="settings"
-        color="primary"
-        aria-label="Settings"
-        data-testid="settings-button"
-        class="q-ml-xs"
-        @click="goToSettings"
-        :disable="uiStore.globalMutexLock"
-      />
+      <!-- hashu.me: Settings is in the burger menu; no gear here. -->
     </q-toolbar>
   </q-header>
 </template>
 
 <script lang="ts">
-import { defineComponent, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, defineComponent } from "vue";
 import { useUiStore } from "src/stores/ui";
 
 export default defineComponent({
@@ -95,40 +85,16 @@ export default defineComponent({
   mixins: [windowMixin],
   setup() {
     const uiStore = useUiStore();
-    const router = useRouter();
-    const countdown = ref(0);
-    let countdownInterval;
-
-    const goToSettings = () => {
-      router.push("/settings");
-    };
+    const countdown = computed(() => uiStore.reloadCountdown);
 
     const isStaging = () => {
       return location.host.includes("staging");
     };
 
-    const reload = () => {
-      if (countdown.value > 0) {
-        uiStore.unlockMutex();
-        clearInterval(countdownInterval);
-        countdown.value = 0;
-        return;
-      }
-      if (uiStore.globalMutexLock) return;
-      uiStore.lockMutex();
-      countdown.value = 3;
-      countdownInterval = setInterval(() => {
-        countdown.value--;
-        if (countdown.value === 0) {
-          clearInterval(countdownInterval);
-          uiStore.unlockMutex();
-          location.reload();
-        }
-      }, 1000);
-    };
+    // The refresh button and pull to refresh share one countdown.
+    const reload = () => uiStore.reloadApp();
 
     return {
-      goToSettings,
       isStaging,
       reload,
       countdown,
