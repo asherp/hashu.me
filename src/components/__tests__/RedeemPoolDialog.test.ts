@@ -384,7 +384,11 @@ describe("a redemption", () => {
     expect(bar.textContent).toMatch(/remaining.*of .* delivered/s);
     expect(w.vm.showControls).toBe(true);
     expect(w.vm.backupNotice).toMatch(/backup\.example/);
-    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    // In the speed unit (Auto: the one that goes with the hash unit).
+    expect(w.vm.rateText).toMatch(/PiH\/s · about .* left$/);
+    useSettingsStore().hashuSpeedUnit = "TH/s";
+    expect(w.vm.rateText).toMatch(/TH\/s · about .* left$/);
+    useSettingsStore().hashuSpeedUnit = "auto";
     expect(w.vm.detailRows.map((r: any) => r.label)).toEqual([
       "Pool",
       "Worker",

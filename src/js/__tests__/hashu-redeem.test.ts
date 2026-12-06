@@ -202,6 +202,44 @@ describe("redemption time estimates", () => {
     ).toBeNull();
   });
 
+  it("prefers the mine's rig rate, as its operator sees it", async () => {
+    const { redemptionRate, secondsLeft } = await import("src/js/hashu-redeem");
+    const T = 2 ** 40;
+    const track = {
+      opened_ms: 0,
+      points: [
+        [0, 0],
+        [60_000, 60 * T],
+      ] as [number, number][],
+    };
+    const p = {
+      state: "active",
+      amount_tih: 1024,
+      filled_tih: 0,
+      track,
+      now_ms: 60_000,
+    };
+    // Delivered over the last minute: 1 TiH/s.
+    expect(redemptionRate(p)).toBe(T);
+    expect(redemptionRate({ ...p, rigs_hashrate_hs: null })).toBe(T);
+    expect(redemptionRate({ ...p, rigs_hashrate_hs: 0 })).toBe(T);
+    // The rigs on it now: 2 TiH/s, and the ETA goes by it.
+    expect(redemptionRate({ ...p, rigs_hashrate_hs: 2 * T })).toBe(2 * T);
+    expect(secondsLeft({ ...p, rigs_hashrate_hs: 2 * T })).toBe(512);
+    // Neither: unknown.
+    expect(redemptionRate({ ...p, track: null })).toBe(0);
+    expect(secondsLeft({ ...p, track: null })).toBeNull();
+    expect(secondsLeft({ ...p, track: null, rigs_hashrate_hs: 2 * T })).toBe(
+      512
+    );
+    // In a chosen speed unit.
+    const { formatHashrate } = await import("src/js/hashu-redeem");
+    expect(formatHashrate(15.7e12, "TH/s", "en-US")).toBe("15.7 TH/s");
+    expect(formatHashrate(15.7e12, "PiH/s", "en-US")).toBe("0.014 PiH/s");
+    expect(formatHashrate(2 ** 40 * 5, "TiH/s", "en-US")).toBe("5 TiH/s");
+    expect(formatHashrate(3e18, "EH/s", "en-US")).toBe("3 EH/s");
+  });
+
   it("formats rates and durations", async () => {
     const { formatHashrate, formatDuration } = await import(
       "src/js/hashu-redeem"

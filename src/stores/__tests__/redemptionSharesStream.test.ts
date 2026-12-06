@@ -174,7 +174,7 @@ describe("redemption share stream", () => {
     expect(FakeSocket.all).toHaveLength(0);
   });
 
-  it("doesn't animate or keep a share that isn't real work", async () => {
+  it("animates a share that isn't real work, with none, and keeps going", async () => {
     const s = useRedemptionSharesStore();
     const heard = vi.fn();
     watch(URL_, heard);
@@ -183,13 +183,22 @@ describe("redemption share stream", () => {
     sock.open();
     sock.send(live(0, 1, { target_bits: 0x1a00ffff }));
     await flush();
-    expect(heard).not.toHaveBeenCalled();
+    // The mine's delivered total still moved: it flies, proving nothing.
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][0]).toMatchObject({
+      seq: 0,
+      filledTih: 1,
+      workTih: 0,
+    });
     expect(s.records[URL_]).toMatchObject({ status: "bad_share", badSeq: 0 });
-    // Nothing more is taken once a share was bad.
+    // Later shares still come in and fly; the flag stays.
     sock.send(live(1, 2));
+    await flush();
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(heard.mock.calls[1][0].workTih).toBeGreaterThan(0);
     sock.send({ type: "end", leaf_count: 2, root: null });
     await flush();
-    expect(s.records[URL_].held).toBe(0);
+    expect(s.records[URL_]).toMatchObject({ status: "bad_share", held: 2 });
   });
 
   it("fills a gap, or a short end, over HTTP", async () => {

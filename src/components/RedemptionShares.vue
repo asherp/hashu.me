@@ -113,9 +113,14 @@ export default defineComponent({
         case "mismatch":
           return this.$t("RedemptionShares.status.mismatch");
         case "bad_share":
-          return this.$t("RedemptionShares.status.bad_share", {
-            seq: r.badSeq,
-          });
+          return (r.badCount ?? 0) > 1
+            ? this.$t("RedemptionShares.status.bad_shares", {
+                count: r.badCount!.toLocaleString(),
+                seq: r.badSeq,
+              })
+            : this.$t("RedemptionShares.status.bad_share", {
+                seq: r.badSeq,
+              });
         case "empty":
           return this.live
             ? this.$t("RedemptionShares.status.live")

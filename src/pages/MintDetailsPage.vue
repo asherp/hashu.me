@@ -372,7 +372,7 @@
               {{
                 formatHashrate(
                   mintDelivery.hashrate_hs,
-                  settings.hashuUnit,
+                  settings.hashuRateUnit,
                   $i18n.locale
                 )
               }}

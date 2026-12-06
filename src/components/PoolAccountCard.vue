@@ -111,7 +111,7 @@ export default defineComponent({
     return { store: usePoolAccountsStore() };
   },
   computed: {
-    ...mapState(useSettingsStore, ["hashuUnit"]),
+    ...mapState(useSettingsStore, ["hashuUnit", "hashuRateUnit"]),
     entry(): { stats?: PoolStats; loading?: boolean; error?: string } {
       return this.store.byId[this.account.id] ?? {};
     },
@@ -142,7 +142,7 @@ export default defineComponent({
       });
     },
     rate(hs: number): string {
-      return formatHashrate(hs, this.hashuUnit, this.$i18n.locale);
+      return formatHashrate(hs, this.hashuRateUnit, this.$i18n.locale);
     },
     tih(n: number): string {
       return formatTih(Math.round(n), this.$i18n.locale, this.hashuUnit);
