@@ -254,6 +254,7 @@ import { useMintsStore } from "src/stores/mints";
 import { useSendTokensStore } from "src/stores/sendTokensStore";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useTokensStore } from "src/stores/tokens";
+import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useProofsStore } from "src/stores/proofs";
@@ -641,6 +642,11 @@ export default {
     migrationsStore.initMigrations();
     await migrationsStore.runMigrations();
     await Promise.all([this.initPaymentHistory(), this.initEcashHistory()]);
+    // hashu.me: rows for hashes received in mine chats that history lost
+    // (e.g. the browser cleared its database). Runs in the background.
+    rebuildHistoryFromMessages().catch((e) =>
+      console.warn("history from messages", e)
+    );
     this.historyHydrated = true;
 
     // check if another tab is open
