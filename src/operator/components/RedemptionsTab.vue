@@ -6,6 +6,32 @@
         No redemptions yet. When a holder redeems, their pool shows up here.
       </div>
     </div>
+    <div v-if="list.length" class="op-tiles q-mb-sm">
+      <div class="op-tile op-card" data-testid="tile-delivered">
+        <div class="op-tile-label row items-center no-wrap q-gutter-x-xs">
+          <PickaxeIcon :size="13" />
+          <span>Delivered</span>
+        </div>
+        <div class="op-tile-value">{{ fmtHashes(totals.deliveredTih) }}</div>
+        <div class="op-tile-sub">
+          {{ plural(totals.count, "redemption") }}, all time
+        </div>
+      </div>
+      <div
+        v-if="totals.redeemedTih != null"
+        class="op-tile op-card"
+        data-testid="tile-redeemed"
+      >
+        <div class="op-tile-label row items-center no-wrap q-gutter-x-xs">
+          <HashuLogoIcon :size="13" />
+          <span>Vouchers redeemed</span>
+        </div>
+        <div class="op-tile-value">{{ fmtHashes(totals.redeemedTih) }}</div>
+        <div class="op-tile-sub">
+          Used up by {{ plural(totals.finished, "finished redemption") }}
+        </div>
+      </div>
+    </div>
     <template v-for="group in groups" :key="group.title">
       <div v-if="group.items.length" class="op-section-title">
         {{ group.title }}
@@ -80,6 +106,7 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
+import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import type { OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import {
@@ -90,11 +117,20 @@ import {
   fmtTime,
   rigName,
 } from "../format";
-import { etaSeconds, isOpen, stateLabel } from "../redemptions";
+import {
+  etaSeconds,
+  isOpen,
+  redemptionTotals,
+  stateLabel,
+  type RedemptionTotals,
+} from "../redemptions";
+
+// Finished redemptions listed; the totals count them all.
+const SHOWN = 30;
 
 export default defineComponent({
   name: "RedemptionsTab",
-  components: { PickaxeIcon },
+  components: { HashuLogoIcon, PickaxeIcon },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
@@ -105,12 +141,19 @@ export default defineComponent({
         (a, b) => (b.opened_ms || 0) - (a.opened_ms || 0)
       );
     },
+    totals(): RedemptionTotals {
+      return redemptionTotals(this.list);
+    },
     groups() {
+      const finished = this.list.filter((r) => !isOpen(r));
       return [
         { title: "Open", items: this.list.filter(isOpen) },
         {
-          title: "Finished",
-          items: this.list.filter((r) => !isOpen(r)).slice(0, 30),
+          title:
+            finished.length > SHOWN
+              ? `Finished (latest ${SHOWN} of ${finished.length})`
+              : "Finished",
+          items: finished.slice(0, SHOWN),
         },
       ];
     },
@@ -125,6 +168,9 @@ export default defineComponent({
     isOpen,
     stateLabel,
     etaSeconds,
+    plural(n: number, word: string): string {
+      return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+    },
     rateOf(r: any): number {
       return (r.rigs || []).reduce(
         (a: number, g: any) => a + (g.hashrate_hs || 0),

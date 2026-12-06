@@ -307,6 +307,65 @@ describe("OperatorDashboard", () => {
   });
 });
 
+describe("RedemptionsTab", () => {
+  const row = (id: string, state: string, filled: number, spent?: number) => ({
+    id,
+    state,
+    opened_ms: NOW - 1000,
+    amount_tih: 2048,
+    filled_tih: filled,
+    spent_tih: spent ?? null,
+    remaining_tih: 0,
+    rigs: [],
+  });
+
+  it("totals what was delivered and redeemed over every redemption", async () => {
+    const snap = opSnap();
+    snap.op.redemptions = [
+      row("a", "active", 512),
+      row("b", "completed", 2050, 2048),
+      row("c", "settled", 300, 1024),
+    ];
+    const w = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(w.vm.totals).toEqual({
+      count: 3,
+      finished: 2,
+      deliveredTih: 2862,
+      redeemedTih: 3072,
+    });
+    const delivered = w.find('[data-testid="tile-delivered"]').text();
+    expect(delivered).toContain("3 redemptions, all time");
+    const redeemed = w.find('[data-testid="tile-redeemed"]').text();
+    expect(redeemed).toContain("Used up by 2 finished redemptions");
+    expect(w.text()).toContain("Finished");
+    expect(w.text()).not.toContain("latest");
+  });
+
+  it("counts finished rows past the 30 it lists", async () => {
+    const snap = opSnap();
+    snap.op.redemptions = Array.from({ length: 31 }, (_, i) =>
+      row(`r${i}`, "completed", 1024, 1024)
+    );
+    const w = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(w.findAll('[data-testid="redemption-row"]').length).toBe(30);
+    expect(w.text()).toContain("Finished (latest 30 of 31)");
+    expect(w.vm.totals.deliveredTih).toBe(31 * 1024);
+  });
+
+  it("hides the redeemed tile when the mine doesn't report it", async () => {
+    const snap = opSnap();
+    snap.op.redemptions = [row("a", "completed", 1)];
+    const w = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(w.find('[data-testid="tile-delivered"]').text()).toContain(
+      "1 redemption, all time"
+    );
+    expect(w.find('[data-testid="tile-redeemed"]').exists()).toBe(false);
+    snap.op.redemptions = [];
+    const empty = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(empty.find('[data-testid="tile-delivered"]').exists()).toBe(false);
+  });
+});
+
 describe("AlertList", () => {
   it("lists alerts with icons and an Open action", async () => {
     const alerts = [
