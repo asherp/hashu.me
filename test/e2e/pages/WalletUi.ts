@@ -18,15 +18,24 @@ export class WalletUi extends WalletPage {
       await this.page.getByTestId(`menu-${key}`).click();
       await expect(this.page.getByTestId(`list-sheet-${key}`)).toBeVisible();
     } else if (tab) {
-      await this.page.getByRole("tab", { name: tab, exact: true }).click();
+      await this.tab(tab);
     }
+  }
+
+  /** Clicks a wallet tab and waits for its panel to finish sliding in,
+   * so its cards stay put (mid-slide they're re-rendered). */
+  async tab(name: string) {
+    await this.page.getByRole("tab", { name, exact: true }).click();
+    await expect(
+      this.page.locator('.q-tab-panels [class*="q-transition--"]')
+    ).toHaveCount(0);
   }
 
   /** Goes home and to the tab that shows `url`'s card. */
   async showCard(url: string) {
     await this.home();
     for (const tab of ["Mines", "Mints", "Pools"]) {
-      await this.page.getByRole("tab", { name: tab, exact: true }).click();
+      await this.tab(tab);
       const shown = await this.mintCard(url)
         .first()
         .waitFor({ timeout: 2000 })
