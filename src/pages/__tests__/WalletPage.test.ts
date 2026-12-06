@@ -34,6 +34,8 @@ vi.mock("stores/wallet", () => ({ useWalletStore: () => wallet.store }));
 let Page: any;
 let wrapper: VueWrapper<any> | null = null;
 let push: ReturnType<typeof vi.fn>;
+let replace: ReturnType<typeof vi.fn>;
+let route: { query: Record<string, any> };
 let channels: any[];
 
 function setUrl(url: string) {
@@ -43,7 +45,7 @@ function setUrl(url: string) {
 async function mountPage() {
   wrapper = await mountApp(Page, {
     global: {
-      mocks: { $router: { push } },
+      mocks: { $router: { push, replace }, $route: route },
       stubs: {
         BalanceView: true,
         MintSettings: true,
@@ -80,6 +82,10 @@ beforeEach(() => {
   sessionStorage.clear();
   setUrl("http://localhost/");
   push = vi.fn();
+  route = reactive({ query: {} as Record<string, any> });
+  replace = vi.fn((to: any) => {
+    route.query = to.query;
+  });
   channels = [];
   vi.stubGlobal(
     "BroadcastChannel",
@@ -143,6 +149,14 @@ afterEach(() => {
 });
 
 describe("WalletPage tabs and lists", () => {
+  it("opens History from a reloaded ?list=history URL", async () => {
+    route.query = { list: "history" };
+    useUiStore().listSheet = "";
+    await mountPage();
+    expect(useUiStore().listSheet).toBe("history");
+    useUiStore().listSheet = "";
+  });
+
   it("shows Mines, Pools and Mints tabs and opens History and Redemptions full screen", async () => {
     localStorage.setItem("cashu.activeMintUrl", "https://mine.example");
     const ui = useUiStore();
@@ -160,8 +174,17 @@ describe("WalletPage tabs and lists", () => {
     w.vm.setTab("pools");
     expect(ui.tab).toBe("pools");
 
+    // Opened from the URL (?list=), and kept there.
+    ui.listSheet = "";
+    route.query = { list: "history" };
+    await settle(4);
+    expect(ui.listSheet).toBe("history");
+    route.query = { list: "nope" };
+    await settle(2);
+    expect(ui.listSheet).toBe("");
     ui.listSheet = "history";
     await settle(4);
+    expect(replace).toHaveBeenLastCalledWith({ query: { list: "history" } });
     expect(
       document.querySelector('[data-testid="list-sheet-history"]')
     ).not.toBeNull();
@@ -174,6 +197,7 @@ describe("WalletPage tabs and lists", () => {
     ).click();
     await settle(4);
     expect(ui.listSheet).toBe("");
+    expect(route.query).toEqual({});
     // The tab follows the active account's kind.
     useMintsStore().mints = [
       {

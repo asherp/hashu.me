@@ -154,10 +154,11 @@ describe("RedemptionsMenu lists", () => {
     expect(ui.listSheet).toBe("history");
     expect(ui.showMainMenu).toBe(false);
     expect(router.currentRoute.value.path).toBe("/");
+    expect(router.currentRoute.value.query.list).toBe("history");
     await w.find('[data-testid="menu-redemptions"]').trigger("click");
     await settle();
     expect(ui.listSheet).toBe("redemptions");
-    expect(router.currentRoute.value.path).toBe("/");
+    expect(router.currentRoute.value.query.list).toBe("redemptions");
     ui.listSheet = "";
   });
 });

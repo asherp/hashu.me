@@ -303,7 +303,7 @@ import {
 
 import { useMigrationsStore } from "src/stores/migrations";
 import { ACCOUNT_KINDS, mintAccountKind } from "src/js/account-kind";
-import { walletTab } from "src/stores/ui";
+import { isListSheet, walletTab } from "src/stores/ui";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
@@ -658,6 +658,20 @@ export default {
     activeKind(kind: string) {
       if (kind) this.setTab(kind);
     },
+    // History and Redemptions are in the URL (?list=), so a reload
+    // keeps them open and going home closes them.
+    listSheet(list: string) {
+      const query = { ...(this.$route?.query ?? {}) };
+      if ((query.list ?? "") === list) return;
+      if (list) query.list = list;
+      else delete query.list;
+      this.$router.replace?.({ query });
+    },
+    "$route.query.list": {
+      handler(list: unknown) {
+        this.listSheet = isListSheet(list) ? list : "";
+      },
+    },
   },
 
   mounted: function () {
@@ -681,6 +695,8 @@ export default {
   created: async function () {
     // hashu.me: History and Redemptions were tabs; they're in the menu now.
     this.tab = walletTab(this.tab);
+    const list = this.$route?.query?.list;
+    this.listSheet = isListSheet(list) ? list : "";
     // @ts-ignore
     if (typeof GIT_COMMIT !== "undefined") {
       console.log(`Git commit: ${GIT_COMMIT}`);

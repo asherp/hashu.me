@@ -198,7 +198,7 @@ export default defineComponent({
     openList(key: "history" | "redemptions") {
       this.showMainMenu = false;
       this.listSheet = key;
-      if (this.$route?.path !== "/") this.$router.push("/");
+      this.$router.push({ path: "/", query: { list: key } });
     },
     goToSettings() {
       this.showMainMenu = false;

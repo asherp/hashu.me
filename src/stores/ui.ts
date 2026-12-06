@@ -8,6 +8,11 @@ import {
 import { defineStore } from "pinia";
 import { ACCOUNT_KINDS, type AccountKind } from "src/js/account-kind";
 
+/** History or Redemptions, the lists the menu opens full screen. */
+export function isListSheet(v: unknown): v is "history" | "redemptions" {
+  return v === "history" || v === "redemptions";
+}
+
 /** The wallet tab to show for `tab`: Mines, Pools or Mints. Anything
  * else (History and Redemptions were tabs once) opens Mines. */
 export function walletTab(tab: string): AccountKind {
