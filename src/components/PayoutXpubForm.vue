@@ -10,6 +10,7 @@
       autocorrect="off"
       spellcheck="false"
       input-class="payout-xpub-input"
+      hide-bottom-space
       :label="$t('PayoutXpub.input.label')"
       :hint="$t('PayoutXpub.input.hint')"
       :error="!!draftError"

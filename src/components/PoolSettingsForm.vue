@@ -50,6 +50,7 @@
       :hint="preset?.hint"
       :error="!!preset?.workerPrefix && workerInput.length > 0 && !workerValid"
       :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
+      hide-bottom-space
       data-testid="pool-worker"
     />
     <div
