@@ -41,6 +41,42 @@ describe("UnitsSettings", () => {
     expect(settings.hashuAutoScaleUnit).toBe(!before);
   });
 
+  it("picks the speed unit; Auto follows the hash unit", async () => {
+    const w = await mountPage();
+    const settings = useSettingsStore();
+    settings.hashuAutoScaleUnit = false;
+    settings.hashuDisplayUnit = "PiH";
+    await settle();
+    const units = w.findAll('[data-testid="speed-unit"]');
+    expect(units.map((u) => u.attributes("data-unit"))).toEqual([
+      "auto",
+      "TH/s",
+      "PH/s",
+      "EH/s",
+      "TiH/s",
+      "PiH/s",
+      "EiH/s",
+    ]);
+    expect(settings.hashuSpeedUnit).toBe("auto");
+    expect(settings.hashuAutoScaleSpeed).toBe(true);
+    await w.find('[data-testid="speed-auto-scale"]').trigger("click");
+    expect(settings.hashuAutoScaleSpeed).toBe(false);
+    expect(settings.hashuRateUnit).toBe("PiH/s");
+    expect(units[0].text()).toContain("Now PiH/s");
+    expect(units[0].classes()).toContain("text-primary");
+    await units[1].trigger("click");
+    expect(settings.hashuSpeedUnit).toBe("TH/s");
+    expect(settings.hashuRateUnit).toBe("TH/s");
+    // A stored value it doesn't know counts as Auto.
+    settings.hashuSpeedUnit = "nope" as any;
+    settings.hashuDisplayUnit = "THD";
+    await settle();
+    expect(settings.hashuRateUnit).toBe("TH/s");
+    expect(w.findAll('[data-testid="speed-unit"]')[0].classes()).toContain(
+      "text-primary"
+    );
+  });
+
   it("picks the monetary unit, with an example in each", async () => {
     const w = await mountPage();
     const money = w.findAll('[data-testid="money-unit"]');

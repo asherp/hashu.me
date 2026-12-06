@@ -5,7 +5,13 @@ import {
   type DisplayUnit,
 } from "src/js/hashu";
 import { DEFAULT_MONEY_UNIT, type MoneyUnit } from "src/js/money";
-import { POOL_PRESETS, type SavedPool } from "src/js/hashu-redeem";
+import {
+  POOL_PRESETS,
+  hashrateUnitFor,
+  isSpeedUnit,
+  type SavedPool,
+  type SpeedUnit,
+} from "src/js/hashu-redeem";
 import { defineStore } from "pinia";
 import { useMintsStore } from "src/stores/mints";
 import { useLocalStorage } from "@vueuse/core";
@@ -105,6 +111,18 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleUnit",
         true
       ),
+      // hashu.me: unit for speeds (hashrates): "auto" follows the hash
+      // unit (PiH -> PiH/s, THd -> TH/s), or a fixed one (TH/s, TiH/s...).
+      hashuSpeedUnit: useLocalStorage<SpeedUnit | "auto">(
+        "hashu.settings.speedUnit",
+        "auto"
+      ),
+      // hashu.me: auto scale speeds, on by default: each speed shows in the
+      // member of its unit's family that suits it (TiH/s, PiH/s, EiH/s).
+      hashuAutoScaleSpeed: useLocalStorage<boolean>(
+        "hashu.settings.autoScaleSpeed",
+        true
+      ),
       // hashu.me: Hashpool mines. Collect credited shares when the mine is
       // opened (on by default); swap paid epochs for msat on their own
       // (on by default, as Hashpool's own wallet does; off, the user taps
@@ -157,6 +175,14 @@ export const useSettingsStore = defineStore("settings", {
         : DEFAULT_DISPLAY_UNIT;
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
+    },
+    /** hashu.me: the speed unit chosen: a fixed one, or on "Match hash
+     * unit" the one that goes with the hash unit (PiH -> PiH/s). With
+     * hashuAutoScaleSpeed, each speed is shown in its family's best fit. */
+    hashuRateUnit(): SpeedUnit {
+      const chosen = this.hashuSpeedUnit;
+      if (isSpeedUnit(chosen)) return chosen;
+      return hashrateUnitFor(this.hashuUnit).label as SpeedUnit;
     },
   },
 });

@@ -599,6 +599,26 @@ export default {
           PHSD: "PH/s/Day: the same as PHd, written as Luxor quotes hashprice",
         },
       },
+      speed_unit: {
+        title: "Speed unit",
+        description:
+          "Unit for showing hashrates: rigs, pools, mines and redemptions.",
+        auto_now: "Now {unit}, from the hash unit",
+        auto_scale: {
+          toggle: "Auto scale",
+          description:
+            "Pick the size of the unit from each speed, e.g. 15.7 TH/s instead of 0.016 PH/s, or 14.3 TiH/s instead of 0.014 PiH/s.",
+        },
+        units: {
+          auto: "Match hash unit",
+          TH: "TH/s: terahashes per second",
+          PH: "PH/s: petahashes per second (1,000 TH/s)",
+          EH: "EH/s: exahashes per second (1,000 PH/s)",
+          TiH: "TiH/s: 2^40 hashes per second (≈ 1.1 TH/s)",
+          PiH: "PiH/s: 2^50 hashes per second (1,024 TiH/s)",
+          EiH: "EiH/s: 2^60 hashes per second (1,024 PiH/s)",
+        },
+      },
     },
     web_of_trust: {
       title: "Web of trust",
@@ -1497,6 +1517,8 @@ export default {
         "The shares don't add up to the root the mine reports. Export them from the menu and contact the mine.",
       bad_share:
         "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
+      bad_shares:
+        "{count} shares from the mine don't meet their targets (first: share {seq}). They prove no work. Export the shares from the menu and contact the mine.",
     },
   },
   RedeemPoolDialog: {

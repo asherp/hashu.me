@@ -372,8 +372,9 @@
               {{
                 formatHashrate(
                   mintDelivery.hashrate_hs,
-                  settings.hashuUnit,
-                  $i18n.locale
+                  settings.hashuRateUnit,
+                  $i18n.locale,
+                  settings.hashuAutoScaleSpeed
                 )
               }}
               <div class="text-caption text-grey-6">

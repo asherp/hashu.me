@@ -97,16 +97,42 @@ describe("redemption shares store", () => {
     expect(r.held).toBe(1);
   });
 
-  it("stops at a share that isn't real work, and stays stopped", async () => {
-    mine([share(0), share(1, { target_bits: 0x1a00ffff }), share(2)], 5);
+  it("keeps going past a share that isn't real work, and flags it", async () => {
+    const all = [
+      share(0),
+      share(1, { target_bits: 0x1a00ffff }),
+      share(2),
+      share(3, { target_bits: 0x1a00ffff }),
+      share(4),
+    ];
+    mine(all, 5);
     const s = useRedemptionSharesStore();
     const r = await s.sync(URL_);
-    expect(r.status).toBe("bad_share");
-    expect(r.badSeq).toBe(1);
-    expect(r.held).toBe(1);
-    http.get.mockClear();
-    expect((await s.sync(URL_)).status).toBe("bad_share");
-    expect(http.get).not.toHaveBeenCalled();
+    expect(r).toMatchObject({
+      status: "bad_share",
+      badSeq: 1,
+      badCount: 2,
+      held: 5,
+    });
+    // Only the three good ones count as work.
+    expect(BigInt(r.workHashes)).toBeGreaterThan(
+      3n * 2n ** 32n - 3n * 2n ** 20n
+    );
+    expect(BigInt(r.workHashes)).toBeLessThan(3n * 2n ** 32n + 3n * 2n ** 20n);
+    const rows = await s.sharesOf(URL_);
+    expect(rows.map((x) => !!x.bad)).toEqual([false, true, false, true, false]);
+    // Every share is held, so the tree still matches the mine's.
+    expect(await s.rootOf(URL_)).toBe(merkleRootHex(all.map(leafHash)));
+    // It keeps syncing, and stays flagged.
+    mine([...all, share(5)], 5);
+    const again = await s.sync(URL_);
+    expect(again).toMatchObject({ status: "bad_share", badSeq: 1, held: 6 });
+  });
+
+  it("stops at a share that isn't a header at all", async () => {
+    mine([share(0), share(1, { header: "abcd" }), share(2)], 5);
+    const r = await useRedemptionSharesStore().sync(URL_);
+    expect(r).toMatchObject({ status: "bad_share", badSeq: 1, held: 1 });
   });
 
   it("treats a share out of sequence as bad", async () => {

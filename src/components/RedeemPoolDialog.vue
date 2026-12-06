@@ -468,7 +468,7 @@ import {
   formatStartIn,
   formatHashrate,
   secondsLeft,
-  trackRate,
+  redemptionRate,
   redemptionUrl,
   redemptionActionUrl,
   poolCheckUrl,
@@ -847,8 +847,9 @@ export default defineComponent({
         time: formatDuration(secs),
         rate: formatHashrate(
           d.hashrate_hs,
-          useSettingsStore().hashuUnit,
-          navigator.language
+          useSettingsStore().hashuRateUnit,
+          navigator.language,
+          useSettingsStore().hashuAutoScaleSpeed
         ),
       });
       if (d.queue_tih >= 1) {
@@ -875,15 +876,16 @@ export default defineComponent({
     },
     rateText(): string {
       const p = this.progress;
-      if (!p?.track || this.settled || this.paused) return "";
-      const rate = trackRate(p.track, p.now_ms ?? Date.now());
+      if (!p || this.settled || this.paused) return "";
+      const rate = redemptionRate(p);
       if (!(rate > 0)) return "";
       const left = secondsLeft(p);
-      const unit = useSettingsStore().hashuUnit;
+      const { hashuRateUnit: unit, hashuAutoScaleSpeed: scale } =
+        useSettingsStore();
       return left == null
-        ? formatHashrate(rate, unit, navigator.language)
+        ? formatHashrate(rate, unit, navigator.language, scale)
         : this.$t("RedeemPoolDialog.status.rate", {
-            rate: formatHashrate(rate, unit, navigator.language),
+            rate: formatHashrate(rate, unit, navigator.language, scale),
             time: formatDuration(left),
           });
     },

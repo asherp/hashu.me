@@ -42,7 +42,12 @@ import {
   type StreamStatus,
 } from "src/js/share-stream";
 
-export type ShareRow = MinedShare & { key: string };
+export type ShareRow = MinedShare & {
+  key: string;
+  /** Its header doesn't meet its target: kept (the mine's tree has it)
+   * but proves no work. */
+  bad?: boolean;
+};
 export type RejectedRow = RejectedShare & { key: string };
 
 export type ShareSyncStatus =
@@ -54,7 +59,8 @@ export type ShareSyncStatus =
   | "verified"
   /** Holds every share, but the mine reports a different root. */
   | "mismatch"
-  /** A share's header doesn't meet its target (or isn't a header). */
+  /** A share's header doesn't meet its target (or isn't a header).
+   * Later shares are still kept and shown; this stays. */
   | "bad_share"
   /** The mine doesn't serve shares (older mine, or none kept). */
   | "unavailable";
@@ -76,6 +82,8 @@ export type ShareRecord = {
   bestHash: string;
   /** seq of the first share that failed its check. */
   badSeq?: number;
+  /** Shares held that failed their check (counted from this version). */
+  badCount?: number;
   /** Rejected shares held (seq 0..n-1) and how many the mine reports. */
   rejectedHeld?: number;
   rejectedCount?: number;
@@ -187,8 +195,9 @@ function deliver(key: string, rows: ShareRow[], live: boolean): void {
   if (!w || w.baseline === null) return;
   for (const r of rows) {
     if (r.seq < w.baseline) continue;
+    // A share that misses its target still moved the mine's delivered
+    // total: it flies (the mine's real number), proving no work.
     const c = checkShare(r);
-    if (!c.ok) continue;
     const now = streamDeps.now();
     let at = now;
     if (!live) {
@@ -205,7 +214,7 @@ function deliver(key: string, rows: ShareRow[], live: boolean): void {
       const arrived: ArrivedShare = {
         seq: r.seq,
         filledTih: r.filled_tih ?? null,
-        workTih: workTih(c.work),
+        workTih: c.ok ? workTih(c.work) : 0,
         atMs: streamDeps.now(),
         creditedMs: r.credited_ms ?? null,
         live,
@@ -234,7 +243,10 @@ function setBaseline(key: string, leafCount: number): void {
  * Checks `shares` (in seq order) against what `rec` holds and adds the
  * ones that extend it. Shares already held are skipped and a gap stops
  * it, unless `strict` (an HTTP page, which must run on from what's held):
- * then either marks the share bad.
+ * then either marks the share bad. A share whose header misses its
+ * target is kept, flagged, and counts no work: it marks the record bad
+ * but the shares after it still come in (the mine's tree holds them all).
+ * Only a share that isn't a header at all stops it.
  * Mutates `rec`; returns the rows to store and whether a share failed.
  */
 function extend(
@@ -260,12 +272,18 @@ function extend(
       break;
     }
     const c = checkShare(s);
-    if (!c.ok) {
+    if (!c.ok && c.reason !== "above_target") {
       bad = s.seq;
       break;
     }
-    work += c.work;
-    if (best === null || c.hash < best) best = c.hash;
+    if (c.ok) {
+      work += c.work;
+      if (best === null || c.hash < best) best = c.hash;
+    } else {
+      rec.badCount = (rec.badCount ?? 0) + 1;
+      if (rec.badSeq === undefined) rec.badSeq = s.seq;
+      rec.status = "bad_share";
+    }
     rows.push({
       key,
       seq: s.seq,
@@ -274,6 +292,7 @@ function extend(
       ntime: s.ntime,
       credited_ms: s.credited_ms ?? null,
       filled_tih: s.filled_tih ?? null,
+      ...(c.ok ? {} : { bad: true }),
     });
   }
   rec.held += rows.length;
@@ -281,7 +300,7 @@ function extend(
   rec.bestHash = best === null ? "" : best.toString(16).padStart(64, "0");
   if (bad !== undefined) {
     rec.status = "bad_share";
-    rec.badSeq = bad;
+    if (rec.badSeq === undefined) rec.badSeq = bad;
   }
   return { rows, bad, gap };
 }
@@ -317,7 +336,6 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
     },
     async pull(key: string): Promise<ShareRecord> {
       const rec = { ...(await this.load(key)) };
-      if (rec.status === "bad_share") return rec;
       for (let page = 0; page < MAX_PAGES_PER_SYNC; page++) {
         let data: any;
         try {
@@ -445,7 +463,6 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
           if (gap) void this.sync(key);
           return this.save(rec);
         }
-        if (rec.status === "bad_share") return rec;
         if (m.type === "end") {
           if (
             rec.held < m.leaf_count ||
@@ -480,7 +497,7 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
             await this.settle(key, rec, page.leaf_count, page.root);
           } else {
             rec.mineLeafCount = Math.max(rec.mineLeafCount, page.leaf_count);
-            if (rec.status !== "pending") {
+            if (rec.status !== "pending" && rec.status !== "bad_share") {
               rec.status = "pending";
               rec.root = null;
             }

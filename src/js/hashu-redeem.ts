@@ -448,6 +448,10 @@ export type RedemptionProgress = {
   /** While waiting for a rig, seconds until one should take it; null
    * when the mint has no estimate. */
   start_in_s?: number | null;
+  /** Summed hashrate (H/s, 5 min average) of the rigs on it now, as the
+   * mine's operator sees it (newer mines; null while paused, finished,
+   * or before a rig has a rate). */
+  rigs_hashrate_hs?: number | null;
 };
 
 /** "about 8 min" style text for a start estimate: whole minutes, at
@@ -480,16 +484,63 @@ export function trackRate(track: RedemptionTrack, endMs: number): number {
   return endMs > base[0] ? ((last[1] - base[1]) * 1000) / (endMs - base[0]) : 0;
 }
 
-/** Seconds left on an open redemption at its recent rate; null if unknown. */
+/**
+ * Hashes per second an open redemption is getting: the rigs on it now as
+ * the mine rates them (a 5 minute average, the number its operator sees),
+ * else its delivered total over the last minute. 0 when unknown.
+ */
+export function redemptionRate(p: RedemptionProgress): number {
+  const rigs = Number(p.rigs_hashrate_hs);
+  if (Number.isFinite(rigs) && rigs > 0) return rigs;
+  return p.track ? trackRate(p.track, p.now_ms ?? Date.now()) : 0;
+}
+
+/** Seconds left on an open redemption at its current rate (see
+ * {@link redemptionRate}); null if unknown. */
 export function secondsLeft(p: RedemptionProgress): number | null {
-  if (!p.track || p.state === "completed" || p.state === "settled") return null;
-  const rate = trackRate(p.track, p.now_ms ?? Date.now());
+  if (p.state === "completed" || p.state === "settled") return null;
+  const rate = redemptionRate(p);
   const remaining = (p.amount_tih - p.filled_tih) * HASHES_PER_TIH;
   return rate > 0 && remaining > 0 ? remaining / rate : null;
 }
 
 /** A hashrate unit: its label and hashes per second in one of it. */
 export type HashrateUnit = { label: string; hs: number };
+
+/** Units a speed can be shown in (Settings > Units > Speed unit), with
+ * hashes per second in one of each. */
+export const SPEED_UNITS = {
+  "TH/s": 1e12,
+  "PH/s": 1e15,
+  "EH/s": 1e18,
+  "TiH/s": 2 ** 40,
+  "PiH/s": 2 ** 50,
+  "EiH/s": 2 ** 60,
+} as const;
+export type SpeedUnit = keyof typeof SPEED_UNITS;
+
+/** Speed units by family, smallest first: auto scale stays in one. */
+const SPEED_FAMILIES: SpeedUnit[][] = [
+  ["TH/s", "PH/s", "EH/s"],
+  ["TiH/s", "PiH/s", "EiH/s"],
+];
+
+/** The member of `unit`'s family that suits `hs`: the largest one it is
+ * at least 1 of (the smallest below that). */
+export function autoScaleSpeedUnit(unit: SpeedUnit, hs: number): SpeedUnit {
+  const family = SPEED_FAMILIES.find((f) => f.includes(unit)) ?? [unit];
+  if (!(hs > 0)) return unit;
+  let best = family[0];
+  for (const c of family) if (hs >= SPEED_UNITS[c]) best = c;
+  return best;
+}
+
+export function isSpeedUnit(u: unknown): u is SpeedUnit {
+  return (
+    typeof u === "string" &&
+    Object.prototype.hasOwnProperty.call(SPEED_UNITS, u)
+  );
+}
 
 const TH_S: HashrateUnit = { label: "TH/s", hs: 1e12 };
 const PH_S: HashrateUnit = { label: "PH/s", hs: 1e15 };
@@ -518,17 +569,24 @@ export function hashrateUnitFor(unit: DisplayUnit): HashrateUnit {
 }
 
 /**
- * Format a hashrate. With a display unit it is shown in that unit's scale
- * (see hashrateUnitFor), e.g. "0.007 PH/s" or "6.4 TiH/s"; without one it
- * picks the SI prefix that fits, e.g. "1.2 TH/s".
+ * Format a hashrate. In a speed unit (see {@link SPEED_UNITS}) it is shown
+ * in that unit; with a display unit, in that unit's scale (see
+ * hashrateUnitFor), e.g. "0.007 PH/s" or "6.4 TiH/s"; without either it
+ * picks the SI prefix that fits, e.g. "1.2 TH/s". With `autoScale`, a
+ * speed unit gives way to the member of its family that suits `hs`
+ * (in binary: 14.3 TiH/s, not 0.014 PiH/s).
  */
 export function formatHashrate(
   hs: number,
-  unit?: DisplayUnit | string,
-  locale?: string
+  unit?: DisplayUnit | SpeedUnit | string,
+  locale?: string,
+  autoScale = false
 ): string {
-  if (isDisplayUnit(unit)) {
-    const u = hashrateUnitFor(unit);
+  if (autoScale && isSpeedUnit(unit)) unit = autoScaleSpeedUnit(unit, hs);
+  if (isSpeedUnit(unit) || isDisplayUnit(unit)) {
+    const u = isSpeedUnit(unit)
+      ? { label: unit, hs: SPEED_UNITS[unit] }
+      : hashrateUnitFor(unit);
     const v = hs > 0 ? hs / u.hs : 0;
     const options: Intl.NumberFormatOptions =
       v >= 100 || v === 0

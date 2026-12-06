@@ -51,6 +51,61 @@
       </q-item>
     </SettingsSection>
 
+    <!-- hashu.me: speed unit for hashrates; Auto follows the hash unit -->
+    <SettingsSection
+      :title="$t('Settings.appearance.speed_unit.title')"
+      :caption="$t('Settings.appearance.speed_unit.description')"
+    >
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>{{
+            $t("Settings.appearance.speed_unit.auto_scale.toggle")
+          }}</q-item-label>
+          <q-item-label caption>{{
+            $t("Settings.appearance.speed_unit.auto_scale.description")
+          }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-toggle
+            v-model="hashuAutoScaleSpeed"
+            color="primary"
+            data-testid="speed-auto-scale"
+          />
+        </q-item-section>
+      </q-item>
+      <q-item
+        v-for="unit in speedUnits"
+        :key="unit"
+        clickable
+        data-testid="speed-unit"
+        :data-unit="unit"
+        @click="hashuSpeedUnit = unit"
+        :active="activeSpeedUnit === unit"
+        active-class="text-weight-bold text-primary"
+      >
+        <q-item-section avatar>
+          <q-icon
+            :color="activeSpeedUnit === unit ? 'primary' : 'grey'"
+            :name="
+              activeSpeedUnit === unit
+                ? 'check_circle'
+                : 'radio_button_unchecked'
+            "
+          />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{
+            $t(`Settings.appearance.speed_unit.units.${unitKey(unit)}`)
+          }}</q-item-label>
+          <q-item-label caption v-if="unit === 'auto'">{{
+            $t("Settings.appearance.speed_unit.auto_now", {
+              unit: hashuRateUnit,
+            })
+          }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
     <!-- hashu.me: monetary unit, replaces Cashu.me's ₿ symbol toggle -->
     <SettingsSection
       :title="$t('Settings.appearance.money_unit.title')"
@@ -98,6 +153,7 @@ import {
   isDisplayUnit,
 } from "src/js/hashu";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
+import { SPEED_UNITS, isSpeedUnit } from "src/js/hashu-redeem";
 import { defineComponent } from "vue";
 import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
@@ -117,7 +173,10 @@ export default defineComponent({
       "moneyUnit",
       "hashuDisplayUnit",
       "hashuAutoScaleUnit",
+      "hashuSpeedUnit",
+      "hashuAutoScaleSpeed",
     ]),
+    ...mapState(useSettingsStore, ["hashuRateUnit"]),
     ...mapState(useMintsStore, ["activeMintUrl"]),
     ...mapState(usePriceStore, ["hashuPrices"]),
     moneyUnits() {
@@ -129,8 +188,18 @@ export default defineComponent({
     hashuDisplayUnits() {
       return Object.keys(DISPLAY_UNITS);
     },
+    speedUnits(): string[] {
+      return ["auto", ...Object.keys(SPEED_UNITS)];
+    },
+    activeSpeedUnit(): string {
+      return isSpeedUnit(this.hashuSpeedUnit) ? this.hashuSpeedUnit : "auto";
+    },
   },
   methods: {
+    /** i18n key of a speed unit ("TiH/s" -> "TiH"). */
+    unitKey(unit: string): string {
+      return unit.replace("/s", "");
+    },
     /** "1,234 sat · 46 sats/THd": an amount, and the active mint's price if known. */
     moneyUnitExample(unit) {
       const money = {

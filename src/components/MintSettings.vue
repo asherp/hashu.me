@@ -154,8 +154,9 @@
                           />{{
                             formatHashrate(
                               mintHashrate(mint.url),
-                              hashuUnit,
-                              $i18n.locale
+                              hashuRateUnit,
+                              $i18n.locale,
+                              hashuAutoScaleSpeed
                             )
                           }}
                         </span>
@@ -737,7 +738,12 @@ export default defineComponent({
   },
   computed: {
     ...mapWritableState(useSettingsStore, ["getBitcoinPrice"]),
-    ...mapState(useSettingsStore, ["hashuUnit", "moneyUnit"]),
+    ...mapState(useSettingsStore, [
+      "hashuUnit",
+      "hashuRateUnit",
+      "hashuAutoScaleSpeed",
+      "moneyUnit",
+    ]),
     /** The wallet's mints by kind, in order, empty kinds included. */
     mintGroups(): { key: AccountKind; mints: any[] }[] {
       const groups: Record<AccountKind, any[]> = {
