@@ -186,7 +186,7 @@ describe("pool setup autofill", () => {
     settings.hashuPoolId = "ocean";
     settings.hashuWorkerName = "";
     const w = await mountIt(PoolSettingsForm);
-    expect(settings.hashuWorkerName).toBe(`${A0}.hashu`);
+    expect(settings.hashuWorkerName).toBe(A0);
     expect(w.find('[data-testid="pool-worker-from-xpub"]').text()).toContain(
       "address #0"
     );
@@ -233,12 +233,10 @@ describe("pool setup autofill", () => {
     expect(w.vm.payoutIndex).toBeNull();
     usePayoutXpubStore().setXpub(XPUB);
     await settle();
-    expect(settings.hashuWorkerName).toMatch(/^bc1q.+\.hashu$/);
+    expect(settings.hashuWorkerName).toMatch(/^bc1q[02-9ac-hj-np-z]+$/);
     usePayoutXpubStore().addressType = "p2pkh";
     await settle();
-    expect(settings.hashuWorkerName).toBe(
-      "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA.hashu"
-    );
+    expect(settings.hashuWorkerName).toBe("1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA");
   });
 
   it("prefills a pool card's address from the xpub", async () => {

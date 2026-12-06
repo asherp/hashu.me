@@ -281,8 +281,10 @@ export default defineComponent({
         this.workerInput = address;
         return;
       }
+      // The bare address: the mine names the worker after itself. A
+      // label the user typed stays.
       const { label } = splitWorkerName(this.workerInput);
-      this.workerInput = `${address}.${label || "hashu"}`;
+      this.workerInput = label ? `${address}.${label}` : address;
     },
   },
 });
