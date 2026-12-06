@@ -205,13 +205,35 @@
           <div class="col">{{ poolCheckText }}</div>
         </div>
         <template v-if="progress">
+          <!-- The mine's logo on the left, the pool's on the right: the
+               hashes fly from one to the other. -->
           <ShareTransferBar
             :amount-tih="progress.amount_tih"
             :filled-tih="progress.filled_tih"
             :paused="paused"
             :progress-url="settled ? '' : progressUrl"
             labels
-          />
+          >
+            <template #start>
+              <q-avatar
+                size="24px"
+                class="q-mr-sm sheet-logo"
+                :class="{ 'sheet-logo--plain': !mineIconUrl }"
+                data-testid="redeem-mine-logo"
+              >
+                <img v-if="mineIconUrl" :src="mineIconUrl" alt="" />
+                <HashuLogoIcon v-else :size="16" />
+              </q-avatar>
+            </template>
+            <template #end>
+              <PoolLogo
+                :pool-url="currentPoolUrl"
+                :size="24"
+                class="q-ml-sm"
+                data-testid="redeem-pool-logo"
+              />
+            </template>
+          </ShareTransferBar>
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
             class="text-grey-5 text-body2"
@@ -458,6 +480,8 @@ import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import RedemptionShares from "src/components/RedemptionShares.vue";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
+import PoolLogo from "src/components/PoolLogo.vue";
+import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 import {
   isStratumUrl,
   resolvePoolUrl,
@@ -505,6 +529,8 @@ export default defineComponent({
     HashAmountInput,
     RedemptionShares,
     ShareTransferBar,
+    PoolLogo,
+    HashuLogoIcon,
   },
   setup() {
     return { PauseIcon, PlayIcon };
@@ -620,6 +646,11 @@ export default defineComponent({
       if (e.paidDate)
         rows.push({ label: t("finished"), value: shortDate(e.paidDate) });
       return rows;
+    },
+    /** The mine's own icon (NUT-06 icon_url), if the wallet has it. */
+    mineIconUrl(): string {
+      const m = this.mints.find((x: any) => x.url === this.sheetMintUrl);
+      return m?.info?.icon_url || "";
     },
     sheetMintUrl(): string {
       return this.trackedMint || this.activeMintUrl;
@@ -1223,5 +1254,11 @@ export default defineComponent({
   border: 1px solid rgba(128, 128, 128, 0.3);
   border-radius: 10px;
   padding: 8px 12px;
+}
+.sheet-logo--plain {
+  background: rgba(128, 128, 128, 0.25);
+}
+.sheet-logo img {
+  object-fit: cover;
 }
 </style>

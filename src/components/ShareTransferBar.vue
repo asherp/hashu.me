@@ -4,57 +4,63 @@
     :class="{ 'share-transfer--paused': paused }"
     data-testid="share-transfer"
   >
-    <svg
-      class="share-transfer__bits"
-      :viewBox="`0 0 ${width} 12`"
-      preserveAspectRatio="xMidYMid meet"
-      role="img"
-      :aria-label="ariaLabel"
-      :style="{ height: `${height}px` }"
-    >
-      <defs>
-        <clipPath :id="clipId">
-          <rect :x="gapStart" y="0" :width="gapWidth" height="12" />
-        </clipPath>
-      </defs>
-      <g :clip-path="`url(#${clipId})`">
-        <template v-for="(f, i) in frame.flights" :key="`f${i}`">
-          <rect
-            v-for="(b, j) in f.bits"
-            :key="j"
-            :x="(f.x + j) * SLOT"
-            y="2"
-            :width="BIT"
-            :height="BIT"
-            rx="1"
-            :class="b === '1' ? 'bit-on' : 'bit-off'"
-            data-testid="share-flight-bit"
-          />
-        </template>
-      </g>
-      <rect
-        v-for="(b, i) in frame.left"
-        :key="`l${i}`"
-        :x="i * SLOT"
-        y="2"
-        :width="BIT"
-        :height="BIT"
-        rx="1"
-        :class="b === '1' ? 'bit-on' : 'bit-off'"
-        data-testid="share-left-bit"
-      />
-      <rect
-        v-for="(b, i) in frame.right"
-        :key="`r${i}`"
-        :x="(frame.slots - frame.right.length + i) * SLOT"
-        y="2"
-        :width="BIT"
-        :height="BIT"
-        rx="1"
-        :class="b === '1' ? 'bit-on' : 'bit-off'"
-        data-testid="share-right-bit"
-      />
-    </svg>
+    <!-- Optional ends beside the bits (e.g. where the hashes leave from
+         and where they go), the labels below run the full width. -->
+    <div class="row no-wrap items-center">
+      <slot name="start" />
+      <svg
+        class="share-transfer__bits col"
+        :viewBox="`0 0 ${width} 12`"
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        :aria-label="ariaLabel"
+        :style="{ height: `${height}px` }"
+      >
+        <defs>
+          <clipPath :id="clipId">
+            <rect :x="gapStart" y="0" :width="gapWidth" height="12" />
+          </clipPath>
+        </defs>
+        <g :clip-path="`url(#${clipId})`">
+          <template v-for="(f, i) in frame.flights" :key="`f${i}`">
+            <rect
+              v-for="(b, j) in f.bits"
+              :key="j"
+              :x="(f.x + j) * SLOT"
+              y="2"
+              :width="BIT"
+              :height="BIT"
+              rx="1"
+              :class="b === '1' ? 'bit-on' : 'bit-off'"
+              data-testid="share-flight-bit"
+            />
+          </template>
+        </g>
+        <rect
+          v-for="(b, i) in frame.left"
+          :key="`l${i}`"
+          :x="i * SLOT"
+          y="2"
+          :width="BIT"
+          :height="BIT"
+          rx="1"
+          :class="b === '1' ? 'bit-on' : 'bit-off'"
+          data-testid="share-left-bit"
+        />
+        <rect
+          v-for="(b, i) in frame.right"
+          :key="`r${i}`"
+          :x="(frame.slots - frame.right.length + i) * SLOT"
+          y="2"
+          :width="BIT"
+          :height="BIT"
+          rx="1"
+          :class="b === '1' ? 'bit-on' : 'bit-off'"
+          data-testid="share-right-bit"
+        />
+      </svg>
+      <slot name="end" />
+    </div>
     <div
       v-if="labels"
       class="row justify-between no-wrap q-mt-xs text-caption text-grey-6"
