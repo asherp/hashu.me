@@ -129,6 +129,11 @@ export function parseStreamMessage(text: unknown): StreamMessage | null {
         ntime: v.ntime,
         credited_ms: whole(v.credited_ms) ? v.credited_ms : 0,
         filled_tih: v.filled_tih,
+        sent_ms: whole(v.sent_ms) ? v.sent_ms : null,
+        rig_hashrate_hs:
+          num(v.rig_hashrate_hs) && v.rig_hashrate_hs > 0
+            ? v.rig_hashrate_hs
+            : null,
       };
     case "end":
       if (!whole(v.leaf_count)) return null;

@@ -71,7 +71,19 @@ describe("share stream messages", () => {
       credited_ms: 99,
       filled_tih: 12.25,
     };
-    expect(parseStreamMessage(JSON.stringify(share))).toEqual(share);
+    // An older mine says nothing of when it was sent or the rig's rate.
+    expect(parseStreamMessage(JSON.stringify(share))).toEqual({
+      ...share,
+      sent_ms: null,
+      rig_hashrate_hs: null,
+    });
+    const timed = { ...share, sent_ms: 90, rig_hashrate_hs: 7e12 };
+    expect(parseStreamMessage(JSON.stringify(timed))).toEqual(timed);
+    expect(
+      parseStreamMessage(
+        JSON.stringify({ ...share, sent_ms: -1, rig_hashrate_hs: 0 })
+      )
+    ).toMatchObject({ sent_ms: null, rig_hashrate_hs: null });
     expect(
       parseStreamMessage(JSON.stringify({ ...share, credited_ms: "x" }))
     ).toMatchObject({ credited_ms: 0 });
