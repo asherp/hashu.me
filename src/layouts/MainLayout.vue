@@ -13,12 +13,10 @@
       <RedemptionsMenu />
     </q-drawer>
     <q-page-container>
-      <!-- hashu.me: pulling down does what the header's refresh does -->
-      <q-pull-to-refresh
-        :disable="uiStore.globalMutexLock"
-        data-testid="pull-to-refresh"
-        @refresh="pullRefresh"
-      >
+      <!-- hashu.me: pulling down does what the header's refresh does.
+           Never bind :disable here: toggling it remounts the whole page
+           (open sheets lose their state). reloadApp skips while locked. -->
+      <q-pull-to-refresh data-testid="pull-to-refresh" @refresh="pullRefresh">
         <router-view />
       </q-pull-to-refresh>
     </q-page-container>

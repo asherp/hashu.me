@@ -234,8 +234,14 @@ describe("MainHeader", () => {
       expect(reload).toHaveBeenCalledTimes(1);
       expect(ui.reloadCountdown).toBe(0);
       expect(ui.globalMutexLock).toBe(false);
-      // Nothing starts while something else holds the lock.
+      // Nothing starts while something else holds the lock, and the pull
+      // stays enabled (toggling its disable would remount the page and
+      // reset open sheets, like the redeem sheet mid-redemption).
+      const page = w.find('[data-testid="pull-to-refresh"]').element;
       ui.globalMutexLock = true;
+      await w.vm.$nextTick();
+      expect(w.find('[data-testid="pull-to-refresh"]').element).toBe(page);
+      (w.vm as any).$.setupState.pullRefresh(done);
       ui.reloadApp();
       expect(ui.reloadCountdown).toBe(0);
       ui.globalMutexLock = false;
