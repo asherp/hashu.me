@@ -21,14 +21,15 @@
     </div>
 
     <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
-      <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
-        <RiglyIcon
-          v-if="account.provider === 'rigly'"
-          :size="20"
-          data-testid="pool-account-rigly-logo"
-        />
-        <PickaxeIcon v-else :size="18" />
-      </q-avatar>
+      <PoolLogo
+        :provider="account.provider"
+        class="q-mr-md"
+        :data-testid="
+          account.provider === 'rigly'
+            ? 'pool-account-rigly-logo'
+            : 'pool-account-logo'
+        "
+      />
       <div class="col" style="min-width: 0">
         <div class="text-weight-bold ellipsis" data-testid="pool-account-name">
           {{ name }}
@@ -96,12 +97,12 @@ import {
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
-import RiglyIcon from "src/components/icons/RiglyIcon.vue";
+import PoolLogo from "src/components/PoolLogo.vue";
 import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
-  components: { GaugeIcon, PickaxeIcon, RiglyIcon },
+  components: { GaugeIcon, PickaxeIcon, PoolLogo },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
@@ -165,9 +166,6 @@ export default defineComponent({
   position: relative;
   border-radius: 10px;
   border: 1px solid rgba(128, 128, 128, 0.2);
-}
-.pool-avatar {
-  background: rgba(128, 128, 128, 0.25);
 }
 .redeem-badge {
   outline: 1px solid var(--q-primary);

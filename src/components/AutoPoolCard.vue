@@ -42,14 +42,14 @@
       class="row items-center no-wrap q-pa-md"
       :style="{ paddingRight: card.setup ? '96px' : '48px' }"
     >
-      <q-avatar size="34px" class="pool-avatar q-mr-md" text-color="white">
-        <RiglyIcon
-          v-if="card.provider === 'rigly'"
-          :size="20"
-          data-testid="auto-pool-rigly-logo"
-        />
-        <PickaxeIcon v-else :size="18" />
-      </q-avatar>
+      <PoolLogo
+        :provider="card.provider"
+        :pool-url="card.poolUrl"
+        class="q-mr-md"
+        :data-testid="
+          card.provider === 'rigly' ? 'auto-pool-rigly-logo' : 'auto-pool-logo'
+        "
+      />
       <div class="col" style="min-width: 0">
         <div class="text-weight-bold ellipsis" data-testid="auto-pool-name">
           {{ card.name }}
@@ -87,11 +87,11 @@ import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { type AutoPoolCard, autoCardWho } from "src/js/pool-accounts";
 import { formatTih } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
-import RiglyIcon from "src/components/icons/RiglyIcon.vue";
+import PoolLogo from "src/components/PoolLogo.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
-  components: { PickaxeIcon, RiglyIcon },
+  components: { PickaxeIcon, PoolLogo },
   props: {
     card: { type: Object as PropType<AutoPoolCard>, required: true },
   },
@@ -124,9 +124,6 @@ export default defineComponent({
   position: relative;
   border-radius: 10px;
   border: 1px solid rgba(128, 128, 128, 0.2);
-}
-.pool-avatar {
-  background: rgba(128, 128, 128, 0.25);
 }
 .redeem-badge {
   outline: 1px solid var(--q-primary);
