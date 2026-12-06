@@ -97,7 +97,7 @@ describe("redemption shares store", () => {
     expect(r.held).toBe(1);
   });
 
-  it("keeps going past a share that isn't real work, and flags it", async () => {
+  it("counts shares below their target, proving no work, and keeps going", async () => {
     const all = [
       share(0),
       share(1, { target_bits: 0x1a00ffff }),
@@ -108,12 +108,9 @@ describe("redemption shares store", () => {
     mine(all, 5);
     const s = useRedemptionSharesStore();
     const r = await s.sync(URL_);
-    expect(r).toMatchObject({
-      status: "bad_share",
-      badSeq: 1,
-      badCount: 2,
-      held: 5,
-    });
+    // Every share is held, so the tree still matches the mine's.
+    expect(r).toMatchObject({ status: "verified", badCount: 2, held: 5 });
+    expect(r.badSeq).toBeUndefined();
     // Only the three good ones count as work.
     expect(BigInt(r.workHashes)).toBeGreaterThan(
       3n * 2n ** 32n - 3n * 2n ** 20n
@@ -123,10 +120,31 @@ describe("redemption shares store", () => {
     expect(rows.map((x) => !!x.bad)).toEqual([false, true, false, true, false]);
     // Every share is held, so the tree still matches the mine's.
     expect(await s.rootOf(URL_)).toBe(merkleRootHex(all.map(leafHash)));
-    // It keeps syncing, and stays flagged.
-    mine([...all, share(5)], 5);
+    // It keeps syncing; the count stays.
+    mine([...all, share(5, { target_bits: 0x1a00ffff })], 5);
     const again = await s.sync(URL_);
-    expect(again).toMatchObject({ status: "bad_share", badSeq: 1, held: 6 });
+    expect(again).toMatchObject({ status: "verified", badCount: 3, held: 6 });
+  });
+
+  it("turns an older record stopped at a short share into a count", async () => {
+    await sharesDb.records.put({
+      ...emptyRecord(URL_),
+      status: "bad_share",
+      badSeq: 8,
+      badCount: 1,
+    });
+    const r = await useRedemptionSharesStore().load(URL_);
+    expect(r.status).toBe("pending");
+    expect(r.badSeq).toBeUndefined();
+    // A real stop (no short shares counted) stays.
+    await sharesDb.records.put({
+      ...emptyRecord(URL_),
+      status: "bad_share",
+      badSeq: 3,
+    });
+    expect((await useRedemptionSharesStore().load(URL_)).status).toBe(
+      "bad_share"
+    );
   });
 
   it("stops at a share that isn't a header at all", async () => {
