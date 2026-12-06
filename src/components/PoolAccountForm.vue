@@ -36,6 +36,13 @@
         {{ $t("PoolAccounts.form.token_hint") }}
       </div>
     </template>
+    <div
+      v-if="payoutIndex != null"
+      class="text-caption text-grey-6 q-mb-sm"
+      data-testid="pool-account-from-xpub"
+    >
+      {{ $t("PayoutXpub.from_xpub", { n: payoutIndex }) }}
+    </div>
     <q-input
       v-if="hasWorkerLabel"
       rounded
@@ -83,6 +90,7 @@ import {
 } from "src/js/pool-accounts";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
+import { usePayoutXpubStore } from "src/stores/payoutXpub";
 
 export default defineComponent({
   name: "PoolAccountForm",
@@ -99,6 +107,7 @@ export default defineComponent({
   },
   computed: {
     ...mapState(useSettingsStore, ["hashuPoolId", "hashuWorkerName"]),
+    ...mapState(usePayoutXpubStore, { payoutParsed: "parsed" }),
     needsAddress(): boolean {
       return needsAddress(this.provider);
     },
@@ -107,6 +116,15 @@ export default defineComponent({
     },
     poolLabel(): string {
       return poolName(this.provider);
+    },
+    /** The xpub index of the address typed, when it is the one the key
+     * gave this pool. */
+    payoutIndex(): number | null {
+      if (!this.needsAddress || !this.payoutParsed) return null;
+      const store = usePayoutXpubStore();
+      return store.isDerived(this.provider, this.address)
+        ? store.indexFor(this.provider)
+        : null;
     },
     canSubmit(): boolean {
       return this.needsAddress
@@ -136,6 +154,11 @@ export default defineComponent({
       if (s && s.provider === this.provider) {
         this.address = s.address;
         if (s.worker) this.worker = s.worker;
+        return;
+      }
+      // Else the pool's address from the user's xpub, if they set one.
+      if (this.needsAddress) {
+        this.address = usePayoutXpubStore().addressFor(this.provider) ?? "";
       }
     },
     submit() {
