@@ -13,6 +13,7 @@ import {
   parseEpochs,
   parseShareUnit,
   type HashpoolEpoch,
+  hashpoolRealized,
 } from "src/js/hashpool";
 
 // Units and figures as mint.hashpool.dev listed them on 2026-11-30.
@@ -140,5 +141,49 @@ describe("Hashpool mining shares", () => {
     expect(
       await fetchHashpoolEpochs("https://mint.example", notFound)
     ).toBeNull();
+  });
+});
+
+describe("hashpoolRealized", () => {
+  const c = (unit: string, start: number, end: number, msat = 1000) => ({
+    unit,
+    ehash: 1,
+    msat,
+    ts: end + 1,
+    start,
+    end,
+  });
+
+  it("matches TiH sent during converted epochs, by time across edges", () => {
+    const r = hashpoolRealized(
+      [c("a", 100, 200, 3000), c("a", 100, 200, 1000), c("b", 300, 400)],
+      [
+        { from: 120, to: 180, tih: 10 }, // inside a
+        { from: 150, to: 350, tih: 20 }, // a: 50/200, b: 50/200
+        { from: 250, to: 250, tih: 7 }, // instant between epochs
+        { from: 310, to: 310, tih: 4 }, // instant inside b
+        { from: 500, to: 600, tih: 99 }, // after
+      ]
+    );
+    expect(r).toEqual({
+      msat: 5000,
+      epochs: 2,
+      tih: 10 + 5 + 5 + 4,
+      from: 100,
+      to: 400,
+    });
+  });
+
+  it("leaves out conversions with no window or no msat", () => {
+    expect(hashpoolRealized([], [])).toBeNull();
+    expect(hashpoolRealized(undefined as any, [])).toBeNull();
+    expect(
+      hashpoolRealized([c("a", 0, 200), c("b", 300, 300), c("d", 1, 2, 0)], [])
+    ).toBeNull();
+    expect(
+      hashpoolRealized([c("a", 100, 200)], undefined as any)
+    ).toMatchObject({
+      tih: 0,
+    });
   });
 });

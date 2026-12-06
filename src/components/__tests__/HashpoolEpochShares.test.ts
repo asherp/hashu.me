@@ -13,6 +13,8 @@ import { useMintsStore } from "src/stores/mints";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useUiStore } from "src/stores/ui";
+import { useSettingsStore } from "src/stores/settings";
+import { date } from "quasar";
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("src/js/notify", async (importOriginal) => ({
@@ -20,6 +22,10 @@ vi.mock("src/js/notify", async (importOriginal) => ({
   notifySuccess: notify.success,
   notifyError: notify.error,
 }));
+
+// The wallet's redemption history, as the realized price reads it.
+const wallet = vi.hoisted(() => ({ invoiceHistory: [] as any[] }));
+vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
 
 const KEY = "02" + "ab".repeat(32);
 const OPEN = `hash_${KEY}_1883276439067173`;
@@ -153,5 +159,87 @@ describe("HashpoolEpochShares", () => {
     }) as any;
     await w.vm.convert(PAID);
     expect(notify.error).toHaveBeenCalledWith("epoch not paid yet");
+  });
+});
+
+describe("HashpoolEpochShares realized price", () => {
+  const STRATUM = "stratum+tcp://stratum.pool.example:34256";
+  const START = 1794893708; // PAID epoch's start, from its id
+  const END = 1_798_000_000;
+  const at = (s: number) =>
+    date.formatDate(new Date(s * 1000), "YYYY-MM-DD HH:mm:ss");
+  const sent = (from: number, to: number, tih: number) => ({
+    quote: `q${from}`,
+    type: "hashrate",
+    request: JSON.stringify({
+      amount_tih: tih,
+      pool_url: STRATUM,
+      worker_name: `${KEY}.hashu`,
+    }),
+    amount: -tih,
+    status: "paid",
+    date: at(from),
+    paidDate: at(to),
+    poolTih: [{ pool_url: STRATUM, worker_name: `${KEY}.hashu`, tih }],
+  });
+
+  beforeEach(() => {
+    const s = useSettingsStore();
+    s.hashuDisplayUnit = "PiH";
+    s.hashuAutoScaleUnit = false;
+    useUiStore().hideBalance = false;
+    useHashpoolMinerStore().conversions = {};
+    wallet.invoiceHistory = [];
+  });
+
+  it("stays hidden when this wallet never redeemed to the pool", async () => {
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-realized"]').exists()).toBe(false);
+  });
+
+  it("says not yet until a converted epoch had hashes sent", async () => {
+    wallet.invoiceHistory = [sent(START + 10, START + 20, 2048)];
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+      "Not yet"
+    );
+    expect(w.find('[data-testid="hashpool-realized-note"]').text()).toContain(
+      "paid and converted"
+    );
+  });
+
+  it("divides sats from converted epochs by TiH sent while they ran", async () => {
+    wallet.invoiceHistory = [
+      // all inside the epoch: 2 PiH
+      sent(START + 10, START + 20, 2048),
+      // half inside: 1 of 2 PiH counts
+      sent(END - 100, END + 100, 2048),
+      // after the epoch: not counted
+      sent(END + 1000, END + 2000, 4096),
+    ];
+    useHashpoolMinerStore().conversions = {
+      [POOL]: [
+        {
+          unit: PAID,
+          ehash: 10,
+          msat: 150_000,
+          ts: END + 10,
+          start: START,
+          end: END,
+        },
+      ],
+    };
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+      "50 sats/PiH"
+    );
+    const note = w.find('[data-testid="hashpool-realized-note"]').text();
+    expect(note).toContain("1 converted epoch");
+    expect(note).toContain("3 PiH");
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+      "****"
+    );
   });
 });

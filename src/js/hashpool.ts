@@ -197,3 +197,74 @@ export function compareShareUnits(a: string, b: string): number {
   const ib = parseShareUnit(b)?.id ?? -1;
   return ib - ia;
 }
+
+/**
+ * One swap of an epoch's ehash for msat, as this wallet saved it: the
+ * epoch's time span goes with it, so the TiH sent in that span can be
+ * set against the sats.
+ */
+export type HashpoolConversion = {
+  unit: string;
+  ehash: number;
+  msat: number;
+  /** Unix seconds of the swap. */
+  ts: number;
+  /** Unix seconds the epoch began and closed (0 when unknown). */
+  start: number;
+  end: number;
+};
+
+/** What a span of TiH sent to the pool looks like (see sentSpans). */
+type Span = { from: number; to: number; tih: number };
+
+export type HashpoolRealized = {
+  /** msat the converted epochs paid this wallet. */
+  msat: number;
+  /** Epochs converted (each counted once). */
+  epochs: number;
+  /** TiH this wallet's redemptions sent to the pool while those epochs
+   * were open; a redemption across an epoch's edge counts by time. */
+  tih: number;
+  /** First epoch start and last epoch close, unix seconds. */
+  from: number;
+  to: number;
+};
+
+/**
+ * Realized price inputs at a Hashpool mine: msat from converted epochs,
+ * and the TiH sent to the pool during those epochs. Conversions without
+ * a known span are left out (no window to match). Null with no usable
+ * conversions.
+ */
+export function hashpoolRealized(
+  conversions: HashpoolConversion[],
+  spans: Span[]
+): HashpoolRealized | null {
+  const known = (conversions ?? []).filter(
+    (c) => c.start > 0 && c.end > c.start && c.msat > 0
+  );
+  if (!known.length) return null;
+  // One window per epoch, however many swaps it took.
+  const windows = new Map<string, { start: number; end: number }>();
+  for (const c of known) windows.set(c.unit, { start: c.start, end: c.end });
+  const ws = [...windows.values()];
+  let tih = 0;
+  for (const s of spans ?? []) {
+    const len = s.to - s.from;
+    for (const w of ws) {
+      if (len <= 0) {
+        if (s.from >= w.start && s.from < w.end) tih += s.tih;
+        continue;
+      }
+      const overlap = Math.min(s.to, w.end) - Math.max(s.from, w.start);
+      if (overlap > 0) tih += (s.tih * overlap) / len;
+    }
+  }
+  return {
+    msat: known.reduce((t, c) => t + c.msat, 0),
+    epochs: ws.length,
+    tih,
+    from: Math.min(...ws.map((w) => w.start)),
+    to: Math.max(...ws.map((w) => w.end)),
+  };
+}
