@@ -13,8 +13,13 @@ import { useSettingsStore } from "stores/settings";
 import { usePriceStore } from "stores/price";
 import { formatBigIntCurrency } from "src/js/format-currency";
 import { formatShares, isShareUnit } from "src/js/hashpool";
+import { requestPersistentStorage } from "src/js/persist-storage";
 window.LOCALE = "en";
 // window.EventHub = new Vue();
+
+// Keep vouchers, seed and history when the device runs low on space:
+// best-effort storage can be cleared by the browser without asking.
+requestPersistentStorage();
 
 // Ensure we capture the PWA install prompt as early as possible
 if (typeof window !== "undefined") {
