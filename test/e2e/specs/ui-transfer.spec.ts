@@ -29,13 +29,13 @@ test("receives an unknown-mint token through a deep link after the receive-and-t
     ).toBeVisible();
     await expect(receiver.page.getByTestId("receive-ecash")).toBeVisible();
     await receiver.closeFullscreenDialog();
-    await receiver.home("Accounts");
+    await receiver.home("Mints");
     await expect(receiver.mintCard(MINT_B_URL)).toHaveCount(0);
     await expect.poll(() => receiver.balanceSats()).toBe(0);
     await receiver.page.goto(`/?token=${encodeURIComponent(token)}`);
     await receiver.page.getByTestId("receive-ecash").click();
     await expect.poll(() => receiver.balanceSats()).toBe(20);
-    await receiver.home("Accounts");
+    await receiver.home("Mints");
     await expect(receiver.mintCard(MINT_B_URL)).toBeVisible();
     await receiver.page.reload();
     await expect.poll(() => receiver.balanceSats()).toBe(20);

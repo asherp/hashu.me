@@ -13,12 +13,13 @@
       <q-list padding>
         <!-- <q-item-label header>Your mints</q-item-label> -->
         <!-- MINT CARDS -->
-        <!-- hashu.me: the Accounts tab groups cards as Mines (Hashu, sell
+        <!-- hashu.me: the wallet tabs (one per kind) group cards as Mines (Hashu, sell
              hash vouchers), Pools (Hashpool, pay ehash) and Mints (plain
              Cashu mints). Every section shows, even empty, with its own
              Add and Discover for that kind. -->
         <template v-for="group in mintGroups" :key="group.key">
           <div
+            v-if="!kind"
             class="mint-group-header text-overline text-grey-6 q-px-md q-pb-xs"
             :class="{ 'q-pt-md': group.key !== 'mines' }"
             :data-testid="`mint-group-${group.key}`"
@@ -592,7 +593,13 @@
   </div>
 </template>
 <script lang="ts">
-import { ref, defineComponent, onMounted, onBeforeUnmount } from "vue";
+import {
+  ref,
+  defineComponent,
+  onMounted,
+  onBeforeUnmount,
+  type PropType,
+} from "vue";
 import { getShortUrl } from "src/js/wallet-helpers";
 import { mapActions, mapState, mapWritableState } from "pinia";
 import { useMintsStore, MintClass } from "src/stores/mints";
@@ -668,7 +675,10 @@ export default defineComponent({
     TagIcon,
     TimerIcon,
   },
-  props: {},
+  props: {
+    /** hashu.me: one kind of account (its wallet tab); empty shows all. */
+    kind: { type: String as PropType<AccountKind | "">, default: "" },
+  },
   setup() {
     // hashu.me: each Accounts section's Add form, by kind, to scroll to.
     const addFormRefs: Record<string, any> = {};
@@ -752,7 +762,9 @@ export default defineComponent({
         mints: [],
       };
       for (const m of this.mints as any[]) groups[mintAccountKind(m)].push(m);
-      return ACCOUNT_KINDS.map((key) => ({ key, mints: groups[key] }));
+      return ACCOUNT_KINDS.filter((key) => !this.kind || key === this.kind).map(
+        (key) => ({ key, mints: groups[key] })
+      );
     },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
     /** Pool cards under Pools: added by the user, and added by the

@@ -97,7 +97,7 @@ export default defineComponent({
     },
     handleAddMintClick: function () {
       this.expandHistory = true;
-      this.tab = "mints";
+      this.tab = "mines";
       EventBus.emit("scrollToAddMintDiv");
     },
     handleAddCashuMintClick: function () {

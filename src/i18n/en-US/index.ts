@@ -741,8 +741,14 @@ export default {
       redemptions: {
         label: "Redemptions",
       },
+      mines: {
+        label: "Mines",
+      },
+      pools: {
+        label: "Pools",
+      },
       mints: {
-        label: "Accounts",
+        label: "Mints",
       },
     },
     install: {

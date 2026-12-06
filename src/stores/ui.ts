@@ -6,6 +6,15 @@ import {
   DEFAULT_DISPLAY_UNIT,
 } from "src/js/hashu";
 import { defineStore } from "pinia";
+import { ACCOUNT_KINDS, type AccountKind } from "src/js/account-kind";
+
+/** The wallet tab to show for `tab`: Mines, Pools or Mints. Anything
+ * else (History and Redemptions were tabs once) opens Mines. */
+export function walletTab(tab: string): AccountKind {
+  return (ACCOUNT_KINDS as readonly string[]).includes(tab)
+    ? (tab as AccountKind)
+    : "mines";
+}
 import { useMintsStore } from "./mints";
 import { useLocalStorage } from "@vueuse/core";
 import {
@@ -84,7 +93,10 @@ export const useUiStore = defineStore("ui", {
     // progress), set by the Redemptions tab; empty opens the form.
     redeemPoolQuote: "",
     showNumericKeyboard: false,
-    tab: useLocalStorage("cashu.ui.tab", "history" as string),
+    // hashu.me: the wallet's tab, one per kind of account (see walletTab).
+    tab: useLocalStorage("cashu.ui.tab", "mines" as string),
+    // History or Redemptions, opened full screen from the burger menu.
+    listSheet: "" as "" | "history" | "redemptions",
     expandHistory: useLocalStorage("cashu.ui.expandHistory", true as boolean),
     globalMutexLock: false,
     foregroundPaymentRequests: 0,
@@ -154,7 +166,7 @@ export const useUiStore = defineStore("ui", {
       this.dispatchMutexWaiters();
     },
     setTab(tab: string) {
-      this.tab = tab;
+      this.tab = walletTab(tab);
     },
     formatSat: function (value: number) {
       // hashu.me: follows the Monetary unit setting (sat, ₿, BTC, msat).

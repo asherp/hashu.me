@@ -142,6 +142,26 @@ describe("RedemptionsMenu", () => {
   });
 });
 
+describe("RedemptionsMenu lists", () => {
+  it("opens History and Redemptions over the wallet, from any page", async () => {
+    const ui = useUiStore();
+    ui.listSheet = "";
+    ui.showMainMenu = true;
+    await router.push("/settings");
+    const w = await mount(RedemptionsMenu);
+    await w.find('[data-testid="menu-history"]').trigger("click");
+    await settle();
+    expect(ui.listSheet).toBe("history");
+    expect(ui.showMainMenu).toBe(false);
+    expect(router.currentRoute.value.path).toBe("/");
+    await w.find('[data-testid="menu-redemptions"]').trigger("click");
+    await settle();
+    expect(ui.listSheet).toBe("redemptions");
+    expect(router.currentRoute.value.path).toBe("/");
+    ui.listSheet = "";
+  });
+});
+
 describe("MainHeader", () => {
   it("exports every share, and the wallet backup", async () => {
     const shares = (
