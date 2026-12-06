@@ -59,8 +59,9 @@ export type ShareSyncStatus =
   | "verified"
   /** Holds every share, but the mine reports a different root. */
   | "mismatch"
-  /** A share's header doesn't meet its target (or isn't a header).
-   * Later shares are still kept and shown; this stays. */
+  /** A share isn't a header, or a page came out of order: the sync
+   * stops there. (A header that misses its target only counts in
+   * `badCount`.) */
   | "bad_share"
   /** The mine doesn't serve shares (older mine, or none kept). */
   | "unavailable";
@@ -82,7 +83,9 @@ export type ShareRecord = {
   bestHash: string;
   /** seq of the first share that failed its check. */
   badSeq?: number;
-  /** Shares held that failed their check (counted from this version). */
+  /** Shares held whose header misses the target the mine labelled it
+   * with: kept, proving no work. The pool accepted them; a mine that
+   * labels a share's difficulty wrongly makes these. */
   badCount?: number;
   /** Rejected shares held (seq 0..n-1) and how many the mine reports. */
   rejectedHeld?: number;
@@ -244,8 +247,8 @@ function setBaseline(key: string, leafCount: number): void {
  * ones that extend it. Shares already held are skipped and a gap stops
  * it, unless `strict` (an HTTP page, which must run on from what's held):
  * then either marks the share bad. A share whose header misses its
- * target is kept, flagged, and counts no work: it marks the record bad
- * but the shares after it still come in (the mine's tree holds them all).
+ * target is kept, flagged, counts no work and is counted in `badCount`;
+ * the shares after it still come in (the mine's tree holds them all).
  * Only a share that isn't a header at all stops it.
  * Mutates `rec`; returns the rows to store and whether a share failed.
  */
@@ -281,8 +284,6 @@ function extend(
       if (best === null || c.hash < best) best = c.hash;
     } else {
       rec.badCount = (rec.badCount ?? 0) + 1;
-      if (rec.badSeq === undefined) rec.badSeq = s.seq;
-      rec.status = "bad_share";
     }
     rows.push({
       key,
@@ -317,6 +318,12 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
   actions: {
     async load(key: string): Promise<ShareRecord> {
       const r = (await sharesDb.records.get(key)) ?? emptyRecord(key);
+      // Kept by a version that marked the record bad for a share that
+      // only missed its target: those are a count now, not a stop.
+      if (r.status === "bad_share" && (r.badCount ?? 0) > 0) {
+        r.status = "pending";
+        delete r.badSeq;
+      }
       this.records[key] = r;
       return r;
     },

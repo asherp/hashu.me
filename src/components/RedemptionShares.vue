@@ -20,6 +20,17 @@
         {{ workText }}
       </div>
     </div>
+    <div v-if="(record.badCount ?? 0) > 0" class="row no-wrap">
+      <div class="text-grey-5 q-mr-md">
+        {{ $t("RedemptionShares.below_target") }}
+      </div>
+      <div
+        class="col text-right ellipsis"
+        data-testid="redemption-shares-below-target"
+      >
+        {{ record.badCount!.toLocaleString() }}
+      </div>
+    </div>
     <div v-if="bestDifficulty" class="row no-wrap">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.best") }}
@@ -113,14 +124,9 @@ export default defineComponent({
         case "mismatch":
           return this.$t("RedemptionShares.status.mismatch");
         case "bad_share":
-          return (r.badCount ?? 0) > 1
-            ? this.$t("RedemptionShares.status.bad_shares", {
-                count: r.badCount!.toLocaleString(),
-                seq: r.badSeq,
-              })
-            : this.$t("RedemptionShares.status.bad_share", {
-                seq: r.badSeq,
-              });
+          return this.$t("RedemptionShares.status.bad_share", {
+            seq: r.badSeq,
+          });
         case "empty":
           return this.live
             ? this.$t("RedemptionShares.status.live")

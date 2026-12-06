@@ -111,18 +111,25 @@ describe("RedemptionShares", () => {
     w.unmount();
   });
 
-  it("counts the shares that miss their target", async () => {
+  it("lists shares below their target as a line item", async () => {
     const { w } = await mountWith({
-      status: "bad_share",
-      badSeq: 8,
+      status: "verified",
       badCount: 3,
       held: 40,
       mineLeafCount: 40,
     });
-    const el = w.find('[data-testid="redemption-shares-status"]');
-    expect(el.text()).toContain("3 shares");
-    expect(el.text()).toContain("first: share 8");
+    expect(
+      w.find('[data-testid="redemption-shares-below-target"]').text()
+    ).toBe("3");
+    expect(w.find('[data-testid="redemption-shares-status"]').text()).toContain(
+      "Every share checked"
+    );
     w.unmount();
+    const { w: none } = await mountWith({ status: "verified", held: 1 });
+    expect(
+      none.find('[data-testid="redemption-shares-below-target"]').exists()
+    ).toBe(false);
+    none.unmount();
   });
 
   it("hides on a mine that doesn't send shares", async () => {
