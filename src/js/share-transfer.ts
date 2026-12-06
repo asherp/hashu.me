@@ -6,12 +6,19 @@
  * Only real shares fly. Each one the mine sends (over its stream, or
  * replayed from a poll spaced as the mine credited them) leaves when it
  * arrives ({@link ShareTransfer.arrive}), sized by how far it moved the
- * delivered total. Without shares to show (a mine that keeps none), the
- * bar jumps to the mine's reported number: nothing is made up.
+ * delivered total. Shares fly lowest bit first, like the delivered side,
+ * and land on its lowest bit. Each one takes as long to cross as the real
+ * gap before it, so at a steady rate one lands as the next leaves.
+ * Without shares to show (a mine that keeps none), the bar jumps to the
+ * mine's reported number: nothing is made up.
  */
 
-/** How long one share takes to cross, in ms. */
+/** How long the first share takes to cross (no gap known yet), in ms. */
 export const FLIGHT_MS = 850;
+/** Crossing times are kept to this range, in ms: a burst stays visible,
+ * a long stall doesn't leave a share crawling for minutes. */
+export const MIN_FLIGHT_MS = 300;
+export const MAX_FLIGHT_MS = 60_000;
 /** Distance between bit slots, and the size of a bit, in SVG units. */
 export const SLOT = 10;
 export const BIT = 7;
@@ -24,6 +31,8 @@ export type Flight = {
   from: number;
   to: number;
   bornMs: number;
+  /** How long it takes to cross: the gap before it arrived. */
+  durationMs: number;
 };
 
 /** One drawn frame. Bits are "0"/"1" strings; x values are in slots. */
@@ -33,10 +42,12 @@ export type TransferFrame = {
   left: string;
   /** Delivered, lowest bit first, drawn so it ends at the last slot. */
   right: string;
+  /** Flying shares, lowest bit first, like `right`. */
   flights: { bits: string; x: number }[];
 };
 
 const bits = (n: number): string => (n > 0 ? n.toString(2) : "");
+const lsbFirst = (n: number): string => bits(n).split("").reverse().join("");
 
 /** Slots needed to draw `total` on both sides with a gap between. */
 export function slotsFor(total: number): number {
@@ -106,20 +117,24 @@ export class ShareTransfer {
     const before = bits(this.left).length;
     const width = bits(value).length;
     this.left -= value;
+    const gap = this.lastGapMs ?? FLIGHT_MS;
     this.flights.push({
       value,
       from: Math.max(0, before - width),
-      to: slotsFor(this.total) - width,
+      // Its lowest bit lands on the delivered side's lowest bit.
+      to: slotsFor(this.total) - bits(filled).length,
       bornMs: nowMs,
+      durationMs: Math.min(MAX_FLIGHT_MS, Math.max(MIN_FLIGHT_MS, gap)),
     });
   }
 
   /** Lands the shares that have arrived by `nowMs`. True while any is
    * still moving. */
   step(nowMs: number): boolean {
-    const landed = this.flights.filter((f) => nowMs - f.bornMs >= FLIGHT_MS);
+    const done = (f: Flight) => nowMs - f.bornMs >= f.durationMs;
+    const landed = this.flights.filter(done);
     if (landed.length) {
-      this.flights = this.flights.filter((f) => nowMs - f.bornMs < FLIGHT_MS);
+      this.flights = this.flights.filter((f) => !done(f));
       for (const f of landed) this.right += f.value;
     }
     return this.flights.length > 0;
@@ -130,12 +145,11 @@ export class ShareTransfer {
     return {
       slots: slotsFor(this.total),
       left: bits(this.left),
-      right: bits(this.right).split("").reverse().join(""),
+      right: lsbFirst(this.right),
       flights: this.flights.map((f) => {
-        const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / FLIGHT_MS));
-        // Ease out, so a share slows as it lands.
-        const e = 1 - (1 - p) * (1 - p);
-        return { bits: bits(f.value), x: f.from + (f.to - f.from) * e };
+        const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
+        // Steady speed, so back-to-back shares read as one stream.
+        return { bits: lsbFirst(f.value), x: f.from + (f.to - f.from) * p };
       }),
     };
   }
