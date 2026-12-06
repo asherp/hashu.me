@@ -190,15 +190,15 @@ describe("redemption share stream", () => {
       filledTih: 1,
       workTih: 0,
     });
-    expect(s.records[URL_]).toMatchObject({ status: "bad_share", badSeq: 0 });
-    // Later shares still come in and fly; the flag stays.
+    expect(s.records[URL_]).toMatchObject({ status: "pending", badCount: 1 });
+    // Later shares still come in and fly; the count stays.
     sock.send(live(1, 2));
     await flush();
     expect(heard).toHaveBeenCalledTimes(2);
     expect(heard.mock.calls[1][0].workTih).toBeGreaterThan(0);
     sock.send({ type: "end", leaf_count: 2, root: null });
     await flush();
-    expect(s.records[URL_]).toMatchObject({ status: "bad_share", held: 2 });
+    expect(s.records[URL_]).toMatchObject({ badCount: 1, held: 2 });
   });
 
   it("fills a gap, or a short end, over HTTP", async () => {

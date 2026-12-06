@@ -1514,6 +1514,7 @@ export default {
     count_of: "{held} of {total}",
     work: "Work they prove",
     best: "Hardest share",
+    below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
       live: "Live: each share arrives as it's mined and is checked here.",
@@ -1523,8 +1524,6 @@ export default {
         "The shares don't add up to the root the mine reports. Export them from the menu and contact the mine.",
       bad_share:
         "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
-      bad_shares:
-        "{count} shares from the mine don't meet their targets (first: share {seq}). They prove no work. Export the shares from the menu and contact the mine.",
     },
   },
   RedeemPoolDialog: {
