@@ -832,6 +832,13 @@ export default defineComponent({
       return list.slice(0, MAX_WORKERS);
     },
   },
+  watch: {
+    /** History loaded after the view opened: ask again with the window. */
+    since(now?: number, before?: number) {
+      if (this.account && now && now !== before)
+        void this.store.refresh(this.account.id, true, now);
+    },
+  },
   mounted() {
     if (this.account)
       void this.store.refresh(this.account.id, false, this.since);

@@ -1148,6 +1148,23 @@ describe("realized hash price", () => {
     );
   });
 
+  it("asks again once the history loads after the view opened", async () => {
+    const sent = wallet.invoiceHistory;
+    wallet.invoiceHistory = [];
+    withEarnings(100);
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
+    );
+    wallet.invoiceHistory = sent;
+    (w.vm as any).$options.watch.since.call(w.vm, from(), undefined);
+    await settle(6);
+    expect(usePoolAccountsStore().byId[a.id].stats?.sinceSent?.earnedSats).toBe(
+      100
+    );
+  });
+
   it("is left out with nothing sent to the address", async () => {
     wallet.invoiceHistory = [];
     withEarnings(100);

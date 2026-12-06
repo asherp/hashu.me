@@ -1119,7 +1119,7 @@ export default {
     realized: {
       label: "Realized price",
       none: "Not yet",
-      note: "{sats} from {n} converted epoch for {tih} this wallet redeemed here while it ran. Ehash from any other rig on this wallet's key mixes in. | {sats} from {n} converted epochs for {tih} this wallet redeemed here while they ran. Ehash from any other rig on this wallet's key mixes in.",
+      note: "{sats} from {n} converted epoch, for {tih} redeemed here while it ran. Other rigs on this wallet's key would mix in. | {sats} from {n} converted epochs, for {tih} redeemed here while they ran. Other rigs on this wallet's key would mix in.",
       none_note:
         "Sats per hash show once an epoch this wallet redeemed into is paid and converted.",
     },
