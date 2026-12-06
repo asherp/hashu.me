@@ -55,7 +55,8 @@ for (const method of ["bolt11", "bolt12", "onchain"] as const) {
       .toBe(method === "onchain" ? 1000 : 27);
     await expect(row).not.toContainText("Pending");
     await row.getByTestId("history-details").click();
-    await expect(page.locator(".q-dialog:visible")).toBeVisible();
+    // The details open over History.
+    await expect(page.locator(".q-dialog:visible").last()).toBeVisible();
     await wallet.closeFullscreenDialog();
     await page.reload();
     await expect
