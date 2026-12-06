@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   FLIGHT_MS,
+  MAX_FLIGHT_MS,
+  MIN_FLIGHT_MS,
   MIN_SLOTS,
   ShareTransfer,
   slotsFor,
@@ -91,7 +93,9 @@ describe("ShareTransfer", () => {
     expect(m.flights.map((f) => f.value)).toEqual([12, 18]);
     expect(m.lastGapMs).toBe(3000);
     conserved(m);
-    expect(run(m, 5400, 5400 + FLIGHT_MS)).toBe(false);
+    // The last one takes its 3 s gap to cross.
+    expect(run(m, 5400, 5400 + 2999)).toBe(true);
+    expect(run(m, 5400, 5400 + 3000)).toBe(false);
     expect([m.left, m.right]).toEqual([894, 130]);
   });
 
@@ -110,15 +114,41 @@ describe("ShareTransfer", () => {
     m.arrive(1024, 4, 0);
     // 1024 is 11 bits, 4 is 3: it leaves from slot 8 and lands on 44.
     expect(m.flights[0]).toMatchObject({ value: 4, from: 8, to: 44 });
-    expect(m.frame(0).flights[0]).toEqual({ bits: "100", x: 8 });
-    const mid = m.frame(FLIGHT_MS / 2).flights[0].x;
-    // Eased: past halfway at half time.
-    expect(mid).toBeGreaterThan(26);
-    expect(mid).toBeLessThan(44);
+    // Lowest bit first, like the delivered side.
+    expect(m.frame(0).flights[0]).toEqual({ bits: "001", x: 8 });
+    // Steady speed: halfway at half time.
+    expect(m.frame(FLIGHT_MS / 2).flights[0].x).toBe(26);
     expect(m.frame(FLIGHT_MS * 2).flights[0].x).toBe(44);
     expect(m.frame(-5).flights[0].x).toBe(8);
     expect(m.step(FLIGHT_MS - 1)).toBe(true);
     expect(m.step(FLIGHT_MS)).toBe(false);
     expect(m.right).toBe(4);
+  });
+
+  it("takes as long to cross as the real gap before each share", () => {
+    const m = new ShareTransfer();
+    m.update(4096, 0);
+    m.arrive(4096, 512, 0);
+    // No gap yet: the default.
+    expect(m.flights[0].durationMs).toBe(FLIGHT_MS);
+    m.arrive(4096, 1024, 4000);
+    expect(m.flights[1].durationMs).toBe(4000);
+    // Still moving at 3.9 s after leaving, landed at 4 s.
+    expect(m.step(4000 + 3900)).toBe(true);
+    expect(m.step(4000 + 4000)).toBe(false);
+    expect(m.right).toBe(1024);
+    // Kept to a visible, bounded range.
+    m.arrive(4096, 1100, 4010);
+    expect(m.flights[0].durationMs).toBe(MIN_FLIGHT_MS);
+    m.arrive(4096, 1200, 4010 + 10 * 60_000);
+    expect(m.flights[1].durationMs).toBe(MAX_FLIGHT_MS);
+  });
+
+  it("lands each share on the delivered side's lowest bit", () => {
+    const m = new ShareTransfer();
+    m.update(4096, 1000);
+    m.arrive(4096, 1003, 0);
+    // 4096 needs 47 slots; 1003 is 10 bits, so the pile starts at 37.
+    expect(m.flights[0]).toMatchObject({ value: 3, to: 37 });
   });
 });
