@@ -58,6 +58,9 @@ describe("UnitsSettings", () => {
       "EiH/s",
     ]);
     expect(settings.hashuSpeedUnit).toBe("auto");
+    expect(settings.hashuAutoScaleSpeed).toBe(true);
+    await w.find('[data-testid="speed-auto-scale"]').trigger("click");
+    expect(settings.hashuAutoScaleSpeed).toBe(false);
     expect(settings.hashuRateUnit).toBe("PiH/s");
     expect(units[0].text()).toContain("Now PiH/s");
     expect(units[0].classes()).toContain("text-primary");

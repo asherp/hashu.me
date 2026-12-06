@@ -848,7 +848,8 @@ export default defineComponent({
         rate: formatHashrate(
           d.hashrate_hs,
           useSettingsStore().hashuRateUnit,
-          navigator.language
+          navigator.language,
+          useSettingsStore().hashuAutoScaleSpeed
         ),
       });
       if (d.queue_tih >= 1) {
@@ -879,11 +880,12 @@ export default defineComponent({
       const rate = redemptionRate(p);
       if (!(rate > 0)) return "";
       const left = secondsLeft(p);
-      const unit = useSettingsStore().hashuRateUnit;
+      const { hashuRateUnit: unit, hashuAutoScaleSpeed: scale } =
+        useSettingsStore();
       return left == null
-        ? formatHashrate(rate, unit, navigator.language)
+        ? formatHashrate(rate, unit, navigator.language, scale)
         : this.$t("RedeemPoolDialog.status.rate", {
-            rate: formatHashrate(rate, unit, navigator.language),
+            rate: formatHashrate(rate, unit, navigator.language, scale),
             time: formatDuration(left),
           });
     },

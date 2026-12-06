@@ -384,8 +384,11 @@ describe("a redemption", () => {
     expect(bar.textContent).toMatch(/remaining.*of .* delivered/s);
     expect(w.vm.showControls).toBe(true);
     expect(w.vm.backupNotice).toMatch(/backup\.example/);
-    // In the speed unit (Auto: the one that goes with the hash unit).
+    // In the speed unit (Match hash unit: binary here), auto scaled.
+    expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
+    useSettingsStore().hashuAutoScaleSpeed = false;
     expect(w.vm.rateText).toMatch(/PiH\/s · about .* left$/);
+    useSettingsStore().hashuAutoScaleSpeed = true;
     useSettingsStore().hashuSpeedUnit = "TH/s";
     expect(w.vm.rateText).toMatch(/TH\/s · about .* left$/);
     useSettingsStore().hashuSpeedUnit = "auto";

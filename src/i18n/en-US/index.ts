@@ -604,8 +604,13 @@ export default {
         description:
           "Unit for showing hashrates: rigs, pools, mines and redemptions.",
         auto_now: "Now {unit}, from the hash unit",
+        auto_scale: {
+          toggle: "Auto scale",
+          description:
+            "Pick the size of the unit from each speed, e.g. 15.7 TH/s instead of 0.016 PH/s, or 14.3 TiH/s instead of 0.014 PiH/s.",
+        },
         units: {
-          auto: "Auto: follows the hash unit",
+          auto: "Match hash unit",
           TH: "TH/s: terahashes per second",
           PH: "PH/s: petahashes per second (1,000 TH/s)",
           EH: "EH/s: exahashes per second (1,000 PH/s)",

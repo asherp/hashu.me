@@ -238,6 +238,14 @@ describe("redemption time estimates", () => {
     expect(formatHashrate(15.7e12, "PiH/s", "en-US")).toBe("0.014 PiH/s");
     expect(formatHashrate(2 ** 40 * 5, "TiH/s", "en-US")).toBe("5 TiH/s");
     expect(formatHashrate(3e18, "EH/s", "en-US")).toBe("3 EH/s");
+    // Auto scale stays in the unit's family.
+    expect(formatHashrate(15.7e12, "PiH/s", "en-US", true)).toBe("14.3 TiH/s");
+    expect(formatHashrate(2 ** 50 * 3, "TiH/s", "en-US", true)).toBe("3 PiH/s");
+    expect(formatHashrate(548e9, "PH/s", "en-US", true)).toBe("0.55 TH/s");
+    expect(formatHashrate(2e18, "TH/s", "en-US", true)).toBe("2 EH/s");
+    expect(formatHashrate(0, "PH/s", "en-US", true)).toBe("0 PH/s");
+    const { autoScaleSpeedUnit } = await import("src/js/hashu-redeem");
+    expect(autoScaleSpeedUnit("TH/s", 1.5e15)).toBe("PH/s");
   });
 
   it("formats rates and durations", async () => {

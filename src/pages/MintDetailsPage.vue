@@ -373,7 +373,8 @@
                 formatHashrate(
                   mintDelivery.hashrate_hs,
                   settings.hashuRateUnit,
-                  $i18n.locale
+                  $i18n.locale,
+                  settings.hashuAutoScaleSpeed
                 )
               }}
               <div class="text-caption text-grey-6">

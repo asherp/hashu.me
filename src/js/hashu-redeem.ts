@@ -519,6 +519,22 @@ export const SPEED_UNITS = {
 } as const;
 export type SpeedUnit = keyof typeof SPEED_UNITS;
 
+/** Speed units by family, smallest first: auto scale stays in one. */
+const SPEED_FAMILIES: SpeedUnit[][] = [
+  ["TH/s", "PH/s", "EH/s"],
+  ["TiH/s", "PiH/s", "EiH/s"],
+];
+
+/** The member of `unit`'s family that suits `hs`: the largest one it is
+ * at least 1 of (the smallest below that). */
+export function autoScaleSpeedUnit(unit: SpeedUnit, hs: number): SpeedUnit {
+  const family = SPEED_FAMILIES.find((f) => f.includes(unit)) ?? [unit];
+  if (!(hs > 0)) return unit;
+  let best = family[0];
+  for (const c of family) if (hs >= SPEED_UNITS[c]) best = c;
+  return best;
+}
+
 export function isSpeedUnit(u: unknown): u is SpeedUnit {
   return (
     typeof u === "string" &&
@@ -556,13 +572,17 @@ export function hashrateUnitFor(unit: DisplayUnit): HashrateUnit {
  * Format a hashrate. In a speed unit (see {@link SPEED_UNITS}) it is shown
  * in that unit; with a display unit, in that unit's scale (see
  * hashrateUnitFor), e.g. "0.007 PH/s" or "6.4 TiH/s"; without either it
- * picks the SI prefix that fits, e.g. "1.2 TH/s".
+ * picks the SI prefix that fits, e.g. "1.2 TH/s". With `autoScale`, a
+ * speed unit gives way to the member of its family that suits `hs`
+ * (in binary: 14.3 TiH/s, not 0.014 PiH/s).
  */
 export function formatHashrate(
   hs: number,
   unit?: DisplayUnit | SpeedUnit | string,
-  locale?: string
+  locale?: string,
+  autoScale = false
 ): string {
+  if (autoScale && isSpeedUnit(unit)) unit = autoScaleSpeedUnit(unit, hs);
   if (isSpeedUnit(unit) || isDisplayUnit(unit)) {
     const u = isSpeedUnit(unit)
       ? { label: unit, hs: SPEED_UNITS[unit] }

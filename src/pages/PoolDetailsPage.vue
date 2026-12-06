@@ -576,7 +576,12 @@ export default defineComponent({
     return { configuring: this.$route.query.setup === "1" };
   },
   computed: {
-    ...mapState(useSettingsStore, ["hashuUnit", "hashuRateUnit", "moneyUnit"]),
+    ...mapState(useSettingsStore, [
+      "hashuUnit",
+      "hashuRateUnit",
+      "hashuAutoScaleSpeed",
+      "moneyUnit",
+    ]),
     ...mapState(useUiStore, ["hideBalance"]),
     ...mapState(useWalletStore, ["invoiceHistory"]),
     account(): PoolAccount | undefined {
@@ -713,7 +718,12 @@ export default defineComponent({
       return label || "—";
     },
     rate(hs: number): string {
-      return formatHashrate(hs, this.hashuRateUnit, this.$i18n.locale);
+      return formatHashrate(
+        hs,
+        this.hashuRateUnit,
+        this.$i18n.locale,
+        this.hashuAutoScaleSpeed
+      );
     },
     tih(n: number): string {
       return formatTih(Math.round(n), this.$i18n.locale, this.hashuUnit);

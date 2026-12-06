@@ -56,6 +56,23 @@
       :title="$t('Settings.appearance.speed_unit.title')"
       :caption="$t('Settings.appearance.speed_unit.description')"
     >
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>{{
+            $t("Settings.appearance.speed_unit.auto_scale.toggle")
+          }}</q-item-label>
+          <q-item-label caption>{{
+            $t("Settings.appearance.speed_unit.auto_scale.description")
+          }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-toggle
+            v-model="hashuAutoScaleSpeed"
+            color="primary"
+            data-testid="speed-auto-scale"
+          />
+        </q-item-section>
+      </q-item>
       <q-item
         v-for="unit in speedUnits"
         :key="unit"
@@ -157,6 +174,7 @@ export default defineComponent({
       "hashuDisplayUnit",
       "hashuAutoScaleUnit",
       "hashuSpeedUnit",
+      "hashuAutoScaleSpeed",
     ]),
     ...mapState(useSettingsStore, ["hashuRateUnit"]),
     ...mapState(useMintsStore, ["activeMintUrl"]),
