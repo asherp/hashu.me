@@ -3,11 +3,15 @@
        redemptions sent hashes to. Same compact card as PoolAccountCard:
        the vertical dots open the pool's detailed view (PoolDetailsPage),
        where it can be set up for pool stats or hidden. It shows only this
-       wallet's own records and calls no pool. -->
+       wallet's own records and calls no pool. Tapping it makes it the
+       pool redemptions go to. -->
   <div
-    class="pool-account-card q-mb-md"
+    class="pool-account-card q-mb-md cursor-pointer"
+    :class="{ 'is-default': isDefault }"
     data-testid="auto-pool-card"
     :data-key="card.key"
+    :data-default="isDefault ? 'true' : 'false'"
+    @click="pickCard"
   >
     <div class="more-vert-icon row no-wrap">
       <!-- Pools the wallet can read: opens the stats setup -->
@@ -20,7 +24,7 @@
         class="more-vert-btn"
         data-testid="auto-pool-setup"
         :aria-label="$t('PoolAccounts.auto.setup', { pool: card.name })"
-        @click="openDetails(true)"
+        @click.stop="openDetails(true)"
       >
         <q-tooltip>{{
           $t("PoolAccounts.auto.setup", { pool: card.name })
@@ -34,7 +38,7 @@
         class="more-vert-btn"
         data-testid="auto-pool-menu"
         :aria-label="$t('PoolAccounts.open_details')"
-        @click="openDetails(false)"
+        @click.stop="openDetails(false)"
       />
     </div>
 
@@ -63,7 +67,19 @@
       </div>
     </div>
 
-    <div class="row q-gutter-x-sm q-pb-md q-pl-lg q-pr-md">
+    <div class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md">
+      <div
+        v-if="isDefault"
+        class="currency-unit-badge"
+        data-testid="auto-pool-default"
+      >
+        <span class="currency-unit-text text-primary">
+          <q-icon name="check" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.default.badge")
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
       <div
         class="currency-unit-badge redeem-badge"
         data-testid="auto-pool-sent"
@@ -77,6 +93,7 @@
         <q-tooltip>{{ $t("PoolAccounts.auto.sent_tooltip") }}</q-tooltip>
       </div>
     </div>
+    <PoolCardWorkers :rows="card.sent" :owner="card.owner" @pick="pickWorker" />
   </div>
 </template>
 
@@ -84,19 +101,43 @@
 import { defineComponent, type PropType } from "vue";
 import { mapState } from "pinia";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
-import { type AutoPoolCard, autoCardWho } from "src/js/pool-accounts";
+import {
+  type AutoPoolCard,
+  type PoolSent,
+  autoCardWho,
+  isDefaultPool,
+  poolChoiceFor,
+} from "src/js/pool-accounts";
+import { pickDefaultPool } from "src/js/pool-default";
+import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
 import { formatTih } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 import PoolLogo from "src/components/PoolLogo.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
-  components: { PickaxeIcon, PoolLogo },
+  components: { PickaxeIcon, PoolCardWorkers, PoolLogo },
   props: {
     card: { type: Object as PropType<AutoPoolCard>, required: true },
   },
   computed: {
-    ...mapState(useSettingsStore, ["hashuUnit"]),
+    ...mapState(useSettingsStore, [
+      "hashuUnit",
+      "hashuPoolId",
+      "hashuPoolUrl",
+      "hashuWorkerName",
+    ]),
+    /** Redemptions go to one of this card's workers now. */
+    isDefault(): boolean {
+      const s = {
+        hashuPoolId: this.hashuPoolId,
+        hashuPoolUrl: this.hashuPoolUrl,
+        hashuWorkerName: this.hashuWorkerName,
+      };
+      return this.card.sent.some((r) =>
+        isDefaultPool(s, r.poolUrl, r.workerName)
+      );
+    },
     who(): string {
       return autoCardWho(this.card, (worker, n) =>
         this.$t("PoolAccounts.auto.workers_more", { worker, n })
@@ -104,6 +145,19 @@ export default defineComponent({
     },
   },
   methods: {
+    /** Tap on the card: the worker most hashes went to, unless one of
+     * its workers is the default already. */
+    pickCard() {
+      if (this.isDefault || !this.card.sent.length) return;
+      this.pickWorker(this.card.sent[0]);
+    },
+    pickWorker(w: PoolSent) {
+      pickDefaultPool(
+        poolChoiceFor(w.poolUrl, w.workerName),
+        this.$t.bind(this),
+        this.$router
+      );
+    },
     openDetails(setup: boolean) {
       this.$router.push({
         path: "/pooldetails",
@@ -127,5 +181,8 @@ export default defineComponent({
 }
 .redeem-badge {
   outline: 1px solid var(--q-primary);
+}
+.pool-account-card.is-default {
+  border-color: var(--q-primary);
 }
 </style>
