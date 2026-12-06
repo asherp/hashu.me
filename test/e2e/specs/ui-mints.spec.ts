@@ -8,10 +8,13 @@ test("adds, cancels, normalizes and deduplicates mints after onboarding", async 
   const wallet = new WalletUi(page);
   await wallet.onboard(MINT_A_URL);
   await wallet.addMint(MINT_B_URL, "Secondary", false);
+  // Sat mints are on the Mints tab.
+  await wallet.tab("Mints");
   await expect(wallet.mintCard(MINT_B_URL)).toHaveCount(0);
   await wallet.addMint(`${MINT_B_URL}/`, "Secondary");
   await expect(wallet.mintCard(MINT_B_URL)).toContainText("Secondary");
   await wallet.addMint(MINT_B_URL, "", false);
+  await wallet.tab("Mints");
   await expect(page.getByTestId("mint-card")).toHaveCount(2);
   await page.reload();
   await expect(wallet.mintCard(MINT_B_URL)).toContainText("Secondary");
@@ -33,6 +36,7 @@ test("failed mint addition leaves the funded wallet usable", async ({
   await expect(page.locator(".sheet-error.active")).toBeVisible();
   await expect(page.getByTestId("confirm-add-mint")).toBeDisabled();
   await page.locator(".bottom-sheet-close:visible").click();
+  await wallet.tab("Mints");
   await expect(wallet.mintCard(MINT_B_URL)).toHaveCount(0);
   await wallet.home();
   await expect.poll(() => wallet.balanceSats()).toBe(50);
@@ -118,5 +122,6 @@ test("rejects malformed mint input without adding a mint", async ({ page }) => {
   await expect(page.locator(".sheet-error.active")).toBeVisible();
   await expect(page.getByTestId("confirm-add-mint")).toBeDisabled();
   await page.locator(".bottom-sheet-close:visible").click();
+  await wallet.tab("Mints");
   await expect(page.getByTestId("mint-card")).toHaveCount(1);
 });

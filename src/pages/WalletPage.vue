@@ -133,10 +133,12 @@
     <q-dialog
       v-model="showListSheet"
       maximized
+      no-route-dismiss
       transition-show="slide-up"
       transition-hide="slide-down"
     >
       <q-card
+        class="column no-wrap"
         :class="$q.dark.isActive ? 'bg-dark' : 'bg-white'"
         :data-testid="`list-sheet-${listSheet}`"
       >
@@ -154,20 +156,22 @@
             {{ listSheet ? $t(`WalletPage.tabs.${listSheet}.label`) : "" }}
           </q-toolbar-title>
         </q-toolbar>
-        <div class="q-px-md q-pb-xl" style="max-width: 800px; margin: 0 auto">
-          <template v-if="listSheet === 'history'">
-            <HistoryTable v-if="historyHydrated" />
-            <q-skeleton
-              v-else
-              type="rect"
-              height="260px"
-              class="q-mx-auto"
-              style="max-width: 500px"
+        <div class="col scroll">
+          <div class="q-px-md q-pb-xl" style="max-width: 800px; margin: 0 auto">
+            <template v-if="listSheet === 'history'">
+              <HistoryTable v-if="historyHydrated" />
+              <q-skeleton
+                v-else
+                type="rect"
+                height="260px"
+                class="q-mx-auto"
+                style="max-width: 500px"
+              />
+            </template>
+            <RedemptionsTable
+              v-else-if="listSheet === 'redemptions' && historyHydrated"
             />
-          </template>
-          <RedemptionsTable
-            v-else-if="listSheet === 'redemptions' && historyHydrated"
-          />
+          </div>
         </div>
       </q-card>
     </q-dialog>
