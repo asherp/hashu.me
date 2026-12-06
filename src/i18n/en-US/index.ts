@@ -1185,6 +1185,9 @@ export default {
       hashrate: "Hashrate",
       worker_rate: "Worker {worker}",
       earned: "Earned",
+      paid: "Paid out",
+      paid_note:
+        "{n} payout to this address, as {pool} reports it. Not checked on chain. | {n} payouts to this address, as {pool} reports them. Not checked on chain.",
       party: "Party",
       party_value: "{rate} · {n} miners",
       party_share: "Your share",

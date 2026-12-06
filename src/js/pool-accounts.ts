@@ -66,6 +66,9 @@ export type PoolStats = {
   earnedSats?: number;
   /** Sats the pool holds for the user, not yet paid out. */
   balanceSats?: number;
+  /** Payouts the pool reports sending to this address, newest first
+   * (OCEAN: its 30-day window). Not checked on chain. */
+  payouts?: PoolPayout[];
   /** TiH the pool itself counted, from its difficulty-1 share counts
    * (1 TiH = 256 shares). */
   counted?: PoolCount;
@@ -77,6 +80,14 @@ export type PoolStats = {
   party?: PartyStats;
   /** The pool has no record of this address yet. */
   empty?: boolean;
+};
+
+export type PoolPayout = {
+  /** Unix seconds, as the pool reports. */
+  ts: number;
+  /** On-chain transaction id the pool names. */
+  txid: string;
+  sats: number;
 };
 
 export type PartyStats = {
@@ -328,14 +339,16 @@ export async function fetchOcean(
     (s, e) => s + num(e?.satoshis_net_earned),
     0
   );
+  const payouts = oceanPayouts(earn?.result?.payouts);
   // OCEAN answers {"error": "..."} for an address with no live workers.
   if (!rate?.result) {
     return {
       hashrate: 0,
       workers: [],
       earnedSats,
+      payouts,
       counted,
-      empty: earnedSats === 0 && !counted?.tih,
+      empty: earnedSats === 0 && !counted?.tih && !payouts.length,
     };
   }
   const workersObj = full?.result?.workers ?? {};
@@ -352,8 +365,27 @@ export async function fetchOcean(
     workers,
     lastShare: num(rate.result.lastest_share_ts) || undefined,
     earnedSats,
+    payouts,
     counted,
   };
+}
+
+/** OCEAN's earnpay payouts (UTC timestamps without a zone), newest
+ * first; entries without a txid or amount are left out. */
+export function oceanPayouts(raw: unknown): PoolPayout[] {
+  const list: any[] = Array.isArray(raw) ? raw : [];
+  return list
+    .map((p) => {
+      const t = String(p?.ts ?? "");
+      const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t}Z`);
+      return {
+        ts: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0,
+        txid: String(p?.on_chain_txid ?? ""),
+        sats: num(p?.total_satoshis_net_paid),
+      };
+    })
+    .filter((p) => /^[0-9a-f]{64}$/i.test(p.txid) && p.sats > 0)
+    .sort((x, y) => y.ts - x.ts);
 }
 
 /**
