@@ -37,6 +37,7 @@ for (const unit of ["usd", "eur"] as const) {
     await wallet.closeFullscreenDialog();
     await wallet.home("History");
     await expect(page.getByTestId("history-row").first()).toContainText("0.23");
+    await wallet.home();
     await page.getByRole("button", { name: "Show BTC balance" }).click();
     await expect.poll(() => wallet.balanceSats()).toBe(40);
   });
