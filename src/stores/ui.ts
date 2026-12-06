@@ -6,6 +6,8 @@ import {
   DEFAULT_DISPLAY_UNIT,
 } from "src/js/hashu";
 import { defineStore } from "pinia";
+
+let reloadInterval: ReturnType<typeof setInterval> | undefined;
 import { ACCOUNT_KINDS, type AccountKind } from "src/js/account-kind";
 
 /** History or Redemptions, the lists the menu opens full screen. */
@@ -94,6 +96,9 @@ export const useUiStore = defineStore("ui", {
     showRedeemPoolDialog: false,
     // hashu.me: the burger menu (redemptions by pool, settings)
     showMainMenu: false,
+    // Seconds left before the app reloads (header refresh button or pull
+    // to refresh); 0 when no reload is pending.
+    reloadCountdown: 0,
     // Melt quote of a redemption to reopen the redeem sheet on (its
     // progress), set by the Redemptions tab; empty opens the form.
     redeemPoolQuote: "",
@@ -117,6 +122,33 @@ export const useUiStore = defineStore("ui", {
     ),
   }),
   actions: {
+    /** The header's refresh: reload the app after a 3 s countdown. Called
+     * again during the countdown, it cancels. Pull to refresh starts it
+     * the same way (and never cancels: see startReload). */
+    reloadApp() {
+      if (this.reloadCountdown > 0) {
+        this.unlockMutex();
+        clearInterval(reloadInterval);
+        this.reloadCountdown = 0;
+        return;
+      }
+      if (this.globalMutexLock) return;
+      this.lockMutex();
+      this.reloadCountdown = 3;
+      reloadInterval = setInterval(() => {
+        this.reloadCountdown--;
+        if (this.reloadCountdown <= 0) {
+          clearInterval(reloadInterval);
+          this.reloadCountdown = 0;
+          this.unlockMutex();
+          location.reload();
+        }
+      }, 1000);
+    },
+    /** Starts the refresh unless one is already counting down. */
+    startReload() {
+      if (this.reloadCountdown === 0) this.reloadApp();
+    },
     // Whether any dialog or bottom sheet is open.
     hasOpenDialogs() {
       return Boolean(

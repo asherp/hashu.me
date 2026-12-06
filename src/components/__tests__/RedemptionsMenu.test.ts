@@ -194,7 +194,7 @@ describe("MainHeader", () => {
     expect(dl.downloadText).toBeTypeOf("function");
   });
 
-  it("opens the menu from the burger and settings from the gear", async () => {
+  it("opens the menu from the burger, with no settings gear", async () => {
     const ui = useUiStore();
     // The header only renders inside its layout.
     const w = await mount(MainLayout);
@@ -202,10 +202,47 @@ describe("MainHeader", () => {
     expect(ui.showMainMenu).toBe(true);
     await w.find('[data-testid="menu-button"]').trigger("click");
     expect(ui.showMainMenu).toBe(false);
-    expect(router.currentRoute.value.path).toBe("/");
-    await w.find('[data-testid="settings-button"]').trigger("click");
-    await settle();
-    expect(router.currentRoute.value.path).toBe("/settings");
+    // Settings is in the menu only.
+    expect(w.find('[data-testid="settings-button"]').exists()).toBe(false);
+  });
+
+  it("refreshes after a countdown from the button or a pull, and cancels", async () => {
+    const ui = useUiStore();
+    ui.reloadCountdown = 0;
+    ui.globalMutexLock = false;
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload, host: "x" });
+    const w = await mount(MainLayout);
+    vi.useFakeTimers();
+    try {
+      // The refresh button counts down, and a second tap cancels.
+      await w.find('[data-testid="refresh-button"]').trigger("click");
+      expect(ui.reloadCountdown).toBe(3);
+      await w.vm.$nextTick();
+      expect(w.find('[data-testid="reload-countdown"]').exists()).toBe(true);
+      await w.find('[data-testid="refresh-button"]').trigger("click");
+      expect(ui.reloadCountdown).toBe(0);
+      expect(ui.globalMutexLock).toBe(false);
+      // Pulling down starts the same countdown, never cancels it.
+      const done = vi.fn();
+      (w.vm as any).$.setupState.pullRefresh(done);
+      expect(done).toHaveBeenCalled();
+      expect(ui.reloadCountdown).toBe(3);
+      (w.vm as any).$.setupState.pullRefresh(done);
+      expect(ui.reloadCountdown).toBe(3);
+      vi.advanceTimersByTime(3000);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(ui.reloadCountdown).toBe(0);
+      expect(ui.globalMutexLock).toBe(false);
+      // Nothing starts while something else holds the lock.
+      ui.globalMutexLock = true;
+      ui.reloadApp();
+      expect(ui.reloadCountdown).toBe(0);
+      ui.globalMutexLock = false;
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
