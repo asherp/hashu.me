@@ -34,6 +34,8 @@ vi.mock("stores/wallet", () => ({ useWalletStore: () => wallet.store }));
 let Page: any;
 let wrapper: VueWrapper<any> | null = null;
 let push: ReturnType<typeof vi.fn>;
+let replace: ReturnType<typeof vi.fn>;
+let route: { query: Record<string, any> };
 let channels: any[];
 
 function setUrl(url: string) {
@@ -43,7 +45,7 @@ function setUrl(url: string) {
 async function mountPage() {
   wrapper = await mountApp(Page, {
     global: {
-      mocks: { $router: { push } },
+      mocks: { $router: { push, replace }, $route: route },
       stubs: {
         BalanceView: true,
         MintSettings: true,
@@ -80,6 +82,10 @@ beforeEach(() => {
   sessionStorage.clear();
   setUrl("http://localhost/");
   push = vi.fn();
+  route = reactive({ query: {} as Record<string, any> });
+  replace = vi.fn((to: any) => {
+    route.query = to.query;
+  });
   channels = [];
   vi.stubGlobal(
     "BroadcastChannel",
@@ -142,6 +148,84 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("WalletPage tabs and lists", () => {
+  it("opens History from a reloaded ?list=history URL", async () => {
+    route.query = { list: "history" };
+    useUiStore().listSheet = "";
+    await mountPage();
+    expect(useUiStore().listSheet).toBe("history");
+    useUiStore().listSheet = "";
+  });
+
+  it("shows Mines, Pools and Mints tabs and opens History and Redemptions full screen", async () => {
+    localStorage.setItem("cashu.activeMintUrl", "https://mine.example");
+    const ui = useUiStore();
+    ui.tab = "history";
+    ui.listSheet = "";
+    const w = await mountPage();
+    // An old History or Redemptions tab opens Mines.
+    expect(ui.tab).toBe("mines");
+    expect(
+      ["mines", "pools", "mints"].map((t) =>
+        w.find(`[data-testid="tab-${t}"]`).exists()
+      )
+    ).toEqual([true, true, true]);
+    expect(w.find('[data-testid="tab-history"]').exists()).toBe(false);
+    w.vm.setTab("pools");
+    expect(ui.tab).toBe("pools");
+
+    // Opened from the URL (?list=), and kept there.
+    ui.listSheet = "";
+    route.query = { list: "history" };
+    await settle(4);
+    expect(ui.listSheet).toBe("history");
+    route.query = { list: "nope" };
+    await settle(2);
+    expect(ui.listSheet).toBe("");
+    ui.listSheet = "history";
+    await settle(4);
+    expect(replace).toHaveBeenLastCalledWith({ query: { list: "history" } });
+    expect(
+      document.querySelector('[data-testid="list-sheet-history"]')
+    ).not.toBeNull();
+    expect(document.body.innerHTML).toContain("history-table-stub");
+    ui.listSheet = "redemptions";
+    await settle(4);
+    expect(document.body.innerHTML).toContain("redemptions-table-stub");
+    (
+      document.querySelector('[data-testid="list-sheet-close"]') as HTMLElement
+    ).click();
+    await settle(4);
+    expect(ui.listSheet).toBe("");
+    expect(route.query).toEqual({});
+    // The tab follows the active account's kind.
+    useMintsStore().mints = [
+      {
+        url: "https://mine.example",
+        keys: [],
+        keysets: [{ id: "k", unit: "tih", active: true }],
+      },
+      {
+        url: "https://mint.example",
+        keys: [],
+        keysets: [{ id: "s", unit: "sat", active: true }],
+      },
+    ] as any;
+    useMintsStore().activeMintUrl = "https://mint.example";
+    await settle(2);
+    expect(ui.tab).toBe("mints");
+    useMintsStore().activeMintUrl = "https://mine.example";
+    await settle(2);
+    expect(ui.tab).toBe("mines");
+    useMintsStore().activeMintUrl = "https://gone.example";
+    await settle(2);
+    expect(ui.tab).toBe("mines");
+    w.vm.showListSheet = true;
+    w.vm.showListSheet = false;
+    expect(ui.listSheet).toBe("");
+  });
+});
+
 describe("WalletPage", () => {
   it("runs the startup tasks once and opens the mines tab without an active mine", async () => {
     const w = await mountPage();
@@ -162,7 +246,7 @@ describe("WalletPage", () => {
     expect(useHashuOnchainStore().start).toHaveBeenCalledWith(wallet.store);
     expect(useNpubCashStore().initializeNpubCash).toHaveBeenCalled();
     expect(useNWCStore().listenToNWCCommands).not.toHaveBeenCalled();
-    expect(useUiStore().tab).toBe("mints");
+    expect(useUiStore().tab).toBe("mines");
     expect(push).not.toHaveBeenCalled();
     // Another tab hears about this one.
     expect(channels[0].posted[0].type).toBe("new_tab_opened");

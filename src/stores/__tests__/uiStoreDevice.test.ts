@@ -76,8 +76,11 @@ describe("formatting", () => {
     expect(ui.formatCurrency(5, "sat")).toBe("****");
     expect(ui.formatCurrency(5, "sat", true)).not.toBe("****");
     ui.hideBalance = false;
+    // History and Redemptions live in the menu now: old tabs open Mines.
     ui.setTab("history");
-    expect(ui.tab).toBe("history");
+    expect(ui.tab).toBe("mines");
+    ui.setTab("pools");
+    expect(ui.tab).toBe("pools");
   });
 
   it("gives a short ticker for the active unit", () => {

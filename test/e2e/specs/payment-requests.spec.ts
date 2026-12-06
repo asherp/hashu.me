@@ -174,7 +174,8 @@ for (const types of [["unknown"], []]) {
     await expect.poll(() => wallet.balanceSats()).toBe(100);
     expect(outgoing).toEqual([]);
     expect(errors).toEqual([]);
-    await page.reload();
+    // Back to the wallet (a reload would keep History open).
+    await wallet.home();
     await expect.poll(() => wallet.balanceSats()).toBe(100);
     // A rejected request must not leave the wallet locked or reserve proofs.
     await wallet.sendEcash(1);

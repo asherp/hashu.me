@@ -7,11 +7,43 @@ export class WalletUi extends WalletPage {
     super(page);
   }
 
-  async home(tab?: "Accounts" | "History") {
+  /** The wallet page, on a tab (Mines, Pools, Mints) or with History or
+   * Redemptions opened from the menu. */
+  async home(tab?: "Mines" | "Pools" | "Mints" | "History" | "Redemptions") {
     await this.page.goto("/");
     await expect(this.page.getByTestId("wallet-send")).toBeVisible();
-    if (tab)
-      await this.page.getByRole("tab", { name: tab, exact: true }).click();
+    if (tab === "History" || tab === "Redemptions") {
+      const key = tab.toLowerCase();
+      await this.page.getByTestId("menu-button").click();
+      await this.page.getByTestId(`menu-${key}`).click();
+      await expect(this.page.getByTestId(`list-sheet-${key}`)).toBeVisible();
+    } else if (tab) {
+      await this.tab(tab);
+    }
+  }
+
+  /** Clicks a wallet tab and waits for its panel to finish sliding in,
+   * so its cards stay put (mid-slide they're re-rendered). */
+  async tab(name: string) {
+    await this.page.getByRole("tab", { name, exact: true }).click();
+    await expect(
+      this.page.locator('.q-tab-panels [class*="q-transition--"]')
+    ).toHaveCount(0);
+  }
+
+  /** Goes home and to the tab that shows `url`'s card. */
+  async showCard(url: string) {
+    await this.home();
+    for (const tab of ["Mines", "Mints", "Pools"]) {
+      await this.tab(tab);
+      const shown = await this.mintCard(url)
+        .first()
+        .waitFor({ timeout: 2000 })
+        .then(() => true)
+        .catch(() => false);
+      if (shown) return;
+    }
+    await expect(this.mintCard(url)).toBeVisible();
   }
 
   async settings(section: string) {
@@ -26,7 +58,7 @@ export class WalletUi extends WalletPage {
   }
 
   async addMint(url: string, nickname = "", confirm = true) {
-    await this.home("Accounts");
+    await this.home("Mines");
     await this.page.getByTestId("add-account-mines").click();
     await this.page.getByTestId("add-mint-url").fill(url);
     await this.page.getByTestId("add-mint-nickname").fill(nickname);
@@ -37,20 +69,20 @@ export class WalletUi extends WalletPage {
     if (confirm) {
       await this.page.getByTestId("confirm-add-mint").click();
       await expect(this.page.getByTestId("confirm-add-mint")).toBeHidden();
-      await expect(this.mintCard(url)).toBeVisible();
+      await this.showCard(url);
     } else {
       await this.page.locator(".bottom-sheet-close:visible").click();
     }
   }
 
   async activateMint(url: string) {
-    await this.home("Accounts");
+    await this.showCard(url);
     await this.mintCard(url).click();
     await expect(this.mintCard(url)).toHaveClass(/q-item--active/);
   }
 
   async details(url: string) {
-    await this.home("Accounts");
+    await this.showCard(url);
     await this.mintCard(url).getByTestId("mint-details").click();
     await expect(this.page).toHaveURL(/mintdetails/);
   }

@@ -102,11 +102,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mountTab(list: any[] = [mine, pool, cashu]) {
+async function mountTab(list: any[] = [mine, pool, cashu], props: any = {}) {
   const mints = useMintsStore();
   mints.mints = list.map((m) => JSON.parse(JSON.stringify(m)));
   mints.activeMintUrl = list[0]?.url ?? "";
   wrapper = await mountApp(MintSettings, {
+    props,
     global: {
       mocks: { $router: { push } },
       stubs: { MintMessagesDialog: true, AddMintDialog: true },
@@ -123,7 +124,7 @@ async function mountTab(list: any[] = [mine, pool, cashu]) {
   return wrapper;
 }
 
-describe("Accounts tab", () => {
+describe("Mines, Pools and Mints tabs", () => {
   it("groups mines, pools and mints, each with Add and Discover", async () => {
     const w = await mountTab();
     expect(
@@ -140,6 +141,15 @@ describe("Accounts tab", () => {
     expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(3);
     await w.find('[data-testid="discover-account-pools"]').trigger("click");
     expect(push).toHaveBeenCalled();
+  });
+
+  it("shows one kind, without a group header, on its own tab", async () => {
+    const w = await mountTab([mine, pool, cashu], { kind: "pools" });
+    expect(w.vm.mintGroups.map((g: any) => g.key)).toEqual(["pools"]);
+    expect(w.find('[data-testid="mint-group-pools"]').exists()).toBe(false);
+    expect(w.find('[data-testid="add-account-pools"]').exists()).toBe(true);
+    expect(w.find('[data-testid="add-account-mines"]').exists()).toBe(false);
+    expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(1);
   });
 
   it("shows empty sections", async () => {

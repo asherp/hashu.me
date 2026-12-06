@@ -79,6 +79,7 @@ for (const repeatImport of [false, true]) {
           await expect.poll(() => restored.balanceSats()).toBe(80);
           await expect(restored.page.getByTestId("history-row")).toHaveCount(1);
         }
+        await restored.home();
         await restored.sendEcash(10);
         await expect.poll(() => restored.balanceSats()).toBe(70);
       } finally {

@@ -46,7 +46,7 @@ async function receiveToken(wallet: WalletUi, token: string) {
 }
 
 async function futureRow(wallet: WalletUi, epoch: number) {
-  await wallet.home("Accounts");
+  await wallet.home("Mines");
   const card = wallet.mintCard(HASHU_URL);
   const row = card.locator(
     `[data-testid="epoch-row-future"][data-epoch="${epoch}"]`

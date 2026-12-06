@@ -1760,10 +1760,10 @@ export const useWalletStore = defineStore("wallet", {
         this.handleP2PK(req);
       } else if (req.startsWith("http")) {
         // Scanned/pasted mint URL: open the add-mint confirmation sheet on
-        // the mints tab instead of only filling the input box.
+        // the Mines tab instead of only filling the input box.
         const mintStore = useMintsStore();
         mintStore.addMintData = { url: req, nickname: "" };
-        useUiStore().setTab("mints");
+        useUiStore().setTab("mines");
         mintStore.showAddMintDialog = true;
       } else if (
         req.toLowerCase().startsWith("creqa") ||

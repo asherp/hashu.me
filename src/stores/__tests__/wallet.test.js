@@ -2390,7 +2390,7 @@ describe("wallet store", () => {
     expect(h.sendTokensStore.sendData.p2pkPubkey).toBe("02abcdef");
     expect(h.mintsStore.addMintData.url).toBe("https://mint-b.example");
     expect(h.mintsStore.showAddMintDialog).toBe(true);
-    expect(h.uiStore.setTab).toHaveBeenCalledWith("mints");
+    expect(h.uiStore.setTab).toHaveBeenCalledWith("mines");
     expect(wallet.handlePaymentRequest).toHaveBeenCalledWith("creqA123");
     expect(wallet.handlePaymentRequest).toHaveBeenCalledWith("creqb1xyz");
     expect(wallet.handlePaymentRequest).toHaveBeenCalledWith(
@@ -2626,7 +2626,7 @@ describe("wallet store: reading what the user pastes or scans", () => {
       nickname: "",
     });
     expect(h.mintsStore.showAddMintDialog).toBe(true);
-    expect(h.uiStore.setTab).toHaveBeenCalledWith("mints");
+    expect(h.uiStore.setTab).toHaveBeenCalledWith("mines");
   });
 
   it("reports a payment request that cannot be decoded", async () => {

@@ -1,5 +1,29 @@
 <template>
   <div class="column no-wrap full-height" data-testid="main-menu">
+    <!-- History and Redemptions, full screen over the wallet -->
+    <q-list class="q-pt-sm">
+      <q-item
+        v-for="item in lists"
+        :key="item.key"
+        clickable
+        v-ripple
+        class="q-px-md q-py-md"
+        :data-testid="`menu-${item.key}`"
+        @click="openList(item.key)"
+      >
+        <q-item-section avatar style="min-width: 40px">
+          <PickaxeIcon
+            v-if="item.key === 'redemptions'"
+            class="menu-icon text-primary"
+          />
+          <q-icon v-else name="history" color="primary" />
+        </q-item-section>
+        <q-item-section>
+          {{ $t(`WalletPage.tabs.${item.key}.label`) }}
+        </q-item-section>
+      </q-item>
+    </q-list>
+    <q-separator />
     <q-list class="col text-left q-pt-sm">
       <q-item-label
         header
@@ -127,7 +151,8 @@ import {
 } from "src/js/hashu-redeem";
 
 /**
- * hashu.me: the burger menu. TiH sent to each pool, totalled over the
+ * hashu.me: the burger menu. History and Redemptions (full screen over
+ * the wallet), then TiH sent to each pool, totalled over the
  * wallet's redemptions. Export (shares, wallet backup) and Settings sit
  * at the foot (Settings also has its own gear in the header).
  */
@@ -137,7 +162,10 @@ export default defineComponent({
   mixins: [windowMixin],
   computed: {
     ...mapState(useWalletStore, ["invoiceHistory"]),
-    ...mapWritableState(useUiStore, ["showMainMenu"]),
+    ...mapWritableState(useUiStore, ["showMainMenu", "listSheet"]),
+    lists(): { key: "history" | "redemptions" }[] {
+      return [{ key: "history" }, { key: "redemptions" }];
+    },
     pools(): PoolRedemptions[] {
       return redemptionsByPool(redemptionEntries(this.invoiceHistory as any[]));
     },
@@ -165,6 +193,12 @@ export default defineComponent({
     /** The wallet backup Settings also offers. */
     async exportWallet() {
       await useStorageStore().exportWalletState();
+    },
+    /** Opens History or Redemptions over the wallet page. */
+    openList(key: "history" | "redemptions") {
+      this.showMainMenu = false;
+      this.listSheet = key;
+      this.$router.push({ path: "/", query: { list: key } });
     },
     goToSettings() {
       this.showMainMenu = false;

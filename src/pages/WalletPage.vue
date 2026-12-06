@@ -65,22 +65,15 @@
           no-caps
           :class="$q.dark.isActive ? 'bg-dark' : 'bg-white'"
         >
+          <!-- hashu.me: one tab per kind of account. History and
+               Redemptions open from the burger menu. -->
           <q-tab
-            name="history"
+            v-for="t in walletTabs"
+            :key="t"
+            :name="t"
             class="text-secondary"
-            :label="$t('WalletPage.tabs.history.label')"
-          ></q-tab>
-          <!-- <q-tab name="tokens" label="Tokens"></q-tab> -->
-          <q-tab
-            name="redemptions"
-            class="text-secondary"
-            data-testid="tab-redemptions"
-            :label="$t('WalletPage.tabs.redemptions.label')"
-          ></q-tab>
-          <q-tab
-            name="mints"
-            class="text-secondary"
-            :label="$t('WalletPage.tabs.mints.label')"
+            :data-testid="`tab-${t}`"
+            :label="$t(`WalletPage.tabs.${t}.label`)"
           ></q-tab>
         </q-tabs>
 
@@ -89,28 +82,13 @@
           v-model="tab"
           animated
         >
-          <!-- ////////////////// UNIFIED HISTORY LIST ///////////////// -->
-
-          <q-tab-panel name="history">
-            <HistoryTable v-if="historyHydrated" />
-            <q-skeleton
-              v-else
-              type="rect"
-              height="260px"
-              class="q-mx-auto"
-              style="max-width: 500px"
-            />
-          </q-tab-panel>
-
-          <!-- hashu.me: redemptions to pools, open and past -->
-          <q-tab-panel name="redemptions">
-            <RedemptionsTable v-if="historyHydrated" />
-          </q-tab-panel>
-
-          <!-- ////////////////////// SETTINGS ////////////////// -->
-
-          <q-tab-panel name="mints" class="q-px-sm">
-            <MintSettings />
+          <q-tab-panel
+            v-for="t in walletTabs"
+            :key="t"
+            :name="t"
+            class="q-px-sm"
+          >
+            <MintSettings :kind="t" />
           </q-tab-panel>
         </q-tab-panels>
       </q-expansion-item>
@@ -150,6 +128,53 @@
     <RedeemPoolDialog />
     <BuyHashesDialog />
     <HashpoolMinerDialog />
+
+    <!-- hashu.me: History and Redemptions, opened from the burger menu -->
+    <q-dialog
+      v-model="showListSheet"
+      maximized
+      no-route-dismiss
+      transition-show="slide-up"
+      transition-hide="slide-down"
+    >
+      <q-card
+        class="column no-wrap"
+        :class="$q.dark.isActive ? 'bg-dark' : 'bg-white'"
+        :data-testid="`list-sheet-${listSheet}`"
+      >
+        <q-toolbar class="q-pt-sm">
+          <q-btn
+            flat
+            round
+            dense
+            icon="arrow_back_ios_new"
+            color="primary"
+            data-testid="list-sheet-close"
+            @click="listSheet = ''"
+          />
+          <q-toolbar-title class="text-weight-medium">
+            {{ listSheet ? $t(`WalletPage.tabs.${listSheet}.label`) : "" }}
+          </q-toolbar-title>
+        </q-toolbar>
+        <div class="col scroll">
+          <div class="q-px-md q-pb-xl" style="max-width: 800px; margin: 0 auto">
+            <template v-if="listSheet === 'history'">
+              <HistoryTable v-if="historyHydrated" />
+              <q-skeleton
+                v-else
+                type="rect"
+                height="260px"
+                class="q-mx-auto"
+                style="max-width: 500px"
+              />
+            </template>
+            <RedemptionsTable
+              v-else-if="listSheet === 'redemptions' && historyHydrated"
+            />
+          </div>
+        </div>
+      </q-card>
+    </q-dialog>
 
     <!-- QR CODE SCANNER  -->
     <q-dialog v-model="camera.show" backdrop-filter="blur(2px) brightness(60%)">
@@ -281,6 +306,8 @@ import {
 } from "lucide-vue-next";
 
 import { useMigrationsStore } from "src/stores/migrations";
+import { ACCOUNT_KINDS, mintAccountKind } from "src/js/account-kind";
+import { isListSheet, walletTab } from "src/stores/ui";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
@@ -338,10 +365,30 @@ export default {
       "showBolt12OfferDetails",
       "showCreateInvoiceDialog",
       "tab",
+      "listSheet",
       "showSendDialog",
       "showReceiveDialog",
     ]),
     ...mapWritableState(useUiStore, ["expandHistory"]),
+    /** hashu.me: Mines, Pools and Mints, one tab each. */
+    walletTabs(): readonly string[] {
+      return ACCOUNT_KINDS;
+    },
+    /** The kind of the active account; the tab follows it when it
+     * changes (adding a mint, receiving from a new one). */
+    activeKind(): string {
+      const url = this.activeMintUrl;
+      const m = (this.mints as any[]).find((x) => x.url === url);
+      return m ? mintAccountKind(m) : "";
+    },
+    showListSheet: {
+      get(): boolean {
+        return !!this.listSheet;
+      },
+      set(open: boolean) {
+        if (!open) this.listSheet = "";
+      },
+    },
     ...mapWritableState(useReceiveTokensStore, [
       "showReceiveTokens",
       "receiveData",
@@ -477,7 +524,7 @@ export default {
       }
     },
     setTab: function (to) {
-      this.tab = to;
+      this.tab = walletTab(to);
     },
     decodeQR: function (res) {
       this.camera.data = res;
@@ -611,7 +658,25 @@ export default {
       }
     },
   },
-  watch: {},
+  watch: {
+    activeKind(kind: string) {
+      if (kind) this.setTab(kind);
+    },
+    // History and Redemptions are in the URL (?list=), so a reload
+    // keeps them open and going home closes them.
+    listSheet(list: string) {
+      const query = { ...(this.$route?.query ?? {}) };
+      if ((query.list ?? "") === list) return;
+      if (list) query.list = list;
+      else delete query.list;
+      this.$router.replace?.({ query });
+    },
+    "$route.query.list": {
+      handler(list: unknown) {
+        this.listSheet = isListSheet(list) ? list : "";
+      },
+    },
+  },
 
   mounted: function () {
     this.initializeNpubCash();
@@ -632,6 +697,10 @@ export default {
   },
 
   created: async function () {
+    // hashu.me: History and Redemptions were tabs; they're in the menu now.
+    this.tab = walletTab(this.tab);
+    const list = this.$route?.query?.list;
+    this.listSheet = isListSheet(list) ? list : "";
     // @ts-ignore
     if (typeof GIT_COMMIT !== "undefined") {
       console.log(`Git commit: ${GIT_COMMIT}`);
@@ -658,12 +727,12 @@ export default {
     // mint url
     if (params.get("mint")) {
       const addMintUrl = params.get("mint") as string;
-      await this.setTab("mints");
+      await this.setTab("mines");
       this.showAddMintDialog = true;
       this.addMintData = { url: addMintUrl };
     }
     if (!localStorage.getItem("cashu.activeMintUrl")) {
-      this.setTab("mints");
+      this.setTab("mines");
     }
 
     console.log("Mint URL " + this.activeMintUrl);
