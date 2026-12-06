@@ -42,7 +42,7 @@
       <transition-group appear enter-active-class="animated pulse">
         <q-badge
           v-if="countdown > 0"
-          color="negative"
+          color="positive"
           text-color="white"
           class="q-mr-sm"
           data-testid="reload-countdown"
@@ -64,7 +64,7 @@
         round
         size="0.8em"
         :icon="countdown > 0 ? 'close' : 'refresh'"
-        :color="countdown > 0 ? 'negative' : 'primary'"
+        :color="countdown > 0 ? 'positive' : 'primary'"
         aria-label="Refresh"
         data-testid="refresh-button"
         @click="reload"
