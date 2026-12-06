@@ -539,6 +539,38 @@ describe("a redemption", () => {
     w.vm.stopPolling();
   });
 
+  it("puts the mine's logo left of the bar and the pool's right", async () => {
+    historyEntry("pending");
+    http.get.mockResolvedValue({
+      data: {
+        state: "active",
+        amount_tih: 4096,
+        filled_tih: 10,
+        pool_url: "stratum+ssl://stratum.braiins.com:3443",
+      },
+    });
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    const mine = () =>
+      document.querySelector('[data-testid="redeem-mine-logo"]')!;
+    const pool = () =>
+      document.querySelector('[data-testid="redeem-pool-logo"]')!;
+    // No icon from the mine: Hashu's cup.
+    expect(mine().querySelector("img")).toBeNull();
+    expect(pool().getAttribute("data-logo")).toBe("image");
+    const m = useMintsStore().mints.find((x: any) => x.url === MINT) as any;
+    m.info = { ...(m.info ?? {}), icon_url: "https://mine.example/icon.png" };
+    await settle();
+    expect(mine().querySelector("img")?.getAttribute("src")).toBe(
+      "https://mine.example/icon.png"
+    );
+    w.vm.progress = { ...w.vm.progress, pool_url: POOL };
+    await settle();
+    expect(pool().getAttribute("data-logo")).toBe("none");
+    w.vm.stopPolling();
+  });
+
   it("ignores a quote that isn't in the history", async () => {
     useUiStore().redeemPoolQuote = "missing";
     const w = await open();
