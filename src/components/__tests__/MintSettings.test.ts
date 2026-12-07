@@ -145,29 +145,34 @@ async function mountTab(list: any[] = [mine, pool, cashu], props: any = {}) {
 describe("Mines, Pools and Mints tabs", () => {
   it("groups mines, pools and mints, each with Add and Discover", async () => {
     const w = await mountTab();
+    // Hashpool's ehash mint is a mint; Pools holds only pool cards.
     expect(
       w.vm.mintGroups.map((g: any) => [g.key, g.mints.map((m: any) => m.url)])
     ).toEqual([
       ["mines", [MINE]],
-      ["pools", [POOL]],
-      ["mints", [CASHU]],
+      ["pools", []],
+      ["mints", [POOL, CASHU]],
     ]);
     for (const k of ["mines", "pools", "mints"]) {
       expect(w.find(`[data-testid="mint-group-${k}"]`).exists()).toBe(true);
       expect(w.find(`[data-testid="add-account-${k}"]`).exists()).toBe(true);
     }
     expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(3);
-    await w.find('[data-testid="discover-account-pools"]').trigger("click");
+    // Pools are cards, not mints: no Discover there.
+    expect(w.find('[data-testid="discover-account-pools"]').exists()).toBe(
+      false
+    );
+    await w.find('[data-testid="discover-account-mints"]').trigger("click");
     expect(push).toHaveBeenCalled();
   });
 
   it("shows one kind, without a group header, on its own tab", async () => {
-    const w = await mountTab([mine, pool, cashu], { kind: "pools" });
-    expect(w.vm.mintGroups.map((g: any) => g.key)).toEqual(["pools"]);
-    expect(w.find('[data-testid="mint-group-pools"]').exists()).toBe(false);
-    expect(w.find('[data-testid="add-account-pools"]').exists()).toBe(true);
+    const w = await mountTab([mine, pool, cashu], { kind: "mints" });
+    expect(w.vm.mintGroups.map((g: any) => g.key)).toEqual(["mints"]);
+    expect(w.find('[data-testid="mint-group-mints"]').exists()).toBe(false);
+    expect(w.find('[data-testid="add-account-mints"]').exists()).toBe(true);
     expect(w.find('[data-testid="add-account-mines"]').exists()).toBe(false);
-    expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(1);
+    expect(w.findAll('[data-testid="mint-card"]')).toHaveLength(2);
   });
 
   it("shows empty sections", async () => {
@@ -368,9 +373,6 @@ describe("Mines, Pools and Mints tabs", () => {
 
   it("adds a pool or a Cashu mint with its own dialog data", async () => {
     const w = await mountTab([]);
-    w.vm.openAddForm("pools");
-    await settle();
-    expect(w.find('[data-testid="add-pool-url"]').exists()).toBe(true);
     w.vm.otherMintUrl = "Pool.Example";
     w.vm.addOtherMint("pools");
     expect(w.vm.cashuDialogData).toEqual({
@@ -400,8 +402,9 @@ describe("Mines, Pools and Mints tabs", () => {
     w.vm.openAddForm("pools");
     await settle();
     expect(w.find('[data-testid="pool-add-kind"]').exists()).toBe(true);
+    // Hashpool's mint is added under Mints; Pools adds pool cards.
+    expect(w.vm.poolAddKind).toBe("ocean");
     expect(w.vm.poolAddOptions.map((o: any) => o.value)).toEqual([
-      "hashpool",
       "ocean",
       "public-pool",
       "braiins",

@@ -28,9 +28,10 @@ describe("account kinds", () => {
     expect(isAccountKind(["mines"])).toBe(false);
   });
 
-  it("calls a Hashpool mint a pool, even with a tih keyset", () => {
-    expect(accountKind(hashpoolInfo)).toBe("pools");
-    expect(accountKind(hashpoolInfo, [{ unit: "tih" }])).toBe("pools");
+  it("calls Hashpool's ehash mint a mint, even with a tih keyset", () => {
+    // Its stratum is the pool card under Pools.
+    expect(accountKind(hashpoolInfo)).toBe("mints");
+    expect(accountKind(hashpoolInfo, [{ unit: "tih" }])).toBe("mints");
   });
 
   it("calls a mint with a tih keyset or tih method a mine", () => {
@@ -47,7 +48,7 @@ describe("account kinds", () => {
   });
 
   it("reads a wallet mint's info and keysets", () => {
-    expect(mintAccountKind({ info: hashpoolInfo, keysets: [] })).toBe("pools");
+    expect(mintAccountKind({ info: hashpoolInfo, keysets: [] })).toBe("mints");
     expect(mintAccountKind({ keysets: [{ unit: "tih" }] })).toBe("mines");
     expect(mintAccountKind({})).toBe("mints");
     expect(mintAccountKind(undefined as any)).toBe("mints");

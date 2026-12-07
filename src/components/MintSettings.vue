@@ -14,9 +14,9 @@
         <!-- <q-item-label header>Your mints</q-item-label> -->
         <!-- MINT CARDS -->
         <!-- hashu.me: the wallet tabs (one per kind) group cards as Mines (Hashu, sell
-             hash vouchers), Pools (Hashpool, pay ehash) and Mints (plain
-             Cashu mints). Every section shows, even empty, with its own
-             Add and Discover for that kind. -->
+             hash vouchers), Pools (pool cards, incl. Hashpool's stratum)
+             and Mints (every other Cashu mint, incl. Hashpool's ehash
+             mint). Every section shows, even empty, with its own Add. -->
         <template v-for="group in mintGroups" :key="group.key">
           <div
             v-if="!kind"
@@ -307,7 +307,7 @@
                 style="color: rgba(255, 255, 255, 0.7)"
               >
                 {{
-                  group.key === "pools" && poolAddKind !== "hashpool"
+                  group.key === "pools"
                     ? $t("PoolAccounts.form.description")
                     : $t(`MintSettings.add_account.${group.key}.description`)
                 }}
@@ -324,9 +324,7 @@
                 data-testid="pool-add-kind"
                 :options="poolAddOptions"
               />
-              <template
-                v-if="group.key === 'pools' && poolAddKind !== 'hashpool'"
-              >
+              <template v-if="group.key === 'pools'">
                 <PoolAccountForm
                   :provider="poolAddKind"
                   @added="addingKind = ''"
@@ -463,7 +461,9 @@
               :data-testid="`add-account-${group.key}`"
               @click="openAddForm(group.key)"
             />
+            <!-- Pools are pool cards, not mints: nothing to discover -->
             <q-btn
+              v-if="group.key !== 'pools'"
               flat
               dense
               no-caps
@@ -736,7 +736,7 @@ export default defineComponent({
       otherMintUrl: "",
       // hashu.me: what the Pools Add form adds: a Hashpool mine by URL, or
       // a pool card (ocean, public-pool, braiins)
-      poolAddKind: "hashpool",
+      poolAddKind: POOL_PROVIDERS[0] as string,
       cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
@@ -801,10 +801,7 @@ export default defineComponent({
       );
     },
     poolAddOptions(): { label: string; value: string }[] {
-      return [
-        { label: "Hashpool", value: "hashpool" },
-        ...POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p })),
-      ];
+      return POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p }));
     },
     ...mapState(useMintsStore, [
       "activeMintUrl",
