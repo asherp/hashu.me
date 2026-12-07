@@ -237,7 +237,7 @@ export default {
       },
       about: {
         title: "About",
-        caption: "Terms and links",
+        caption: "Version, terms and links",
       },
     },
     hashpool: {
@@ -2075,6 +2075,23 @@ export default {
     sheet_title: "Select Mine",
     badge_mint_error_text: "Error",
     badge_option_mint_error_text: "@:ChooseMint.badge_mint_error_text",
+  },
+  AppVersion: {
+    title: "Version",
+    dev: "development build",
+    built: "Built { time }",
+    built_unknown: "Build time not recorded",
+    check: "Check for updates",
+    reload: "Reload",
+    later: "Later",
+    banner: "A new version of the app is ready.",
+    status: {
+      current: "You have the latest version.",
+      downloading: "Downloading a new version…",
+      ready: "New version ready. Reload to use it.",
+      failed: "Couldn't check. Are you offline?",
+      unavailable: "Updates can't be checked in this browser.",
+    },
   },
   RedemptionsMenu: {
     title: "Sent to pools",

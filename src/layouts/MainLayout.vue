@@ -13,6 +13,7 @@
       <RedemptionsMenu />
     </q-drawer>
     <q-page-container>
+      <UpdateReadyBanner />
       <!-- hashu.me: pulling down does what the header's refresh does.
            Never bind :disable here: toggling it remounts the whole page
            (open sheets lose their state). reloadApp skips while locked. -->
@@ -27,6 +28,7 @@
 import { defineComponent, ref } from "vue";
 import MainHeader from "components/MainHeader.vue";
 import RedemptionsMenu from "components/RedemptionsMenu.vue";
+import UpdateReadyBanner from "components/UpdateReadyBanner.vue";
 import { useUiStore } from "src/stores/ui";
 
 export default defineComponent({
@@ -35,6 +37,7 @@ export default defineComponent({
   components: {
     MainHeader,
     RedemptionsMenu,
+    UpdateReadyBanner,
   },
   setup() {
     const uiStore = useUiStore();
