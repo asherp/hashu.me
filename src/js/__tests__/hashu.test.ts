@@ -12,6 +12,7 @@ import {
   displayUnitLabel,
   TIH_PER_THH,
   formatTih,
+  formatTihApprox,
   hashuInfoUrl,
   isDisplayUnit,
   tihToDisplay,
@@ -26,6 +27,9 @@ import {
 describe("hashu.me defaults", () => {
   it("formats TiH amounts with the TiH label", () => {
     expect(formatTih(4096, "en-US")).toBe("4,096 TiH");
+    expect(formatTihApprox(65_625, "en-US")).toBe("65,600 TiH");
+    expect(formatTihApprox(65_625, "en-US", "PiH")).toBe("64.1 PiH");
+    expect(formatTihApprox(0.01953, "en-US")).toBe("0.0195 TiH");
     expect(formatBigIntCurrency(1024n, UNIT_TIH, "en-US")).toBe("1,024 TiH");
   });
 

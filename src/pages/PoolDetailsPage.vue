@@ -205,9 +205,13 @@
                 <div class="detail-name">{{ $t("PoolAccounts.best") }}</div>
               </div>
               <div class="detail-value text-right">
-                {{ difficulty(stats.bestDifficulty) }}
+                {{ bestWork(stats.bestDifficulty) }}
                 <div class="text-caption text-grey-6 wrap">
-                  {{ $t("PoolAccounts.best_tooltip") }}
+                  {{
+                    $t("PoolAccounts.best_tooltip", {
+                      d: difficulty(stats.bestDifficulty),
+                    })
+                  }}
                 </div>
               </div>
             </div>
@@ -553,7 +557,8 @@ import {
   type RedemptionEntry,
 } from "src/js/hashu-redeem";
 import { formatSats } from "src/js/money";
-import { formatTih } from "src/js/hashu";
+import { formatTih, formatTihApprox } from "src/js/hashu";
+import { difficultyTih } from "src/js/share-proofs";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
@@ -775,6 +780,15 @@ export default defineComponent({
       return this.hideBalance
         ? "****"
         : formatSats(n, this.moneyUnit, this.$i18n.locale);
+    },
+    /** A best share as the work it takes on average to find one that
+     * hard, in the wallet's hash unit. */
+    bestWork(d: number): string {
+      return `≈ ${formatTihApprox(
+        difficultyTih(d),
+        this.$i18n.locale,
+        this.hashuUnit
+      )}`;
     },
     difficulty(d: number): string {
       return new Intl.NumberFormat(this.$i18n.locale, {

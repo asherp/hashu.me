@@ -1156,7 +1156,7 @@ export default {
     balance: "Balance",
     best: "Best",
     best_tooltip:
-      "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
+      "Work it takes on average to find a share this hard (difficulty {d}). A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
     default: {
@@ -1523,6 +1523,8 @@ export default {
     count_of: "{held} of {total}",
     work: "Work they prove",
     best: "Hardest share",
+    best_caption:
+      "Work it takes on average to find a share this hard (difficulty {d})",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",

@@ -4,6 +4,7 @@ import {
   checkShare,
   compactToTarget,
   difficultyOf,
+  difficultyTih,
   expectedFindMs,
   headerHashValue,
   leafHash,
@@ -47,6 +48,15 @@ describe("share proofs", () => {
     );
     expect(difficultyOf(h)).toBeGreaterThan(2500);
     expect(difficultyOf(0n)).toBe(Infinity);
+  });
+
+  it("turns a difficulty into its expected work in TiH", () => {
+    expect(difficultyTih(256)).toBe(1);
+    expect(difficultyTih(16_800_000)).toBe(65_625);
+    expect(difficultyTih(5000)).toBeCloseTo(19.53);
+    expect(difficultyTih(0)).toBe(0);
+    expect(difficultyTih(-1)).toBe(0);
+    expect(difficultyTih(Infinity)).toBe(0);
   });
 
   it("credits difficulty 1 with about 2^32 hashes", () => {

@@ -199,6 +199,21 @@ export function formatTih(
   )} ${displayUnitLabel(unit)}`;
 }
 
+/**
+ * An estimated TiH amount (such as the expected work behind a share) in
+ * `unit`, to 3 significant digits there: "65,600 TiH", "64.1 PiH".
+ */
+export function formatTihApprox(
+  value: number,
+  locale?: string,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
+): string {
+  const shown = unit === "TiH" ? value : tihToDisplay(value, unit);
+  return `${new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 3,
+  }).format(shown)} ${displayUnitLabel(unit)}`;
+}
+
 /** Value of a TiH amount in sats at a mint's msat-per-PiH price. */
 export function tihToSats(tih: number | bigint, msatPerPih: number): number {
   return (Number(tih) / TIH_PER_PIH) * (msatPerPih / 1000);
