@@ -779,12 +779,7 @@ export default {
     pixels:
       "{amount} held in this epoch ({tih} TiH; pixels are its bits, highest first)",
     perpetual: "Perpetual",
-    status: {
-      current: "Current epoch, ends {date}",
-      future: "Spendable from about {date}",
-      expired: "Expired. Convert to the current epoch",
-      perpetual: "Not dated to an epoch",
-    },
+    ready: "New version ready.",
     convert: {
       action: "Convert",
       done: "Converted {amount} to epoch {epoch}",
@@ -2081,16 +2076,9 @@ export default {
     dev: "development build",
     built: "Built { time }",
     built_unknown: "Build time not recorded",
-    check: "Check for updates",
     reload: "Reload",
     badge: "Update ready",
-    status: {
-      current: "You have the latest version.",
-      downloading: "Downloading a new version…",
-      ready: "New version ready. Reload to use it.",
-      failed: "Couldn't check. Are you offline?",
-      unavailable: "Updates can't be checked in this browser.",
-    },
+    ready: "New version ready.",
   },
   RedemptionsMenu: {
     title: "Sent to pools",

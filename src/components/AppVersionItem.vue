@@ -29,35 +29,22 @@
         <template v-else>{{ $t("AppVersion.built_unknown") }}</template>
       </q-item-label>
       <q-item-label
-        v-if="statusText"
+        v-if="ready"
         caption
-        :class="status === 'ready' ? 'text-positive' : 'text-grey-6'"
+        class="text-positive"
         data-testid="app-version-status"
-        >{{ statusText }}</q-item-label
+        >{{ $t("AppVersion.ready") }}</q-item-label
       >
     </q-item-section>
-    <q-item-section side>
+    <q-item-section v-if="ready" side>
       <q-btn
-        v-if="status === 'ready'"
-        unelevated
-        dense
-        no-caps
-        color="primary"
-        class="q-px-sm"
-        :label="$t('AppVersion.reload')"
-        data-testid="app-version-reload"
-        @click="reload"
-      />
-      <q-btn
-        v-else-if="!compact"
         flat
         dense
         no-caps
-        color="primary"
-        :loading="status === 'checking'"
-        :label="$t('AppVersion.check')"
-        data-testid="app-version-check"
-        @click="check"
+        color="positive"
+        :label="$t('AppVersion.reload')"
+        data-testid="app-version-reload"
+        @click="reload"
       />
     </q-item-section>
   </q-item>
@@ -70,20 +57,19 @@ import {
   appCommit,
   appBuildTime,
   applyUpdate,
-  checkForUpdate,
   commitUrl,
   formatBuildTime,
 } from "src/js/app-version";
 
 /**
- * Which build is running (commit links to GitHub, build time) and a
- * "Check for updates" button that turns into "Reload" once the service
- * worker has installed a newer build. Settings > About and the menu.
+ * Which build is running (commit links to GitHub, build time). The service
+ * worker looks for new builds in the background; only once one is installed
+ * does the row offer Reload. Settings > About and the menu.
  */
 export default defineComponent({
   name: "AppVersionItem",
   props: {
-    /** Menu footer: no Check button (Settings > About has it). */
+    /** Menu footer: plain icon instead of the settings icon tile. */
     compact: { type: Boolean, default: false },
   },
   setup() {
@@ -100,30 +86,11 @@ export default defineComponent({
       const d = appBuildTime();
       return d ? formatBuildTime(d, this.$i18n?.locale) : null;
     },
-    status(): string {
-      return this.appUpdate.status;
-    },
-    statusText(): string {
-      switch (this.status) {
-        case "current":
-          return this.$t("AppVersion.status.current");
-        case "downloading":
-          return this.$t("AppVersion.status.downloading");
-        case "ready":
-          return this.$t("AppVersion.status.ready");
-        case "failed":
-          return this.$t("AppVersion.status.failed");
-        case "unavailable":
-          return this.$t("AppVersion.status.unavailable");
-        default:
-          return "";
-      }
+    ready(): boolean {
+      return this.appUpdate.status === "ready";
     },
   },
   methods: {
-    check() {
-      return checkForUpdate();
-    },
     reload() {
       applyUpdate();
     },

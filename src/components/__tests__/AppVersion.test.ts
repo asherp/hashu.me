@@ -10,17 +10,11 @@ import {
 import { nextTick } from "vue";
 import { bootApp, mountApp } from "app/test/vitest/helpers/mountApp";
 
-const ver = vi.hoisted(() => ({
-  check: null as any,
-  apply: null as any,
-}));
+const ver = vi.hoisted(() => ({ apply: null as any }));
 vi.mock("src/js/app-version", async (orig) => {
   const real: any = await orig();
-  ver.check = vi.fn(async () => {
-    real.appUpdate.status = "current";
-  });
   ver.apply = vi.fn();
-  return { ...real, checkForUpdate: ver.check, applyUpdate: ver.apply };
+  return { ...real, applyUpdate: ver.apply };
 });
 
 import { appUpdate } from "src/js/app-version";
@@ -42,7 +36,6 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   appUpdate.status = "idle";
-  ver.check.mockClear();
   ver.apply.mockClear();
 });
 afterEach(() => {
@@ -69,46 +62,26 @@ describe("AppVersionItem", () => {
     expect(find(w, "app-version-built").text()).toBe("Build time not recorded");
   });
 
-  it("checks for updates and shows the result", async () => {
+  it("shows no update message until a new build is ready", async () => {
     const w = await mountIt(AppVersionItem);
     expect(find(w, "app-version-status").exists()).toBe(false);
-    await find(w, "app-version-check").trigger("click");
-    await nextTick();
-    expect(ver.check).toHaveBeenCalled();
-    expect(find(w, "app-version-status").text()).toBe(
-      "You have the latest version."
-    );
-  });
-
-  it.each([
-    ["downloading", "Downloading a new version…"],
-    ["failed", "Couldn't check. Are you offline?"],
-    ["unavailable", "Updates can't be checked in this browser."],
-    ["checking", ""],
-  ])("words the %s state", async (status, text) => {
-    appUpdate.status = status as any;
-    const w = await mountIt(AppVersionItem);
-    expect(find(w, "app-version-status").exists()).toBe(!!text);
-    if (text) expect(find(w, "app-version-status").text()).toBe(text);
+    expect(find(w, "app-version-reload").exists()).toBe(false);
   });
 
   it("offers Reload once a new build is ready", async () => {
     appUpdate.status = "ready";
     const w = await mountIt(AppVersionItem);
-    expect(find(w, "app-version-check").exists()).toBe(false);
-    expect(find(w, "app-version-status").text()).toBe(
-      "New version ready. Reload to use it."
-    );
+    expect(find(w, "app-version-status").text()).toBe("New version ready.");
     await find(w, "app-version-reload").trigger("click");
     expect(ver.apply).toHaveBeenCalled();
   });
 });
 
 describe("AppVersionItem compact", () => {
-  it("leaves Check to Settings but still offers Reload", async () => {
+  it("offers Reload in the menu too", async () => {
     const w = await mountApp(AppVersionItem, { props: { compact: true } });
     wrappers.push(w);
-    expect(find(w, "app-version-check").exists()).toBe(false);
+    expect(find(w, "app-version-reload").exists()).toBe(false);
     appUpdate.status = "ready";
     await nextTick();
     expect(find(w, "app-version-reload").exists()).toBe(true);

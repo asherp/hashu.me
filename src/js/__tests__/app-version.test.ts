@@ -4,28 +4,16 @@ import {
   appCommit,
   appBuildTime,
   applyUpdate,
-  checkForUpdate,
   commitUrl,
   formatBuildTime,
   UPDATE_READY_EVENT,
 } from "../app-version";
-
-function setSw(reg: any) {
-  Object.defineProperty(navigator, "serviceWorker", {
-    configurable: true,
-    value:
-      reg === undefined
-        ? undefined
-        : { getRegistration: () => Promise.resolve(reg) },
-  });
-}
 
 beforeEach(() => {
   appUpdate.status = "idle";
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  setSw(undefined);
 });
 
 describe("build info", () => {
@@ -66,49 +54,6 @@ describe("updates", () => {
     expect(appUpdate.status).toBe("ready");
   });
 
-  it("is unavailable without a service worker", async () => {
-    expect(await checkForUpdate()).toBe("unavailable");
-    setSw(null);
-    expect(await checkForUpdate()).toBe("unavailable");
-  });
-
-  it("stays ready without asking again", async () => {
-    appUpdate.status = "ready";
-    expect(await checkForUpdate()).toBe("ready");
-  });
-
-  it("says current when nothing new is found", async () => {
-    const reg = { update: vi.fn().mockResolvedValue(undefined) };
-    setSw(reg);
-    expect(await checkForUpdate()).toBe("current");
-    expect(reg.update).toHaveBeenCalled();
-  });
-
-  it("says downloading while a new build installs", async () => {
-    setSw({ update: async () => undefined, installing: {} });
-    expect(await checkForUpdate()).toBe("downloading");
-  });
-
-  it("is ready when the worker finishes during the check", async () => {
-    setSw({ update: async () => markReady() });
-    expect(await checkForUpdate()).toBe("ready");
-  });
-
-  it("says failed when the check fails", async () => {
-    setSw({ update: () => Promise.reject(new Error("offline")) });
-    expect(await checkForUpdate()).toBe("failed");
-  });
-
-  it("keeps ready when the worker lands while a failed check ends", async () => {
-    setSw({
-      update: () => {
-        markReady();
-        return Promise.reject(new Error("x"));
-      },
-    });
-    expect(await checkForUpdate()).toBe("ready");
-  });
-
   it("reloads to apply the update", () => {
     const reload = vi.fn();
     const orig = window.location;
@@ -124,7 +69,3 @@ describe("updates", () => {
     });
   });
 });
-
-function markReady() {
-  window.dispatchEvent(new CustomEvent(UPDATE_READY_EVENT));
-}
