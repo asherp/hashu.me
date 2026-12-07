@@ -2,7 +2,6 @@
   <q-layout view="lHh Lpr lFf">
     <FullscreenHeader />
     <q-page-container>
-      <UpdateReadyBanner />
       <router-view v-slot="{ Component }">
         <transition :name="transitionName" mode="out-in">
           <component :is="Component" :key="$route.path" />
@@ -15,7 +14,6 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import FullscreenHeader from "components/FullscreenHeader.vue";
-import UpdateReadyBanner from "components/UpdateReadyBanner.vue";
 
 const historyPosition = () =>
   typeof window.history.state?.position === "number"
@@ -27,7 +25,6 @@ export default defineComponent({
   mixins: [windowMixin],
   components: {
     FullscreenHeader,
-    UpdateReadyBanner,
   },
   data() {
     return {

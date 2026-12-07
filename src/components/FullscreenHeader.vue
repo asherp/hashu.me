@@ -10,16 +10,20 @@
         color="primary"
         aria-label="Back"
       />
+      <q-space />
+      <UpdateReadyBadge />
     </q-toolbar>
   </q-header>
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import UpdateReadyBadge from "components/UpdateReadyBadge.vue";
 
 export default defineComponent({
   name: "FullscreenHeader",
   mixins: [windowMixin],
+  components: { UpdateReadyBadge },
   setup() {
     const router = useRouter();
     const route = useRoute();

@@ -2083,8 +2083,7 @@ export default {
     built_unknown: "Build time not recorded",
     check: "Check for updates",
     reload: "Reload",
-    later: "Later",
-    banner: "A new version of the app is ready.",
+    badge: "Update ready",
     status: {
       current: "You have the latest version.",
       downloading: "Downloading a new version…",

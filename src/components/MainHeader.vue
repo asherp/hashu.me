@@ -58,6 +58,7 @@
           />
         </q-badge>
       </transition-group>
+      <UpdateReadyBadge v-if="countdown === 0" />
       <q-btn
         flat
         dense
@@ -79,10 +80,12 @@
 <script lang="ts">
 import { computed, defineComponent } from "vue";
 import { useUiStore } from "src/stores/ui";
+import UpdateReadyBadge from "components/UpdateReadyBadge.vue";
 
 export default defineComponent({
   name: "MainHeader",
   mixins: [windowMixin],
+  components: { UpdateReadyBadge },
   setup() {
     const uiStore = useUiStore();
     const countdown = computed(() => uiStore.reloadCountdown);

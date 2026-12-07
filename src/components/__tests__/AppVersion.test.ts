@@ -26,7 +26,7 @@ vi.mock("src/js/app-version", async (orig) => {
 import { appUpdate } from "src/js/app-version";
 
 let AppVersionItem: any;
-let UpdateReadyBanner: any;
+let UpdateReadyBadge: any;
 const wrappers: any[] = [];
 const mountIt = async (c: any) => {
   const w = await mountApp(c);
@@ -38,7 +38,7 @@ const find = (w: any, id: string) => w.find(`[data-testid="${id}"]`);
 beforeAll(async () => {
   await bootApp();
   AppVersionItem = (await import("../AppVersionItem.vue")).default;
-  UpdateReadyBanner = (await import("../UpdateReadyBanner.vue")).default;
+  UpdateReadyBadge = (await import("../UpdateReadyBadge.vue")).default;
 });
 beforeEach(() => {
   appUpdate.status = "idle";
@@ -115,23 +115,14 @@ describe("AppVersionItem compact", () => {
   });
 });
 
-describe("UpdateReadyBanner", () => {
-  it("is hidden until a new build is ready", async () => {
-    const w = await mountIt(UpdateReadyBanner);
-    expect(find(w, "update-ready-banner").exists()).toBe(false);
+describe("UpdateReadyBadge", () => {
+  it("is hidden until a new build is ready, then reloads on tap", async () => {
+    const w = await mountIt(UpdateReadyBadge);
+    expect(find(w, "update-ready-badge").exists()).toBe(false);
     appUpdate.status = "ready";
     await nextTick();
-    expect(find(w, "update-ready-banner").text()).toContain(
-      "A new version of the app is ready."
-    );
-  });
-
-  it("reloads, or hides until next time on Later", async () => {
-    appUpdate.status = "ready";
-    const w = await mountIt(UpdateReadyBanner);
-    await find(w, "update-ready-reload").trigger("click");
+    expect(find(w, "update-ready-badge").text()).toContain("Update ready");
+    await find(w, "update-ready-badge").trigger("click");
     expect(ver.apply).toHaveBeenCalled();
-    await find(w, "update-ready-later").trigger("click");
-    expect(find(w, "update-ready-banner").exists()).toBe(false);
   });
 });
