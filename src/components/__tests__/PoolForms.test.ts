@@ -102,7 +102,13 @@ describe("pool form", () => {
     await settle();
     expect(settings.hashuPoolUrl).toBe("stratum+tcp://pool.example:3333");
     expect(settings.hashuWorkerName).toBe("npub.rig");
-    expect(w.vm.hashpoolHost).toBe("pool.example");
+    expect(w.vm.hashpoolHost).toBe("stratum.pool.example:34256");
+    expect(w.text()).toContain("stratum.pool.example:34256");
+    const opt = w.vm.poolOptions.find(
+      (o: { value: string }) => o.value === `hashpool:${POOL}`
+    );
+    expect(opt.label).toContain("stratum.pool.example:34256");
+    expect(opt.label).not.toContain("https://");
     expect(w.find('[data-testid="pool-hashpool-note"]').exists()).toBe(true);
     settings.hashuPoolId = "ocean";
     await settle();

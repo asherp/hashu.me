@@ -985,7 +985,7 @@ describe("default pool from pool cards", () => {
     ).toBe(false);
   });
 
-  it("saves a choice, keeping the password only on the same pool, dropping it from backups", () => {
+  it("saves a choice like moving its card to the top: the old pool becomes backup 1", () => {
     const s = {
       hashuPoolId: "ocean",
       hashuPoolUrl: "",
@@ -1012,7 +1012,13 @@ describe("default pool from pool cards", () => {
       workerName: `${ADDR}.b`,
     });
     expect(s.hashuWorkerPassword).toBe("pw");
-    expect(s.hashuFallbackPools).toHaveLength(2);
+    // the worker it replaces is backup 1 now, with its password
+    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
+      `${ADDR}.hashu`,
+      `${ADDR}.solo`,
+      "me.x",
+    ]);
+    expect(s.hashuFallbackPools[0].workerPassword).toBe("pw");
     setDefaultPool(s, poolChoiceFor(CK, `${ADDR}.SOLO`));
     expect(s).toMatchObject({
       hashuPoolId: "ckpool-solo",
@@ -1020,7 +1026,16 @@ describe("default pool from pool cards", () => {
       hashuWorkerName: `${ADDR}.SOLO`,
       hashuWorkerPassword: "",
     });
-    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual(["me.x"]);
+    // the backup that moved up leaves the backups; at most 3 stay
+    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
+      `${ADDR}.b`,
+      `${ADDR}.hashu`,
+      "me.x",
+    ]);
+    // picking the main pool again changes nothing
+    const before = s.hashuFallbackPools;
+    setDefaultPool(s, poolChoiceFor(CK, `${ADDR}.solo`));
+    expect(s.hashuFallbackPools).toBe(before);
     // no backups saved at all
     const bare: any = {
       hashuPoolId: OTHER_POOL_ID,

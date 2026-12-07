@@ -14,6 +14,20 @@
     @click="pickCard"
   >
     <div class="more-vert-icon row no-wrap">
+      <!-- Drag to reorder: the top card is where redemptions go, the
+           next ones are its backups -->
+      <q-btn
+        flat
+        round
+        icon="drag_indicator"
+        color="grey-6"
+        class="more-vert-btn pool-drag-handle"
+        data-testid="auto-pool-drag"
+        :aria-label="$t('PoolAccounts.order.drag')"
+        @click.stop
+      >
+        <q-tooltip>{{ $t("PoolAccounts.order.drag") }}</q-tooltip>
+      </q-btn>
       <!-- Pools the wallet can read: opens the stats setup -->
       <q-btn
         v-if="card.setup"
@@ -44,7 +58,7 @@
 
     <div
       class="row items-center no-wrap q-pa-md"
-      :style="{ paddingRight: card.setup ? '96px' : '48px' }"
+      :style="{ paddingRight: card.setup ? '144px' : '96px' }"
     >
       <PoolLogo
         :provider="card.provider"
@@ -79,6 +93,18 @@
           }}
         </span>
         <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
+      <div
+        v-if="backup > 0"
+        class="currency-unit-badge"
+        data-testid="auto-pool-backup"
+      >
+        <span class="currency-unit-text text-grey-5">
+          <q-icon name="low_priority" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.order.backup", { n: backup })
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
       </div>
       <div
         class="currency-unit-badge redeem-badge"
@@ -121,6 +147,8 @@ export default defineComponent({
   components: { PickaxeIcon, PoolCardRedemptions, PoolCardWorkers, PoolLogo },
   props: {
     card: { type: Object as PropType<AutoPoolCard>, required: true },
+    /** Backup number when this card is one of the backups, else 0. */
+    backup: { type: Number, default: 0 },
   },
   computed: {
     ...mapState(useSettingsStore, [
@@ -186,5 +214,10 @@ export default defineComponent({
 }
 .pool-account-card.is-default {
   border-color: var(--q-primary);
+}
+/* the handle drags on touch screens instead of scrolling the page */
+.pool-drag-handle {
+  touch-action: none;
+  cursor: grab;
 }
 </style>

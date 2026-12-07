@@ -26,6 +26,7 @@ import {
   isBtcAddress,
   poolPreset,
   resolvePoolUrl,
+  MAX_FALLBACK_POOLS,
 } from "src/js/hashu-redeem";
 
 export { isBtcAddress };
@@ -1077,7 +1078,7 @@ export type PoolSetting = {
   hashuFallbackPools: SavedPool[];
 };
 
-const sameWorker = (a: string, b: string) =>
+export const sameWorker = (a: string, b: string) =>
   (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 /** Whether the settings send redemptions to this pool and worker. */
@@ -1100,15 +1101,23 @@ export function choiceUrl(c: PoolChoice): string {
 }
 
 /**
- * Makes a choice the pool redemptions go to. The worker password stays
- * when the pool is the same one, else it is cleared. A backup pool that
- * is now the main pool is dropped from the backups.
+ * Makes a choice the pool redemptions go to, as if its card moved to the
+ * top: the pool it replaces becomes backup 1 and the backups move down
+ * one (at most MAX_FALLBACK_POOLS kept). A backup that is now the main
+ * pool leaves the backups. The worker password stays when the pool is
+ * the same one, else it is cleared (the old one goes with its pool).
  */
 export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
   const url = choiceUrl(c);
-  const samePool =
-    poolHost(resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? "")) ===
-    poolHost(url);
+  const oldUrl = resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? "");
+  const samePool = poolHost(oldUrl) === poolHost(url);
+  const sameEntry = samePool && sameWorker(s.hashuWorkerName, c.workerName);
+  const old: SavedPool = {
+    poolId: s.hashuPoolId,
+    poolUrl: s.hashuPoolUrl ?? "",
+    workerName: s.hashuWorkerName ?? "",
+    workerPassword: s.hashuWorkerPassword ?? "",
+  };
   s.hashuPoolId = c.poolId;
   s.hashuPoolUrl = c.poolUrl;
   s.hashuWorkerName = c.workerName;
@@ -1121,7 +1130,14 @@ export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
         sameWorker(b.workerName, c.workerName)
       )
   );
-  if (kept.length !== backups.length) s.hashuFallbackPools = kept;
+  const demoted =
+    !sameEntry && poolHost(oldUrl) && (old.workerName ?? "").trim()
+      ? [old]
+      : [];
+  const next = [...demoted, ...kept].slice(0, MAX_FALLBACK_POOLS);
+  const changed =
+    next.length !== backups.length || next.some((b, i) => b !== backups[i]);
+  if (changed) s.hashuFallbackPools = next;
 }
 
 /** The name a pool choice shows: its preset's, else its host. */

@@ -1176,12 +1176,18 @@ export default {
     last_share: "{ago} ago",
     more_workers: "and {n} more",
     default: {
-      badge: "Redeems here",
+      badge: "Primary",
       tooltip:
-        "Redemptions go to this pool and the checked worker. Tap another card or worker to change it.",
+        "Redemptions go to this pool and the checked worker. Tap another card or worker, or drag a card to the top, to change it.",
       set: "Redemptions now go to {pool} as {worker}",
       pick_worker: "Send redemptions to worker {worker}",
       active: "A redemption is still sending hashes here",
+    },
+    order: {
+      drag: "Drag to reorder. The top card is where redemptions go; the next ones are its backups.",
+      backup: "Backup {n}",
+      backup_tooltip:
+        "If the pool above can't be reached or refuses the work, redemptions go here instead. Drag the cards to change the order.",
     },
     auto: {
       sent_tooltip:
@@ -1623,11 +1629,11 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
+      "Hashes go to { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
-      hashpool_pool: "Hashpool · { mine } (ehash to this wallet)",
+      hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",
       pool_url: {
         label: "Pool URL",
         hint: "stratum+ssl://host:port",
