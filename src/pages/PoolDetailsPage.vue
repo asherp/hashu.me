@@ -45,6 +45,22 @@
           </div>
         </div>
 
+        <!-- Redemptions mining to this pool now; tap one for its sheet -->
+        <template v-if="activeHere.length">
+          <div class="section-divider q-mb-sm">
+            <div class="divider-line"></div>
+            <div class="divider-text">
+              {{ $t("PoolAccounts.details.active_title") }}
+            </div>
+            <div class="divider-line"></div>
+          </div>
+          <ActiveRedemptions
+            class="q-mb-lg pool-active"
+            :entries="activeHere"
+            data-testid="pool-details-active"
+          />
+        </template>
+
         <!-- What this wallet's redemptions sent here -->
         <div class="section-divider q-mb-md">
           <div class="divider-line"></div>
@@ -486,6 +502,7 @@
         {{ $t("PoolAccounts.details.missing") }}
       </div>
     </div>
+    <RedeemPoolDialog />
   </div>
 </template>
 
@@ -520,6 +537,7 @@ import {
   autoKeyOf,
   autoPoolCards,
   hasWorkerLabel,
+  poolCardForRedemption,
   poolDashboardUrl,
   poolName,
   sentToAccount,
@@ -532,6 +550,7 @@ import {
   formatDuration,
   formatHashrate,
   redemptionEntries,
+  type RedemptionEntry,
 } from "src/js/hashu-redeem";
 import { formatSats } from "src/js/money";
 import { formatTih } from "src/js/hashu";
@@ -541,6 +560,8 @@ import { useUiStore } from "src/stores/ui";
 import { useWalletStore } from "src/stores/wallet";
 import RiglyIcon from "src/components/icons/RiglyIcon.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
+import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
+import RedeemPoolDialog from "src/components/RedeemPoolDialog.vue";
 
 /** Workers listed before "and N more". */
 const MAX_WORKERS = 20;
@@ -549,6 +570,7 @@ export default defineComponent({
   name: "PoolDetailsPage",
   mixins: [windowMixin],
   components: {
+    ActiveRedemptions,
     BitcoinIcon,
     CopyIcon,
     ExternalLinkIcon,
@@ -557,6 +579,7 @@ export default defineComponent({
     HashIcon,
     PickaxeIcon,
     PoolAccountForm,
+    RedeemPoolDialog,
     RefreshIcon,
     RiglyIcon,
     ServerIcon,
@@ -588,11 +611,31 @@ export default defineComponent({
       const id = String(this.$route.query.id ?? "");
       return this.store.accounts.find((a) => a.id === id);
     },
+    redemptions(): RedemptionEntry[] {
+      return redemptionEntries((this.invoiceHistory as any[]) ?? []);
+    },
     /** Every row of what this wallet's redemptions sent, per pool worker. */
     allSent(): PoolSent[] {
-      return tihSentByPool(
-        redemptionEntries((this.invoiceHistory as any[]) ?? [])
-      );
+      return tihSentByPool(this.redemptions);
+    },
+    /** Open redemptions mining to this card's pool and account. */
+    activeHere(): RedemptionEntry[] {
+      const accounts = this.store.accounts;
+      const auto = autoPoolCards(this.allSent, accounts, this.store.hiddenAuto);
+      const names: Record<string, string | undefined> = {};
+      for (const a of accounts)
+        names[a.id] = this.store.byId[a.id]?.stats?.username;
+      const me = this.account
+        ? `id:${this.account.id}`
+        : this.autoCard
+        ? `auto:${this.autoCard.key}`
+        : "";
+      return this.redemptions.filter((e) => {
+        if (!e.active) return false;
+        const q = poolCardForRedemption(e, accounts, auto, names);
+        if (!q) return false;
+        return ("id" in q ? `id:${q.id}` : `auto:${q.auto}`) === me;
+      });
     },
     /** A card the wallet added by itself (?auto=<key>), when no account. */
     autoCard(): AutoPoolCard | undefined {
@@ -895,6 +938,10 @@ export default defineComponent({
   line-height: 24px;
   font-weight: 500;
   font-size: 16px;
+}
+.pool-active {
+  margin-left: -16px;
+  margin-right: -16px;
 }
 .delete-button {
   color: #ff453a;

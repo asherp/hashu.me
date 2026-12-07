@@ -218,6 +218,28 @@ describe("ShareTransfer", () => {
       expect(m.flights[2].bornMs + m.flights[2].durationMs).toBe(13_500);
     });
 
+    it("draws faster shares behind slower ones", () => {
+      const m = new ShareTransfer();
+      m.update(4096, 0);
+      // Shares of 1, 2 and 4 TiH taking 10 s, 2 s and 5 s to cross: by
+      // 9 s all three are in the air.
+      m.arrive(4096, 1, 0, true, at(0, 10_000));
+      m.arrive(4096, 3, 100, true, at(100, 2_000));
+      m.arrive(4096, 7, 200, true, at(200, 5_000));
+      m.step(9_000);
+      expect(m.flights.map((f) => [f.durationMs, f.launched])).toEqual([
+        [10_000, true],
+        [2_000, true],
+        [5_000, true],
+      ]);
+      // SVG paints in order: fastest first (behind), slowest last (on top).
+      expect(m.frame(9_000).flights.map((f) => f.bits)).toEqual([
+        "01",
+        "001",
+        "1",
+      ]);
+    });
+
     it("lands shares in the order the pool accepted them", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);

@@ -67,7 +67,8 @@ export type TransferFrame = {
   left: string;
   /** Delivered, lowest bit first, drawn so it ends at the last slot. */
   right: string;
-  /** Flying shares, lowest bit first, like `right`. */
+  /** Flying shares, lowest bit first, like `right`; fastest first, so
+   * slower ones draw on top. */
   flights: { bits: string; x: number }[];
 };
 
@@ -217,9 +218,12 @@ export class ShareTransfer {
       slots: slotsFor(this.total),
       left: bits(this.left),
       right: lsbFirst(this.right),
+      // Drawn fastest first, so a faster share passes behind a slower one.
       flights: this.flights
         .filter((f) => f.launched)
-        .map((f) => {
+        .map((f) => ({ f, speed: Math.abs(f.to - f.from) / f.durationMs }))
+        .sort((a, b) => b.speed - a.speed)
+        .map(({ f }) => {
           const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
           // Steady speed, so back-to-back shares read as one stream.
           return { bits: lsbFirst(f.value), x: f.from + (f.to - f.from) * p };
