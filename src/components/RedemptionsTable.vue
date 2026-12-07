@@ -12,18 +12,23 @@
     </div>
 
     <q-list v-else class="text-left">
-      <template v-if="active.length">
-        <q-item-label header class="q-px-md q-pb-xs">
+      <ActiveRedemptions
+        v-if="unplaced.length"
+        :entries="unplaced"
+        :header="$t('RedemptionsTable.active')"
+      />
+      <template v-if="cardLinks.length">
+        <q-item-label v-if="!unplaced.length" header class="q-px-md q-pb-xs">
           {{ $t("RedemptionsTable.active") }}
         </q-item-label>
         <q-item
-          v-for="r in active"
-          :key="r.quote"
+          v-for="c in cardLinks"
+          :key="c.key"
           clickable
           v-ripple
-          class="q-px-md q-py-md"
-          data-testid="redemption-active"
-          @click="open(r)"
+          class="q-px-md"
+          data-testid="redemptions-on-card"
+          @click="openCard(c.query)"
         >
           <q-item-section avatar class="q-pr-md" style="min-width: 40px">
             <q-avatar size="32px">
@@ -31,48 +36,10 @@
             </q-avatar>
           </q-item-section>
           <q-item-section>
-            <q-item-label class="row items-center justify-between no-wrap">
-              <div class="col ellipsis text-weight-medium">
-                {{ workerOf(r) || poolLabel(poolOf(r)) }}
-              </div>
-              <div class="text-weight-bold text-grey-6 q-ml-sm">
-                {{ formatCurrency(r.amountTih, "tih") }}
-              </div>
-            </q-item-label>
-            <q-item-label caption class="ellipsis text-grey-6">
-              {{ poolLabel(poolOf(r)) }} · {{ mintHost(r.mint) }}
-            </q-item-label>
-            <ShareTransferBar
-              v-if="progress[r.quote]"
-              class="q-mt-sm"
-              :amount-tih="progress[r.quote].amount_tih"
-              :filled-tih="progress[r.quote].filled_tih"
-              :paused="!!pausedBy(r)"
-              :height="14"
-              :progress-url="liveUrl(r)"
-            />
-            <q-item-label
-              caption
-              class="q-mt-xs text-grey-6"
-              data-testid="redemption-progress"
-            >
-              <q-badge
-                v-if="pausedBy(r)"
-                outline
-                color="warning"
-                class="q-mr-xs"
-                data-testid="redemption-paused"
-                :label="$t(`RedemptionsTable.paused_${pausedBy(r)}`)"
-              />
-              <q-badge
-                v-else-if="waitingForRig(r)"
-                outline
-                color="warning"
-                class="q-mr-xs"
-                data-testid="redemption-rig-wait"
-                :label="$t('RedemptionsTable.rig_wait')"
-              />
-              {{ progressText(r) }}
+            <q-item-label class="text-grey-5">
+              {{
+                $t("RedemptionsTable.on_pool_card", { n: c.n, pool: c.name })
+              }}
             </q-item-label>
           </q-item-section>
           <q-item-section side>
@@ -148,42 +115,38 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapActions, mapState, mapWritableState } from "pinia";
-import axios from "axios";
-import { formatDistanceToNow, parseISO } from "date-fns";
+import { mapState, mapWritableState } from "pinia";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { useWalletStore } from "src/stores/wallet";
-import ShareTransferBar from "src/components/ShareTransferBar.vue";
+import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { useUiStore } from "src/stores/ui";
-import { rememberPoolTih } from "src/stores/walletHashrate";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import {
   redemptionEntries,
-  redemptionId,
-  redemptionUrl,
   poolLabel,
   shortDate,
-  secondsLeft,
-  formatDuration,
-  formatStartIn,
   type RedemptionEntry,
-  type RedemptionProgress,
 } from "src/js/hashu-redeem";
+import {
+  autoPoolCards,
+  poolCardForRedemption,
+  poolName,
+  tihSentByPool,
+} from "src/js/pool-accounts";
 
-const POLL_MS = 10000;
 const PAGE = 10;
 
 export default defineComponent({
   name: "RedemptionsTable",
-  components: { PickaxeIcon, ShareTransferBar },
+  components: { ActiveRedemptions, PickaxeIcon },
   mixins: [windowMixin],
+  setup() {
+    return { pools: usePoolAccountsStore() };
+  },
   data() {
     return {
       PAGE,
       pastLimit: PAGE,
-      progress: {} as Record<string, RedemptionProgress>,
-      unavailable: {} as Record<string, boolean>,
-      urls: {} as Record<string, string>,
-      timer: null as ReturnType<typeof setInterval> | null,
     };
   },
   computed: {
@@ -198,6 +161,63 @@ export default defineComponent({
     active(): RedemptionEntry[] {
       return this.entries.filter((e) => e.active);
     },
+    /** Account names the pools reported, for cards read by token. */
+    usernames(): Record<string, string | undefined> {
+      const names: Record<string, string | undefined> = {};
+      for (const a of this.pools.accounts) {
+        names[a.id] = this.pools.byId[a.id]?.stats?.username;
+      }
+      return names;
+    },
+    /** Open redemptions a pool card shows (in its details view). */
+    onCards(): RedemptionEntry[] {
+      const accounts = this.pools.accounts;
+      const auto = autoPoolCards(
+        tihSentByPool(this.entries),
+        accounts,
+        this.pools.hiddenAuto
+      );
+      return this.active.filter(
+        (e) => poolCardForRedemption(e, accounts, auto, this.usernames) !== null
+      );
+    },
+    /** One link per pool card that shows open redemptions. */
+    cardLinks(): {
+      key: string;
+      name: string;
+      n: number;
+      query: Record<string, string>;
+    }[] {
+      const accounts = this.pools.accounts;
+      const auto = autoPoolCards(
+        tihSentByPool(this.entries),
+        accounts,
+        this.pools.hiddenAuto
+      );
+      const byKey = new Map<string, any>();
+      for (const e of this.active) {
+        const q = poolCardForRedemption(e, accounts, auto, this.usernames);
+        if (!q) continue;
+        const key = "id" in q ? `id:${q.id}` : `auto:${q.auto}`;
+        const link = byKey.get(key) ?? {
+          key,
+          n: 0,
+          query: q,
+          name:
+            "id" in q
+              ? poolName(accounts.find((a) => a.id === q.id)!.provider)
+              : auto.find((c) => c.key === q.auto)!.name,
+        };
+        link.n += 1;
+        byKey.set(key, link);
+      }
+      return [...byKey.values()];
+    },
+    /** Open redemptions no pool card covers: they stay listed here. */
+    unplaced(): RedemptionEntry[] {
+      const on = new Set(this.onCards);
+      return this.active.filter((e) => !on.has(e));
+    },
     past(): RedemptionEntry[] {
       return this.entries.filter((e) => !e.active);
     },
@@ -205,15 +225,7 @@ export default defineComponent({
       return this.past.slice(0, this.pastLimit);
     },
   },
-  mounted() {
-    this.poll();
-    this.timer = setInterval(() => this.poll(), POLL_MS);
-  },
-  beforeUnmount() {
-    if (this.timer) clearInterval(this.timer);
-  },
   methods: {
-    ...mapActions(useWalletStore, ["checkOutgoingInvoice"]),
     poolLabel,
     mintHost(url: string): string {
       try {
@@ -223,14 +235,6 @@ export default defineComponent({
       }
     },
     shortDate,
-    /** The pool and worker the mint says it's using now (they change if
-     * the redeemer changes pools), else the original request's. */
-    poolOf(r: RedemptionEntry): string {
-      return this.progress[r.quote]?.pool_url || r.poolUrl;
-    },
-    workerOf(r: RedemptionEntry): string {
-      return this.progress[r.quote]?.worker_name || r.workerName;
-    },
     /** Where a finished redemption's hashes went, from the totals saved
      * with it: "pool", or "last pool and N more" after a pool change or
      * failover. */
@@ -244,90 +248,10 @@ export default defineComponent({
       }
       return poolLabel(p[0]?.pool_url || r.poolUrl);
     },
-    /** "redeemer" or "operator" while paused, else "". */
-    pausedBy(r: RedemptionEntry): string {
-      const by = this.progress[r.quote]?.paused_by;
-      return by === "operator" || by === "redeemer" ? by : "";
-    },
-    /** Open with no rig on it: every rig is busy with earlier orders. */
-    waitingForRig(r: RedemptionEntry): boolean {
-      return this.progress[r.quote]?.waiting_for_rig === true;
-    },
-    progressText(r: RedemptionEntry): string {
-      const started = this.$t("RedemptionsTable.started", {
-        date: formatDistanceToNow(parseISO(r.date), { addSuffix: true }),
-      });
-      if (this.unavailable[r.quote]) {
-        return `${this.$t("RedemptionsTable.no_progress")} · ${started}`;
-      }
-      const p = this.progress[r.quote];
-      const startsIn =
-        this.waitingForRig(r) && p?.start_in_s != null
-          ? this.$t("RedemptionsTable.starts_in", {
-              time: formatStartIn(p.start_in_s),
-            })
-          : "";
-      if (!p || !(p.filled_tih > 0)) {
-        if (this.waitingForRig(r)) {
-          return startsIn ? `${startsIn} · ${started}` : started;
-        }
-        return `${this.$t("RedemptionsTable.waiting")} · ${started}`;
-      }
-      let t = this.$t("RedemptionsTable.progress", {
-        filled: this.formatCurrency(p.filled_tih, "tih"),
-        amount: this.formatCurrency(p.amount_tih, "tih"),
-      });
-      if (startsIn) return `${t} · ${startsIn}`;
-      const left =
-        this.pausedBy(r) || this.waitingForRig(r) ? null : secondsLeft(p);
-      if (left != null) {
-        t +=
-          " · " +
-          this.$t("RedemptionsTable.left", { time: formatDuration(left) });
-      }
-      return t;
-    },
-    /** Where to stream a running redemption's shares from ("" when
-     * finished). */
-    liveUrl(r: RedemptionEntry): string {
-      const s = this.progress[r.quote]?.state;
-      return s === "completed" || s === "settled"
-        ? ""
-        : this.urls[r.quote] || "";
-    },
-    async urlFor(r: RedemptionEntry): Promise<string> {
-      if (!this.urls[r.quote]) {
-        this.urls[r.quote] = redemptionUrl(
-          r.mint,
-          await redemptionId(r.request)
-        );
-      }
-      return this.urls[r.quote];
-    },
-    async poll() {
-      await Promise.all(this.active.map((r) => this.pollOne(r)));
-    },
-    async pollOne(r: RedemptionEntry) {
-      try {
-        const { data } = await axios.get<RedemptionProgress>(
-          await this.urlFor(r),
-          { timeout: 5000 }
-        );
-        this.progress[r.quote] = data;
-        this.unavailable[r.quote] = false;
-        await rememberPoolTih(r.quote, r.poolTih, data);
-        if (data.state === "completed" || data.state === "settled") {
-          // Delivery ended: collect the change now rather than waiting for
-          // the background checker. It moves the row to Past once paid.
-          try {
-            await this.checkOutgoingInvoice(r.quote, false);
-          } catch {
-            // change is signed shortly after; next poll tries again
-          }
-        }
-      } catch {
-        if (!this.progress[r.quote]) this.unavailable[r.quote] = true;
-      }
+    /** Open the pool card's details, where its open redemptions show.
+     * The list stays in the URL (?list=), so Back comes back to it. */
+    openCard(query: Record<string, string>) {
+      this.$router.push({ path: "/pooldetails", query });
     },
     open(r: RedemptionEntry) {
       this.redeemPoolQuote = r.quote;
