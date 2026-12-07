@@ -1,9 +1,10 @@
 <template>
   <q-item class="settings-menu-item" data-testid="app-version">
-    <q-item-section avatar>
-      <div class="settings-menu-icon">
+    <q-item-section avatar :style="compact ? 'min-width: 40px' : ''">
+      <div v-if="!compact" class="settings-menu-icon">
         <q-icon name="info_outline" size="20px" />
       </div>
+      <q-icon v-else name="info_outline" color="grey-6" size="24px" />
     </q-item-section>
     <q-item-section>
       <q-item-label class="text-weight-medium">
@@ -48,7 +49,7 @@
         @click="reload"
       />
       <q-btn
-        v-else
+        v-else-if="!compact"
         flat
         dense
         no-caps
@@ -81,6 +82,10 @@ import {
  */
 export default defineComponent({
   name: "AppVersionItem",
+  props: {
+    /** Menu footer: no Check button (Settings > About has it). */
+    compact: { type: Boolean, default: false },
+  },
   setup() {
     return { appUpdate };
   },

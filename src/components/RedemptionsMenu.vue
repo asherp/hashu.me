@@ -131,7 +131,7 @@
           {{ $t("RedemptionsMenu.settings") }}
         </q-item-section>
       </q-item>
-      <AppVersionItem class="q-px-md" />
+      <AppVersionItem compact class="q-px-md" />
     </q-list>
   </div>
 </template>

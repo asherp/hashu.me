@@ -104,6 +104,17 @@ describe("AppVersionItem", () => {
   });
 });
 
+describe("AppVersionItem compact", () => {
+  it("leaves Check to Settings but still offers Reload", async () => {
+    const w = await mountApp(AppVersionItem, { props: { compact: true } });
+    wrappers.push(w);
+    expect(find(w, "app-version-check").exists()).toBe(false);
+    appUpdate.status = "ready";
+    await nextTick();
+    expect(find(w, "app-version-reload").exists()).toBe(true);
+  });
+});
+
 describe("UpdateReadyBanner", () => {
   it("is hidden until a new build is ready", async () => {
     const w = await mountIt(UpdateReadyBanner);
