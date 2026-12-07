@@ -4,7 +4,13 @@ import type { SerializedBlindedSignature } from "@cashu/cashu-ts";
 import { useMintsStore } from "./mints";
 import { useProofsStore } from "./proofs";
 import { useHashpoolStore } from "./hashpool";
-import { HASHPOOL_MINT_METHOD, epochStage, isShareUnit } from "src/js/hashpool";
+import {
+  HASHPOOL_MINT_METHOD,
+  type HashpoolConversion,
+  epochStage,
+  isShareUnit,
+  parseShareUnit,
+} from "src/js/hashpool";
 import { useSettingsStore } from "./settings";
 import {
   DEFAULT_WORKER,
@@ -69,6 +75,12 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     lastAutoSync: {} as Record<string, number>,
     lastCollect: null as CollectResult | null,
     lastConvert: null as ConvertResult | null,
+    /** Every epoch swap this wallet made, per mine, for the realized
+     * hash price (sats received over TiH sent while the epoch ran). */
+    conversions: useLocalStorage<Record<string, HashpoolConversion[]>>(
+      "hashu.hashpool.conversions",
+      {}
+    ),
     error: "",
   }),
   actions: {
@@ -206,8 +218,25 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         .filter((p: any) => !p.reserved);
       if (!proofs.length) throw new Error("no shares to convert");
       const msat = await this.swapToMsat(mintUrl, proofs, epoch);
+      this.recordConversion(mintUrl, {
+        unit,
+        ehash: sumProofAmounts(proofs),
+        msat,
+        ts: Math.floor(Date.now() / 1000),
+        start: Math.floor(
+          (parseShareUnit(unit)?.startedAt?.getTime() ?? 0) / 1000
+        ),
+        end: epoch.settled_at ?? 0,
+      });
       this.lastConvert = { msat, epochs: 1, failed: 0 };
       return msat;
+    },
+
+    recordConversion(mintUrl: string, c: HashpoolConversion) {
+      this.conversions = {
+        ...this.conversions,
+        [mintUrl]: [...(this.conversions[mintUrl] ?? []), c],
+      };
     },
 
     /** Swap every paid epoch this wallet holds shares of for msat. */

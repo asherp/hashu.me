@@ -1045,3 +1045,134 @@ describe("pool payouts", () => {
     );
   });
 });
+
+describe("realized hash price", () => {
+  const from = () =>
+    Math.floor(new Date(2026, 11, 1, 10, 0, 0).getTime() / 1000);
+  /** OCEAN with earnings since the first redemption (ranged earnpay). */
+  function withEarnings(earned: number) {
+    const base = oceanFetch();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        /\/earnpay\/[^/]+\/\d+\/\d+$/.test(url)
+          ? json({
+              result: {
+                earnings: [
+                  // before the first redemption: not Hashu's
+                  { ts: "2026-11-20T00:00:00", satoshis_net_earned: 999 },
+                  ...(earned
+                    ? [
+                        {
+                          ts: "2026-12-03T00:00:00",
+                          satoshis_net_earned: earned,
+                        },
+                      ]
+                    : []),
+                ],
+                payouts: [
+                  {
+                    ts: "2026-12-04T00:00:00",
+                    on_chain_txid: "e".repeat(64),
+                    total_satoshis_net_paid: 60,
+                  },
+                ],
+              },
+            })
+          : base(url)
+      )
+    );
+  }
+
+  beforeEach(() => {
+    const s = useSettingsStore();
+    s.hashuDisplayUnit = "PiH";
+    s.hashuAutoScaleUnit = false;
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2048 }],
+      }),
+    ];
+  });
+
+  it("shows sats credited since the first redemption per hash sent", async () => {
+    withEarnings(100);
+    addOcean();
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    expect(
+      wrapper.find('[data-testid="pool-account-realized"]').text()
+    ).toContain("50 sats/PiH");
+    expect(
+      (fetch as any).mock.calls.some((c: any[]) =>
+        String(c[0]).includes(`/earnpay/${ADDR}/${from()}/`)
+      )
+    ).toBe(true);
+  });
+
+  it("explains the window and payouts in the details view", async () => {
+    withEarnings(100);
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    const row = w.find('[data-testid="pool-account-realized"]');
+    expect(row.find('[data-testid="pool-account-realized-price"]').text()).toBe(
+      "50 sats/PiH"
+    );
+    expect(row.text()).toContain("100 sat OCEAN credited");
+    expect(row.text()).toContain("60 sat of it paid out");
+    expect(row.text()).toContain("Dec 1");
+    await w.find('[data-testid="pool-account-refresh"]').trigger("click");
+    await settle(4);
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
+      "****"
+    );
+  });
+
+  it("says nothing credited yet, and shows no chip", async () => {
+    withEarnings(0);
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
+      "Nothing credited yet"
+    );
+    wrapper?.unmount();
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    expect(wrapper.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
+    );
+  });
+
+  it("asks again once the history loads after the view opened", async () => {
+    const sent = wallet.invoiceHistory;
+    wallet.invoiceHistory = [];
+    withEarnings(100);
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
+    );
+    wallet.invoiceHistory = sent;
+    (w.vm as any).$options.watch.since.call(w.vm, from(), undefined);
+    await settle(6);
+    expect(usePoolAccountsStore().byId[a.id].stats?.sinceSent?.earnedSats).toBe(
+      100
+    );
+  });
+
+  it("is left out with nothing sent to the address", async () => {
+    wallet.invoiceHistory = [];
+    withEarnings(100);
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
+    );
+  });
+});

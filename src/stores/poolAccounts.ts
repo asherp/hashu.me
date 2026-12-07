@@ -70,8 +70,12 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       delete rest[id];
       this.byId = rest;
     },
-    /** Fetches one account's stats, at most once per the pool's interval. */
-    async refresh(id: string, force = false): Promise<void> {
+    /**
+     * Fetches one account's stats, at most once per the pool's interval.
+     * `since` (unix seconds, the wallet's first redemption to the
+     * account) also asks OCEAN what it credited and paid since then.
+     */
+    async refresh(id: string, force = false, since?: number): Promise<void> {
       const account = this.accounts.find((a) => a.id === id);
       if (!account) return;
       const have = this.byId[id] ?? {};
@@ -85,7 +89,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       }
       this.byId = { ...this.byId, [id]: { ...have, loading: true } };
       try {
-        const stats = await fetchPoolStats(account);
+        const stats = await fetchPoolStats(account, fetch, since);
         this.byId = {
           ...this.byId,
           [id]: { stats, fetchedAt: Date.now(), loading: false },
@@ -102,8 +106,13 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         };
       }
     },
-    async refreshAll(force = false): Promise<void> {
-      await Promise.all(this.accounts.map((a) => this.refresh(a.id, force)));
+    async refreshAll(
+      force = false,
+      sinceFor?: (a: PoolAccount) => number | undefined
+    ): Promise<void> {
+      await Promise.all(
+        this.accounts.map((a) => this.refresh(a.id, force, sinceFor?.(a)))
+      );
     },
   },
 });

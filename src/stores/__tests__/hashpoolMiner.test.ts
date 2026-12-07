@@ -175,6 +175,16 @@ describe("hashpool miner store", () => {
     const want = payoutMsat(epochs[0] as any, 7364);
     expect(r).toBe(want);
     expect(s.lastConvert).toEqual({ msat: want, epochs: 1, failed: 0 });
+    expect(s.conversions[MINT]).toEqual([
+      {
+        unit: PAID,
+        ehash: 7364,
+        msat: want,
+        ts: expect.any(Number),
+        start: Math.floor(Number(PAID.split("_")[2]) / 2 ** 20),
+        end: 1796032370,
+      },
+    ]);
     expect(sent.inputs.map((p: any) => p.secret)).toEqual(["a", "b"]);
     expect(sent.outputs[0].amount).toBe(want);
     expect(proofs.removeProofs).toHaveBeenCalled();

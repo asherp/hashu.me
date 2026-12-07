@@ -20,6 +20,11 @@ import {
   fetchBraiins,
   fetchOcean,
   oceanPayouts,
+  oceanSince,
+  historySeconds,
+  realizedMsatPerPih,
+  sentSince,
+  sentSpans,
   fetchPoolStats,
   fetchPublicPool,
   fetchRigly,
@@ -1068,5 +1073,191 @@ describe("default pool from pool cards", () => {
       [`rigly:${ADDR}`, [rigly]],
       ["host:solo.ckpool.org", [`${ADDR}.s2`, `${ADDR}.solo`]],
     ]);
+  });
+});
+
+describe("realized hash price inputs", () => {
+  const OCEAN_URL = "stratum+tcp://mine.ocean.xyz:3334";
+  const local = (y: number, mo: number, d: number, h = 0, mi = 0, se = 0) =>
+    Math.floor(new Date(y, mo - 1, d, h, mi, se).getTime() / 1000);
+
+  it("reads history dates as local time", () => {
+    expect(historySeconds("2026-12-01 10:00:00")).toBe(local(2026, 12, 1, 10));
+    expect(historySeconds("2026-12-01T10:05")).toBe(local(2026, 12, 1, 10, 5));
+    expect(historySeconds("yesterday")).toBe(0);
+    expect(historySeconds(undefined)).toBe(0);
+  });
+
+  it("keeps the earliest redemption start per pool row", () => {
+    const rows = tihSentByPool([
+      {
+        poolUrl: OCEAN_URL,
+        workerName: `${ADDR}.hashu`,
+        chargedTih: 10,
+        active: false,
+        poolTih: [],
+        date: "2026-12-03 00:00:00",
+      },
+      {
+        poolUrl: OCEAN_URL,
+        workerName: `${ADDR}.hashu`,
+        chargedTih: 10,
+        active: false,
+        poolTih: [],
+        date: "2026-12-02 00:00:00",
+      },
+      {
+        poolUrl: OCEAN_URL,
+        workerName: `${ADDR}.hashu`,
+        chargedTih: 10,
+        active: false,
+        poolTih: [],
+      },
+    ]);
+    expect(rows[0].since).toBe(local(2026, 12, 2));
+    expect(sentSince(rows)).toBe(local(2026, 12, 2));
+    expect(sentSince([])).toBeUndefined();
+    expect(sentSince([{ ...rows[0], since: undefined }])).toBeUndefined();
+  });
+
+  it("lists each redemption's TiH at one host with when it ran", () => {
+    const now = local(2026, 12, 6);
+    const spans = sentSpans(
+      [
+        {
+          poolUrl: OCEAN_URL,
+          workerName: "w",
+          chargedTih: null,
+          active: true,
+          poolTih: [
+            { pool_url: OCEAN_URL, worker_name: "w", tih: 5 },
+            {
+              pool_url: "stratum+tcp://other.example:1",
+              worker_name: "w",
+              tih: 7,
+            },
+            { pool_url: OCEAN_URL, worker_name: "w", tih: 0 },
+          ],
+          date: "2026-12-05 00:00:00",
+        },
+        {
+          poolUrl: OCEAN_URL,
+          workerName: "w",
+          chargedTih: 8,
+          active: false,
+          poolTih: [],
+          date: "2026-12-01 00:00:00",
+          paidDate: "2026-12-02 00:00:00",
+        },
+        // finished, no paid date: an instant
+        {
+          poolUrl: OCEAN_URL,
+          workerName: "w",
+          chargedTih: 3,
+          active: false,
+          poolTih: [],
+          date: "2026-12-03 00:00:00",
+        },
+        // no date, other host, nothing charged: left out
+        {
+          poolUrl: OCEAN_URL,
+          workerName: "w",
+          chargedTih: 3,
+          active: false,
+          poolTih: [],
+        },
+        {
+          poolUrl: "stratum+tcp://other.example:1",
+          workerName: "w",
+          chargedTih: 3,
+          active: false,
+          poolTih: [],
+          date: "2026-12-03 00:00:00",
+        },
+        {
+          poolUrl: OCEAN_URL,
+          workerName: "w",
+          chargedTih: null,
+          active: true,
+          poolTih: [],
+          date: "2026-12-03 00:00:00",
+        },
+      ],
+      "MINE.ocean.xyz",
+      now
+    );
+    expect(spans).toEqual([
+      { from: local(2026, 12, 5), to: now, tih: 5 },
+      { from: local(2026, 12, 1), to: local(2026, 12, 2), tih: 8 },
+      { from: local(2026, 12, 3), to: local(2026, 12, 3), tih: 3 },
+    ]);
+    expect(sentSpans(undefined as any, "x")).toEqual([]);
+  });
+
+  it("prices sats over TiH in msat per PiH, or nothing", () => {
+    expect(realizedMsatPerPih(100, 2048)).toBe(50_000);
+    expect(realizedMsatPerPih(0, 2048)).toBeNull();
+    expect(realizedMsatPerPih(100, 0)).toBeNull();
+  });
+
+  it("sums OCEAN's credits and payouts from a time on", () => {
+    const from = Date.parse("2026-12-01T00:00:00Z") / 1000;
+    expect(
+      oceanSince(
+        {
+          result: {
+            earnings: [
+              { ts: "2026-11-30T23:59:59", satoshis_net_earned: 500 },
+              { ts: "2026-12-02T00:00:00", satoshis_net_earned: 30 },
+              { ts: "2026-12-03T00:00:00Z", satoshis_net_earned: "12" },
+            ],
+            payouts: [
+              {
+                ts: "2026-11-30T00:00:00",
+                on_chain_txid: "a".repeat(64),
+                total_satoshis_net_paid: 400,
+              },
+              {
+                ts: "2026-12-04T00:00:00",
+                on_chain_txid: "b".repeat(64),
+                total_satoshis_net_paid: 40,
+              },
+            ],
+          },
+        },
+        from
+      )
+    ).toEqual({ from, earnedSats: 42, paidSats: 40 });
+    expect(oceanSince(null, from)).toEqual({
+      from,
+      earnedSats: 0,
+      paidSats: 0,
+    });
+  });
+
+  it("asks OCEAN for earnings since a time when given one", async () => {
+    const urls: string[] = [];
+    const f = vi.fn(async (url: string) => {
+      urls.push(url);
+      if (/\/earnpay\/[^/]+\/\d+\/\d+$/.test(url))
+        return json({
+          result: {
+            earnings: [{ ts: "2026-12-02T00:00:00", satoshis_net_earned: 9 }],
+          },
+        });
+      return json({ error: "no" });
+    }) as any;
+    const from = Date.parse("2026-12-01T00:00:00Z") / 1000;
+    const s = await fetchPoolStats(
+      { id: "x", provider: "ocean", address: ADDR },
+      f,
+      from + 0.5
+    );
+    expect(s.sinceSent).toEqual({ from, earnedSats: 9, paidSats: 0 });
+    expect(urls.some((u) => u.includes(`/earnpay/${ADDR}/${from}/`))).toBe(
+      true
+    );
+    const without = await fetchOcean(ADDR, "", f);
+    expect(without.sinceSent).toBeUndefined();
   });
 });

@@ -1123,6 +1123,13 @@ export default {
       paid: "Paid",
       unknown: "Epoch not listed by the mine",
     },
+    realized: {
+      label: "Realized price",
+      none: "Not yet",
+      note: "{sats} from {n} converted epoch, for {tih} redeemed here while it ran. Other rigs on this wallet's key would mix in. | {sats} from {n} converted epochs, for {tih} redeemed here while they ran. Other rigs on this wallet's key would mix in.",
+      none_note:
+        "Sats per hash show once an epoch this wallet redeemed into is paid and converted.",
+    },
   },
   PoolAccounts: {
     menu: "Pool card options",
@@ -1133,6 +1140,8 @@ export default {
     token_account: "Braiins account",
     no_activity: "The pool has no shares from this address yet.",
     sent: "Sent",
+    realized_tooltip:
+      "Realized hash price: sats the pool credited this address since this wallet's first redemption there, per hash sent",
     sent_tooltip:
       "TiH your redemptions sent to this pool, from this wallet's own records, as the mines counted it.",
     counted: "Pool counted",
@@ -1203,6 +1212,10 @@ export default {
       paid: "Paid out",
       paid_note:
         "{n} payout to this address, as {pool} reports it. Not checked on chain. | {n} payouts to this address, as {pool} reports them. Not checked on chain.",
+      realized: "Realized price",
+      realized_none: "Nothing credited yet",
+      realized_note:
+        "{earned} {pool} credited this address since {date}, for {tih} this wallet sent; {paid} of it paid out. Only right if no other rig mines to this address. {pool} keeps crediting for a while after hashes stop, so this settles over weeks.",
       party: "Party",
       party_value: "{rate} · {n} miners",
       party_share: "Your share",

@@ -73,6 +73,9 @@ export type PoolStats = {
   /** Payouts the pool reports sending to this address, newest first
    * (OCEAN: its 30-day window). Not checked on chain. */
   payouts?: PoolPayout[];
+  /** OCEAN, when asked from a date on (the wallet's first redemption to
+   * the address): what the pool credited and paid the address since. */
+  sinceSent?: PoolSince;
   /** TiH the pool itself counted, from its difficulty-1 share counts
    * (1 TiH = 256 shares). */
   counted?: PoolCount;
@@ -92,6 +95,17 @@ export type PoolPayout = {
   /** On-chain transaction id the pool names. */
   txid: string;
   sats: number;
+};
+
+/** What a pool reports for an address from a given time on. */
+export type PoolSince = {
+  /** Unix seconds the window starts. */
+  from: number;
+  /** Sats the pool credited the address (OCEAN: per block, TIDES). */
+  earnedSats: number;
+  /** Sats the pool reports paying out to the address (not checked on
+   * chain). */
+  paidSats: number;
 };
 
 export type PartyStats = {
@@ -311,17 +325,26 @@ async function getJson(
 export async function fetchOcean(
   address: string,
   worker = "",
-  fetchFn: Fetch = fetch
+  fetchFn: Fetch = fetch,
+  since?: number
 ): Promise<PoolStats> {
   const a = encodeURIComponent(address);
   const w = worker ? `${a}.${encodeURIComponent(worker)}` : "";
-  const [rate, full, earn, snap, workerSnap] = await Promise.all([
+  const from = since && since > 0 ? Math.floor(since) : 0;
+  // earnpay/<addr>/<start>/<end> takes unix seconds; the end runs a day
+  // past now so nothing credited today is cut off.
+  const until = Math.floor(Date.now() / 1000) + 86_400;
+  const [rate, full, earn, snap, workerSnap, earnSince] = await Promise.all([
     getJson(fetchFn, `${OCEAN_API}/user_hashrate/${a}`),
     getJson(fetchFn, `${OCEAN_API}/user_hashrate_full/${a}`),
     getJson(fetchFn, `${OCEAN_API}/earnpay/${a}`),
     getJson(fetchFn, `${OCEAN_API}/statsnap/${a}`),
     w ? getJson(fetchFn, `${OCEAN_API}/statsnap/${w}`) : null,
+    from
+      ? getJson(fetchFn, `${OCEAN_API}/earnpay/${a}/${from}/${until}`)
+      : null,
   ]);
+  const sinceSent = from ? oceanSince(earnSince, from) : undefined;
   // OCEAN answers {"error": "..."} for a worker or address it doesn't know.
   const counted: PoolCount | undefined = workerSnap?.result
     ? {
@@ -351,6 +374,7 @@ export async function fetchOcean(
       workers: [],
       earnedSats,
       payouts,
+      ...(sinceSent ? { sinceSent } : {}),
       counted,
       empty: earnedSats === 0 && !counted?.tih && !payouts.length,
     };
@@ -370,8 +394,32 @@ export async function fetchOcean(
     lastShare: num(rate.result.lastest_share_ts) || undefined,
     earnedSats,
     payouts,
+    ...(sinceSent ? { sinceSent } : {}),
     counted,
   };
+}
+
+/** OCEAN's earnpay over a chosen window: sats credited per block and
+ * sats paid out, counting only entries at or after `from`. */
+export function oceanSince(body: any, from: number): PoolSince {
+  const earnings: any[] = Array.isArray(body?.result?.earnings)
+    ? body.result.earnings
+    : [];
+  const earnedSats = earnings
+    .filter((e) => oceanTs(e?.ts) >= from)
+    .reduce((s, e) => s + num(e?.satoshis_net_earned), 0);
+  const paidSats = oceanPayouts(body?.result?.payouts)
+    .filter((p) => p.ts >= from)
+    .reduce((s, p) => s + p.sats, 0);
+  return { from, earnedSats, paidSats };
+}
+
+/** An OCEAN timestamp (UTC, often without a zone) in unix seconds; 0
+ * when it doesn't parse. */
+function oceanTs(raw: unknown): number {
+  const t = String(raw ?? "");
+  const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t}Z`);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
 }
 
 /** OCEAN's earnpay payouts (UTC timestamps without a zone), newest
@@ -380,10 +428,8 @@ export function oceanPayouts(raw: unknown): PoolPayout[] {
   const list: any[] = Array.isArray(raw) ? raw : [];
   return list
     .map((p) => {
-      const t = String(p?.ts ?? "");
-      const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t}Z`);
       return {
-        ts: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0,
+        ts: oceanTs(p?.ts),
         txid: String(p?.on_chain_txid ?? ""),
         sats: num(p?.total_satoshis_net_paid),
       };
@@ -546,11 +592,12 @@ export async function fetchRigly(
 
 export function fetchPoolStats(
   a: PoolAccount,
-  fetchFn: Fetch = fetch
+  fetchFn: Fetch = fetch,
+  since?: number
 ): Promise<PoolStats> {
   switch (a.provider) {
     case "ocean":
-      return fetchOcean(a.address ?? "", a.worker ?? "", fetchFn);
+      return fetchOcean(a.address ?? "", a.worker ?? "", fetchFn, since);
     case "public-pool":
       return fetchPublicPool(a.address ?? "", a.worker ?? "", fetchFn);
     case "rigly":
@@ -607,6 +654,8 @@ export type PoolSent = {
   redemptions: number;
   /** Some of it is still being delivered. */
   active: boolean;
+  /** Unix seconds the first of those redemptions began, when known. */
+  since?: number;
 };
 
 type SentEntry = {
@@ -615,7 +664,28 @@ type SentEntry = {
   chargedTih: number | null;
   active: boolean;
   poolTih: { pool_url: string; worker_name: string; tih: number }[];
+  /** "YYYY-MM-DD HH:mm:ss", local time, as the history saves it. */
+  date?: string;
+  paidDate?: string;
 };
+
+/** A history date ("YYYY-MM-DD HH:mm:ss", local time) in unix seconds;
+ * 0 when it doesn't parse. */
+export function historySeconds(d: string | undefined): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):?(\d{2})?/.exec(
+    d ?? ""
+  );
+  if (!m) return 0;
+  const t = new Date(
+    +m[1],
+    +m[2] - 1,
+    +m[3],
+    +m[4],
+    +m[5],
+    +(m[6] ?? 0)
+  ).getTime();
+  return Math.floor(t / 1000);
+}
 
 /**
  * TiH sent to each pool and worker, from the wallet's redemptions: the
@@ -630,7 +700,8 @@ export function tihSentByPool(entries: SentEntry[]): PoolSent[] {
     workerName: string,
     tih: number,
     active: boolean,
-    seen: Set<string>
+    seen: Set<string>,
+    at: number
   ) => {
     const host = poolHost(poolUrl) || poolUrl;
     const key = `${host}\u0000${workerName}`;
@@ -644,6 +715,7 @@ export function tihSentByPool(entries: SentEntry[]): PoolSent[] {
     };
     row.tih += tih;
     row.active = row.active || active;
+    if (at > 0 && (!row.since || at < row.since)) row.since = at;
     if (!seen.has(key)) {
       row.redemptions += 1;
       seen.add(key);
@@ -652,15 +724,70 @@ export function tihSentByPool(entries: SentEntry[]): PoolSent[] {
   };
   for (const e of entries ?? []) {
     const seen = new Set<string>();
+    const at = historySeconds(e.date);
     if (e.poolTih?.length) {
       for (const p of e.poolTih) {
-        if (p.tih > 0) addTo(p.pool_url, p.worker_name, p.tih, e.active, seen);
+        if (p.tih > 0)
+          addTo(p.pool_url, p.worker_name, p.tih, e.active, seen, at);
       }
     } else if (!e.active && e.chargedTih && e.chargedTih > 0 && e.poolUrl) {
-      addTo(e.poolUrl, e.workerName, e.chargedTih, false, seen);
+      addTo(e.poolUrl, e.workerName, e.chargedTih, false, seen, at);
     }
   }
   return [...byKey.values()].sort((a, b) => b.tih - a.tih);
+}
+
+/** When the first of these rows' redemptions began (unix seconds). */
+export function sentSince(rows: PoolSent[]): number | undefined {
+  const times = rows.map((r) => r.since ?? 0).filter((t) => t > 0);
+  return times.length ? Math.min(...times) : undefined;
+}
+
+/**
+ * Each redemption's TiH at one pool host, with when it ran: from its
+ * start to its end (now while it is still open). As tihSentByPool counts
+ * it: the mine's report for that host, else what a finished redemption
+ * to that host cost.
+ */
+export type SentSpan = { from: number; to: number; tih: number };
+
+export function sentSpans(
+  entries: SentEntry[],
+  host: string,
+  now = Date.now() / 1000
+): SentSpan[] {
+  const want = host.toLowerCase();
+  const out: SentSpan[] = [];
+  for (const e of entries ?? []) {
+    let tih = 0;
+    if (e.poolTih?.length) {
+      for (const p of e.poolTih) {
+        if (p.tih > 0 && poolHost(p.pool_url) === want) tih += p.tih;
+      }
+    } else if (
+      !e.active &&
+      e.chargedTih &&
+      e.chargedTih > 0 &&
+      poolHost(e.poolUrl) === want
+    ) {
+      tih = e.chargedTih;
+    }
+    const from = historySeconds(e.date);
+    if (tih <= 0 || !from) continue;
+    const end = e.active ? now : historySeconds(e.paidDate) || from;
+    out.push({ from, to: Math.max(from, end), tih });
+  }
+  return out;
+}
+
+/**
+ * Realized hash price: sats a pool paid for hashes over TiH sent, as
+ * msat per PiH (the unit Hashu prices in). Null with nothing earned or
+ * nothing sent: no price to show.
+ */
+export function realizedMsatPerPih(sats: number, tih: number): number | null {
+  if (!(sats > 0) || !(tih > 0)) return null;
+  return (sats * 1000 * 1024) / tih;
 }
 
 /**

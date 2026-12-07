@@ -25,7 +25,10 @@ import { redemptionEntries } from "src/js/hashu-redeem";
 import {
   type AutoPoolCard as AutoCard,
   type PoolSent,
+  type PoolAccount,
   autoPoolCards,
+  sentSince,
+  sentToAccount,
   tihSentByPool,
 } from "src/js/pool-accounts";
 
@@ -62,14 +65,23 @@ export default defineComponent({
   watch: {
     "store.accounts": {
       handler() {
-        void this.store.refreshAll();
+        void this.refreshAll();
       },
       deep: true,
     },
   },
   mounted() {
-    void this.store.refreshAll();
-    this.timer = setInterval(() => void this.store.refreshAll(), REFRESH_MS);
+    void this.refreshAll();
+    this.timer = setInterval(() => void this.refreshAll(), REFRESH_MS);
+  },
+  methods: {
+    /** Each card's stats, with OCEAN's earnings since this wallet's first
+     * redemption there (for the realized hash price). */
+    refreshAll() {
+      return this.store.refreshAll(false, (a: PoolAccount) =>
+        sentSince(sentToAccount(this.sentRows, a))
+      );
+    },
   },
   beforeUnmount() {
     if (this.timer) clearInterval(this.timer);
