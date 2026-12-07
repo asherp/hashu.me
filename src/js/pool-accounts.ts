@@ -368,12 +368,18 @@ export async function fetchOcean(
     0
   );
   const payouts = oceanPayouts(earn?.result?.payouts);
+  // statsnap's "unpaid" (BTC): credited by OCEAN, not paid out yet.
+  const balance =
+    snap?.result && snap.result.unpaid !== undefined
+      ? { balanceSats: btcToSats(snap.result.unpaid) }
+      : {};
   // OCEAN answers {"error": "..."} for an address with no live workers.
   if (!rate?.result) {
     return {
       hashrate: 0,
       workers: [],
       earnedSats,
+      ...balance,
       payouts,
       ...(sinceSent ? { sinceSent } : {}),
       counted,
@@ -394,6 +400,7 @@ export async function fetchOcean(
     workers,
     lastShare: num(rate.result.lastest_share_ts) || undefined,
     earnedSats,
+    ...balance,
     payouts,
     ...(sinceSent ? { sinceSent } : {}),
     counted,
@@ -845,7 +852,53 @@ export type AutoPoolCard = {
   /** A full card for this pool, prefilled, when the wallet can read the
    * pool's own stats without a secret. Adding it is the user's choice. */
   setup: Omit<PoolAccount, "id"> | null;
+  /** Hashpool: the mine whose stratum this is. Its unconverted ehash
+   * (pending, per day) shows on this card. */
+  mintUrl?: string;
 };
+
+/** A Hashpool mine in the wallet, and the stratum its shares come from. */
+export type HashpoolStratum = { mintUrl: string; host: string; port: number };
+
+export const HASHPOOL_NAME = "Hashpool";
+
+/**
+ * The auto cards with Hashpool's stratum cards tied to their mines: the
+ * card of a Hashpool mine's stratum host gets the mine's URL (its
+ * unconverted ehash shows there, not on the mine's card under Mints), and
+ * a Hashpool mine whose stratum has no card yet gets an empty one, so
+ * that ehash always has a card. Hidden cards stay hidden.
+ */
+export function withHashpoolCards(
+  cards: AutoPoolCard[],
+  stratums: HashpoolStratum[],
+  hidden: string[] = []
+): AutoPoolCard[] {
+  const out = cards.map((c) => {
+    const s = stratums.find((x) => x.host === c.host);
+    return s ? { ...c, name: HASHPOOL_NAME, mintUrl: s.mintUrl } : c;
+  });
+  for (const s of stratums) {
+    const key = `host:${s.host}`;
+    if (out.some((c) => c.host === s.host) || hidden.includes(key)) continue;
+    out.push({
+      key,
+      host: s.host,
+      poolUrl: `stratum+tcp://${s.host}:${s.port}`,
+      name: HASHPOOL_NAME,
+      provider: null,
+      owner: "",
+      workers: [],
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      sent: [],
+      setup: null,
+      mintUrl: s.mintUrl,
+    });
+  }
+  return out;
+}
 
 /** The display name of a pool host: the pool picker's name without its
  * "(solo, lottery)" note, else the host. */

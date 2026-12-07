@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useMintsStore } from "src/stores/mints";
 import { useSettingsStore } from "src/stores/settings";
-import { formatShareAmount } from "src/stores/hashpool";
+import { formatShareAmount, formatShareTotal } from "src/stores/hashpool";
+import { useProofsStore } from "src/stores/proofs";
 
 const KEY = "02" + "ab".repeat(32);
 const OPEN = `hash_${KEY}_1883276439067173`;
@@ -161,5 +162,51 @@ describe("Hashpool epochs", () => {
     settings.hashuDisplayUnit = "nonsense" as any;
     settings.hashuAutoScaleUnit = false;
     expect(formatShareAmount(163, OPEN, "en-US")).toBe("5,216 TiH");
+  });
+});
+
+describe("pending ehash", () => {
+  it("lists the days holding ehash and their paid estimate", () => {
+    useMintsStore().mints = [
+      {
+        url: POOL,
+        keys: [],
+        keysets: [
+          { id: "ko", unit: OPEN, active: true },
+          { id: "kp", unit: PAID, active: true },
+          { id: "kw", unit: WAIT, active: true },
+          { id: "km", unit: "msat", active: true },
+        ],
+        info: { nuts: { 4: { methods: [{ method: "ehash", unit: OPEN }] } } },
+      } as any,
+    ];
+    useProofsStore().proofs = [
+      { id: "ko", amount: 4, secret: "a" },
+      { id: "ko", amount: 2, secret: "b" },
+      { id: "kp", amount: 10, secret: "c" },
+      { id: "km", amount: 999, secret: "d" },
+    ] as any;
+    const pool = useHashpoolStore();
+    pool.byMint = { [POOL]: { epochs, fetchedAt: NOW } } as any;
+    const rows = pool.pendingShares(POOL);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { unit: OPEN, amount: 6 },
+        { unit: PAID, amount: 10 },
+      ])
+    );
+    expect(rows).toHaveLength(2);
+    expect(pool.pendingShares("https://nope")).toEqual([]);
+    // only the paid day has an estimate
+    expect(pool.pendingMsat(POOL, rows)).toBe(
+      pool.estimateMsat(POOL, PAID, 10)
+    );
+    // days with different scales: a plain ehash count
+    expect(formatShareTotal(rows, "en-US")).toBe("16 ehash");
+    // one day: in the chosen unit
+    expect(formatShareTotal([rows[0]], "en-US")).toBe(
+      formatShareAmount(rows[0].amount, rows[0].unit, "en-US")
+    );
+    expect(formatShareTotal([], "en-US")).toBe("0 ehash");
   });
 });

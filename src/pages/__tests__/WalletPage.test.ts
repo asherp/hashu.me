@@ -217,6 +217,21 @@ describe("WalletPage tabs and lists", () => {
     useMintsStore().activeMintUrl = "https://mine.example";
     await settle(2);
     expect(ui.tab).toBe("mines");
+    // ...and the account follows the tab: Mints shows the mint last
+    // selected there, Mines the mine; Pools changes nothing.
+    expect(ui.selectedByKind).toMatchObject({
+      mints: "https://mint.example",
+      mines: "https://mine.example",
+    });
+    ui.tab = "mints";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mint.example");
+    ui.tab = "pools";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mint.example");
+    ui.tab = "mines";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mine.example");
     useMintsStore().activeMintUrl = "https://gone.example";
     await settle(2);
     expect(ui.tab).toBe("mines");

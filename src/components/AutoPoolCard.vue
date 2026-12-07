@@ -106,7 +106,22 @@
         </span>
         <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
       </div>
+      <!-- Hashpool: ehash earned here, not converted to sats yet -->
       <div
+        v-if="pendingText"
+        class="currency-unit-badge"
+        data-testid="auto-pool-pending"
+      >
+        <span class="currency-unit-text">
+          <HourglassIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+            $t("PoolAccounts.pending")
+          }}
+          {{ pendingText }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.pending_tooltip") }}</q-tooltip>
+      </div>
+      <div
+        v-if="card.tih > 0 || !card.mintUrl"
         class="currency-unit-badge redeem-badge"
         data-testid="auto-pool-sent"
       >
@@ -128,8 +143,15 @@
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
+    <!-- Hashpool: the ehash per day, paid days convertible to sats -->
+    <HashpoolEpochShares
+      v-if="selected && card.mintUrl"
+      :mint-url="card.mintUrl"
+      class="q-px-sm q-pb-sm"
+      @click.stop
+    />
     <div
-      v-if="card.sent.length"
+      v-if="card.sent.length || card.mintUrl"
       class="row justify-center pool-card-expand"
       data-testid="auto-pool-expand"
     >
@@ -146,7 +168,13 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import { mapState } from "pinia";
-import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
+import {
+  Hourglass as HourglassIcon,
+  Pickaxe as PickaxeIcon,
+} from "lucide-vue-next";
+import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
+import { formatShareTotal, useHashpoolStore } from "src/stores/hashpool";
+import { useUiStore } from "src/stores/ui";
 import {
   type AutoPoolCard,
   type PoolSent,
@@ -163,7 +191,14 @@ import PoolLogo from "src/components/PoolLogo.vue";
 export default defineComponent({
   name: "AutoPoolCard",
   emits: ["select", "pick-worker"],
-  components: { PickaxeIcon, PoolCardRedemptions, PoolCardWorkers, PoolLogo },
+  components: {
+    HashpoolEpochShares,
+    HourglassIcon,
+    PickaxeIcon,
+    PoolCardRedemptions,
+    PoolCardWorkers,
+    PoolLogo,
+  },
   props: {
     card: { type: Object as PropType<AutoPoolCard>, required: true },
     /** Backup number when this card is one of the backups, else 0. */
@@ -188,6 +223,14 @@ export default defineComponent({
       return this.card.sent.some((r) =>
         isDefaultPool(s, r.poolUrl, r.workerName)
       );
+    },
+    /** Hashpool: unconverted ehash held for work here; "" when none. */
+    pendingText(): string {
+      if (!this.card.mintUrl) return "";
+      const rows = useHashpoolStore().pendingShares(this.card.mintUrl);
+      if (!rows.length) return "";
+      if (useUiStore().hideBalance) return "****";
+      return formatShareTotal(rows, this.$i18n.locale);
     },
     who(): string {
       return autoCardWho(this.card, (worker, n) =>

@@ -840,6 +840,28 @@ export default {
     mintBalance: {
       label: "Balance",
     },
+    total: {
+      label: "All accounts",
+    },
+    empty: {
+      mines: "No mines yet",
+      mints: "No mints yet",
+    },
+    pool: {
+      none: "No pool cards yet",
+      pending: "Pending at {pool}",
+      sent: "Sent to {pool}",
+      unreadable: "Pending at {pool} · can't be read here",
+      tooltip: {
+        "pending-sats":
+          "What the pool credited you and hasn't paid out yet, as the pool reports it. Not spendable until it pays.",
+        "pending-ehash":
+          "Ehash this wallet holds for work at this pool that hasn't converted to sats yet. It converts once the pool's payout for that day lands; the sats then show on its mint under Mints.",
+        unreadable:
+          "This pool doesn't let a browser read your account, so the wallet can't show what it owes you.",
+        sent: "Hashes this wallet's redemptions delivered to this pool. Already mined, so not a balance you can spend.",
+      },
+    },
     mintError: {
       label: "Mine error",
     },
@@ -1139,6 +1161,9 @@ export default {
     remove: "Remove card",
     token_account: "Braiins account",
     no_activity: "The pool has no shares from this address yet.",
+    pending: "Pending",
+    pending_tooltip:
+      "Ehash this wallet holds for work at this pool, not converted to sats yet. Paid days convert to sats on the Hashpool mint under Mints.",
     sent: "Sent",
     realized_tooltip:
       "Realized hash price: sats the pool credited this address since this wallet's first redemption there, per hash sent",

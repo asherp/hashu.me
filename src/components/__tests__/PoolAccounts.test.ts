@@ -1294,3 +1294,58 @@ describe("realized hash price", () => {
     );
   });
 });
+
+describe("Hashpool's stratum card", () => {
+  const HP_MINT = "https://mint.hashpool.dev";
+  const KEY = "02" + "ab".repeat(32);
+  const DAY = `hash_${KEY}_9`;
+
+  it("holds the mine's unconverted ehash, per day when opened", async () => {
+    const { useMintsStore } = await import("src/stores/mints");
+    const { useProofsStore } = await import("src/stores/proofs");
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const mints = useMintsStore();
+    mints.mints = [
+      {
+        url: HP_MINT,
+        keys: [],
+        keysets: [{ id: "hd", unit: DAY, active: true }],
+        info: { nuts: { 4: { methods: [{ method: "ehash", unit: DAY }] } } },
+      } as any,
+    ];
+    useProofsStore().proofs = [{ id: "hd", amount: 5, secret: "e" }] as any;
+    const store = usePoolAccountsStore();
+    expect(store.hashpoolStratums).toEqual([
+      { mintUrl: HP_MINT, host: "stratum.hashpool.dev", port: 34256 },
+    ]);
+    // nothing sent there yet: the card is still there, with no Sent chip
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    const card = wrapper.find('[data-testid="auto-pool-card"]');
+    expect(card.attributes("data-key")).toBe("host:stratum.hashpool.dev");
+    expect(wrapper.find('[data-testid="auto-pool-name"]').text()).toBe(
+      "Hashpool"
+    );
+    expect(wrapper.find('[data-testid="auto-pool-pending"]').text()).toContain(
+      "5 ehash"
+    );
+    expect(wrapper.find('[data-testid="auto-pool-sent"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="hashpool-shares"]').exists()).toBe(
+      false
+    );
+    // the balance shows the top card when none is selected
+    expect(store.shownCard?.key).toBe("auto:host:stratum.hashpool.dev");
+    await card.trigger("click");
+    await settle(2);
+    expect(wrapper.find('[data-testid="hashpool-shares"]').exists()).toBe(true);
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(wrapper.find('[data-testid="auto-pool-pending"]').text()).toContain(
+      "****"
+    );
+    mints.mints = [];
+  });
+});

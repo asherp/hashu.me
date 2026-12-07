@@ -44,3 +44,22 @@ export function mintAccountKind(mint: {
 }): AccountKind {
   return accountKind(mint?.info, mint?.keysets ?? []);
 }
+
+/**
+ * The account a tab shows (and Send and Receive act on): on Mines or
+ * Mints, the active account when it is of that kind, else the one last
+ * selected there, else the first. "" when the active one already fits,
+ * on Pools (no Cashu mint), or when the tab has no account.
+ */
+export function mintForTab(
+  mints: { url: string; info?: any; keysets?: { unit?: string }[] }[],
+  tab: string,
+  activeUrl: string,
+  remembered: Partial<Record<AccountKind, string>> = {}
+): string {
+  if (tab !== "mines" && tab !== "mints") return "";
+  const ofKind = (mints ?? []).filter((m) => mintAccountKind(m) === tab);
+  if (ofKind.some((m) => m.url === activeUrl)) return "";
+  const last = ofKind.find((m) => m.url === remembered[tab]);
+  return (last ?? ofKind[0])?.url ?? "";
+}

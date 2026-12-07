@@ -106,6 +106,12 @@ export const useUiStore = defineStore("ui", {
     showNumericKeyboard: false,
     // hashu.me: the wallet's tab, one per kind of account (see walletTab).
     tab: useLocalStorage("cashu.ui.tab", "mines" as string),
+    // hashu.me: the account last selected on each tab (Mines, Mints), so
+    // going back to a tab shows it again.
+    selectedByKind: useLocalStorage(
+      "hashu.ui.selectedByKind",
+      {} as Record<string, string>
+    ),
     // History or Redemptions, opened full screen from the burger menu.
     listSheet: "" as "" | "history" | "redemptions",
     expandHistory: useLocalStorage("cashu.ui.expandHistory", true as boolean),

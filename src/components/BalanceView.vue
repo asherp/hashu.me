@@ -21,7 +21,43 @@
             color="primary"
           />
         </transition>
+        <!-- hashu.me: on the Pools tab, what the selected pool owes and
+             hasn't paid, else what this wallet sent there, labeled; never
+             a spendable balance -->
+        <div
+          v-if="poolMode"
+          class="pool-balance"
+          data-testid="pool-balance"
+          :data-kind="poolBalance.kind"
+        >
+          <h3
+            class="balance-amount q-my-none q-py-none cursor-pointer"
+            :class="{ 'text-grey-6': poolBalance.kind === 'sent' }"
+            data-testid="pool-balance-amount"
+            @click="toggleHideBalance"
+          >
+            <strong>{{ poolAmount }}</strong>
+          </h3>
+          <div class="balance-secondary-line q-mt-sm">
+            <span data-testid="pool-balance-label">{{ poolLabel }}</span>
+            <q-tooltip v-if="poolTooltip">{{ poolTooltip }}</q-tooltip>
+          </div>
+        </div>
+        <!-- No account of the tab's kind yet -->
+        <div
+          v-else-if="kindMismatch"
+          class="pool-balance"
+          data-testid="kind-balance-empty"
+        >
+          <h3 class="balance-amount q-my-none q-py-none text-grey-6">
+            <strong>—</strong>
+          </h3>
+          <div class="balance-secondary-line q-mt-sm">
+            {{ $t(`BalanceView.empty.${tab}`) }}
+          </div>
+        </div>
         <q-carousel
+          v-else
           v-model="activePage"
           transition-prev="slide-right"
           transition-next="slide-left"
@@ -74,9 +110,6 @@
                         })
                       }}
                     </q-tooltip>
-                    <q-tooltip v-else-if="isShareUnit(unit)">
-                      {{ $t("BalanceView.shares_tooltip") }}
-                    </q-tooltip>
                     <q-tooltip v-else>
                       1 BTC =
                       {{
@@ -94,7 +127,10 @@
         </q-carousel>
         <div
           class="balance-unit-dots"
-          :class="{ 'balance-unit-dots--hidden': !hasMultipleBalanceUnits }"
+          :class="{
+            'balance-unit-dots--hidden':
+              !hasMultipleBalanceUnits || poolMode || kindMismatch,
+          }"
           :aria-hidden="!hasMultipleBalanceUnits"
         >
           <button
@@ -112,7 +148,7 @@
       </div>
     </transition>
     <div
-      v-if="activeMint().mint.errored"
+      v-if="!poolMode && !kindMismatch && activeMint().mint.errored"
       class="row q-mt-md q-mb-none text-secondary"
     >
       <div class="col-12">
@@ -123,7 +159,10 @@
       </div>
     </div>
     <!-- mint url -->
-    <div class="row q-mt-md q-mb-none text-secondary" v-if="activeMintUrl">
+    <div
+      class="row q-mt-md q-mb-none text-secondary"
+      v-if="activeMintUrl && !poolMode && !kindMismatch"
+    >
       <div class="col-12 cursor-pointer">
         <span class="text-weight-light" @click="setTab(activeMintKind)">
           {{ $t(`BalanceView.mintUrl.kind.${activeMintKind}`) }}:
@@ -139,15 +178,20 @@
         </span>
       </div>
     </div>
-    <!-- mint balance -->
-    <div class="row q-mb-none text-secondary" v-if="mints.length > 1">
+    <!-- What every account holds in this unit, when that's more than the
+         selected one's -->
+    <div
+      class="row q-mb-none text-secondary"
+      v-if="showTotal"
+      data-testid="balance-total"
+    >
       <div class="col-12">
         <span class="q-my-none q-py-none text-weight-regular">
-          {{ $t("BalanceView.mintBalance.label") }}:
+          {{ $t("BalanceView.total.label") }}:
           <b>
             <AnimatedNumber
-              :value="getActiveBalance"
-              :format="(val) => formatBalance(val, displayUnit(activeUnit))"
+              :value="allAccountsBalance"
+              :format="(val) => formatBalance(val, displayUnit(activePage))"
               class="q-my-none q-py-none cursor-pointer"
             />
           </b>
@@ -171,11 +215,13 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import AnimatedNumber from "src/components/AnimatedNumber.vue";
 import { useEpochsStore } from "src/stores/epochs";
-import { useHashpoolStore } from "src/stores/hashpool";
+import { formatShareTotal, useHashpoolStore } from "src/stores/hashpool";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
-import { compareShareUnits, isShareUnit } from "src/js/hashpool";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { isShareUnit } from "src/js/hashpool";
+import { type PoolBalance, poolBalance } from "src/js/pool-balance";
 import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
-import { formatSats } from "src/js/money";
+import { formatMsatAmount, formatSats } from "src/js/money";
 import { sumProofAmounts } from "src/js/proofs";
 import { useProofsStore } from "src/stores/proofs";
 import {
@@ -198,15 +244,70 @@ export default defineComponent({
     ...mapState(useMintsStore, [
       "activeMintUrl",
       "activeProofs",
-      "activeBalance",
       "mints",
-      "totalUnitBalance",
       "activeUnit",
       "activeMint",
     ]),
     ...mapState(useTokensStore, ["historyTokens"]),
     ...mapState(useProofsStore, ["proofs"]),
-    ...mapState(useUiStore, ["globalMutexLock"]),
+    ...mapState(useUiStore, ["globalMutexLock", "tab"]),
+    /** Pools tab: the balance is the selected pool's, not a mint's. */
+    poolMode(): boolean {
+      return this.tab === "pools";
+    },
+    /** Mines or Mints tab with no account of that kind to show. */
+    kindMismatch(): boolean {
+      return (
+        !this.poolMode &&
+        (this.tab === "mines" || this.tab === "mints") &&
+        this.activeMintKind !== this.tab
+      );
+    },
+    /** What the Pools tab shows, for the selected (else top) card. */
+    poolBalance(): PoolBalance {
+      const store = usePoolAccountsStore();
+      const card = store.shownCard;
+      const id = card?.account?.id;
+      const stats = id ? store.byId[id]?.stats : undefined;
+      const mintUrl = card?.auto?.mintUrl;
+      const shares = mintUrl ? useHashpoolStore().pendingShares(mintUrl) : [];
+      return poolBalance(card, stats, shares);
+    },
+    poolAmount(): string {
+      const b = this.poolBalance;
+      if (b.kind === "pending-sats") return this.formatBalance(b.sats, "sat");
+      if (b.kind === "pending-ehash") {
+        if (this.hideBalance) return "****";
+        return formatShareTotal(b.shares, navigator.language);
+      }
+      if (b.kind === "sent") return this.formatBalance(b.tih, UNIT_TIH);
+      return "—";
+    },
+    poolLabel(): string {
+      const b = this.poolBalance;
+      if (b.kind === "none") return this.$t("BalanceView.pool.none");
+      if (b.kind === "sent") {
+        return this.$t("BalanceView.pool.sent", { pool: b.name });
+      }
+      if (b.kind === "unreadable") {
+        return this.$t("BalanceView.pool.unreadable", { pool: b.name });
+      }
+      const label = this.$t("BalanceView.pool.pending", { pool: b.name });
+      if (b.kind === "pending-ehash") {
+        const msat = useHashpoolStore().pendingMsat(b.mintUrl, b.shares);
+        if (msat > 0) {
+          const about = this.hideBalance
+            ? "****"
+            : formatMsatAmount(msat, this.money, navigator.language);
+          return `${label} · ≈ ${about}`;
+        }
+      }
+      return label;
+    },
+    poolTooltip(): string {
+      const kind = this.poolBalance.kind;
+      return kind === "none" ? "" : this.$t(`BalanceView.pool.tooltip.${kind}`);
+    },
     ...mapState(usePriceStore, [
       "bitcoinPrice",
       "bitcoinPrices",
@@ -293,7 +394,9 @@ export default defineComponent({
         ...mint.units,
         ...advertisedUnits.filter((u) => !retired(u)),
       ].filter(Boolean);
-      const uniqueUnits = [...new Set(units)];
+      // A Hashpool mine's ehash is pay still pending: it shows on the
+      // stratum's pool card (Pools tab), not as a balance here.
+      const uniqueUnits = [...new Set(units)].filter((u) => !isShareUnit(u));
       if (!uniqueUnits.length) {
         return [this.activeUnit || "sat"];
       }
@@ -303,11 +406,6 @@ export default defineComponent({
         const mb = isSatOrMsat(b);
         if (ma !== mb) return ma ? -1 : 1;
         if (ma) return a.toLowerCase() === "sat" ? -1 : 1;
-        // Hashpool mining shares follow, newest epoch first.
-        const sa = isShareUnit(a);
-        const sb = isShareUnit(b);
-        if (sa !== sb) return sa ? 1 : -1;
-        if (sa) return compareShareUnits(a, b);
         return a.localeCompare(b);
       });
     },
@@ -323,18 +421,24 @@ export default defineComponent({
     allMintKeysets: function () {
       return [].concat(...this.mints.map((m) => m.keysets));
     },
-    getTotalBalance: function () {
-      return this.totalUnitBalance;
-    },
-    getActiveBalance: function () {
-      if (this.satsMerged && isSatOrMsat(this.activeUnit)) {
-        const mint = this.activeMint();
+    /** Every account's balance on the page shown (sat and msat as one,
+     * in msat, when the selected account merges them). */
+    allAccountsBalance(): number {
+      const page = this.activePage;
+      if (this.satsMerged && isSatOrMsat(page)) {
         return (
-          toMsat(mint.unitBalance("sat"), "sat") +
-          toMsat(mint.unitBalance("msat"), "msat")
+          toMsat(this.unitTotal("sat"), "sat") +
+          toMsat(this.unitTotal("msat"), "msat")
         );
       }
-      return this.activeBalance;
+      return this.unitTotal(page);
+    },
+    /** Other accounts hold some of this unit too. */
+    showTotal(): boolean {
+      if (this.poolMode || this.kindMismatch) return false;
+      return (
+        this.allAccountsBalance > this.totalBalanceForUnit(this.activePage)
+      );
     },
     /** The active account's kind, so the label reads Mine, Pool or Mint. */
     activeMintKind: function (): AccountKind {
@@ -430,17 +534,19 @@ export default defineComponent({
     },
     unitLabel(unit: string) {
       if (isSatOrMsat(unit)) return "BTC";
-      if (isShareUnit(unit)) return this.shareDescription(unit);
       return unitName(unit);
     },
+    /** What the selected account holds in `unit` (its spendable vouchers;
+     * sat and msat as one, in msat, when it holds both). */
     totalBalanceForUnit(unit: string): number {
+      const mint = this.activeMint();
       if (this.satsMerged && isSatOrMsat(unit)) {
         return (
-          toMsat(this.unitTotal("sat"), "sat") +
-          toMsat(this.unitTotal("msat"), "msat")
+          toMsat(mint.unitBalance("sat"), "sat") +
+          toMsat(mint.unitBalance("msat"), "msat")
         );
       }
-      return this.unitTotal(unit);
+      return mint.unitBalance(unit);
     },
     /** What every account holds in `unit`. */
     unitTotal(unit: string): number {
@@ -460,20 +566,6 @@ export default defineComponent({
           )
         )
       );
-    },
-    activeBalanceForUnit(unit: string) {
-      return this.activeMint().unitBalance(unit);
-    },
-    /** "Day 13 · mining now" for a Hashpool share unit. */
-    shareDescription(unit: string) {
-      return useHashpoolStore().describe(
-        this.activeMintUrl,
-        unit,
-        navigator.language
-      );
-    },
-    isShareUnit(unit: string) {
-      return isShareUnit(unit);
     },
     isTihUnit(unit: string) {
       return unit.toLowerCase() === UNIT_TIH;
@@ -510,25 +602,12 @@ export default defineComponent({
     },
     showSecondaryBalance(unit: string) {
       if (this.isTihUnit(unit)) return this.msatPerPih > 0;
-      if (isShareUnit(unit)) return true;
       return (
         Boolean(this.bitcoinPriceForUnit(unit)) &&
         (this.isSatUnit(unit) || this.isFiatUnit(unit))
       );
     },
     formatSecondary(val: number, unit: string) {
-      // hashu.me: under Hashpool shares, the epoch and its state, plus
-      // roughly what they swap for once the pool's payout has landed.
-      if (isShareUnit(unit)) {
-        const about = this.shareDescription(unit);
-        if (!(val > 0)) return about;
-        if (this.hideBalance) return `${about} · ≈ ****`;
-        return `${about} · ≈ ${formatSats(
-          Math.round(val),
-          this.money,
-          navigator.language
-        )}`;
-      }
       // hashu.me: under TiH this is what the vouchers cost at the mint's
       // price, in the Monetary unit setting (sat, ₿, BTC, msat).
       if (this.isTihUnit(unit)) {
@@ -544,13 +623,6 @@ export default defineComponent({
     },
     secondaryBalanceValue(unit: string) {
       const balance = this.totalBalanceForUnit(unit);
-      if (isShareUnit(unit)) {
-        // sats, from the msat estimate
-        return (
-          useHashpoolStore().estimateMsat(this.activeMintUrl, unit, balance) /
-          1000
-        );
-      }
       if (this.isTihUnit(unit)) {
         return Math.round(tihToSats(balance, this.msatPerPih));
       }

@@ -17,6 +17,8 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useTokensStore } from "src/stores/tokens";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { mintAccountKind } from "src/js/account-kind";
 
 vi.mock("src/stores/wallet", () => ({
   useWalletStore: () => ({ checkPendingTokens: vi.fn() }),
@@ -94,10 +96,13 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mountAt(url: string, unit = "sat") {
+async function mountAt(url: string, unit = "sat", tab?: string) {
   const mints = useMintsStore();
   mints.mints = [mine, pool, cashu].map((m) => JSON.parse(JSON.stringify(m)));
   mints.activeMintUrl = url;
+  // The tab the account is on, unless the test picks one.
+  useUiStore().tab =
+    tab ?? mintAccountKind(mints.mints.find((m) => m.url === url) as any);
   mints.activeUnit = unit;
   wrapper = await mountApp(BalanceView, { props: { setTab } });
   await settle();
@@ -142,27 +147,14 @@ describe("BalanceView", () => {
     expect(useUiStore().hideBalance).toBe(false);
   });
 
-  it("lists sats then shares, newest epoch first, on a pool", async () => {
-    const pools = useHashpoolStore();
-    pools.describe = vi.fn(
-      (_u: string, unit: string) => `Epoch ${unit.slice(-1)}`
-    ) as any;
-    pools.estimateMsat = vi.fn(() => 6000) as any;
+  it("leaves Hashpool ehash out of a mint's balance pages", async () => {
     const w = await mountAt(POOL, "sat");
-    expect(w.vm.balanceUnits).toEqual(["sat", SHARE2, SHARE1]);
-    expect(w.vm.balancesOptions[1].label).toBe("Epoch 2");
+    expect(w.vm.balanceUnits).toEqual(["sat"]);
     expect(w.vm.unitLabel("sat")).toBe("BTC");
-    expect(w.vm.isShareUnit(SHARE1)).toBe(true);
-    expect(w.vm.showSecondaryBalance(SHARE1)).toBe(true);
-    expect(w.vm.secondaryBalanceValue(SHARE1)).toBe(6);
-    expect(w.vm.formatSecondary(0, SHARE1)).toBe("Epoch 1");
-    expect(w.vm.formatSecondary(6, SHARE1)).toMatch(/^Epoch 1 · ≈ /);
-    useUiStore().hideBalance = true;
-    expect(w.vm.formatSecondary(6, SHARE1)).toBe("Epoch 1 · ≈ ****");
-    useUiStore().hideBalance = false;
-    w.vm.setActiveUnit(SHARE1);
-    expect(useMintsStore().activeUnit).toBe(SHARE1);
-    expect(w.vm.toggleUnit()).toBeTruthy();
+    expect(w.vm.totalBalanceForUnit("sat")).toBe(100);
+    // the cashu mint's sats too
+    expect(w.vm.allAccountsBalance).toBe(1100);
+    expect(w.find('[data-testid="balance-total"]').exists()).toBe(true);
   });
 
   it("converts sat and fiat balances with the bitcoin price", async () => {
@@ -180,14 +172,18 @@ describe("BalanceView", () => {
     expect(w.vm.secondaryUnit("sat")).toBe(w.vm.bitcoinPriceCurrency);
     expect(w.vm.secondaryUnit("usd")).toBe("sat");
     expect(w.vm.showSecondaryBalance("sat")).toBe(true);
-    expect(w.vm.secondaryBalanceValue("sat")).toBeCloseTo(1.1);
+    // this mint's 1,000 sats only (the pool's 100 are on its own page)
+    expect(w.vm.secondaryBalanceValue("sat")).toBeCloseTo(1);
     expect(w.vm.secondaryBalanceValue("usd")).toBe(2500);
     expect(w.vm.formatSecondary(2500, "usd")).toBeTruthy();
-    expect(w.vm.activeBalanceForUnit("usd")).toBe(250);
     expect(w.vm.balanceFontStyle("sat")).toEqual({});
     expect(w.vm.getBalance).toBeGreaterThanOrEqual(0);
-    expect(w.vm.getTotalBalance).toBeDefined();
-    expect(w.vm.getActiveBalance).toBeDefined();
+    // the pool holds sats too: the line under says all accounts' total
+    expect(w.vm.showTotal).toBe(true);
+    w.vm.setActiveUnit("usd");
+    await settle();
+    // only this mint holds usd
+    expect(w.vm.showTotal).toBe(false);
     expect(w.vm.allMintKeysets.length).toBe(8);
 
     price.bitcoinPrice = 0;
@@ -205,6 +201,7 @@ describe("BalanceView", () => {
     // tih isn't held here, so the first unit is picked.
     expect(useMintsStore().activeUnit).toBe("sat");
     expect(w.vm.pendingBalance).toBe(5);
+    useUiStore().tab = "mines";
     useMintsStore().activeMintUrl = MINE;
     await settle();
     expect(usePriceStore().fetchHashuPrice).toHaveBeenLastCalledWith(MINE);
@@ -242,6 +239,7 @@ describe("BalanceView sat and msat", () => {
     mints.mints = [JSON.parse(JSON.stringify(hashpool))];
     mints.activeMintUrl = HP;
     mints.activeUnit = unit;
+    useUiStore().tab = "mints";
     useHashpoolStore().describe = vi.fn(() => "Epoch 7") as any;
     useHashpoolStore().estimateMsat = vi.fn(() => 0) as any;
     useProofsStore().proofs = proofs as any;
@@ -254,21 +252,20 @@ describe("BalanceView sat and msat", () => {
     usePriceStore().bitcoinPrice = 100_000;
     const w = await mountHashpool([{ id: "hm", amount: 10_740, secret: "a" }]);
     expect(w.vm.satsMerged).toBe(true);
-    // One sats page, then shares; Send spends msat, which holds the sats.
-    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    // One sats page (ehash is on the pool card); Send spends msat.
+    expect(w.vm.balanceUnits).toEqual(["sat"]);
     expect(w.vm.activePage).toBe("sat");
     expect(useMintsStore().activeUnit).toBe("msat");
     expect(w.vm.displayUnit("msat")).toBe("msat");
     expect(w.vm.unitLabel("msat")).toBe("BTC");
     expect(w.vm.totalBalanceForUnit("msat")).toBe(10_740);
-    expect(w.vm.getActiveBalance).toBe(10_740);
     expect(w.vm.formatBalance(10_740, w.vm.displayUnit("msat"), true)).toBe(
       "10.74 sat"
     );
     // msat gets its fiat value like sat: 10.74 sat at $100k.
     expect(w.vm.showSecondaryBalance("msat")).toBe(true);
     expect(w.vm.secondaryBalanceValue("msat")).toBeCloseTo(0.010_74);
-    expect(w.findAll(".balance-unit-dot").length).toBe(2);
+    expect(w.findAll(".balance-unit-dot").length).toBe(1);
 
     // Sats arrive and now hold more: the page moves to sat, total in msat.
     useProofsStore().proofs = [
@@ -276,22 +273,18 @@ describe("BalanceView sat and msat", () => {
       { id: "hs", amount: 20, secret: "b" },
     ] as any;
     await settle();
-    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    expect(w.vm.balanceUnits).toEqual(["sat"]);
     expect(useMintsStore().activeUnit).toBe("sat");
     expect(w.vm.totalBalanceForUnit("sat")).toBe(30_740);
-    // Going to the shares page and back picks the unit holding more.
-    w.vm.setActiveUnit(SHARE);
-    expect(useMintsStore().activeUnit).toBe(SHARE);
-    expect(w.vm.activePage).toBe(SHARE);
+    expect(w.vm.allAccountsBalance).toBe(30_740);
     w.vm.setActiveUnit("sat");
     expect(useMintsStore().activeUnit).toBe("sat");
-    expect(w.vm.getActiveBalance).toBe(30_740);
     expect(w.vm.secondaryBalanceValue("sat")).toBeCloseTo(0.030_74);
   });
 
   it("opens on sat when the pool holds nothing", async () => {
     const w = await mountHashpool([], "msat");
-    expect(w.vm.balanceUnits).toEqual(["sat", SHARE]);
+    expect(w.vm.balanceUnits).toEqual(["sat"]);
     expect(useMintsStore().activeUnit).toBe("sat");
     expect(w.vm.totalBalanceForUnit("sat")).toBe(0);
   });
@@ -300,6 +293,137 @@ describe("BalanceView sat and msat", () => {
     const w = await mountAt(CASHU, "sat");
     expect(w.vm.satsMerged).toBe(false);
     expect(w.vm.displayUnit("sat")).toBe("sat");
-    expect(w.vm.totalBalanceForUnit("sat")).toBe(1100);
+    expect(w.vm.totalBalanceForUnit("sat")).toBe(1000);
+  });
+});
+
+describe("BalanceView on the Pools and empty tabs", () => {
+  const ADDR = "bc1qvqkf8v4z6r5vxm4wqf4h0cs5ysqe4vjg6dnjrf";
+  const amount = (w: any) =>
+    w.find('[data-testid="pool-balance-amount"]').text();
+  const label = (w: any) => w.find('[data-testid="pool-balance-label"]').text();
+
+  it("says when a tab has no account", async () => {
+    const mints = useMintsStore();
+    mints.mints = [JSON.parse(JSON.stringify(mine))];
+    mints.activeMintUrl = MINE;
+    mints.activeUnit = "tih";
+    useUiStore().tab = "mints";
+    wrapper = await mountApp(BalanceView, { props: { setTab } });
+    await settle();
+    expect(wrapper.vm.kindMismatch).toBe(true);
+    expect(wrapper.find('[data-testid="kind-balance-empty"]').text()).toContain(
+      "No mints yet"
+    );
+    expect(wrapper.find('[data-testid="wallet-balance"]').exists()).toBe(false);
+    expect(wrapper.vm.showTotal).toBe(false);
+  });
+
+  it("shows no pool when there are no pool cards", async () => {
+    const mints = useMintsStore();
+    mints.mints = [JSON.parse(JSON.stringify(mine))];
+    mints.activeMintUrl = MINE;
+    useUiStore().tab = "pools";
+    const w = (wrapper = await mountApp(BalanceView, { props: { setTab } }));
+    await settle();
+    expect(w.vm.poolBalance.kind).toBe("none");
+    expect(amount(w)).toBe("—");
+    expect(label(w)).toBe("No pool cards yet");
+    expect(w.vm.poolTooltip).toBe("");
+    expect(w.vm.showTotal).toBe(false);
+  });
+
+  it("shows what the selected pool owes, else what was sent", async () => {
+    const store = usePoolAccountsStore();
+    const ocean = store.add({ provider: "ocean", address: ADDR }) as any;
+    const braiins = store.add({
+      provider: "braiins",
+      token: "token-1234",
+    }) as any;
+    store.byId = {
+      [ocean.id]: { stats: { hashrate: 0, workers: [], balanceSats: 1234 } },
+    } as any;
+    store.selectedCard = `account:${ocean.id}`;
+    useUiStore().hideBalance = false;
+    const w = await mountAt(MINE, "tih", "pools");
+    expect(w.vm.poolBalance.kind).toBe("pending-sats");
+    expect(amount(w)).toContain("1,234");
+    expect(label(w)).toBe("Pending at OCEAN");
+    expect(w.vm.poolTooltip).toContain("credited");
+    // Braiins can't be read from a browser
+    store.selectedCard = `account:${braiins.id}`;
+    await settle();
+    expect(amount(w)).toBe("—");
+    expect(label(w)).toContain("Pending at Braiins Pool");
+    // OCEAN with nothing owed and nothing sent: its own 0
+    store.byId = {
+      [ocean.id]: { stats: { hashrate: 0, workers: [], balanceSats: 0 } },
+    } as any;
+    store.selectedCard = `account:${ocean.id}`;
+    await settle();
+    expect(w.vm.poolBalance).toEqual({
+      kind: "pending-sats",
+      name: "OCEAN",
+      sats: 0,
+    });
+  });
+
+  it("shows a Hashpool card's unconverted ehash as pending", async () => {
+    const hp = {
+      url: "https://mint.hashpool.example",
+      keys: [],
+      keysets: [
+        { id: "hx", unit: `hash_${KEY}_9`, active: true },
+        { id: "hy", unit: "msat", active: true },
+      ],
+      info: { nuts: { 4: { methods: [{ method: "ehash", unit: "x" }] } } },
+    };
+    const mints = useMintsStore();
+    mints.mints = [JSON.parse(JSON.stringify(mine)), hp];
+    mints.activeMintUrl = MINE;
+    mints.activeUnit = "tih";
+    useUiStore().tab = "pools";
+    useUiStore().hideBalance = false;
+    useProofsStore().proofs = [{ id: "hx", amount: 7, secret: "e" }] as any;
+    const store = usePoolAccountsStore();
+    const card = {
+      key: "auto:host:stratum.hashpool.example",
+      auto: { name: "Hashpool", mintUrl: hp.url, provider: null },
+      workers: [],
+    };
+    vi.spyOn(store, "shownCard", "get").mockReturnValue(card as any);
+    useHashpoolStore().estimateMsat = vi.fn(() => 5000) as any;
+    wrapper = await mountApp(BalanceView, { props: { setTab } });
+    await settle();
+    expect(wrapper.vm.poolBalance.kind).toBe("pending-ehash");
+    expect(amount(wrapper)).toContain("7 ehash");
+    expect(label(wrapper)).toMatch(/^Pending at Hashpool · ≈ /);
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(amount(wrapper)).toBe("****");
+    expect(label(wrapper)).toBe("Pending at Hashpool · ≈ ****");
+  });
+
+  it("labels sent hashes as sent, not as a balance", async () => {
+    const store = usePoolAccountsStore();
+    const card = {
+      key: "auto:host:pool.example",
+      auto: { name: "pool.example", provider: null },
+      workers: [{ tih: 2048 }],
+    };
+    vi.spyOn(store, "shownCard", "get").mockReturnValue(card as any);
+    useUiStore().hideBalance = false;
+    const w = await mountAt(MINE, "tih", "pools");
+    expect(w.vm.poolBalance).toEqual({
+      kind: "sent",
+      name: "pool.example",
+      tih: 2048,
+    });
+    expect(amount(w)).toMatch(/2,048|2 PiH/);
+    expect(label(w)).toBe("Sent to pool.example");
+    expect(w.find('[data-testid="pool-balance-amount"]').classes()).toContain(
+      "text-grey-6"
+    );
+    expect(w.vm.poolTooltip).toContain("not a balance");
   });
 });

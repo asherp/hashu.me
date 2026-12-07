@@ -185,11 +185,11 @@ describe("Mines, Pools and Mints tabs", () => {
     }
   });
 
-  it("shows each card's balances, shares as one total", async () => {
+  it("shows each card's balances, leaving Hashpool ehash to its pool card", async () => {
     const w = await mountTab();
     const chips = (m: any) => w.vm.balanceChips(m).map((c: any) => c.key);
     expect(chips(mine)).toEqual(["tih"]);
-    expect(chips(pool)).toEqual(["msat", "shares"]);
+    expect(chips(pool)).toEqual(["msat"]);
     expect(chips(cashu)).toEqual(["usd"]);
   });
 
@@ -205,7 +205,7 @@ describe("Mines, Pools and Mints tabs", () => {
     ] as any;
     await settle();
     const chips = w.vm.balanceChips(both);
-    expect(chips.map((c: any) => c.key)).toEqual(["msat", "shares"]);
+    expect(chips.map((c: any) => c.key)).toEqual(["msat"]);
     // 5,000 msat + 3 sat
     expect(chips[0].text).toBe(w.vm.formatBalance(8000, "msat"));
     expect(chips[0].text).toBe("8 sat");
@@ -294,7 +294,8 @@ describe("Mines, Pools and Mints tabs", () => {
       },
     };
     expect(w.vm.hasEpochs(mine)).toBe(true);
-    expect(w.vm.hasEpochs(pool)).toBe(true);
+    // A Hashpool mine's days are on its stratum's pool card now.
+    expect(w.vm.hasEpochs(pool)).toBe(false);
     expect(w.vm.hasEpochs(cashu)).toBe(false);
     await w.vm.onCardClick(mine);
     expect(w.vm.expandedMintUrl).toBe(MINE);
