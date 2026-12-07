@@ -131,6 +131,7 @@
           {{ $t("RedemptionsMenu.settings") }}
         </q-item-section>
       </q-item>
+      <AppVersionItem compact class="q-px-md" />
     </q-list>
   </div>
 </template>
@@ -139,6 +140,7 @@
 import { defineComponent } from "vue";
 import { mapState, mapWritableState } from "pinia";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
+import AppVersionItem from "components/AppVersionItem.vue";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
@@ -158,7 +160,7 @@ import {
  */
 export default defineComponent({
   name: "RedemptionsMenu",
-  components: { PickaxeIcon },
+  components: { PickaxeIcon, AppVersionItem },
   mixins: [windowMixin],
   computed: {
     ...mapState(useWalletStore, ["invoiceHistory"]),

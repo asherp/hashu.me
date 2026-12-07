@@ -237,7 +237,7 @@ export default {
       },
       about: {
         title: "About",
-        caption: "Terms and links",
+        caption: "Version, terms and links",
       },
     },
     hashpool: {
@@ -2076,6 +2076,15 @@ export default {
     sheet_title: "Select Mine",
     badge_mint_error_text: "Error",
     badge_option_mint_error_text: "@:ChooseMint.badge_mint_error_text",
+  },
+  AppVersion: {
+    title: "Version",
+    dev: "development build",
+    built: "Built { time }",
+    built_unknown: "Build time not recorded",
+    reload: "Reload",
+    badge: "Update ready",
+    ready: "New version ready.",
   },
   RedemptionsMenu: {
     title: "Sent to pools",

@@ -115,6 +115,8 @@ module.exports = configure(function (/* ctx */) {
       extendViteConf(viteConf) {
         viteConf.define = viteConf.define || {};
         viteConf.define.GIT_COMMIT = JSON.stringify(resolveGitCommit());
+        // Shown in Settings > About and the menu as when this build was made.
+        viteConf.define.BUILD_TIME = JSON.stringify(new Date().toISOString());
         if (OPERATOR) viteConf.publicDir = operatorPublicDir();
         // cashu-ts v4 ships ESM with BigInt — Vite's dep optimizer can mangle it
         viteConf.optimizeDeps = viteConf.optimizeDeps || {};
