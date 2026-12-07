@@ -779,7 +779,12 @@ export default {
     pixels:
       "{amount} held in this epoch ({tih} TiH; pixels are its bits, highest first)",
     perpetual: "Perpetual",
-    ready: "New version ready.",
+    status: {
+      current: "Current epoch, ends {date}",
+      future: "Spendable from about {date}",
+      expired: "Expired. Convert to the current epoch",
+      perpetual: "Not dated to an epoch",
+    },
     convert: {
       action: "Convert",
       done: "Converted {amount} to epoch {epoch}",
