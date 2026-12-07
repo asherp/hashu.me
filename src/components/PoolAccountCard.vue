@@ -1,16 +1,17 @@
 <template>
   <!-- hashu.me: a pool card. Compact: the pool, the account, what this
        wallet sent there and the pool's hashrate, and the workers this
-       wallet redeemed to. Tapping the card makes it the pool redemptions
-       go to. The vertical dots open the pool's detailed view
+       wallet redeemed to. Tapping the card selects it; dragging it to the
+       top makes it the primary pool. The vertical dots open the pool's detailed view
        (PoolDetailsPage), like a mine's. -->
   <div
     class="pool-account-card q-mb-md cursor-pointer"
-    :class="{ 'is-default': isDefault }"
+    :class="{ 'is-selected': selected }"
     data-testid="pool-account-card"
     :data-provider="account.provider"
     :data-default="isDefault ? 'true' : 'false'"
-    @click="pickCard"
+    :data-selected="selected ? 'true' : 'false'"
+    @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
       <!-- Drag to reorder: the top card is where redemptions go, the
@@ -132,7 +133,26 @@
         <q-tooltip>{{ $t("PoolAccounts.rate_tooltip") }}</q-tooltip>
       </div>
     </div>
-    <PoolCardWorkers :rows="sentRows" :owner="owner" @pick="pickWorker" />
+    <!-- A tap selects the card and opens its workers (like a mine
+         card); it doesn't change the primary pool, only dragging does -->
+    <PoolCardWorkers
+      v-if="selected"
+      :rows="sentRows"
+      :owner="owner"
+      :pickable="isDefault || backup > 0"
+      @pick="$emit('pick-worker', $event)"
+    />
+    <div
+      v-if="sentRows.length"
+      class="row justify-center pool-card-expand"
+      data-testid="pool-account-expand"
+    >
+      <q-icon
+        :name="selected ? 'expand_less' : 'expand_more'"
+        size="sm"
+        color="grey-6"
+      />
+    </div>
     <PoolCardRedemptions :account-id="account.id" />
   </div>
 </template>
@@ -160,7 +180,6 @@ import {
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
 import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
-import { pickDefaultPool } from "src/js/pool-default";
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatHashprice, formatTih } from "src/js/hashu";
 import { usePriceStore } from "src/stores/price";
@@ -171,6 +190,7 @@ import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
+  emits: ["select", "pick-worker"],
   components: {
     BitcoinIcon,
     GaugeIcon,
@@ -183,6 +203,8 @@ export default defineComponent({
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** Backup number when this card is one of the backups, else 0. */
     backup: { type: Number, default: 0 },
+    /** The card the user tapped last: open, with an orange border. */
+    selected: { type: Boolean, default: false },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
     sent: { type: Array as PropType<PoolSent[]>, default: () => [] },
   },
@@ -252,28 +274,6 @@ export default defineComponent({
     },
   },
   methods: {
-    /** Tap on the card: the worker most hashes went to, else one built
-     * from the card's account. A worker already the default stays. */
-    pickCard() {
-      if (this.isDefault) return;
-      const top = this.sentRows[0];
-      const c = top
-        ? poolChoiceFor(top.poolUrl, top.workerName)
-        : accountPoolChoice(this.account, this.stats?.username);
-      pickDefaultPool(
-        c,
-        this.$t.bind(this),
-        this.$router,
-        this.account.provider
-      );
-    },
-    pickWorker(w: PoolSent) {
-      pickDefaultPool(
-        poolChoiceFor(w.poolUrl, w.workerName),
-        this.$t.bind(this),
-        this.$router
-      );
-    },
     openDetails() {
       this.$router.push({
         path: "/pooldetails",
@@ -304,8 +304,12 @@ export default defineComponent({
 .redeem-badge {
   outline: 1px solid var(--q-primary);
 }
-.pool-account-card.is-default {
+.pool-account-card.is-selected {
   border-color: var(--q-primary);
+}
+.pool-card-expand {
+  margin-top: -12px;
+  padding-bottom: 2px;
 }
 /* the handle drags on touch screens instead of scrolling the page */
 .pool-drag-handle {

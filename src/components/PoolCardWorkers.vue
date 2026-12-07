@@ -3,7 +3,8 @@
        redemption records: each worker name it redeemed to and the TiH
        sent there. Grouped by the account the pool pays; the account line
        is left out when it is the card's own account (shown above).
-       Tapping a worker makes it the default for redemptions. -->
+       On the primary card or a backup, tapping a worker makes that slot
+       use it; the check marks the worker each slot uses. -->
   <div
     v-if="groups.length"
     class="q-pb-sm q-px-md"
@@ -21,16 +22,16 @@
       <div
         v-for="w in g.workers"
         :key="w.workerName"
-        class="worker-row row items-center no-wrap q-px-sm cursor-pointer"
-        :class="{ 'is-default': isDefault(w) }"
-        role="button"
+        class="worker-row row items-center no-wrap q-px-sm"
+        :class="{ 'is-default': isDefault(w), 'cursor-pointer': pickable }"
+        :role="pickable ? 'button' : undefined"
         :aria-pressed="isDefault(w)"
         :aria-label="
           $t('PoolAccounts.default.pick_worker', { worker: w.workerName })
         "
         data-testid="pool-card-worker"
         :data-worker="w.workerName"
-        @click.stop="$emit('pick', w)"
+        @click.stop="pickable && $emit('pick', w)"
       >
         <q-icon
           :name="isDefault(w) ? 'check_circle' : 'radio_button_unchecked'"
@@ -71,10 +72,10 @@ import {
   type CardWorker,
   type PoolSent,
   cardAccounts,
-  isDefaultPool,
   shortAddress,
 } from "src/js/pool-accounts";
 import { formatTih } from "src/js/hashu";
+import { isSlotWorker } from "src/js/pool-order";
 import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
@@ -84,6 +85,8 @@ export default defineComponent({
     rows: { type: Array as PropType<PoolSent[]>, default: () => [] },
     /** The card's own account, already shown on the card. */
     owner: { type: String, default: "" },
+    /** The card is the primary pool or a backup: rows pick its worker. */
+    pickable: { type: Boolean, default: false },
   },
   emits: ["pick"],
   computed: {
@@ -92,22 +95,17 @@ export default defineComponent({
       "hashuPoolId",
       "hashuPoolUrl",
       "hashuWorkerName",
+      "hashuWorkerPassword",
+      "hashuFallbackPools",
     ]),
     groups(): CardAccount[] {
       return cardAccounts(this.rows);
     },
   },
   methods: {
+    /** The primary pool or a backup uses this worker. */
     isDefault(w: CardWorker): boolean {
-      return isDefaultPool(
-        {
-          hashuPoolId: this.hashuPoolId,
-          hashuPoolUrl: this.hashuPoolUrl,
-          hashuWorkerName: this.hashuWorkerName,
-        },
-        w.poolUrl,
-        w.workerName
-      );
+      return isSlotWorker(w, this as any);
     },
     short(a: string): string {
       return shortAddress(a);

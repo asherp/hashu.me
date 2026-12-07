@@ -808,7 +808,7 @@ describe("default pool from pool cards", () => {
     s.hashuFallbackPools = [];
   });
 
-  it("lists a card's workers with TiH sent; tapping the card makes it the default", async () => {
+  it("a tap selects a card and opens its workers; it doesn't change the primary pool", async () => {
     wallet.invoiceHistory = [
       redemption("q1", {
         poolTih: [
@@ -819,9 +819,28 @@ describe("default pool from pool cards", () => {
     ];
     addOcean();
     const w = await mountCards();
-    const card = w.find('[data-testid="pool-account-card"]');
-    expect(card.attributes("data-default")).toBe("false");
-    const rows = card.findAll('[data-testid="pool-card-worker"]');
+    const card = () => w.find('[data-testid="pool-account-card"]');
+    expect(card().attributes("data-selected")).toBe("false");
+    // closed: no workers yet, only the open chevron
+    expect(card().find('[data-testid="pool-card-workers"]').exists()).toBe(
+      false
+    );
+    expect(card().find('[data-testid="pool-account-expand"]').exists()).toBe(
+      true
+    );
+    // the dots open details without selecting
+    await card().find('[data-testid="pool-account-menu"]').trigger("click");
+    expect(card().attributes("data-selected")).toBe("false");
+    await card().trigger("click");
+    await settle(2);
+    const s = useSettingsStore();
+    expect(card().attributes("data-selected")).toBe("true");
+    expect(card().classes()).toContain("is-selected");
+    // selecting is not choosing: where redemptions go stays as it was
+    expect(s.hashuPoolId).toBe(OTHER_POOL_ID);
+    expect(s.hashuWorkerName).toBe("");
+    expect(card().attributes("data-default")).toBe("false");
+    const rows = card().findAll('[data-testid="pool-card-worker"]');
     expect(
       rows.map((r) => r.find('[data-testid="pool-card-worker-label"]').text())
     ).toEqual(["hashu", "rig2"]);
@@ -829,50 +848,23 @@ describe("default pool from pool cards", () => {
       rows[0].find('[data-testid="pool-card-worker-tih"]').text()
     ).toContain("2,000");
     // the card's own address isn't repeated as a heading
-    expect(card.find('[data-testid="pool-card-account"]').exists()).toBe(false);
-    // the dots open details without changing the default
-    await card.find('[data-testid="pool-account-menu"]').trigger("click");
-    expect(useSettingsStore().hashuWorkerName).toBe("");
-    await card.trigger("click");
-    await settle(2);
-    const s = useSettingsStore();
-    expect(s.hashuPoolId).toBe("ocean");
-    expect(s.hashuWorkerName).toBe(`${ADDR}.hashu`);
-    const after = w.find('[data-testid="pool-account-card"]');
-    expect(after.attributes("data-default")).toBe("true");
-    expect(after.find('[data-testid="pool-account-default"]').text()).toContain(
-      "Primary"
+    expect(card().find('[data-testid="pool-card-account"]').exists()).toBe(
+      false
     );
-    expect(
-      after
-        .findAll('[data-testid="pool-card-worker"]')[0]
-        .attributes("aria-pressed")
-    ).toBe("true");
-    // a worker row picks that worker
-    await after.findAll('[data-testid="pool-card-worker"]')[1].trigger("click");
+    // not the primary or a backup: worker rows pick nothing
+    expect(rows[0].attributes("role")).toBeUndefined();
+    await rows[1].trigger("click");
+    expect(s.hashuWorkerName).toBe("");
+    // a second tap closes it
+    await card().trigger("click");
     await settle(2);
-    expect(s.hashuWorkerName).toBe(`${ADDR}.rig2`);
-    // tapping the card again keeps the chosen worker
-    await w.find('[data-testid="pool-account-card"]').trigger("click");
-    expect(s.hashuWorkerName).toBe(`${ADDR}.rig2`);
+    expect(card().attributes("data-selected")).toBe("false");
+    expect(card().find('[data-testid="pool-card-workers"]').exists()).toBe(
+      false
+    );
   });
 
-  it("builds the worker from a card nothing was sent to yet", async () => {
-    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
-    const w = await mountCards();
-    const card = w.find('[data-testid="pool-account-card"]');
-    expect(card.find('[data-testid="pool-card-workers"]').exists()).toBe(false);
-    await card.trigger("click");
-    await settle(2);
-    const s = useSettingsStore();
-    expect(s.hashuPoolId).toBe("rigly-block-party");
-    expect(s.hashuWorkerName).toBe(`${RIGLY_PRE}.${ADDR}`);
-    expect(
-      w.find('[data-testid="pool-account-card"]').attributes("data-default")
-    ).toBe("true");
-  });
-
-  it("opens Settings > Pool for a Braiins card that doesn't know its username", async () => {
+  it("selects one card at a time, and a Braiins card without its username too", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -880,71 +872,94 @@ describe("default pool from pool cards", () => {
       })
     );
     usePoolAccountsStore().add({ provider: "braiins", token: "tok-123456" });
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
     const w = await mountCards();
-    await w.find('[data-testid="pool-account-card"]').trigger("click");
-    expect(useSettingsStore().hashuPoolId).toBe("braiins");
-    expect(useSettingsStore().hashuWorkerName).toBe("");
-    expect(push).toHaveBeenCalledWith("/settings/pool");
+    const cards = () => w.findAll('[data-testid="pool-account-card"]');
+    await cards()[0].trigger("click");
+    await settle(2);
+    await cards()[1].trigger("click");
+    await settle(2);
+    expect(cards().map((c) => c.attributes("data-selected"))).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(useSettingsStore().hashuPoolId).toBe(OTHER_POOL_ID);
+    expect(push).not.toHaveBeenCalled();
   });
 
-  it("groups an auto card's workers by account; Rigly's account is after the dot", async () => {
+  it("worker rows on the primary and backup cards pick that slot's worker", async () => {
     wallet.invoiceHistory = [
       sentTo("q1", VIA, "alice.rig1", 3000),
       sentTo("q2", VIA, "alice.rig2", 1000),
       sentTo("q3", VIA, "bob.rig1", 2000),
       sentTo("q4", CK, `${RIGLY_PRE}.${ADDR}`, 1200),
     ];
-    useSettingsStore().hashuFallbackPools = [
+    const s = useSettingsStore();
+    s.hashuPoolId = "rigly-block-party";
+    s.hashuWorkerName = `${RIGLY_PRE}.${ADDR}`;
+    s.hashuWorkerPassword = "pw";
+    s.hashuFallbackPools = [
       {
         poolId: "viabtc",
         poolUrl: "",
         workerName: "bob.rig1",
-        workerPassword: "",
+        workerPassword: "vp",
       },
     ];
     const w = await mountCards();
-    const cards = w.findAll('[data-testid="auto-pool-card"]');
-    const via = cards.find(
-      (c) => c.attributes("data-key") === "host:btc.viabtc.io"
-    )!;
+    const card = (key: string) => w.find(`[data-key="${key}"]`);
+    const via = () => card("host:btc.viabtc.io");
+    expect(via().find('[data-testid="auto-pool-backup"]').text()).toContain(
+      "Backup 1"
+    );
+    await via().trigger("click");
+    await settle(2);
     expect(
-      via.findAll('[data-testid="pool-card-account"]').map((a) => a.text())
+      via()
+        .findAll('[data-testid="pool-card-account"]')
+        .map((a) => a.text())
     ).toEqual([
       expect.stringMatching(/^alice\s*4,000/),
       expect.stringMatching(/^bob\s*2,000/),
     ]);
+    // bob.rig1 is the backup's worker: checked
+    const rows = () => via().findAll('[data-testid="pool-card-worker"]');
+    expect(rows()[2].attributes("aria-pressed")).toBe("true");
+    expect(rows()[0].attributes("aria-pressed")).toBe("false");
     // the dots and stats icon don't pick a pool
-    await via.find('[data-testid="auto-pool-menu"]').trigger("click");
-    expect(useSettingsStore().hashuWorkerName).toBe("");
-    await via.findAll('[data-testid="pool-card-worker"]')[2].trigger("click");
+    await via().find('[data-testid="auto-pool-menu"]').trigger("click");
+    await rows()[0].trigger("click");
     await settle(2);
-    const s = useSettingsStore();
-    expect(s.hashuPoolId).toBe("viabtc");
-    expect(s.hashuWorkerName).toBe("bob.rig1");
-    // the new main pool is no longer a backup
-    expect(s.hashuFallbackPools).toEqual([]);
-    const viaAfter = w.find('[data-key="host:btc.viabtc.io"]');
-    expect(viaAfter.attributes("data-default")).toBe("true");
-    expect(viaAfter.find('[data-testid="auto-pool-default"]').exists()).toBe(
-      true
-    );
-    // tapping the card again keeps bob.rig1
-    await viaAfter.trigger("click");
-    expect(s.hashuWorkerName).toBe("bob.rig1");
+    // the backup stays backup 1, now with alice.rig1, password kept
+    expect(s.hashuFallbackPools).toEqual([
+      {
+        poolId: "viabtc",
+        poolUrl: "",
+        workerName: "alice.rig1",
+        workerPassword: "vp",
+      },
+    ]);
+    expect(s.hashuWorkerName).toBe(`${RIGLY_PRE}.${ADDR}`);
+    expect(rows()[0].attributes("aria-pressed")).toBe("true");
 
-    const rigly = w.find(`[data-key="rigly:${ADDR}"]`);
-    const row = rigly.find('[data-testid="pool-card-worker"]');
+    const rigly = card(`rigly:${ADDR}`);
+    await rigly.trigger("click");
+    await settle(2);
+    const row = card(`rigly:${ADDR}`).find('[data-testid="pool-card-worker"]');
     // no label: the payout address stands for the worker
     expect(row.find('[data-testid="pool-card-worker-label"]').text()).toBe(
       `${ADDR.slice(0, 8)}…${ADDR.slice(-6)}`
     );
-    expect(rigly.find('[data-testid="pool-card-account"]').exists()).toBe(
-      false
-    );
-    await rigly.trigger("click");
+    expect(
+      card(`rigly:${ADDR}`).find('[data-testid="pool-card-account"]').exists()
+    ).toBe(false);
+    expect(row.attributes("aria-pressed")).toBe("true");
+    await row.trigger("click");
     await settle(2);
+    // the primary keeps its place and password
     expect(s.hashuPoolId).toBe("rigly-block-party");
-    expect(s.hashuWorkerName).toBe(`${RIGLY_PRE}.${ADDR}`);
+    expect(s.hashuWorkerPassword).toBe("pw");
+    expect(s.hashuFallbackPools).toHaveLength(1);
   });
 
   it("marks a worker still being delivered", async () => {
@@ -956,6 +971,8 @@ describe("default pool from pool cards", () => {
       },
     ];
     const w = await mountCards();
+    await w.find('[data-testid="auto-pool-card"]').trigger("click");
+    await settle(2);
     expect(w.find('[data-testid="pool-card-worker-active"]').exists()).toBe(
       true
     );
@@ -1007,19 +1024,22 @@ describe("default pool from pool cards", () => {
     // the drag handle doesn't pick the card
     await w.find('[data-testid="auto-pool-drag"]').trigger("click");
     expect(useSettingsStore().hashuWorkerName).toBe("");
-    // tapping moves a card to the top; the one it replaces is backup 1
-    const tap = async (key: string) => {
-      await w
-        .find(`[data-card-key="${key}"] [data-testid="auto-pool-card"]`)
-        .trigger("click");
-      await settle(2);
-    };
-    await tap("auto:host:solo.ckpool.org");
-    await tap("auto:host:stratum.hashpool.dev");
+    // a tap only selects; dragging hashpool to the top makes it the
+    // primary and the cards under it backups, in order
+    await w
+      .find(
+        '[data-card-key="auto:host:btc.viabtc.io"] [data-testid="auto-pool-card"]'
+      )
+      .trigger("click");
+    await settle(2);
+    expect(useSettingsStore().hashuWorkerName).toBe("");
+    (w.vm as any).moveTo(2, 0);
+    await settle(2);
     const s = useSettingsStore();
     expect(s.hashuWorkerName).toBe("02ab.hashu");
     expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
       `${ADDR}.solo`,
+      "me.via",
     ]);
     expect(keys()).toEqual([
       "auto:host:stratum.hashpool.dev",
@@ -1029,7 +1049,9 @@ describe("default pool from pool cards", () => {
     expect(badge("auto:host:solo.ckpool.org", "backup").text()).toContain(
       "Backup 1"
     );
-    expect(badge("auto:host:btc.viabtc.io", "backup").exists()).toBe(false);
+    expect(badge("auto:host:btc.viabtc.io", "backup").text()).toContain(
+      "Backup 2"
+    );
     // dragging the last card to the top: everything moves down one
     (w.vm as any).moveTo(2, 0);
     await settle(2);
