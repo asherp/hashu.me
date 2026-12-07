@@ -246,6 +246,12 @@ describe("redemption time estimates", () => {
     expect(formatHashrate(0, "PH/s", "en-US", true)).toBe("0 PH/s");
     const { autoScaleSpeedUnit } = await import("src/js/hashu-redeem");
     expect(autoScaleSpeedUnit("TH/s", 1.5e15)).toBe("PH/s");
+    expect(formatHashrate(2 ** 70 * 2, "EiH/s", "en-US", true)).toBe("2 ZiH/s");
+    const { hashrateUnitFor } = await import("src/js/hashu-redeem");
+    expect(hashrateUnitFor("ZiH").label).toBe("ZiH/s");
+    for (const u of ["EHH", "EHD", "EHSD"] as const) {
+      expect(hashrateUnitFor(u).label).toBe("EH/s");
+    }
   });
 
   it("formats rates and durations", async () => {

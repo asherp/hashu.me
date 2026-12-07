@@ -118,6 +118,16 @@ export function expectedFindMs(
   return (work / hashrateHs) * 1000;
 }
 
+/**
+ * Expected work behind one share at difficulty `d`, in TiH: a
+ * difficulty-1 share takes 2^32 hashes on average, so d × 2^32 hashes =
+ * d / 256 TiH. 0 for no difficulty.
+ */
+export function difficultyTih(d: number): number {
+  if (!Number.isFinite(d) || d <= 0) return 0;
+  return d / 256;
+}
+
 /** Difficulty a hash value reaches (difficulty 1 = 0xffff·2^208). */
 export function difficultyOf(hash: bigint): number {
   if (hash <= 0n) return Infinity;

@@ -74,9 +74,12 @@ describe("RedemptionShares", () => {
     expect(w.find('[data-testid="redemption-shares-work"]').text()).toMatch(
       /^≈ /
     );
-    expect(w.find('[data-testid="redemption-shares-best"]').text()).toMatch(
-      /k$/
-    );
+    // Genesis-block hash: difficulty ~2.54 k, ~9.91 TiH of expected work.
+    const bestEl = w.find('[data-testid="redemption-shares-best"]');
+    expect(bestEl.text()).toMatch(/^≈ 9\.91 TiH/);
+    expect(
+      w.find('[data-testid="redemption-shares-best-caption"]').text()
+    ).toContain("difficulty 2.54 k");
     const status = w.find('[data-testid="redemption-shares-status"]');
     expect(status.classes()).toContain("text-positive");
     expect(status.text()).toContain("root matches");
