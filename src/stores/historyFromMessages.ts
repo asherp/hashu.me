@@ -2,7 +2,7 @@
 // chat that history has no row for (e.g. after the browser cleared IndexedDB
 // and the vouchers came back by seed restore). A row is added only when the
 // mine reports every proof of that payment spent, i.e. claimed.
-import token from "src/js/token";
+import { checkPayments } from "src/js/message-claims";
 import {
   messageReceipts,
   missingReceipts,
@@ -10,7 +10,6 @@ import {
 } from "src/js/history-from-messages";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { useTokensStore } from "src/stores/tokens";
-import { useWalletStore } from "src/stores/wallet";
 
 /** Returns how many rows were added. */
 export async function rebuildHistoryFromMessages(): Promise<number> {
@@ -20,18 +19,13 @@ export async function rebuildHistoryFromMessages(): Promise<number> {
     tokens.historyTokens
   );
   let added = 0;
-  for (const r of missing) {
-    try {
-      const decoded = await token.decodeFull(r.token);
-      if (!decoded?.proofs?.length) continue;
-      const wallet = await useWalletStore().mintWallet(r.mint, r.unit);
-      const { spent } = await wallet.groupProofsByState(decoded.proofs);
-      if (spent.length !== decoded.proofs.length) continue;
-    } catch (e) {
-      // Mine unknown or offline: try again next time.
-      console.warn("history from messages: could not check", r.id, e);
-      continue;
-    }
+  // One NUT-07 request per mine; spent payments are also remembered so the
+  // chat shows them claimed.
+  const payments = missing.map((r) => ({ mint: r.mint, secrets: r.secrets }));
+  const states = await checkPayments(payments);
+  for (const [i, r] of missing.entries()) {
+    // Unclaimed, or mine unknown or offline: try again next time.
+    if (states.get(payments[i]) !== "spent") continue;
     // A live receive may have landed while we asked the mine.
     if (tokens.historyTokens.some((h) => h.id === r.id)) continue;
     const row = receiptRow(r);

@@ -16,6 +16,25 @@ import { useMintMessagesStore } from "src/stores/mintMessages";
 import { useMintsStore } from "src/stores/mints";
 import { useWalletStore } from "src/stores/wallet";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
+import { useTokensStore } from "src/stores/tokens";
+import * as claims from "src/js/message-claims";
+
+// The mine's NUT-07 answer: spent for secret "a" only; secret "z" is on a
+// mine that can't be reached.
+const checkPayments = vi.fn(async (payments: claims.ChatPayment[]) => {
+  const out = new Map<claims.ChatPayment, "spent" | "unspent">();
+  for (const p of payments) {
+    if (p.secrets[0] === "z") continue;
+    const spent = p.secrets.every((s) => s === "a");
+    out.set(p, spent ? "spent" : "unspent");
+    if (spent) claims.remember(p);
+  }
+  return out;
+});
+vi.mock("src/js/message-claims", async (orig) => ({
+  ...((await orig()) as object),
+  checkPayments: (ps: any) => checkPayments(ps),
+}));
 
 const MINT = "https://mint.example";
 const PUB = "ab".repeat(32);
@@ -42,6 +61,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  claims.resetClaimsCache();
+  checkPayments.mockClear();
+  useTokensStore().historyTokens = [];
   useMintsStore().mints = [
     { url: MINT, keys: [], keysets: [{ id: KS, unit: "sat", active: true }] },
   ] as any;
@@ -125,12 +147,6 @@ describe("MintMessagesDialog", () => {
     const spentTok = tokenOf("a");
     const freshTok = tokenOf("b");
     const vm = await mountDialog();
-    const wallet = useWalletStore();
-    vi.spyOn(wallet, "mintWallet").mockResolvedValue({
-      groupProofsByState: vi.fn(async (ps: any[]) => ({
-        spent: ps.filter((p) => p.secret === "a"),
-      })),
-    } as any);
     const store = vm.store;
     const convo = store.open(PUB, []);
     convo.messages.push(
@@ -146,6 +162,12 @@ describe("MintMessagesDialog", () => {
     expect(vm.claimed[freshTok]).toBe("unspent");
     expect(Object.keys(vm.claimed)).not.toContain(tokenOf("c"));
     expect(store.unread(PUB)).toBe(0);
+    expect(
+      wrapper!.findAll('[data-testid="mint-message-claimed"]').length
+    ).toBe(1);
+    expect(
+      wrapper!.findAll('[data-testid="mint-message-receive"]').length
+    ).toBe(1);
 
     // Receive opens the wallet's receive dialog and closes the chat.
     vm.receive(freshTok);
@@ -154,5 +176,79 @@ describe("MintMessagesDialog", () => {
     expect(receive.showReceiveTokens).toBe(true);
     expect(wrapper!.emitted("update:modelValue")!.at(-1)).toEqual([false]);
     expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("remembers claimed hashes across opens, and trusts its own history", async () => {
+    const spentTok = tokenOf("a");
+    const mineTok = tokenOf("h1", "h2");
+    const offlineTok = tokenOf("z");
+    const vm = await mountDialog();
+    const convo = vm.store.open(PUB, []);
+    convo.messages.push(
+      { id: "1", outgoing: false, text: spentTok, created_at: 1 },
+      { id: "2", outgoing: false, text: mineTok, created_at: 2 }
+    );
+    // This wallet's history already holds the second payment's proofs.
+    useTokensStore().historyTokens = [
+      {
+        id: "r",
+        status: "paid",
+        amount: 16,
+        date: "2026-12-01 00:00:00",
+        token: mineTok,
+        mint: MINT,
+        unit: "sat",
+      },
+    ] as any;
+    await settle();
+    await vm.checkClaimed();
+    expect(vm.claimed[spentTok]).toBe("spent");
+    expect(vm.claimed[mineTok]).toBe("spent");
+    // Only the payment history didn't know about went to the mine.
+    expect(checkPayments).toHaveBeenCalledTimes(1);
+    expect(checkPayments.mock.calls[0][0].map((p) => p.secrets)).toEqual([
+      ["a"],
+    ]);
+
+    // Reopened later (history gone, mine offline): still claimed, no ask.
+    useTokensStore().historyTokens = [];
+    checkPayments.mockClear();
+    vm.onShow();
+    await settle();
+    expect(vm.claimed[spentTok]).toBe("spent");
+    expect(checkPayments).not.toHaveBeenCalled();
+
+    // While the mine is asked: a note, not a Receive button.
+    let release: () => void = () => undefined;
+    checkPayments.mockImplementationOnce(
+      (ps) =>
+        new Promise((r) => {
+          release = () => r(new Map(ps.map((p) => [p, "unspent"])) as any);
+        })
+    );
+    convo.messages.push({
+      id: "3",
+      outgoing: false,
+      text: tokenOf("b"),
+      created_at: 3,
+    });
+    await settle();
+    expect(vm.claimed[tokenOf("b")]).toBe("checking");
+    expect(
+      wrapper!.find('[data-testid="mint-message-checking"]').exists()
+    ).toBe(true);
+    release();
+    await settle();
+    expect(vm.claimed[tokenOf("b")]).toBe("unspent");
+
+    // A mine that can't be reached keeps the Receive button.
+    convo.messages.push({
+      id: "4",
+      outgoing: false,
+      text: offlineTok,
+      created_at: 4,
+    });
+    await settle();
+    expect(vm.claimed[offlineTok]).toBe("unspent");
   });
 });

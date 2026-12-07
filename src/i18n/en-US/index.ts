@@ -2005,6 +2005,7 @@ export default {
         refreshing: "Checking for replies…",
         receive: "Receive hashes",
         claimed: "Already claimed",
+        checking: "Checking whether these were claimed…",
         token: "Hashes · { amount }",
         token_unknown: "Cashu token",
       },
