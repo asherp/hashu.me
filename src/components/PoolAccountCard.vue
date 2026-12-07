@@ -97,6 +97,7 @@
       </div>
     </div>
     <PoolCardWorkers :rows="sentRows" :owner="owner" @pick="pickWorker" />
+    <PoolCardRedemptions :account-id="account.id" />
   </div>
 </template>
 
@@ -117,6 +118,7 @@ import {
   shortAddress,
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { pickDefaultPool } from "src/js/pool-default";
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatTih } from "src/js/hashu";
@@ -126,7 +128,13 @@ import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
-  components: { GaugeIcon, PickaxeIcon, PoolCardWorkers, PoolLogo },
+  components: {
+    GaugeIcon,
+    PickaxeIcon,
+    PoolCardRedemptions,
+    PoolCardWorkers,
+    PoolLogo,
+  },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */

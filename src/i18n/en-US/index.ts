@@ -1193,7 +1193,6 @@ export default {
     open_pool: "Open {pool}",
     details: {
       sent_title: "Sent from this wallet",
-      active_title: "Redeeming now",
       stats_title: "What the pool reports",
       account_title: "Account",
       redemptions: "{n} redemption | {n} redemptions",
@@ -1247,6 +1246,7 @@ export default {
     },
   },
   MintSettings: {
+    redeeming_now: "Redeeming now",
     groups: {
       mines: "Mines",
       pools: "Pools",
@@ -2143,8 +2143,6 @@ export default {
     rig_wait: "Waiting for a rig",
     starts_in: "starts in about { time }",
     more_pools: "{ pool } and { count } more",
-    on_pool_card:
-      "{ n } open on your { pool } card | { n } open on your { pool } card | { n } open on your { pool } card",
   },
   HistoryTable: {
     empty_text: "No history yet",

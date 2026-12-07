@@ -1,13 +1,17 @@
 <template>
-  <!-- hashu.me: open redemptions with live progress and share bars. The
-       Redemptions list shows those no pool card covers; a pool's details
-       view shows the ones mining to that pool. -->
+  <!-- hashu.me: open redemptions with live progress and share bars, on
+       the Redemptions list and (dense) inside a mine's or pool's card. A
+       tap opens the Redeem to pool sheet. -->
   <q-list
     v-if="entries.length"
     class="text-left"
     data-testid="active-redemptions"
   >
-    <q-item-label v-if="header" header class="q-px-md q-pb-xs">
+    <q-item-label
+      v-if="header"
+      header
+      :class="dense ? 'q-px-sm q-pb-none' : 'q-px-md q-pb-xs'"
+    >
       {{ header }}
     </q-item-label>
     <q-item
@@ -15,11 +19,16 @@
       :key="r.quote"
       clickable
       v-ripple
-      class="q-px-md q-py-md"
+      :class="dense ? 'q-px-sm q-py-sm' : 'q-px-md q-py-md'"
       data-testid="redemption-active"
       @click="open(r)"
     >
-      <q-item-section avatar class="q-pr-md" style="min-width: 40px">
+      <q-item-section
+        v-if="!dense"
+        avatar
+        class="q-pr-md"
+        style="min-width: 40px"
+      >
         <q-avatar size="32px">
           <PickaxeIcon class="redemption-icon" />
         </q-avatar>
@@ -34,7 +43,7 @@
           </div>
         </q-item-label>
         <q-item-label caption class="ellipsis text-grey-6">
-          {{ poolLabel(poolOf(r)) }} · {{ mintHost(r.mint) }}
+          {{ caption(r) }}
         </q-item-label>
         <ShareTransferBar
           v-if="progress[r.quote]"
@@ -111,6 +120,11 @@ export default defineComponent({
     },
     /** Section label above the rows, or none. */
     header: { type: String, default: "" },
+    /** Inside a card: no pickaxe column, tighter padding. */
+    dense: { type: Boolean, default: false },
+    /** Leave out what the card around it already says: "mine" or
+     * "pool". */
+    omit: { type: String as PropType<"" | "mine" | "pool">, default: "" },
   },
   data() {
     return {
@@ -136,6 +150,14 @@ export default defineComponent({
   methods: {
     ...mapActions(useWalletStore, ["checkOutgoingInvoice"]),
     poolLabel,
+    /** "pool · mine", less what the card already shows. */
+    caption(r: RedemptionEntry): string {
+      const pool = poolLabel(this.poolOf(r));
+      const mine = this.mintHost(r.mint);
+      if (this.omit === "mine") return pool;
+      if (this.omit === "pool") return mine;
+      return `${pool} · ${mine}`;
+    },
     mintHost(url: string): string {
       try {
         return new URL(url).host;

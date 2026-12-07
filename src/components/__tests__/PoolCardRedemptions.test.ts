@@ -70,15 +70,12 @@ const open3 = () => {
   return ["b", "oo", "ccc"].map((q) => byQuote.get(q)!);
 };
 
-let PoolDetailsPage: any;
-let RedemptionsTable: any;
-let push: ReturnType<typeof vi.fn>;
+let PoolCardRedemptions: any;
 let wrapper: VueWrapper<any> | null = null;
 
 beforeAll(async () => {
   await bootApp();
-  PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
-  RedemptionsTable = (await import("../RedemptionsTable.vue")).default;
+  PoolCardRedemptions = (await import("../PoolCardRedemptions.vue")).default;
 });
 beforeEach(() => {
   localStorage.clear();
@@ -86,12 +83,10 @@ beforeEach(() => {
   http.get.mockResolvedValue({
     data: { state: "active", amount_tih: 2048, filled_tih: 512 },
   });
-  push = vi.fn();
   const store = usePoolAccountsStore();
   store.accounts = [];
   store.hiddenAuto = [];
   store.byId = {};
-  useUiStore().listSheet = "";
   useUiStore().showRedeemPoolDialog = false;
   vi.stubGlobal(
     "fetch",
@@ -114,14 +109,6 @@ afterEach(() => {
   wrapper = null;
   vi.unstubAllGlobals();
 });
-
-async function mountDetails(query: Record<string, string>) {
-  wrapper = await mountApp(PoolDetailsPage, {
-    global: { mocks: { $route: { query }, $router: { push } } },
-  });
-  await settle(6);
-  return wrapper;
-}
 
 describe("which pool card shows an open redemption", () => {
   it("uses the last pool the mine reported, else the requested one", () => {
@@ -167,84 +154,51 @@ describe("which pool card shows an open redemption", () => {
   });
 });
 
-describe("open redemptions on a pool's details", () => {
-  it("shows the auto card's open redemptions with their share bars", async () => {
-    const w = await mountDetails({ auto: "host:stratum.braiins.com" });
-    expect(w.vm.activeHere.map((e: any) => e.quote)).toEqual(["b"]);
+describe("open redemptions on pool cards", () => {
+  const mountCard = async (props: Record<string, unknown>) => {
+    wrapper = await mountApp(PoolCardRedemptions, { props });
+    await settle(6);
+    return wrapper;
+  };
+  const autoCard = (key: string) =>
+    autoPoolCards(tihSentByPool(entries()), []).find((c) => c.key === key)!;
+
+  it("shows an auto card's open redemptions with their share bars", async () => {
+    const w = await mountCard({
+      autoCard: autoCard("host:stratum.braiins.com"),
+    });
+    expect(w.vm.entries.map((e: any) => e.quote)).toEqual(["b"]);
     const rows = w.findAll('[data-testid="redemption-active"]');
     expect(rows).toHaveLength(1);
-    expect(w.text()).toContain("Redeeming now");
     expect(w.find('[data-testid="share-transfer"]').exists()).toBe(true);
     expect(w.text()).toMatch(/512 TiH of 2,048 TiH delivered/);
+    // The card already names the pool: the row names the mine.
+    expect(w.text()).toContain("mine.example");
+    expect(w.text()).not.toContain("stratum.braiins.com");
   });
 
   it("opens the redemption's sheet when tapped", async () => {
-    const w = await mountDetails({ auto: "host:solo.ckpool.org" });
-    expect(w.vm.activeHere.map((e: any) => e.quote)).toEqual(["ccc"]);
+    const w = await mountCard({ autoCard: autoCard("host:solo.ckpool.org") });
+    expect(w.vm.entries.map((e: any) => e.quote)).toEqual(["ccc"]);
     await w.find('[data-testid="redemption-active"]').trigger("click");
     expect(useUiStore().redeemPoolQuote).toBe("ccc");
     expect(useUiStore().showRedeemPoolDialog).toBe(true);
   });
 
-  it("shows a user card's open redemption, and none elsewhere", async () => {
+  it("shows a user card's open redemption, and nothing elsewhere", async () => {
     const a = usePoolAccountsStore().add({
       provider: "ocean",
       address: ADDR,
       worker: "hashu",
     }) as any;
-    const w = await mountDetails({ id: a.id });
-    expect(w.vm.activeHere.map((e: any) => e.quote)).toEqual(["oo"]);
+    const w = await mountCard({ accountId: a.id });
+    expect(w.vm.entries.map((e: any) => e.quote)).toEqual(["oo"]);
     w.unmount();
     wrapper = null;
-    const none = await mountDetails({ id: "gone" });
-    expect(none.vm.activeHere).toEqual([]);
-    expect(none.find('[data-testid="pool-details-active"]').exists()).toBe(
+    const none = await mountCard({ accountId: "gone" });
+    expect(none.vm.entries).toEqual([]);
+    expect(none.find('[data-testid="pool-card-redemptions"]').exists()).toBe(
       false
     );
-  });
-});
-
-describe("Redemptions list", () => {
-  it("links open redemptions to their pool card and keeps the rest", async () => {
-    wrapper = await mountApp(RedemptionsTable, {
-      global: { mocks: { $router: { push } } },
-    });
-    await settle(5);
-    const w = wrapper;
-    expect(w.vm.unplaced.map((e: any) => e.quote)).toEqual(["oo"]);
-    expect(w.vm.onCards.map((e: any) => e.quote).sort()).toEqual(["b", "ccc"]);
-    const links = w.findAll('[data-testid="redemptions-on-card"]');
-    expect(links).toHaveLength(2);
-    expect(w.text()).toContain("1 open on your Braiins Pool card");
-    expect(w.text()).toContain("1 open on your solo.ckpool.org card");
-    expect(w.text().match(/Active/g)).toHaveLength(1);
-    const braiins = links.find((l) => l.text().includes("Braiins"))!;
-    await braiins.trigger("click");
-    expect(push).toHaveBeenCalledWith({
-      path: "/pooldetails",
-      query: { auto: "host:stratum.braiins.com" },
-    });
-  });
-
-  it("names a user card and counts several redemptions on it", async () => {
-    wallet.invoiceHistory = [
-      redemption("o1", OCEAN, `${ADDR}.hashu`, "pending"),
-      redemption("o22", OCEAN, `${ADDR}.hashu`, "pending"),
-    ];
-    const a = usePoolAccountsStore().add({
-      provider: "ocean",
-      address: ADDR,
-    }) as any;
-    wrapper = await mountApp(RedemptionsTable, {
-      global: { mocks: { $router: { push } } },
-    });
-    await settle(5);
-    expect(wrapper.vm.unplaced).toEqual([]);
-    expect(wrapper.vm.cardLinks).toEqual([
-      expect.objectContaining({ n: 2, name: "OCEAN", query: { id: a.id } }),
-    ]);
-    // The section still says Active with only links in it.
-    expect(wrapper.text()).toContain("Active");
-    expect(wrapper.text()).toContain("2 open on your OCEAN card");
   });
 });
