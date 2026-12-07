@@ -326,46 +326,54 @@ describe("BalanceView on the Pools and empty tabs", () => {
     useUiStore().tab = "pools";
     const w = (wrapper = await mountApp(BalanceView, { props: { setTab } }));
     await settle();
-    expect(w.vm.poolBalance.kind).toBe("none");
+    expect(w.vm.poolPages).toEqual([{ kind: "none" }]);
     expect(amount(w)).toBe("—");
     expect(label(w)).toBe("No pool cards yet");
-    expect(w.vm.poolTooltip).toBe("");
+    expect(w.findAll('[data-testid="pool-balance-dot"]')).toHaveLength(1);
     expect(w.vm.showTotal).toBe(false);
   });
 
-  it("shows what the selected pool owes, else what was sent", async () => {
+  it("pages between what the pool owes and what it accepted", async () => {
     const store = usePoolAccountsStore();
     const ocean = store.add({ provider: "ocean", address: ADDR }) as any;
-    const braiins = store.add({
-      provider: "braiins",
-      token: "token-1234",
-    }) as any;
     store.byId = {
       [ocean.id]: { stats: { hashrate: 0, workers: [], balanceSats: 1234 } },
     } as any;
     store.selectedCard = `account:${ocean.id}`;
+    const shown = store.shownCard as any;
+    vi.spyOn(store, "shownCard", "get").mockReturnValue({
+      ...shown,
+      workers: [{ tih: 2048 }],
+    });
     useUiStore().hideBalance = false;
     const w = await mountAt(MINE, "tih", "pools");
-    expect(w.vm.poolBalance.kind).toBe("pending-sats");
+    expect(w.vm.poolPages.map((b: any) => b.kind)).toEqual([
+      "pending-sats",
+      "accepted",
+    ]);
+    expect(w.vm.shownPoolPage).toBe("pending-sats");
     expect(amount(w)).toContain("1,234");
     expect(label(w)).toBe("Pending at OCEAN");
-    expect(w.vm.poolTooltip).toContain("credited");
+    const dots = w.findAll('[data-testid="pool-balance-dot"]');
+    expect(dots).toHaveLength(2);
+    await dots[1].trigger("click");
+    await settle(2);
+    expect(w.vm.shownPoolPage).toBe("accepted");
+    expect(w.find('[data-kind="accepted"]').exists()).toBe(true);
+    expect(w.vm.poolAmount(w.vm.poolPages[1])).toMatch(/2,048|2 PiH/);
+    expect(w.vm.poolLabel(w.vm.poolPages[1])).toBe("Accepted by OCEAN");
+    // a page the next card lacks falls back to its first
+    w.vm.shownPoolPage = "unknown";
+    expect(w.vm.shownPoolPage).toBe("pending-sats");
     // Braiins can't be read from a browser
-    store.selectedCard = `account:${braiins.id}`;
-    await settle();
-    expect(amount(w)).toBe("—");
-    expect(label(w)).toContain("Pending at Braiins Pool");
-    // OCEAN with nothing owed and nothing sent: its own 0
-    store.byId = {
-      [ocean.id]: { stats: { hashrate: 0, workers: [], balanceSats: 0 } },
-    } as any;
-    store.selectedCard = `account:${ocean.id}`;
-    await settle();
-    expect(w.vm.poolBalance).toEqual({
-      kind: "pending-sats",
-      name: "OCEAN",
-      sats: 0,
-    });
+    expect(w.vm.poolAmount({ kind: "unreadable", name: "Braiins Pool" })).toBe(
+      "—"
+    );
+    expect(
+      w.vm.poolLabel({ kind: "unreadable", name: "Braiins Pool" })
+    ).toContain("Pending at Braiins Pool");
+    useUiStore().hideBalance = true;
+    expect(w.vm.poolAmount(w.vm.poolPages[0])).toBe("****");
   });
 
   it("shows a Hashpool card's unconverted ehash as pending", async () => {
@@ -395,7 +403,9 @@ describe("BalanceView on the Pools and empty tabs", () => {
     useHashpoolStore().estimateMsat = vi.fn(() => 5000) as any;
     wrapper = await mountApp(BalanceView, { props: { setTab } });
     await settle();
-    expect(wrapper.vm.poolBalance.kind).toBe("pending-ehash");
+    expect(wrapper.vm.poolPages.map((b: any) => b.kind)).toEqual([
+      "pending-ehash",
+    ]);
     expect(amount(wrapper)).toContain("7 ehash");
     expect(label(wrapper)).toMatch(/^Pending at Hashpool · ≈ /);
     useUiStore().hideBalance = true;
@@ -404,7 +414,7 @@ describe("BalanceView on the Pools and empty tabs", () => {
     expect(label(wrapper)).toBe("Pending at Hashpool · ≈ ****");
   });
 
-  it("labels sent hashes as sent, not as a balance", async () => {
+  it("labels accepted hashes as accepted, not as a balance", async () => {
     const store = usePoolAccountsStore();
     const card = {
       key: "auto:host:pool.example",
@@ -414,16 +424,13 @@ describe("BalanceView on the Pools and empty tabs", () => {
     vi.spyOn(store, "shownCard", "get").mockReturnValue(card as any);
     useUiStore().hideBalance = false;
     const w = await mountAt(MINE, "tih", "pools");
-    expect(w.vm.poolBalance).toEqual({
-      kind: "sent",
-      name: "pool.example",
-      tih: 2048,
-    });
+    expect(w.vm.poolPages).toEqual([
+      { kind: "accepted", name: "pool.example", tih: 2048 },
+    ]);
     expect(amount(w)).toMatch(/2,048|2 PiH/);
-    expect(label(w)).toBe("Sent to pool.example");
+    expect(label(w)).toBe("Accepted by pool.example");
     expect(w.find('[data-testid="pool-balance-amount"]').classes()).toContain(
       "text-grey-6"
     );
-    expect(w.vm.poolTooltip).toContain("not a balance");
   });
 });
