@@ -52,10 +52,12 @@ test("switches funded mints without mixing their balances or outgoing proofs", a
   await wallet.mintBolt11(70);
   await wallet.addMint(MINT_B_URL, "Secondary");
   await wallet.mintBolt11(30);
-  await expect.poll(() => wallet.balanceSats()).toBe(100);
+  // The balance is the selected mint's, not every mint's.
+  await expect.poll(() => wallet.balanceSats()).toBe(30);
   await wallet.activateMint(MINT_A_URL);
+  await expect.poll(() => wallet.balanceSats()).toBe(70);
   await wallet.sendEcash(20);
-  await expect.poll(() => wallet.balanceSats()).toBe(80);
+  await expect.poll(() => wallet.balanceSats()).toBe(50);
   await wallet.closeFullscreenDialog();
   await wallet.activateMint(MINT_B_URL);
   await expect(wallet.mintCard(MINT_A_URL)).toContainText("50");
