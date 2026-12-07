@@ -729,7 +729,9 @@ export default {
   created: async function () {
     // hashu.me: History and Redemptions were tabs; they're in the menu now.
     this.tab = walletTab(this.tab);
-    this.followTab(this.tab);
+    // The tab opens on the active account's kind (it may have been added
+    // while the wallet page wasn't open, e.g. during onboarding).
+    if (this.activeKind) this.setTab(this.activeKind);
     const list = this.$route?.query?.list;
     this.listSheet = isListSheet(list) ? list : "";
     // @ts-ignore

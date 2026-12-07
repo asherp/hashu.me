@@ -157,6 +157,22 @@ describe("WalletPage tabs and lists", () => {
     useUiStore().listSheet = "";
   });
 
+  it("opens on the tab of an account added while the page was closed", async () => {
+    useMintsStore().mints = [
+      {
+        url: "https://mint.example",
+        keys: [],
+        keysets: [{ id: "s", unit: "sat", active: true }],
+      },
+    ] as any;
+    useMintsStore().activeMintUrl = "https://mint.example";
+    useUiStore().tab = "mines";
+    await mountPage();
+    expect(useUiStore().tab).toBe("mints");
+    useMintsStore().mints = [];
+    useMintsStore().activeMintUrl = "";
+  });
+
   it("shows Mines, Pools and Mints tabs and opens History and Redemptions full screen", async () => {
     localStorage.setItem("cashu.activeMintUrl", "https://mine.example");
     const ui = useUiStore();
