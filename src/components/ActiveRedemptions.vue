@@ -1,7 +1,7 @@
 <template>
   <!-- hashu.me: open redemptions with live progress and share bars, on
-       the Redemptions list and (dense, without the mine's name) inside a
-       mine's card. A tap opens the Redeem to pool sheet. -->
+       the Redemptions list and (dense) inside a mine's or pool's card. A
+       tap opens the Redeem to pool sheet. -->
   <q-list
     v-if="entries.length"
     class="text-left"
@@ -43,8 +43,7 @@
           </div>
         </q-item-label>
         <q-item-label caption class="ellipsis text-grey-6">
-          {{ poolLabel(poolOf(r))
-          }}<template v-if="!dense"> · {{ mintHost(r.mint) }}</template>
+          {{ caption(r) }}
         </q-item-label>
         <ShareTransferBar
           v-if="progress[r.quote]"
@@ -121,9 +120,11 @@ export default defineComponent({
     },
     /** Section label above the rows, or none. */
     header: { type: String, default: "" },
-    /** Inside a mine's card: no pickaxe column or mine name, tighter
-     * padding. */
+    /** Inside a card: no pickaxe column, tighter padding. */
     dense: { type: Boolean, default: false },
+    /** Leave out what the card around it already says: "mine" or
+     * "pool". */
+    omit: { type: String as PropType<"" | "mine" | "pool">, default: "" },
   },
   data() {
     return {
@@ -149,6 +150,14 @@ export default defineComponent({
   methods: {
     ...mapActions(useWalletStore, ["checkOutgoingInvoice"]),
     poolLabel,
+    /** "pool · mine", less what the card already shows. */
+    caption(r: RedemptionEntry): string {
+      const pool = poolLabel(this.poolOf(r));
+      const mine = this.mintHost(r.mint);
+      if (this.omit === "mine") return pool;
+      if (this.omit === "pool") return mine;
+      return `${pool} · ${mine}`;
+    },
     mintHost(url: string): string {
       try {
         return new URL(url).host;

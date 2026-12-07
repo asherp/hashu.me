@@ -333,7 +333,9 @@ describe("Mines, Pools and Mints tabs", () => {
     );
     await w.vm.onCardClick(mine);
     await settle(4);
-    const rows = w.findAll('[data-testid="redemption-active"]');
+    const rows = w.findAll(
+      '[data-testid="mint-active-redemptions"] [data-testid="redemption-active"]'
+    );
     expect(rows).toHaveLength(1);
     expect(w.text()).toContain("Redeeming now");
     expect(w.find('[data-testid="share-transfer"]').exists()).toBe(true);

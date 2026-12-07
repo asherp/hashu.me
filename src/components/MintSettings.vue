@@ -265,6 +265,7 @@
                       :entries="activeAt(mint)"
                       :header="$t('MintSettings.redeeming_now')"
                       dense
+                      omit="mine"
                       data-testid="mint-active-redemptions"
                     />
                     <template v-if="hasEpochs(mint)">
