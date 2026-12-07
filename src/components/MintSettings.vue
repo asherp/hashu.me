@@ -268,13 +268,13 @@
                       omit="mine"
                       data-testid="mint-active-redemptions"
                     />
-                    <template v-if="hasEpochs(mint)">
-                      <HashpoolEpochShares
-                        v-if="isHashpool(mint)"
-                        :mint-url="mint.url"
-                      />
-                      <EpochBalances v-else :mint-url="mint.url" embedded />
-                    </template>
+                    <!-- A Hashpool mine's unconverted ehash is on its
+                         stratum's card under Pools: here only sats -->
+                    <EpochBalances
+                      v-if="hasEpochs(mint)"
+                      :mint-url="mint.url"
+                      embedded
+                    />
                   </div>
                   <div class="row justify-center mint-card-expand">
                     <q-icon
@@ -633,23 +633,17 @@ import MintInfoContainer from "./MintInfoContainer.vue";
 import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
-import { isHashpoolMintInfo, isShareUnit } from "src/js/hashpool";
+import { isShareUnit } from "src/js/hashpool";
 import {
   ACCOUNT_KINDS,
   mintAccountKind,
   type AccountKind,
 } from "src/js/account-kind";
-import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
 import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
-import {
-  POOL_PROVIDERS,
-  autoPoolCards,
-  poolName,
-  tihSentByPool,
-} from "src/js/pool-accounts";
+import { POOL_PROVIDERS, poolName } from "src/js/pool-accounts";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -685,7 +679,6 @@ export default defineComponent({
     MintInfoContainer,
     MintMessagesDialog,
     EpochBalances,
-    HashpoolEpochShares,
     PoolAccountsSection,
     PoolAccountForm,
     MessageCircleIcon,
@@ -789,12 +782,7 @@ export default defineComponent({
      * wallet for pools its redemptions sent hashes to. */
     poolAccountCount(): number {
       const store = usePoolAccountsStore();
-      const auto = autoPoolCards(
-        tihSentByPool(this.redemptions),
-        store.accounts,
-        store.hiddenAuto
-      );
-      return store.accounts.length + auto.length;
+      return store.accounts.length + store.autoCards.length;
     },
     redemptions(): RedemptionEntry[] {
       return redemptionEntries(
@@ -850,9 +838,9 @@ export default defineComponent({
     isShareUnit,
     /**
      * The card's balance chips: units that hold something (a mine with
-     * nothing shows its first unit at 0), a mine's Hashpool shares as one
-     * total (the epochs are in the card's breakdown). msat shows in the
-     * Monetary unit setting, like sat.
+     * nothing shows its first unit at 0). A Hashpool mine's ehash is left
+     * out: it is pending pay, shown on its stratum's pool card. msat shows
+     * in the Monetary unit setting, like sat.
      */
     balanceChips(mint) {
       const mc = this.mintClass(mint);
@@ -861,12 +849,8 @@ export default defineComponent({
         text: string;
         tooltip?: string;
       }[] = [];
-      let shares = 0;
-      const plain: string[] = [];
-      for (const unit of mc.units) {
-        if (isShareUnit(unit)) shares += mc.unitBalance(unit);
-        else plain.push(unit);
-      }
+      // A Hashpool mine's ehash shows on its stratum's pool card.
+      const plain = (mc.units as string[]).filter((u) => !isShareUnit(u));
       // sat and msat are one balance, in msat (exact) when both hold some.
       const sats = plain.filter((u) => isSatOrMsat(u) && mc.unitBalance(u) > 0);
       for (const unit of plain) {
@@ -884,13 +868,6 @@ export default defineComponent({
         chips.push({
           key: unit,
           text: this.formatBalance(amount, unit),
-        });
-      }
-      if (shares > 0) {
-        chips.push({
-          key: "shares",
-          text: this.formatCurrency(shares, "hash_"),
-          tooltip: this.$t("MintSettings.shares_tooltip"),
         });
       }
       if (!chips.length && plain.length) {
@@ -952,7 +929,7 @@ export default defineComponent({
     },
     /** A Hashu mint with difficulty epochs (it serves an epoch index). */
     hasEpochs(mint): boolean {
-      return !!useEpochsStore().index(mint.url) || this.isHashpool(mint);
+      return !!useEpochsStore().index(mint.url);
     },
     /** This mine's open redemptions, newest first. */
     activeAt(mint): RedemptionEntry[] {
@@ -964,9 +941,6 @@ export default defineComponent({
     /** The card opens to show epochs or open redemptions. */
     expandable(mint): boolean {
       return this.hasEpochs(mint) || this.activeAt(mint).length > 0;
-    },
-    isHashpool(mint): boolean {
-      return isHashpoolMintInfo(mint?.info);
     },
     /** A click on a card makes it the active mint, and opens or closes
      * its epoch breakdown (switching mints opens the new one's). */

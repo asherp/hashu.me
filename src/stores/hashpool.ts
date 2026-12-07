@@ -7,11 +7,16 @@ import {
   epochStage,
   estimateShareMsat,
   fetchHashpoolEpochs,
+  formatShares,
   isHashpoolMintInfo,
+  isShareUnit,
 } from "src/js/hashpool";
 import { useMintsStore } from "./mints";
 import { useSettingsStore } from "./settings";
 import { DEFAULT_DISPLAY_UNIT, formatEhash, isDisplayUnit } from "src/js/hashu";
+
+/** Ehash the wallet holds in one Hashpool day's unit. */
+export type ShareHolding = { unit: string; amount: number };
 
 /** How long a fetched epoch list is trusted before refetching. */
 const MAX_AGE_MS = 5 * 60 * 1000;
@@ -82,6 +87,34 @@ export const useHashpoolStore = defineStore("hashpool", {
           : "paid";
       return `${label} · ${words}`;
     },
+    /**
+     * Ehash the wallet holds at a Hashpool mine and hasn't converted to
+     * sats yet, one entry per day's unit that holds some. This is pay the
+     * pool owes for work done, shown on the stratum's pool card.
+     */
+    pendingShares(mintUrl: string): ShareHolding[] {
+      const mints = useMintsStore();
+      const mint = mints.mints.find((m) => m.url === mintUrl);
+      if (!mint) return [];
+      const units = [
+        ...new Set(mint.keysets.map((k) => k.unit).filter(isShareUnit)),
+      ];
+      return units
+        .map((unit) => ({
+          unit,
+          amount: mints
+            .mintUnitProofs(mint, unit)
+            .reduce((s: number, p: any) => s + Number(p.amount), 0),
+        }))
+        .filter((h) => h.amount > 0);
+    },
+    /** Estimated msat for the paid days among `rows`. */
+    pendingMsat(mintUrl: string, rows: ShareHolding[]): number {
+      return rows.reduce(
+        (s, r) => s + this.estimateMsat(mintUrl, r.unit, r.amount),
+        0
+      );
+    },
     /** Estimated msat for `amount` shares of a paid epoch, else 0. */
     estimateMsat(mintUrl: string, unit: string, amount: number): number {
       return estimateShareMsat(this.epoch(mintUrl, unit), amount);
@@ -111,4 +144,22 @@ export function formatShareAmount(
     useHashpoolStore().shareScale(unit),
     settings.hashuAutoScaleUnit
   );
+}
+
+/**
+ * Ehash held across several Hashpool days, as one amount: in the chosen
+ * hash unit when the days share one scale (the usual case), else as a
+ * plain ehash count.
+ */
+export function formatShareTotal(
+  rows: ShareHolding[],
+  locale?: string
+): string {
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  const hashpool = useHashpoolStore();
+  const scales = rows.map((r) => hashpool.shareScale(r.unit));
+  if (rows.length && scales.every((x) => x === scales[0])) {
+    return formatShareAmount(total, rows[0].unit, locale);
+  }
+  return formatShares(total, locale);
 }

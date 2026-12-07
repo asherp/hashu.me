@@ -39,36 +39,25 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapState, mapWritableState } from "pinia";
+import { mapWritableState } from "pinia";
 import Sortable from "sortablejs";
 import PoolAccountCard from "src/components/PoolAccountCard.vue";
 import AutoPoolCard from "src/components/AutoPoolCard.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
-import { useWalletStore } from "src/stores/wallet";
 import { useSettingsStore } from "src/stores/settings";
 import {
-  type OrderCard,
   applyCardOrder,
   cardRank,
   moveCard,
   setCardWorker,
-  sortCards,
 } from "src/js/pool-order";
-import { redemptionEntries } from "src/js/hashu-redeem";
 import {
-  type AutoPoolCard as AutoCard,
   type PoolSent,
   type PoolAccount,
-  accountPoolChoice,
-  autoPoolCards,
-  poolChoiceFor,
   sentSince,
   sentToAccount,
-  tihSentByPool,
 } from "src/js/pool-accounts";
-
-/** A card in the list: one the user added, or one the wallet added. */
-type ListCard = OrderCard & { account?: PoolAccount; auto?: AutoCard };
+import type { PoolListCard as ListCard } from "src/stores/poolAccounts";
 
 /** How often the cards ask their pools again while the tab is open. */
 const REFRESH_MS = 60_000;
@@ -86,7 +75,6 @@ export default defineComponent({
     };
   },
   computed: {
-    ...mapState(useWalletStore, ["invoiceHistory"]),
     ...mapWritableState(useSettingsStore, [
       "hashuPoolId",
       "hashuPoolUrl",
@@ -94,47 +82,11 @@ export default defineComponent({
       "hashuWorkerPassword",
       "hashuFallbackPools",
     ]),
-    accounts() {
-      return this.store.accounts;
-    },
     sentRows(): PoolSent[] {
-      return tihSentByPool(
-        redemptionEntries((this.invoiceHistory as any[]) ?? [])
-      );
-    },
-    autoCards(): AutoCard[] {
-      return autoPoolCards(
-        this.sentRows,
-        this.store.accounts,
-        this.store.hiddenAuto
-      );
-    },
-    cards(): ListCard[] {
-      const accounts: ListCard[] = this.store.accounts.map((a) => {
-        const username = this.store.byId[a.id]?.stats?.username;
-        const sent = sentToAccount(this.sentRows, a, username);
-        const top = sent[0];
-        return {
-          key: `account:${a.id}`,
-          account: a,
-          workers: sent,
-          choice: top
-            ? poolChoiceFor(top.poolUrl, top.workerName)
-            : accountPoolChoice(a, username),
-        };
-      });
-      const autos: ListCard[] = this.autoCards.map((c) => ({
-        key: `auto:${c.key}`,
-        auto: c,
-        workers: c.sent,
-        choice: c.sent.length
-          ? poolChoiceFor(c.sent[0].poolUrl, c.sent[0].workerName)
-          : null,
-      }));
-      return [...accounts, ...autos];
+      return this.store.sentRows;
     },
     orderedCards(): ListCard[] {
-      return sortCards(this.cards, this as any, this.store.cardOrder);
+      return this.store.orderedCards;
     },
   },
   watch: {

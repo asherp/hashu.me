@@ -840,6 +840,29 @@ export default {
     mintBalance: {
       label: "Balance",
     },
+    total: {
+      label: "All accounts",
+    },
+    empty: {
+      mines: "No mines yet",
+      mints: "No mints yet",
+    },
+    pool: {
+      none: "No pool cards yet",
+      pending: "Pending at {pool}",
+      accepted: "Accepted by {pool}",
+      unreadable: "Pending at {pool} · can't be read here",
+      tooltip: {
+        "pending-sats":
+          "What the pool credited you and hasn't paid out yet, as the pool reports it. Not spendable until it pays.",
+        "pending-ehash":
+          "Ehash this wallet holds for work at this pool that hasn't converted to sats yet. It converts once the pool's payout for that day lands; the sats then show on its mint under Mints.",
+        unreadable:
+          "This pool doesn't let a browser read your account, so the wallet can't show what it owes you.",
+        accepted:
+          "Hashes the pool accepted from this wallet's redemptions (older redemptions without the mine's report count what they were charged). Already mined, so not a balance you can spend.",
+      },
+    },
     mintError: {
       label: "Mine error",
     },
@@ -1139,11 +1162,14 @@ export default {
     remove: "Remove card",
     token_account: "Braiins account",
     no_activity: "The pool has no shares from this address yet.",
-    sent: "Sent",
+    pending: "Pending",
+    pending_tooltip:
+      "Ehash this wallet holds for work at this pool, not converted to sats yet. Paid days convert to sats on the Hashpool mint under Mints.",
+    sent: "Accepted",
     realized_tooltip:
       "Realized hash price: sats the pool credited this address since this wallet's first redemption there, per hash sent",
     sent_tooltip:
-      "TiH your redemptions sent to this pool, from this wallet's own records, as the mines counted it.",
+      "TiH the pool accepted from your redemptions, as the mines reported it (older redemptions without that report count what they were charged), from this wallet's own records.",
     counted: "Pool counted",
     counted_worker: "worker {worker}",
     counted_account: "all workers",
@@ -1191,7 +1217,7 @@ export default {
     },
     auto: {
       sent_tooltip:
-        "TiH your redemptions sent to this pool, from this wallet's own records.",
+        "TiH the pool accepted from your redemptions, as the mines reported it, from this wallet's own records.",
       workers_more: "{worker} and {n} more",
       setup: "Show {pool} stats",
       hide: "Hide card",

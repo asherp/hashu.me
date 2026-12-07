@@ -16,6 +16,8 @@ import {
   setDefaultPool,
   workerParts,
   autoPoolCards,
+  withHashpoolCards,
+  HASHPOOL_NAME,
   poolNameForHost,
   fetchBraiins,
   fetchOcean,
@@ -284,6 +286,32 @@ describe("OCEAN", () => {
     const s = await fetchOcean(ADDR, "", f);
     expect(s.earnedSats).toBe(5);
     expect(s.empty).toBe(false);
+  });
+
+  it("reads what OCEAN owes, unpaid, in sats", async () => {
+    const live = routes({
+      "/user_hashrate/": () => json({ result: { hashrate_300s: "1" } }),
+      "/user_hashrate_full/": () => json({ result: { workers: {} } }),
+      "/earnpay/": () => json({ result: { earnings: [] } }),
+      "/statsnap/": () =>
+        json({ result: { shares_in_tides: "0", unpaid: "0.00012345" } }),
+    });
+    expect((await fetchOcean(ADDR, "", live)).balanceSats).toBe(12345);
+    const idle = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () => json({ result: { earnings: [] } }),
+      "/statsnap/": () => json({ result: { unpaid: "0.00000000" } }),
+    });
+    expect((await fetchOcean(ADDR, "", idle)).balanceSats).toBe(0);
+    // no statsnap answer: unknown, not 0
+    const none = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () => json({ result: { earnings: [] } }),
+      "/statsnap/": () => json({ error: "No such user/worker" }),
+    });
+    expect((await fetchOcean(ADDR, "", none)).balanceSats).toBeUndefined();
   });
 
   it("counts the whole address when the worker is unknown", async () => {
@@ -1274,5 +1302,51 @@ describe("realized hash price inputs", () => {
     );
     const without = await fetchOcean(ADDR, "", f);
     expect(without.sinceSent).toBeUndefined();
+  });
+});
+
+describe("Hashpool stratum cards", () => {
+  const HP = {
+    mintUrl: "https://mint.hashpool.dev",
+    host: "stratum.hashpool.dev",
+    port: 34256,
+  };
+  const sent = {
+    host: "stratum.hashpool.dev",
+    poolUrl: "stratum+tcp://stratum.hashpool.dev:34256",
+    workerName: "02ab.hashu",
+    tih: 4096,
+    redemptions: 1,
+    active: false,
+  } as any;
+
+  it("ties the stratum's card to its mine", () => {
+    const cards = withHashpoolCards(autoPoolCards([sent], []), [HP]);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].mintUrl).toBe(HP.mintUrl);
+    expect(cards[0].name).toBe(HASHPOOL_NAME);
+    expect(cards[0].tih).toBe(4096);
+  });
+
+  it("adds an empty card for a mine nothing was sent to, unless hidden", () => {
+    const cards = withHashpoolCards([], [HP]);
+    expect(cards).toEqual([
+      expect.objectContaining({
+        key: "host:stratum.hashpool.dev",
+        poolUrl: "stratum+tcp://stratum.hashpool.dev:34256",
+        mintUrl: HP.mintUrl,
+        tih: 0,
+        sent: [],
+      }),
+    ]);
+    expect(withHashpoolCards([], [HP], ["host:stratum.hashpool.dev"])).toEqual(
+      []
+    );
+    // other pools' cards are left as they are
+    const other = autoPoolCards(
+      [{ ...sent, host: "x.example", poolUrl: "stratum+tcp://x.example:3333" }],
+      []
+    );
+    expect(withHashpoolCards(other, [])[0].mintUrl).toBeUndefined();
   });
 });

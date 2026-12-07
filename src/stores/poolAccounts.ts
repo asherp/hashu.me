@@ -1,13 +1,35 @@
 import { defineStore } from "pinia";
 import { useLocalStorage } from "@vueuse/core";
 import {
+  type AutoPoolCard,
+  type HashpoolStratum,
   type PoolAccount,
+  type PoolSent,
   type PoolStats,
   MIN_REFRESH_MS,
   PoolApiError,
+  accountPoolChoice,
+  autoPoolCards,
   fetchPoolStats,
+  poolChoiceFor,
+  sentToAccount,
+  tihSentByPool,
   validatePoolAccount,
+  withHashpoolCards,
 } from "src/js/pool-accounts";
+import { type OrderCard, sortCards } from "src/js/pool-order";
+import { redemptionEntries } from "src/js/hashu-redeem";
+import { isHashpoolMintInfo } from "src/js/hashpool";
+import { useWalletStore } from "./wallet";
+import { useMintsStore } from "./mints";
+import { useSettingsStore } from "./settings";
+import { useHashpoolMinerStore } from "./hashpoolMiner";
+
+/** A card under Pools: one the user added, or one the wallet added. */
+export type PoolListCard = OrderCard & {
+  account?: PoolAccount;
+  auto?: AutoPoolCard;
+};
 
 type Entry = {
   stats?: PoolStats;
@@ -41,6 +63,66 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
      * while the app runs. Selecting doesn't change where redemptions go. */
     selectedCard: "",
   }),
+  getters: {
+    /** TiH the wallet's redemptions sent, per pool and worker. */
+    sentRows(): PoolSent[] {
+      return tihSentByPool(
+        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
+      );
+    },
+    /** The wallet's Hashpool mines and their stratum hosts. */
+    hashpoolStratums(): HashpoolStratum[] {
+      const miner = useHashpoolMinerStore();
+      return (useMintsStore().mints as any[])
+        .filter((m) => isHashpoolMintInfo(m?.info))
+        .map((m) => {
+          const s = miner.minerSettings(m.url);
+          return { mintUrl: m.url, host: s.stratumHost, port: s.stratumPort };
+        });
+    },
+    /** Cards the wallet adds by itself: pools its redemptions sent to,
+     * and each Hashpool mine's stratum. */
+    autoCards(): AutoPoolCard[] {
+      return withHashpoolCards(
+        autoPoolCards(this.sentRows, this.accounts, this.hiddenAuto),
+        this.hashpoolStratums,
+        this.hiddenAuto
+      );
+    },
+    cards(): PoolListCard[] {
+      const accounts: PoolListCard[] = this.accounts.map((a) => {
+        const username = this.byId[a.id]?.stats?.username;
+        const sent = sentToAccount(this.sentRows, a, username);
+        const top = sent[0];
+        return {
+          key: `account:${a.id}`,
+          account: a,
+          workers: sent,
+          choice: top
+            ? poolChoiceFor(top.poolUrl, top.workerName)
+            : accountPoolChoice(a, username),
+        };
+      });
+      const autos: PoolListCard[] = this.autoCards.map((c) => ({
+        key: `auto:${c.key}`,
+        auto: c,
+        workers: c.sent,
+        choice: c.sent.length
+          ? poolChoiceFor(c.sent[0].poolUrl, c.sent[0].workerName)
+          : null,
+      }));
+      return [...accounts, ...autos];
+    },
+    /** The cards in their order: primary pool first, then its backups. */
+    orderedCards(): PoolListCard[] {
+      return sortCards(this.cards, useSettingsStore() as any, this.cardOrder);
+    },
+    /** The card the balance shows: the one tapped last, else the top one. */
+    shownCard(): PoolListCard | undefined {
+      const list = this.orderedCards;
+      return list.find((c) => c.key === this.selectedCard) ?? list[0];
+    },
+  },
   actions: {
     /** Adds an account, or returns an error key and adds nothing. */
     add(a: Omit<PoolAccount, "id">): string | PoolAccount {

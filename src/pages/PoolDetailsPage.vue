@@ -609,7 +609,6 @@ import {
   type PoolStats,
   autoCardWho,
   autoKeyOf,
-  autoPoolCards,
   hasWorkerLabel,
   poolDashboardUrl,
   poolName,
@@ -703,11 +702,7 @@ export default defineComponent({
     autoCard(): AutoPoolCard | undefined {
       const key = this.$route.query.auto;
       if (this.account || !key) return undefined;
-      return autoPoolCards(
-        this.allSent,
-        this.store.accounts,
-        this.store.hiddenAuto
-      ).find((c) => c.key === key);
+      return this.store.autoCards.find((c) => c.key === key);
     },
     provider(): PoolProvider | null {
       return this.account?.provider ?? this.autoCard?.provider ?? null;

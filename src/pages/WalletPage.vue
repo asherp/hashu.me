@@ -306,7 +306,11 @@ import {
 } from "lucide-vue-next";
 
 import { useMigrationsStore } from "src/stores/migrations";
-import { ACCOUNT_KINDS, mintAccountKind } from "src/js/account-kind";
+import {
+  ACCOUNT_KINDS,
+  mintAccountKind,
+  mintForTab,
+} from "src/js/account-kind";
 import { isListSheet, walletTab } from "src/stores/ui";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
@@ -523,6 +527,16 @@ export default {
         this.$router.push("/welcome" + currentQuery + currentHash);
       }
     },
+    /** Select the account a Mines or Mints tab shows, if it isn't. */
+    followTab(tab: string) {
+      const url = mintForTab(
+        this.mints as any[],
+        tab,
+        this.activeMintUrl,
+        useUiStore().selectedByKind
+      );
+      if (url) useMintsStore().selectMintUrl(url);
+    },
     setTab: function (to) {
       this.tab = walletTab(to);
     },
@@ -662,6 +676,22 @@ export default {
     activeKind(kind: string) {
       if (kind) this.setTab(kind);
     },
+    // hashu.me: the balance and Send/Receive follow the tab: Mines shows
+    // a mine, Mints a mint (the one last selected there).
+    tab(tab: string) {
+      this.followTab(tab);
+    },
+    activeMintUrl: {
+      immediate: true,
+      handler(url: string) {
+        const kind = this.activeKind;
+        if (!url || !kind) return;
+        const ui = useUiStore();
+        if (ui.selectedByKind[kind] !== url) {
+          ui.selectedByKind = { ...ui.selectedByKind, [kind]: url };
+        }
+      },
+    },
     // History and Redemptions are in the URL (?list=), so a reload
     // keeps them open and going home closes them.
     listSheet(list: string) {
@@ -699,6 +729,9 @@ export default {
   created: async function () {
     // hashu.me: History and Redemptions were tabs; they're in the menu now.
     this.tab = walletTab(this.tab);
+    // The tab opens on the active account's kind (it may have been added
+    // while the wallet page wasn't open, e.g. during onboarding).
+    if (this.activeKind) this.setTab(this.activeKind);
     const list = this.$route?.query?.list;
     this.listSheet = isListSheet(list) ? list : "";
     // @ts-ignore

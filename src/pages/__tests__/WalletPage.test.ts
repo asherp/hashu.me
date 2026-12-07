@@ -157,6 +157,22 @@ describe("WalletPage tabs and lists", () => {
     useUiStore().listSheet = "";
   });
 
+  it("opens on the tab of an account added while the page was closed", async () => {
+    useMintsStore().mints = [
+      {
+        url: "https://mint.example",
+        keys: [],
+        keysets: [{ id: "s", unit: "sat", active: true }],
+      },
+    ] as any;
+    useMintsStore().activeMintUrl = "https://mint.example";
+    useUiStore().tab = "mines";
+    await mountPage();
+    expect(useUiStore().tab).toBe("mints");
+    useMintsStore().mints = [];
+    useMintsStore().activeMintUrl = "";
+  });
+
   it("shows Mines, Pools and Mints tabs and opens History and Redemptions full screen", async () => {
     localStorage.setItem("cashu.activeMintUrl", "https://mine.example");
     const ui = useUiStore();
@@ -217,6 +233,21 @@ describe("WalletPage tabs and lists", () => {
     useMintsStore().activeMintUrl = "https://mine.example";
     await settle(2);
     expect(ui.tab).toBe("mines");
+    // ...and the account follows the tab: Mints shows the mint last
+    // selected there, Mines the mine; Pools changes nothing.
+    expect(ui.selectedByKind).toMatchObject({
+      mints: "https://mint.example",
+      mines: "https://mine.example",
+    });
+    ui.tab = "mints";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mint.example");
+    ui.tab = "pools";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mint.example");
+    ui.tab = "mines";
+    await settle(2);
+    expect(useMintsStore().activeMintUrl).toBe("https://mine.example");
     useMintsStore().activeMintUrl = "https://gone.example";
     await settle(2);
     expect(ui.tab).toBe("mines");

@@ -4,6 +4,7 @@ import {
   accountKind,
   isAccountKind,
   mintAccountKind,
+  mintForTab,
 } from "src/js/account-kind";
 
 const hashpoolInfo = {
@@ -52,5 +53,32 @@ describe("account kinds", () => {
     expect(mintAccountKind({ keysets: [{ unit: "tih" }] })).toBe("mines");
     expect(mintAccountKind({})).toBe("mints");
     expect(mintAccountKind(undefined as any)).toBe("mints");
+  });
+});
+
+describe("the account a tab shows", () => {
+  const mints = [
+    { url: "https://mine1", info: hashuInfo },
+    { url: "https://mine2", info: hashuInfo },
+    { url: "https://cashu", info: satInfo },
+    { url: "https://hashpool", info: hashpoolInfo },
+  ];
+  it("keeps the active account when it fits the tab", () => {
+    expect(mintForTab(mints, "mines", "https://mine2")).toBe("");
+    expect(mintForTab(mints, "mints", "https://hashpool")).toBe("");
+  });
+  it("picks the one last selected there, else the first", () => {
+    expect(mintForTab(mints, "mints", "https://mine1")).toBe("https://cashu");
+    expect(
+      mintForTab(mints, "mints", "https://mine1", { mints: "https://hashpool" })
+    ).toBe("https://hashpool");
+    expect(
+      mintForTab(mints, "mines", "https://cashu", { mines: "https://gone" })
+    ).toBe("https://mine1");
+  });
+  it("changes nothing on Pools or when the tab has no account", () => {
+    expect(mintForTab(mints, "pools", "https://mine1")).toBe("");
+    expect(mintForTab([mints[0]], "mints", "https://mine1")).toBe("");
+    expect(mintForTab(undefined as any, "mints", "")).toBe("");
   });
 });
