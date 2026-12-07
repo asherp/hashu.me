@@ -1,3 +1,4 @@
+import { knownMintLogo } from "src/js/pool-logos";
 import {
   afterEach,
   beforeAll,
@@ -381,6 +382,10 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.getMintIconUrl({ info: { icon_url: "a" } })).toBe("a");
     expect(w.vm.getMintIconUrl({ info: {} })).toBeUndefined();
     expect(w.vm.getMintIconUrl({})).toBeUndefined();
+    // Hashpool's mint has no icon of its own: the bundled logo, by domain.
+    expect(
+      w.vm.getMintIconUrl({ url: "https://mint.hashpool.dev", info: {} })
+    ).toBe(knownMintLogo("https://mint.hashpool.dev"));
     w.vm.mintInfoCache.clear();
     w.vm.fetchMintInfoForDiscoverList();
     expect(w.vm.isFetchingMintInfo(CASHU)).toBe(true);

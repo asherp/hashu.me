@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
-import { poolLogo, providerLogo } from "src/js/pool-logos";
+import { knownMintLogo, poolLogo, providerLogo } from "src/js/pool-logos";
 
 let PoolLogo: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -16,6 +16,14 @@ afterEach(() => {
 });
 
 describe("pool logos", () => {
+  it("knows Hashpool's mint by its domain only", () => {
+    const logo = poolLogo("stratum+tcp://stratum.hashpool.dev:34256");
+    expect(knownMintLogo("https://mint.hashpool.dev")).toBe(logo);
+    expect(knownMintLogo("https://mint.hashpool.dev.evil.example")).toBeNull();
+    expect(knownMintLogo("https://mint.hashu.io")).toBeNull();
+    expect(knownMintLogo("not a url")).toBeNull();
+  });
+
   it("knows the pools by host", () => {
     for (const url of [
       "stratum+ssl://stratum.braiins.com:3443",
@@ -24,6 +32,7 @@ describe("pool logos", () => {
       "stratum+tcp://btc.viabtc.io:3333",
       "stratum+tcp://btc.f2pool.com:1314",
       "stratum+tcp://solo.ckpool.org:3333",
+      "stratum+tcp://stratum.hashpool.dev:34256",
       "braiins.com",
     ]) {
       expect(poolLogo(url), url).toBeTruthy();

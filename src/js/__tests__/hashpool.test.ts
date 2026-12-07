@@ -31,6 +31,7 @@ const paid: HashpoolEpoch = {
   pot_sats: 1082,
   paid_msat: 40919,
   settled_at: 1796032370,
+  share_scale: 13,
 };
 const open: HashpoolEpoch = {
   unit: OPEN,
@@ -41,6 +42,7 @@ const open: HashpoolEpoch = {
   pot_sats: null,
   paid_msat: null,
   settled_at: null,
+  share_scale: 13,
 };
 
 describe("Hashpool mining shares", () => {
@@ -100,8 +102,8 @@ describe("Hashpool mining shares", () => {
   });
 
   it("labels an epoch by number, or by start date when unlisted", () => {
-    expect(epochLabel(PAID, [paid], "en-US")).toBe("Epoch 12");
-    expect(epochLabel(OLD, [], "en-US")).toMatch(/^Epoch of /);
+    expect(epochLabel(PAID, [paid], "en-US")).toBe("Day 12");
+    expect(epochLabel(OLD, [], "en-US")).toMatch(/^Day of /);
   });
 
   it("sorts the newest epoch first", () => {
@@ -118,6 +120,18 @@ describe("Hashpool mining shares", () => {
       epochs: [paid, { unit: "sat", number: 1 }, { ...open, pot_sats: "x" }],
     });
     expect(rows).toEqual([paid]);
+  });
+
+  it("reads each epoch's share scale; flat and older mints have none", () => {
+    const { share_scale: _drop, ...older } = paid;
+    const rows = parseEpochs({
+      epochs: [
+        older,
+        { ...open, share_scale: null },
+        { ...open, share_scale: 1.5 },
+      ],
+    });
+    expect(rows?.map((e) => e.share_scale)).toEqual([null, null]);
   });
 
   it("fetches /v1/ehash/epochs and survives errors", async () => {

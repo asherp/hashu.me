@@ -11,6 +11,8 @@ import {
   defaultStratum,
   deriveMinerKey,
   fetchMintableQuotes,
+  hashpoolPoolId,
+  MAX_KEY_INDEX,
   mintableAmount,
   movedCounters,
   payoutMsat,
@@ -29,7 +31,16 @@ type MinerSettings = {
   worker: string;
   stratumHost: string;
   stratumPort: number;
+  /** BIP-32 index of the key mined to now (0 until "New mining key"). */
+  keyIndex: number;
 };
+
+/**
+ * Unused key indexes past the current one that collecting also checks, so
+ * ehash on a newer key is found again if this wallet's settings were lost
+ * (the index lives only in local storage).
+ */
+export const KEY_GAP = 2;
 
 export type CollectResult = { minted: number; quotes: number; failed: number };
 export type ConvertResult = { msat: number; epochs: number; failed: number };
@@ -68,6 +79,10 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         worker: s?.worker || DEFAULT_WORKER,
         stratumHost: s?.stratumHost || d.host,
         stratumPort: s?.stratumPort || d.port,
+        keyIndex:
+          Number.isInteger(s?.keyIndex) && (s?.keyIndex ?? 0) > 0
+            ? (s?.keyIndex as number)
+            : 0,
       };
     },
     saveSettings(mintUrl: string, s: Partial<MinerSettings>) {
@@ -76,10 +91,31 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         [mintUrl]: { ...this.minerSettings(mintUrl), ...s },
       };
     },
-    async key(mintUrl: string): Promise<MinerKey> {
+    /** The mining key at `index`, by default the one mined to now. */
+    async key(mintUrl: string, index?: number): Promise<MinerKey> {
       const wallet = await walletStore();
       if (!wallet.mnemonic) throw new Error("wallet has no seed words yet");
-      return deriveMinerKey(wallet.mnemonic, mintUrl);
+      return deriveMinerKey(
+        wallet.mnemonic,
+        mintUrl,
+        index ?? this.minerSettings(mintUrl).keyIndex
+      );
+    },
+    /**
+     * Switch to a fresh mining key (the next BIP-32 index), so the pool
+     * can't link shares before and after. Ehash on older keys is still
+     * collected. A redemption pool set to this mine gets the new username.
+     * Returns the new index.
+     */
+    async rotateKey(mintUrl: string): Promise<number> {
+      const next = this.minerSettings(mintUrl).keyIndex + 1;
+      if (next > MAX_KEY_INDEX) throw new Error("no more mining keys");
+      this.saveSettings(mintUrl, { keyIndex: next });
+      const settings = useSettingsStore();
+      if (settings.hashuPoolId === hashpoolPoolId(mintUrl)) {
+        settings.hashuWorkerName = (await this.stratum(mintUrl)).user;
+      }
+      return next;
     },
     /** Username, password, host and port to type into the miner. */
     async stratum(mintUrl: string) {
@@ -93,16 +129,40 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       };
     },
 
-    /** Mint every share quote the mine has credited to this wallet's key. */
+    /** Mint every share quote the mine has credited to this wallet's keys. */
     async collect(mintUrl: string): Promise<CollectResult> {
-      const wallet = await walletStore();
       const mints = useMintsStore();
       const mint = mints.mints.find((m) => m.url === mintUrl);
       const mintPubkey = (mint?.info as any)?.pubkey;
       if (!mint || !mintPubkey) throw new Error("mine info has no pubkey");
-      const key = await this.key(mintUrl);
-      const quotes = await fetchMintableQuotes(mintUrl, key, mintPubkey);
       const result: CollectResult = { minted: 0, quotes: 0, failed: 0 };
+      // Every key this wallet has mined to, and a few past the current one
+      // in case the index was forgotten (KEY_GAP).
+      const current = this.minerSettings(mintUrl).keyIndex;
+      const last = Math.min(current + KEY_GAP, MAX_KEY_INDEX);
+      for (let index = 0; index <= last; index++) {
+        const key = await this.key(mintUrl, index);
+        const quotes = await fetchMintableQuotes(mintUrl, key, mintPubkey);
+        if (quotes.length && index > this.minerSettings(mintUrl).keyIndex) {
+          // Ehash on a newer key: this wallet had mined there, so resume it.
+          this.saveSettings(mintUrl, { keyIndex: index });
+        }
+        await this.mintQuotes(mintUrl, mint, key, quotes, result);
+      }
+      this.lastCollect = result;
+      return result;
+    },
+
+    /** Mint `quotes` (all locked to `key`) into proofs, tallying `result`. */
+    async mintQuotes(
+      mintUrl: string,
+      mint: any,
+      key: MinerKey,
+      quotes: Awaited<ReturnType<typeof fetchMintableQuotes>>,
+      result: CollectResult
+    ): Promise<void> {
+      const wallet = await walletStore();
+      const mints = useMintsStore();
       for (const q of quotes) {
         const amount = mintableAmount(q);
         try {
@@ -125,8 +185,6 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
           result.failed += 1;
         }
       }
-      this.lastCollect = result;
-      return result;
     },
 
     /**
