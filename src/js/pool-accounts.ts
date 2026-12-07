@@ -972,36 +972,3 @@ export function choiceName(c: PoolChoice): string {
     ? preset.name.replace(/\s*\(.*\)$/, "")
     : poolHost(c.poolUrl) || c.poolUrl;
 }
-
-/** Where an open redemption is mining, as a sent row: the last pool the
- * mine reported for it, else the pool it was asked to mine to. */
-export function redemptionPoolRow(e: SentEntry): PoolSent {
-  const last = e.poolTih?.length ? e.poolTih[e.poolTih.length - 1] : null;
-  const poolUrl = last?.pool_url || e.poolUrl;
-  const workerName = last ? last.worker_name : e.workerName;
-  return {
-    host: poolHost(poolUrl) || poolUrl,
-    poolUrl,
-    workerName,
-    tih: 0,
-    redemptions: 1,
-    active: e.active,
-  };
-}
-
-/** The pool card that shows a redemption: a card the user added
- * ({ id }), else a card the wallet added by itself ({ auto }), else null
- * (no card covers its pool, or the user hid it). */
-export function poolCardForRedemption(
-  e: SentEntry,
-  accounts: PoolAccount[],
-  autoCards: AutoPoolCard[],
-  usernames: Record<string, string | undefined> = {}
-): { id: string } | { auto: string } | null {
-  const row = redemptionPoolRow(e);
-  for (const a of accounts ?? []) {
-    if (sentToAccount([row], a, usernames[a.id]).length) return { id: a.id };
-  }
-  const { key } = autoKeyOf(row);
-  return autoCards.some((c) => c.key === key) ? { auto: key } : null;
-}

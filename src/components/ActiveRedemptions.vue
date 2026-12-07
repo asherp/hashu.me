@@ -1,13 +1,17 @@
 <template>
-  <!-- hashu.me: open redemptions with live progress and share bars. The
-       Redemptions list shows those no pool card covers; a pool's details
-       view shows the ones mining to that pool. -->
+  <!-- hashu.me: open redemptions with live progress and share bars, on
+       the Redemptions list and (dense, without the mine's name) inside a
+       mine's card. A tap opens the Redeem to pool sheet. -->
   <q-list
     v-if="entries.length"
     class="text-left"
     data-testid="active-redemptions"
   >
-    <q-item-label v-if="header" header class="q-px-md q-pb-xs">
+    <q-item-label
+      v-if="header"
+      header
+      :class="dense ? 'q-px-sm q-pb-none' : 'q-px-md q-pb-xs'"
+    >
       {{ header }}
     </q-item-label>
     <q-item
@@ -15,11 +19,16 @@
       :key="r.quote"
       clickable
       v-ripple
-      class="q-px-md q-py-md"
+      :class="dense ? 'q-px-sm q-py-sm' : 'q-px-md q-py-md'"
       data-testid="redemption-active"
       @click="open(r)"
     >
-      <q-item-section avatar class="q-pr-md" style="min-width: 40px">
+      <q-item-section
+        v-if="!dense"
+        avatar
+        class="q-pr-md"
+        style="min-width: 40px"
+      >
         <q-avatar size="32px">
           <PickaxeIcon class="redemption-icon" />
         </q-avatar>
@@ -34,7 +43,8 @@
           </div>
         </q-item-label>
         <q-item-label caption class="ellipsis text-grey-6">
-          {{ poolLabel(poolOf(r)) }} · {{ mintHost(r.mint) }}
+          {{ poolLabel(poolOf(r))
+          }}<template v-if="!dense"> · {{ mintHost(r.mint) }}</template>
         </q-item-label>
         <ShareTransferBar
           v-if="progress[r.quote]"
@@ -111,6 +121,9 @@ export default defineComponent({
     },
     /** Section label above the rows, or none. */
     header: { type: String, default: "" },
+    /** Inside a mine's card: no pickaxe column or mine name, tighter
+     * padding. */
+    dense: { type: Boolean, default: false },
   },
   data() {
     return {

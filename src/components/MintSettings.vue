@@ -251,19 +251,29 @@
                     </q-btn>
                   </div>
                 </div>
-                <!-- hashu.me: the mint's vouchers by difficulty epoch; a
-                   click on the card opens and closes them -->
-                <template v-if="hasEpochs(mint)">
+                <!-- hashu.me: the mine's open redemptions (live share bars;
+                   a tap opens the Redeem to pool sheet) and its vouchers by
+                   difficulty epoch; a click on the card opens and closes
+                   them -->
+                <template v-if="expandable(mint)">
                   <div
                     v-if="mint.url === expandedMintUrl"
                     class="q-px-sm q-pb-sm"
                     @click.stop
                   >
-                    <HashpoolEpochShares
-                      v-if="isHashpool(mint)"
-                      :mint-url="mint.url"
+                    <ActiveRedemptions
+                      :entries="activeAt(mint)"
+                      :header="$t('MintSettings.redeeming_now')"
+                      dense
+                      data-testid="mint-active-redemptions"
                     />
-                    <EpochBalances v-else :mint-url="mint.url" embedded />
+                    <template v-if="hasEpochs(mint)">
+                      <HashpoolEpochShares
+                        v-if="isHashpool(mint)"
+                        :mint-url="mint.url"
+                      />
+                      <EpochBalances v-else :mint-url="mint.url" embedded />
+                    </template>
                   </div>
                   <div class="row justify-center mint-card-expand">
                     <q-icon
@@ -631,6 +641,7 @@ import {
 import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
+import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import {
   POOL_PROVIDERS,
@@ -647,7 +658,11 @@ import {
   formatDuration,
   formatHashrate,
   redemptionEntries,
+  type RedemptionEntry,
 } from "src/js/hashu-redeem";
+
+/** A mine URL compared without trailing slashes or case. */
+const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
 import { UNIT_TIH, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
@@ -663,6 +678,7 @@ export default defineComponent({
   name: "MintSettings",
   mixins: [windowMixin],
   components: {
+    ActiveRedemptions,
     AddMintDialog,
     MintInfoContainer,
     MintMessagesDialog,
@@ -772,13 +788,16 @@ export default defineComponent({
     poolAccountCount(): number {
       const store = usePoolAccountsStore();
       const auto = autoPoolCards(
-        tihSentByPool(
-          redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
-        ),
+        tihSentByPool(this.redemptions),
         store.accounts,
         store.hiddenAuto
       );
       return store.accounts.length + auto.length;
+    },
+    redemptions(): RedemptionEntry[] {
+      return redemptionEntries(
+        (useWalletStore().invoiceHistory as any[]) ?? []
+      );
     },
     poolAddOptions(): { label: string; value: string }[] {
       return [
@@ -936,6 +955,17 @@ export default defineComponent({
     hasEpochs(mint): boolean {
       return !!useEpochsStore().index(mint.url) || this.isHashpool(mint);
     },
+    /** This mine's open redemptions, newest first. */
+    activeAt(mint): RedemptionEntry[] {
+      const url = sameMintUrl(mint.url);
+      return this.redemptions.filter(
+        (e) => e.active && sameMintUrl(e.mint) === url
+      );
+    },
+    /** The card opens to show epochs or open redemptions. */
+    expandable(mint): boolean {
+      return this.hasEpochs(mint) || this.activeAt(mint).length > 0;
+    },
     isHashpool(mint): boolean {
       return isHashpoolMintInfo(mint?.info);
     },
@@ -944,7 +974,7 @@ export default defineComponent({
     async onCardClick(mint) {
       const wasActive = mint.url === this.activeMintUrl;
       if (!wasActive) await this.activateMintUrlInternal(mint.url);
-      if (!this.hasEpochs(mint)) return;
+      if (!this.expandable(mint)) return;
       this.expandedMintUrl =
         wasActive && this.expandedMintUrl === mint.url ? "" : mint.url;
     },

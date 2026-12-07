@@ -129,7 +129,7 @@ describe("RedemptionsTable", () => {
     });
     await vm.poll();
     await settle();
-    expect(w0.vm.unplaced.map((e: any) => e.quote)).toEqual(["a", "b"]);
+    expect(w0.vm.active.map((e: any) => e.quote)).toEqual(["a", "b"]);
     expect(w0.vm.past.map((e: any) => e.quote)).toEqual(["c"]);
     const [a, b] = vm.entries;
     // Each polled redemption gets a share transfer bar; "a" is paused.
