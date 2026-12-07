@@ -1176,9 +1176,9 @@ export default {
     last_share: "{ago} ago",
     more_workers: "and {n} more",
     default: {
-      badge: "Redeems here",
+      badge: "Primary",
       tooltip:
-        "Redemptions go to this pool and the checked worker. Tap another card or worker to change it.",
+        "Redemptions go to this pool and the checked worker. Tap another card or worker, or drag a card to the top, to change it.",
       set: "Redemptions now go to {pool} as {worker}",
       pick_worker: "Send redemptions to worker {worker}",
       active: "A redemption is still sending hashes here",

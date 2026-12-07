@@ -1,7 +1,7 @@
 /**
  * hashu.me: the order of the pool cards under Accounts > Pools is where
  * redemptions go. The top card is the pool Redeem to pool sends to
- * ("Redeems here"); the next MAX_FALLBACK_POOLS cards are its backups,
+ * ("Primary"); the next MAX_FALLBACK_POOLS cards are its backups,
  * in order. The settings (hashuPool* + hashuFallbackPools) stay the one
  * record: the cards are shown in the order the settings give, and moving
  * a card writes the settings.

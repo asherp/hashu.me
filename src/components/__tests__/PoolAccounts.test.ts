@@ -841,7 +841,7 @@ describe("default pool from pool cards", () => {
     const after = w.find('[data-testid="pool-account-card"]');
     expect(after.attributes("data-default")).toBe("true");
     expect(after.find('[data-testid="pool-account-default"]').text()).toContain(
-      "Redeems here"
+      "Primary"
     );
     expect(
       after
