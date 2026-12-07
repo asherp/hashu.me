@@ -22,6 +22,9 @@ import {
   UNIT_TIH,
   hashTypingBuffer,
   hashTypingUnit,
+  TIH_PER_EHASH,
+  tihPerEhash,
+  formatEhash,
 } from "src/js/hashu";
 
 describe("hashu.me defaults", () => {
@@ -241,5 +244,40 @@ describe("typing hashes in the display unit", () => {
     expect(hashTypingBuffer(0, "", 1024)).toBe("");
     expect(hashTypingBuffer(4096, "2", 1024)).toBe("4");
     expect(hashTypingBuffer(4096, "abc", 1024)).toBe("4");
+  });
+});
+
+describe("ehash (Hashpool's share unit)", () => {
+  it("is 32 TiH at Hashpool's hosted scale of 2^13", () => {
+    // 2^13 difficulty × 2^32 hashes per difficulty 1 = 2^45 = 32 × 2^40.
+    expect(TIH_PER_EHASH).toBe(32);
+    expect(tihPerEhash(13)).toBe(TIH_PER_EHASH);
+    expect(tihPerEhash(8)).toBe(1);
+    expect(tihPerEhash(7)).toBe(0.5);
+    expect(tihPerEhash(null)).toBeNull();
+    expect(tihPerEhash(undefined)).toBeNull();
+    expect(tihPerEhash(13.5)).toBeNull();
+  });
+
+  it("is a display unit of its own", () => {
+    expect(isDisplayUnit("EHASH")).toBe(true);
+    expect(displayUnitLabel("EHASH")).toBe("ehash");
+    expect(formatTih(5216, "en-US", "EHASH")).toBe("163 ehash");
+    expect(formatTih(16, "en-US", "EHASH")).toBe("0.5 ehash");
+    // Auto scale has nothing to move to.
+    expect(autoScaleDisplayUnit("EHASH", 10 ** 12)).toBe("EHASH");
+    expect(hashTypingUnit("EHASH")).toEqual({ factor: 32, label: "ehash" });
+  });
+
+  it("shows Hashpool ehash in the chosen hash unit", () => {
+    expect(formatEhash(163, "en-US", "TiH", 13)).toBe("5,216 TiH");
+    expect(formatEhash(163n, "en-US", "PiH", 13)).toBe("5.094 PiH");
+    expect(formatEhash(163, "en-US", "TiH", 13, true)).toBe("5.094 PiH");
+    expect(formatEhash(163, "en-US", "EHASH", 13)).toBe("163 ehash");
+    // Another scale converts by its own size.
+    expect(formatEhash(163, "en-US", "TiH", 14)).toBe("10,432 TiH");
+    // Flat epoch or scale not known yet: Hashpool's own figure.
+    expect(formatEhash(163, "en-US", "TiH", null)).toBe("163 ehash");
+    expect(formatEhash(163, "en-US")).toBe("163 ehash");
   });
 });

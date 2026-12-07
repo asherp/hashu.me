@@ -243,7 +243,7 @@ export default {
     hashpool: {
       title: "Hashpool mines",
       description:
-        "Ehash is what a Hashpool mine pays your miner's shares in, one unit per epoch, credited to this wallet's key. Paid epochs are worth the same whenever you convert them.",
+        "Ehash is what a Hashpool mine pays your miner's shares in, one unit per day, credited to this wallet's key. Paid days are worth the same whenever you convert them.",
       auto_collect: {
         toggle: "Collect ehash automatically",
         description:
@@ -252,7 +252,7 @@ export default {
       auto_convert: {
         toggle: "Convert paid epochs to ecash automatically",
         description:
-          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its epoch is paid. Otherwise tap Convert to ecash on the mine card.",
+          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its day is paid. Otherwise tap Convert to ecash on the mine card.",
       },
     },
     pool: {
@@ -601,6 +601,8 @@ export default {
           THSD: "TH/s/Day: the same as THd, written as hashrate markets quote it",
           PHSD: "PH/s/Day: the same as PHd, written as Luxor quotes hashprice",
           EHSD: "EH/s/Day: the same as EHd",
+          EHASH:
+            "ehash: Hashpool's share unit, 32 TiH (one share at difficulty 8,192)",
         },
       },
       speed_unit: {
@@ -826,7 +828,7 @@ export default {
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
     shares_tooltip:
-      "Ehash from a Hashpool mine, earned by mining. Each epoch has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
+      "Ehash from a Hashpool mine, earned by mining. Each day has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that day lands.",
     mintUrl: {
       label: "Mine",
       kind: {
@@ -1292,7 +1294,7 @@ export default {
         none: "No mints found among the recommendations yet.",
       },
     },
-    shares_tooltip: "Ehash, all epochs together. Tap the card for each epoch.",
+    shares_tooltip: "Ehash, all days together. Tap the card for each day.",
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
@@ -1473,7 +1475,7 @@ export default {
   HashpoolMinerDialog: {
     title: "Mine to this wallet",
     intro:
-      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid epochs to ecash from the mine card, or turn that on automatically in Settings > Pool.",
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid days to ecash from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
     port: "Port",
     user: "Username",
@@ -1563,7 +1565,7 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the epoch is paid.",
+      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",

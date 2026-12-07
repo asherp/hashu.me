@@ -12,7 +12,8 @@ import { SafeArea } from "capacitor-plugin-safe-area";
 import { useSettingsStore } from "stores/settings";
 import { usePriceStore } from "stores/price";
 import { formatBigIntCurrency } from "src/js/format-currency";
-import { formatShares, isShareUnit } from "src/js/hashpool";
+import { isShareUnit } from "src/js/hashpool";
+import { formatShareAmount } from "stores/hashpool";
 import { requestPersistentStorage } from "src/js/persist-storage";
 window.LOCALE = "en";
 // window.EventHub = new Vue();
@@ -170,7 +171,8 @@ window.windowMixin = {
         );
       }
       // hashu.me: Hashpool mining shares, one unit per epoch.
-      if (isShareUnit(currency)) return formatShares(value, window.LOCALE);
+      if (isShareUnit(currency))
+        return formatShareAmount(value, currency, window.LOCALE);
       if (typeof value === "bigint") {
         return formatBigIntCurrency(
           value,

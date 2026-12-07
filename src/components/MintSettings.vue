@@ -650,6 +650,7 @@ import {
 } from "src/js/hashu-redeem";
 import { UNIT_TIH, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
+import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
 import { PaymentMethod } from "src/stores/walletTypes";
 import {
@@ -1145,15 +1146,9 @@ export default defineComponent({
       });
     },
     getMintIconUrl: function (mint) {
-      if (mint.info) {
-        if (mint.info.icon_url) {
-          return mint.info.icon_url;
-        } else {
-          return undefined;
-        }
-      } else {
-        return undefined;
-      }
+      // hashu.me: a known mine's bundled logo (Hashpool) when its info has
+      // no icon.
+      return mint.info?.icon_url || knownMintLogo(mint.url) || undefined;
     },
     // Discovery helpers
     isExistingMint(url) {

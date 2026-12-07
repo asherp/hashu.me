@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useMintsStore } from "src/stores/mints";
+import { useSettingsStore } from "src/stores/settings";
+import { formatShareAmount } from "src/stores/hashpool";
 
 const KEY = "02" + "ab".repeat(32);
 const OPEN = `hash_${KEY}_1883276439067173`;
@@ -13,6 +15,7 @@ const epochs = [
   {
     unit: OPEN,
     number: 13,
+    share_scale: 13,
     issued_total: null,
     spent_total: null,
     pot_sats: null,
@@ -115,14 +118,14 @@ describe("Hashpool epochs", () => {
     const pool = useHashpoolStore();
     serve({ epochs });
     await pool.refresh(POOL);
-    expect(pool.describe(POOL, OPEN, "en-US")).toBe("Epoch 13 · mining now");
+    expect(pool.describe(POOL, OPEN, "en-US")).toBe("Day 13 · mining now");
     expect(pool.describe(POOL, WAIT, "en-US")).toBe(
-      "Epoch 12 · waiting for payout"
+      "Day 12 · waiting for payout"
     );
-    expect(pool.describe(POOL, PAID, "en-US")).toBe("Epoch 11 · paid");
+    expect(pool.describe(POOL, PAID, "en-US")).toBe("Day 11 · paid");
     expect(pool.epoch(POOL, PAID)?.number).toBe(11);
     // An epoch the list doesn't have is named without a stage.
-    expect(pool.describe(POOL, "sat")).toBe("Epoch");
+    expect(pool.describe(POOL, "sat")).toBe("Day");
   });
 
   it("estimates msat only for a paid epoch", async () => {
@@ -132,5 +135,31 @@ describe("Hashpool epochs", () => {
     await pool.refresh(POOL);
     expect(pool.estimateMsat(POOL, OPEN, 10)).toBe(0);
     expect(pool.estimateMsat(POOL, PAID, 10)).toBeGreaterThan(0);
+  });
+
+  it("shows ehash in the chosen hash unit once the epoch's scale is known", async () => {
+    hashpoolMint();
+    const pool = useHashpoolStore();
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = false;
+    // Not fetched yet: Hashpool's own figure.
+    expect(pool.shareScale(OPEN)).toBeNull();
+    expect(formatShareAmount(163, OPEN, "en-US")).toBe("163 ehash");
+    serve({ epochs });
+    await pool.refresh(POOL);
+    expect(pool.shareScale(OPEN)).toBe(13);
+    // A listed epoch without a scale (flat) stays a count.
+    expect(pool.shareScale(WAIT)).toBeNull();
+    expect(pool.shareScale(`hash_${KEY}_1`)).toBeNull();
+    expect(formatShareAmount(163, OPEN, "en-US")).toBe("5,216 TiH");
+    expect(formatShareAmount(163, WAIT, "en-US")).toBe("163 ehash");
+    settings.hashuAutoScaleUnit = true;
+    expect(formatShareAmount(163, OPEN, "en-US")).toBe("5.094 PiH");
+    settings.hashuDisplayUnit = "EHASH";
+    expect(formatShareAmount(163, OPEN, "en-US")).toBe("163 ehash");
+    settings.hashuDisplayUnit = "nonsense" as any;
+    settings.hashuAutoScaleUnit = false;
+    expect(formatShareAmount(163, OPEN, "en-US")).toBe("5,216 TiH");
   });
 });

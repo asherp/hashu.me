@@ -10,6 +10,8 @@ import {
   isHashpoolMintInfo,
 } from "src/js/hashpool";
 import { useMintsStore } from "./mints";
+import { useSettingsStore } from "./settings";
+import { DEFAULT_DISPLAY_UNIT, formatEhash, isDisplayUnit } from "src/js/hashu";
 
 /** How long a fetched epoch list is trusted before refetching. */
 const MAX_AGE_MS = 5 * 60 * 1000;
@@ -29,6 +31,18 @@ export const useHashpoolStore = defineStore("hashpool", {
   }),
   getters: {
     epochs: (state) => (mintUrl: string) => state.byMint[mintUrl]?.epochs ?? [],
+    /**
+     * The `share_scale` of a share unit's epoch, from whichever mint's
+     * list names it (units carry the pool key, so they are unique), else
+     * null: not fetched yet, or a flat epoch.
+     */
+    shareScale: (state) => (unit: string) => {
+      for (const stored of Object.values(state.byMint)) {
+        const epoch = epochForUnit(unit, stored?.epochs);
+        if (epoch) return epoch.share_scale ?? null;
+      }
+      return null;
+    },
     /** The mint's epoch entry for a share unit, if known. */
     epoch() {
       return (mintUrl: string, unit: string) =>
@@ -53,7 +67,7 @@ export const useHashpoolStore = defineStore("hashpool", {
         };
       }
     },
-    /** "Epoch 13 · mining now", "Epoch 12 · waiting for payout", … */
+    /** "Day 13 · mining now", "Day 12 · waiting for payout", … */
     describe(mintUrl: string, unit: string, locale?: string): string {
       const epochs = this.epochs(mintUrl);
       const label = epochLabel(unit, epochs, locale);
@@ -74,3 +88,27 @@ export const useHashpoolStore = defineStore("hashpool", {
     },
   },
 });
+
+/**
+ * An amount of a Hashpool share unit in the wallet's chosen hash unit
+ * (Settings > Units), scaled per amount when Auto scale is on: "5,216 TiH",
+ * "5.09 PiH", or "163 ehash" with the ehash unit chosen or while the
+ * epoch's scale is unknown. See formatEhash.
+ */
+export function formatShareAmount(
+  value: number | bigint,
+  unit: string,
+  locale?: string
+): string {
+  const settings = useSettingsStore();
+  const chosen = isDisplayUnit(settings.hashuDisplayUnit)
+    ? settings.hashuDisplayUnit
+    : DEFAULT_DISPLAY_UNIT;
+  return formatEhash(
+    value,
+    locale,
+    chosen,
+    useHashpoolStore().shareScale(unit),
+    settings.hashuAutoScaleUnit
+  );
+}

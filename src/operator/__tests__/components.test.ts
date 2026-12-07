@@ -489,6 +489,20 @@ describe("ControlsTab", () => {
     expect(call.mock.calls.at(-1)[2].body.fixed_msat_per_pih).toBe(800);
   });
 
+  it("types the fixed price in msat for small hash units", async () => {
+    const { useSettingsStore } = await import("src/stores/settings");
+    const settings = useSettingsStore();
+    const before = settings.hashuDisplayUnit;
+    settings.hashuDisplayUnit = "EHASH";
+    let w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    // 1 ehash = 32 TiH = 1/32 PiH.
+    expect(w.vm.fixedUnit).toEqual({ label: "msat/ehash", msatPerPih: 32 });
+    settings.hashuDisplayUnit = "THD";
+    w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    expect(w.vm.fixedUnit.label).toBe("sats/THd");
+    settings.hashuDisplayUnit = before;
+  });
+
   it("pauses after confirming and resumes at once", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     let ok: any;
