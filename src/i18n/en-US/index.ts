@@ -1183,6 +1183,12 @@ export default {
       pick_worker: "Send redemptions to worker {worker}",
       active: "A redemption is still sending hashes here",
     },
+    order: {
+      drag: "Drag to reorder. The top card is where redemptions go; the next ones are its backups.",
+      backup: "Backup {n}",
+      backup_tooltip:
+        "If the pool above can't be reached or refuses the work, redemptions go here instead. Drag the cards to change the order.",
+    },
     auto: {
       sent_tooltip:
         "TiH your redemptions sent to this pool, from this wallet's own records.",

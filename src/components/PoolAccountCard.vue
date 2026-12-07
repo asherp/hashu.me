@@ -12,7 +12,21 @@
     :data-default="isDefault ? 'true' : 'false'"
     @click="pickCard"
   >
-    <div class="more-vert-icon">
+    <div class="more-vert-icon row no-wrap">
+      <!-- Drag to reorder: the top card is where redemptions go, the
+           next ones are its backups -->
+      <q-btn
+        flat
+        round
+        icon="drag_indicator"
+        color="grey-6"
+        class="more-vert-btn pool-drag-handle"
+        data-testid="pool-account-drag"
+        :aria-label="$t('PoolAccounts.order.drag')"
+        @click.stop
+      >
+        <q-tooltip>{{ $t("PoolAccounts.order.drag") }}</q-tooltip>
+      </q-btn>
       <q-btn
         flat
         round
@@ -25,7 +39,7 @@
       />
     </div>
 
-    <div class="row items-center no-wrap q-pa-md" style="padding-right: 48px">
+    <div class="row items-center no-wrap q-pa-md" style="padding-right: 96px">
       <PoolLogo
         :provider="account.provider"
         class="q-mr-md"
@@ -55,7 +69,7 @@
     </div>
 
     <div
-      v-if="sentTih > 0 || stats || isDefault"
+      v-if="sentTih > 0 || stats || isDefault || backup > 0"
       class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md"
     >
       <div
@@ -69,6 +83,18 @@
           }}
         </span>
         <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
+      <div
+        v-if="backup > 0"
+        class="currency-unit-badge"
+        data-testid="pool-account-backup"
+      >
+        <span class="currency-unit-text text-grey-5">
+          <q-icon name="low_priority" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.order.backup", { n: backup })
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
       </div>
       <div
         v-if="sentTih > 0"
@@ -155,6 +181,8 @@ export default defineComponent({
   },
   props: {
     account: { type: Object as PropType<PoolAccount>, required: true },
+    /** Backup number when this card is one of the backups, else 0. */
+    backup: { type: Number, default: 0 },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
     sent: { type: Array as PropType<PoolSent[]>, default: () => [] },
   },
@@ -278,5 +306,10 @@ export default defineComponent({
 }
 .pool-account-card.is-default {
   border-color: var(--q-primary);
+}
+/* the handle drags on touch screens instead of scrolling the page */
+.pool-drag-handle {
+  touch-action: none;
+  cursor: grab;
 }
 </style>

@@ -33,6 +33,9 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     accounts: useLocalStorage<PoolAccount[]>("hashu.poolAccounts", []),
     /** Keys of auto pool cards the user hid (see autoPoolCards). */
     hiddenAuto: useLocalStorage<string[]>("hashu.poolAccountsHidden", []),
+    /** Card keys in the order the user last dragged them to (see
+     * src/js/pool-order.ts); the settings decide the top cards. */
+    cardOrder: useLocalStorage<string[]>("hashu.poolCardOrder", []),
     byId: {} as Record<string, Entry>,
   }),
   actions: {
