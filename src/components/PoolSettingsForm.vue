@@ -50,7 +50,26 @@
       :hint="preset?.hint"
       :error="!!preset?.workerPrefix && workerInput.length > 0 && !workerValid"
       :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
+      hide-bottom-space
       data-testid="pool-worker"
+    />
+    <div
+      v-if="payoutIndex != null"
+      class="text-grey-5 text-caption"
+      data-testid="pool-worker-from-xpub"
+    >
+      {{ $t("PayoutXpub.from_xpub", { n: payoutIndex }) }}
+    </div>
+    <q-btn
+      v-else-if="canUseXpub"
+      flat
+      dense
+      no-caps
+      color="primary"
+      icon="key"
+      :label="$t('PayoutXpub.use')"
+      data-testid="pool-worker-use-xpub"
+      @click="autofillPayout(true)"
     />
     <div
       v-if="preset?.workerPrefix"
@@ -100,7 +119,9 @@ import {
   workerNameFor,
   workerNameValid,
 } from "src/js/hashu-redeem";
-import { shortAddress } from "src/js/pool-accounts";
+import { shortAddress, splitWorkerName } from "src/js/pool-accounts";
+import { usePayoutXpubStore } from "src/stores/payoutXpub";
+import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
 
 /**
@@ -132,6 +153,7 @@ export default defineComponent({
             this.hashuWorkerPassword = "";
             this.hashpoolError = "";
           }
+          this.autofillPayout();
           return;
         }
         try {
@@ -146,8 +168,21 @@ export default defineComponent({
         }
       },
     },
+    // A key pasted (or its address type changed) after the pool was
+    // picked fills the payout address in too.
+    payoutParsed() {
+      this.autofillPayout();
+    },
+    payoutAddressType() {
+      this.autofillPayout();
+    },
   },
   computed: {
+    ...mapState(usePayoutXpubStore, {
+      payoutParsed: "parsed",
+      payoutAddressType: "effectiveType",
+      payoutAddresses: "addresses",
+    }),
     ...mapWritableState(useSettingsStore, [
       "hashuPoolId",
       "hashuPoolUrl",
@@ -205,10 +240,52 @@ export default defineComponent({
     poolUrlValid(): boolean {
       return isStratumUrl(resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl));
     },
+    /** The payout address in the worker field: the part before any
+     * label (a prefixed pool's field holds only the address). */
+    workerAddress(): string {
+      return splitWorkerName(this.workerInput).address;
+    },
+    /** The xpub index of the address in the worker field, when it is the
+     * one the key gave this pool. */
+    payoutIndex(): number | null {
+      // Recompute when the key or its addresses change.
+      if (!this.payoutParsed || !this.payoutAddresses) return null;
+      const store = usePayoutXpubStore();
+      return store.isDerived(this.hashuPoolId, this.workerAddress)
+        ? store.indexFor(this.hashuPoolId)
+        : null;
+    },
+    /** A key is set and this pool is paid to an address. */
+    canUseXpub(): boolean {
+      return !!this.payoutParsed && !!payoutPoolKey(this.hashuPoolId);
+    },
     guideUrl(): string {
       if (!this.preset) return "";
       const mint = (this.mintUrl || DEFAULT_MINT_URL).replace(/\/+$/, "");
       return `${mint}/redeem/${this.preset.id}.html`;
+    },
+  },
+  methods: {
+    /**
+     * Fills in the pool's payout address from the user's xpub. Without
+     * `force` only when the field is empty or holds another of the key's
+     * addresses (switching pools), never over an address the user typed.
+     */
+    autofillPayout(force = false) {
+      const store = usePayoutXpubStore();
+      if (!store.parsed || !payoutPoolKey(this.hashuPoolId)) return;
+      const current = this.workerAddress;
+      if (!force && current && !store.ownsAddress(current)) return;
+      const address = store.addressFor(this.hashuPoolId) as string;
+      if (current === address) return;
+      if (this.preset?.workerPrefix) {
+        this.workerInput = address;
+        return;
+      }
+      // The bare address: the mine names the worker after itself. A
+      // label the user typed stays.
+      const { label } = splitWorkerName(this.workerInput);
+      this.workerInput = label ? `${address}.${label}` : address;
     },
   },
 });

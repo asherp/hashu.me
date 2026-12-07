@@ -12,6 +12,14 @@
       </div>
     </SettingsSection>
     <SettingsSection
+      :title="$t('PayoutXpub.title')"
+      :caption="$t('PayoutXpub.description')"
+    >
+      <div class="q-pa-md">
+        <PayoutXpubForm />
+      </div>
+    </SettingsSection>
+    <SettingsSection
       :title="$t('FallbackPools.title')"
       :caption="$t('FallbackPools.description')"
     >
@@ -70,6 +78,7 @@ import { useSettingsStore } from "src/stores/settings";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { useMintsStore } from "src/stores/mints";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
+import PayoutXpubForm from "src/components/PayoutXpubForm.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
@@ -78,6 +87,7 @@ export default defineComponent({
   name: "PoolSettings",
   components: {
     PoolSettingsForm,
+    PayoutXpubForm,
     FallbackPoolsForm,
     SettingsPageShell,
     SettingsSection,

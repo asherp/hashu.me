@@ -179,6 +179,55 @@
               </div>
               <div class="detail-value">{{ sats(stats.balanceSats) }}</div>
             </div>
+            <template v-if="stats.payouts">
+              <div
+                class="detail-item q-mb-sm"
+                data-testid="pool-account-payouts"
+              >
+                <div class="detail-label">
+                  <BitcoinIcon :size="20" color="#9E9E9E" class="detail-icon" />
+                  <div class="detail-name">
+                    {{ $t("PoolAccounts.details.paid") }}
+                  </div>
+                </div>
+                <div class="detail-value text-right">
+                  {{ sats(paidSats) }}
+                  <div class="text-caption text-grey-6 wrap">
+                    {{
+                      $t("PoolAccounts.details.paid_note", {
+                        n: stats.payouts.length,
+                        pool: name,
+                      })
+                    }}
+                  </div>
+                </div>
+              </div>
+              <div
+                v-for="p in shownPayouts"
+                :key="p.txid"
+                class="detail-item q-mb-xs payout-row"
+                data-testid="pool-account-payout"
+              >
+                <div class="detail-label text-grey-5">
+                  {{ day(p.ts) }}
+                  <span class="payout-txid q-ml-sm">{{
+                    shortTxid(p.txid)
+                  }}</span>
+                </div>
+                <div class="detail-value">{{ sats(p.sats) }}</div>
+              </div>
+              <div
+                v-if="stats.payouts.length > shownPayouts.length"
+                class="text-caption text-grey-6 text-right q-mb-md"
+                data-testid="pool-account-payouts-more"
+              >
+                {{
+                  $t("PoolAccounts.more_workers", {
+                    n: stats.payouts.length - shownPayouts.length,
+                  })
+                }}
+              </div>
+            </template>
             <div
               v-if="stats.bestDifficulty"
               class="detail-item q-mb-md"
@@ -327,7 +376,16 @@
                 {{ $t("PoolAccounts.details.address") }}
               </div>
             </div>
-            <div class="detail-value">{{ shortAddress(address) }}</div>
+            <div class="detail-value text-right">
+              {{ shortAddress(address) }}
+              <div
+                v-if="xpubIndex != null"
+                class="text-caption text-grey-6"
+                data-testid="pool-details-from-xpub"
+              >
+                {{ $t("PayoutXpub.from_xpub", { n: xpubIndex }) }}
+              </div>
+            </div>
           </div>
           <div v-else-if="accountName" class="detail-item q-mb-md">
             <div class="detail-label">
@@ -517,6 +575,7 @@ import {
 import {
   type AutoPoolCard,
   type PoolAccount,
+  type PoolPayout,
   type PoolProvider,
   type PoolSent,
   type PoolStats,
@@ -549,11 +608,14 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 import { useWalletStore } from "src/stores/wallet";
+import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import RiglyIcon from "src/components/icons/RiglyIcon.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
 
 /** Workers listed before "and N more". */
 const MAX_WORKERS = 20;
+/** Payouts listed before "and N more". */
+const MAX_PAYOUTS = 5;
 
 export default defineComponent({
   name: "PoolDetailsPage",
@@ -593,6 +655,7 @@ export default defineComponent({
       "moneyUnit",
     ]),
     ...mapState(useUiStore, ["hideBalance"]),
+    ...mapState(usePayoutXpubStore, { payoutParsed: "parsed" }),
     ...mapState(useWalletStore, ["invoiceHistory"]),
     account(): PoolAccount | undefined {
       const id = String(this.$route.query.id ?? "");
@@ -618,6 +681,23 @@ export default defineComponent({
       return this.account?.provider ?? this.autoCard?.provider ?? null;
     },
     /** The payout address, for pools read by address. */
+    /** Sats the pool reports paying out, in its window. */
+    paidSats(): number {
+      return (this.stats?.payouts ?? []).reduce((t, p) => t + p.sats, 0);
+    },
+    /** The latest payouts, at most MAX_PAYOUTS. */
+    shownPayouts(): PoolPayout[] {
+      return (this.stats?.payouts ?? []).slice(0, MAX_PAYOUTS);
+    },
+    /** The xpub index of this card's address, when the user's key gave it
+     * to this pool. */
+    xpubIndex(): number | null {
+      if (!this.payoutParsed || !this.address || !this.provider) return null;
+      const store = usePayoutXpubStore();
+      return store.isDerived(this.provider, this.address)
+        ? store.indexFor(this.provider)
+        : null;
+    },
     address(): string {
       if (this.account) return this.account.address ?? "";
       const c = this.autoCard;
@@ -769,6 +849,15 @@ export default defineComponent({
         }).format(p) + "%"
       );
     },
+    day(ts: number): string {
+      return new Date(ts * 1000).toLocaleDateString(this.$i18n.locale, {
+        month: "short",
+        day: "numeric",
+      });
+    },
+    shortTxid(txid: string): string {
+      return `${txid.slice(0, 8)}…`;
+    },
     ago(ts: number): string {
       return formatDuration(Math.max(0, Date.now() / 1000 - ts));
     },
@@ -792,6 +881,12 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.payout-row .detail-label {
+  font-variant-numeric: tabular-nums;
+}
+.payout-txid {
+  font-family: monospace;
+}
 .pool-details-page-content {
   max-width: 600px;
   margin: 0 auto;

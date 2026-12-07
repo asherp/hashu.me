@@ -9,12 +9,15 @@ import {
 } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
+import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 import { OTHER_POOL_ID } from "src/js/hashu-redeem";
 
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+const ZPUB =
+  "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
 const RIGLY_PRE = "3Gk1GfP3bHA6M2ZzK5mHdqbWN1iNsqAenH";
 const OCEAN = "stratum+tcp://mine.ocean.xyz:3334";
 
@@ -980,5 +983,65 @@ describe("default pool from pool cards", () => {
     });
     await wrapper.find('[data-testid="auto-pool-card"]').trigger("click");
     expect(useSettingsStore().hashuPoolId).toBe(OTHER_POOL_ID);
+  });
+});
+
+describe("pool payouts", () => {
+  const TX = (c: string) => c.repeat(64);
+  it("lists the payouts the pool reports, and the xpub address", async () => {
+    const base = oceanFetch();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/earnpay/")
+          ? json({
+              result: {
+                earnings: [{ satoshis_net_earned: 42 }],
+                payouts: Array.from({ length: 7 }, (_, i) => ({
+                  ts: `2026-12-0${i + 1}T12:00:00`,
+                  on_chain_txid: TX(String(i)),
+                  total_satoshis_net_paid: 1000 + i,
+                })),
+              },
+            })
+          : base(url)
+      )
+    );
+    const xpub = usePayoutXpubStore();
+    xpub.setXpub(ZPUB);
+    const derived = xpub.addressFor("ocean") as string;
+    const a = usePoolAccountsStore().add({
+      provider: "ocean",
+      address: derived,
+      worker: "hashu",
+    }) as any;
+    const w = await mountDetails(a.id);
+    const paid = w.find('[data-testid="pool-account-payouts"]').text();
+    expect(paid).toContain("7,021");
+    expect(paid).toContain("7 payouts to this address, as OCEAN reports");
+    expect(paid).toContain("Not checked on chain");
+    const rows = w.findAll('[data-testid="pool-account-payout"]');
+    expect(rows).toHaveLength(5);
+    expect(rows[0].text()).toContain("Dec 7");
+    expect(rows[0].text()).toContain("66666666…");
+    expect(
+      w.find('[data-testid="pool-account-payouts-more"]').text()
+    ).toContain("2");
+    expect(w.find('[data-testid="pool-details-from-xpub"]').text()).toContain(
+      "#0"
+    );
+    xpub.setXpub("");
+  });
+
+  it("shows no payout rows for pools that don't report them", async () => {
+    const a = addOcean();
+    const w = await mountDetails(a.id);
+    expect(w.find('[data-testid="pool-account-payouts"]').text()).toContain(
+      "0 payouts"
+    );
+    expect(w.findAll('[data-testid="pool-account-payout"]')).toHaveLength(0);
+    expect(w.find('[data-testid="pool-details-from-xpub"]').exists()).toBe(
+      false
+    );
   });
 });

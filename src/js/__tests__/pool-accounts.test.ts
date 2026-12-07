@@ -19,6 +19,7 @@ import {
   poolNameForHost,
   fetchBraiins,
   fetchOcean,
+  oceanPayouts,
   fetchPoolStats,
   fetchPublicPool,
   fetchRigly,
@@ -191,6 +192,68 @@ describe("OCEAN", () => {
     expect(f.mock.calls[0][0]).toContain(
       `api.ocean.xyz/v1/user_hashrate/${ADDR}`
     );
+  });
+
+  it("reads OCEAN's payouts, newest first, skipping bad rows", () => {
+    expect(
+      oceanPayouts([
+        {
+          ts: "2026-12-01T00:00:00",
+          on_chain_txid: "a".repeat(64),
+          total_satoshis_net_paid: 5,
+        },
+        {
+          ts: "2026-12-02T00:00:00Z",
+          on_chain_txid: "b".repeat(64),
+          total_satoshis_net_paid: "7",
+        },
+        {
+          ts: "nope",
+          on_chain_txid: "c".repeat(64),
+          total_satoshis_net_paid: 1,
+        },
+        {
+          ts: "2026-12-03T00:00:00",
+          on_chain_txid: "short",
+          total_satoshis_net_paid: 9,
+        },
+        {
+          ts: "2026-12-03T00:00:00",
+          on_chain_txid: "d".repeat(64),
+          total_satoshis_net_paid: 0,
+        },
+        null,
+      ])
+    ).toEqual([
+      { ts: 1796169600, txid: "b".repeat(64), sats: 7 },
+      { ts: 1796083200, txid: "a".repeat(64), sats: 5 },
+      { ts: 0, txid: "c".repeat(64), sats: 1 },
+    ]);
+    expect(oceanPayouts(undefined)).toEqual([]);
+  });
+
+  it("an address with only payouts isn't empty", async () => {
+    const f = routes({
+      "/user_hashrate/": () => json({ error: "inactive" }),
+      "/user_hashrate_full/": () => json({ error: "inactive" }),
+      "/earnpay/": () =>
+        json({
+          result: {
+            earnings: [],
+            payouts: [
+              {
+                ts: "2026-12-01T00:00:00",
+                on_chain_txid: "e".repeat(64),
+                total_satoshis_net_paid: 3,
+              },
+            ],
+          },
+        }),
+      "/statsnap/": () => json({ result: { shares_in_tides: "0" } }),
+    });
+    const s = await fetchOcean(ADDR, "", f);
+    expect(s.payouts).toHaveLength(1);
+    expect(s.empty).toBe(false);
   });
 
   it("treats an unknown address as empty, not an error", async () => {

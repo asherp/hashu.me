@@ -1200,6 +1200,9 @@ export default {
       hashrate: "Hashrate",
       worker_rate: "Worker {worker}",
       earned: "Earned",
+      paid: "Paid out",
+      paid_note:
+        "{n} payout to this address, as {pool} reports it. Not checked on chain. | {n} payouts to this address, as {pool} reports them. Not checked on chain.",
       party: "Party",
       party_value: "{rate} · {n} miners",
       party_share: "Your share",
@@ -1516,6 +1519,41 @@ export default {
     buy: "Buy",
     close: "Close",
     done: "Bought {amount}.",
+  },
+  PayoutXpub: {
+    title: "Payout addresses",
+    description:
+      "Paste an extended public key and each pool that pays to a BTC address gets its own fresh address.",
+    input: {
+      label: "xpub, ypub or zpub",
+      hint: "From your Bitcoin wallet's account settings. Watch-only: this wallet can't spend from it.",
+    },
+    type: {
+      label: "Address type",
+      p2wpkh: "Native SegWit (bc1q…)",
+      "p2sh-p2wpkh": "Nested SegWit (3…)",
+      p2pkh: "Legacy (1…)",
+    },
+    errors: {
+      private:
+        "That's a private key. Paste the public one (xpub, ypub or zpub) instead, and keep this one secret.",
+      multisig: "Multisig keys aren't supported. Use a single-key wallet.",
+      prefix: "Paste a key that starts with xpub, ypub or zpub.",
+      invalid: "That key doesn't check out. Copy it again from your wallet.",
+    },
+    testnet:
+      "Testnet key: its addresses start with tb1, m, n or 2, which mainnet pools won't pay.",
+    separate_account:
+      "Use a separate account in your Bitcoin wallet for pool payouts, so these addresses never collide with ones your wallet hands out.",
+    path: "Receive addresses at {path}, in order: pool payouts show up in your Bitcoin wallet.",
+    gap: "More than {n} addresses: raise your wallet's gap limit to see payouts to the later ones.",
+    given: "Given out",
+    none: "None yet. A pool gets its address when you pick it for redemptions or add its card.",
+    index: "#{n}",
+    clear: "Remove key",
+    from_xpub: "From your xpub, address #{n}.",
+    use: "Use an address from your xpub",
+    copied: "Address copied",
   },
   FallbackPools: {
     title: "Backup pools",
