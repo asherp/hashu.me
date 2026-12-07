@@ -40,6 +40,15 @@ describe("Hashpool mining key", () => {
     );
   });
 
+  it("derives a fresh key per index, index 0 being the default", () => {
+    const a = deriveMinerKey(WORDS, MINT);
+    expect(deriveMinerKey(WORDS, MINT, 0)).toEqual(a);
+    const b = deriveMinerKey(WORDS, MINT, 1);
+    expect(b.pubHex).not.toBe(a.pubHex);
+    expect(deriveMinerKey(WORDS, MINT, 1)).toEqual(b);
+    expect(() => deriveMinerKey(WORDS, MINT, 2 ** 31)).toThrow();
+  });
+
   it("builds the stratum login", () => {
     const { pubHex } = deriveMinerKey(WORDS, MINT);
     expect(stratumUser(pubHex)).toBe(`${pubHex}.hashu`);

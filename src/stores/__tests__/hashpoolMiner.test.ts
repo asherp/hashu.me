@@ -104,7 +104,11 @@ vi.mock("src/stores/epochs", () => ({
 
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
-import { payoutMsat } from "src/js/hashpool-miner";
+import {
+  deriveMinerKey,
+  hashpoolPoolId,
+  payoutMsat,
+} from "src/js/hashpool-miner";
 
 describe("hashpool miner store", () => {
   beforeEach(() => {
@@ -115,21 +119,32 @@ describe("hashpool miner store", () => {
   });
 
   it("collects every credited quote with the wallet's key", async () => {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            quotes: [
-              { quote: "q1", unit: OPEN, state: "PAID", amount: 4 },
-              { quote: "q2", unit: OPEN, state: "PAID", amount: 8 },
-            ],
-          })
-        )
-    );
+    const first = deriveMinerKey(WORDS, MINT, 0).pubHex;
+    const asked: string[] = [];
+    const fetchMock = vi.fn(async (_u: string, init: any) => {
+      const pk = JSON.parse(init.body).pubkeys[0];
+      asked.push(pk);
+      return new Response(
+        JSON.stringify({
+          quotes:
+            pk === first
+              ? [
+                  { quote: "q1", unit: OPEN, state: "PAID", amount: 4 },
+                  { quote: "q2", unit: OPEN, state: "PAID", amount: 8 },
+                ]
+              : [],
+        })
+      );
+    });
     vi.stubGlobal("fetch", fetchMock);
     const s = useHashpoolMinerStore();
     const r = await s.collect(MINT);
     expect(r).toEqual({ minted: 12, quotes: 2, failed: 0 });
+    // Key 0, then KEY_GAP unused keys past it.
+    expect(asked).toEqual(
+      [0, 1, 2].map((i) => deriveMinerKey(WORDS, MINT, i).pubHex)
+    );
+    expect(s.minerSettings(MINT).keyIndex).toBe(0);
     const [method, amount, quote, config, output] =
       shareWallet.mintProofs.mock.calls[0];
     expect(method).toBe("ehash");
@@ -261,5 +276,88 @@ describe("hashpool miner store", () => {
     await s.autoSync(MINT);
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it("rotates to a fresh key and still collects from the old ones", async () => {
+    const s = useHashpoolMinerStore();
+    const settings = useSettingsStore();
+    const before = await s.stratum(MINT);
+    expect(before.user).toBe(`${deriveMinerKey(WORDS, MINT, 0).pubHex}.hashu`);
+    // Redeeming to this mine follows the new key; another pool doesn't.
+    settings.hashuPoolId = hashpoolPoolId(MINT);
+    settings.hashuWorkerName = before.user;
+    expect(await s.rotateKey(MINT)).toBe(1);
+    const after = await s.stratum(MINT);
+    expect(after.user).toBe(`${deriveMinerKey(WORDS, MINT, 1).pubHex}.hashu`);
+    expect(settings.hashuWorkerName).toBe(after.user);
+    settings.hashuPoolId = "braiins";
+    settings.hashuWorkerName = "me.rig";
+    expect(await s.rotateKey(MINT)).toBe(2);
+    expect(settings.hashuWorkerName).toBe("me.rig");
+
+    const keys = [0, 1, 2, 3, 4].map((i) => deriveMinerKey(WORDS, MINT, i));
+    const used: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: any) => {
+        const pk = JSON.parse(init.body).pubkeys[0];
+        const i = keys.findIndex((k) => k.pubHex === pk);
+        return new Response(
+          JSON.stringify({
+            quotes:
+              i === 0
+                ? [{ quote: "old", unit: OPEN, state: "PAID", amount: 2 }]
+                : [],
+          })
+        );
+      })
+    );
+    shareWallet.mintProofs.mockImplementation(
+      async (_m: any, amount: number, q: any, cfg: any) => {
+        used.push(cfg.privkey);
+        return [{ id: "ks-open", amount, secret: `s-${q.quote}`, C: "c" }];
+      }
+    );
+    const r = await s.collect(MINT);
+    expect(r.minted).toBe(2);
+    // The old quote is minted with the old key's signature.
+    expect(used).toEqual([keys[0].privHex]);
+    expect(s.minerSettings(MINT).keyIndex).toBe(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("resumes a newer key that holds ehash after settings were lost", async () => {
+    const s = useHashpoolMinerStore();
+    const k2 = deriveMinerKey(WORDS, MINT, 2).pubHex;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: any) => {
+        const pk = JSON.parse(init.body).pubkeys[0];
+        return new Response(
+          JSON.stringify({
+            quotes:
+              pk === k2
+                ? [{ quote: "k2", unit: OPEN, state: "PAID", amount: 1 }]
+                : [],
+          })
+        );
+      })
+    );
+    const r = await s.collect(MINT);
+    expect(r.quotes).toBe(1);
+    expect(s.minerSettings(MINT).keyIndex).toBe(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a key index past the BIP-32 range", async () => {
+    const s = useHashpoolMinerStore();
+    s.saveSettings(MINT, { keyIndex: 2 ** 31 - 1 });
+    await expect(s.rotateKey(MINT)).rejects.toThrow("no more mining keys");
+    expect(() => deriveMinerKey(WORDS, MINT, -1)).toThrow(
+      "bad mining key index"
+    );
+    expect(() => deriveMinerKey(WORDS, MINT, 1.5)).toThrow();
+    s.saveSettings(MINT, { keyIndex: -3 as any });
+    expect(s.minerSettings(MINT).keyIndex).toBe(0);
   });
 });

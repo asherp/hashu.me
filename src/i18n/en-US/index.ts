@@ -1488,7 +1488,14 @@ export default {
     collect: "Collect ehash",
     collected: "Collected {amount}.",
     nothing_new: "No new ehash yet.",
-    converted: "Turned paid epochs into {amount}.",
+    converted: "Turned paid days into {amount}.",
+    rotated_key:
+      "Mining to this wallet's key {n} from your seed words. Collecting also checks your earlier keys. Hashpool's own wallet only finds key 1.",
+    new_key: "New mining key",
+    new_key_confirm:
+      "Switch to a fresh username, so {mine} can't link your shares before and after. Ehash on your old keys is still collected here. Change the username in your miners. A new key earns nothing for its first 5 minutes of mining (Hashpool's withholding check). Hashpool's own wallet only finds ehash on your first key.",
+    new_key_ok: "Switch key",
+    new_key_done: "New mining key. Update the username in your miners.",
   },
   BuyHashesDialog: {
     title: "Buy hashes",

@@ -66,9 +66,24 @@
           @change="saveWorker"
         />
 
-        <div class="text-grey-6 text-caption">
-          {{ $t("HashpoolMinerDialog.same_words") }}
+        <div class="text-grey-6 text-caption" data-testid="miner-key-note">
+          {{
+            keyIndex === 0
+              ? $t("HashpoolMinerDialog.same_words")
+              : $t("HashpoolMinerDialog.rotated_key", { n: keyIndex + 1 })
+          }}
         </div>
+        <q-btn
+          flat
+          dense
+          no-caps
+          color="primary"
+          icon="autorenew"
+          :label="$t('HashpoolMinerDialog.new_key')"
+          :disable="miner.busy || !fields.length"
+          data-testid="miner-new-key"
+          @click="confirmNewKey"
+        />
 
         <div v-if="summary" class="text-body2" data-testid="miner-summary">
           {{ summary }}
@@ -125,6 +140,10 @@ export default defineComponent({
     },
     host(): string {
       return this.mintUrl ? getShortUrl(this.mintUrl) : "";
+    },
+    /** 0 for the seed's first key (the one Hashpool's wallet uses). */
+    keyIndex(): number {
+      return this.mintUrl ? this.miner.minerSettings(this.mintUrl).keyIndex : 0;
     },
     summary(): string {
       const c = this.miner.lastCollect;
@@ -190,6 +209,29 @@ export default defineComponent({
       } catch (e: any) {
         this.fields = [];
         this.keyError = e?.message || String(e);
+      }
+    },
+    /** Ask, then switch to a fresh mining key. */
+    confirmNewKey() {
+      this.$q
+        .dialog({
+          title: this.$t("HashpoolMinerDialog.new_key"),
+          message: this.$t("HashpoolMinerDialog.new_key_confirm", {
+            mine: this.host,
+          }),
+          cancel: true,
+          persistent: true,
+          ok: { label: this.$t("HashpoolMinerDialog.new_key_ok") },
+        })
+        .onOk(() => this.newKey());
+    },
+    async newKey() {
+      try {
+        await this.miner.rotateKey(this.mintUrl);
+        await this.load();
+        this.notifySuccess(this.$t("HashpoolMinerDialog.new_key_done"));
+      } catch (e: any) {
+        this.notifyError(e?.message || String(e));
       }
     },
     saveWorker() {
