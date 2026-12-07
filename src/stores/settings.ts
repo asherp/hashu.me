@@ -99,7 +99,7 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.moneyUnit",
         DEFAULT_MONEY_UNIT
       ),
-      // hashu.me: unit for showing TiH amounts (TiH, PiH, EiH, THh, PHh, THd, PHd).
+      // hashu.me: unit for showing TiH amounts (TiH, PiH, EiH, ZiH, THh, PHh, EHh, THd, PHd, EHd).
       hashuDisplayUnit: useLocalStorage<DisplayUnit>(
         "hashu.settings.displayUnit",
         DEFAULT_DISPLAY_UNIT
@@ -118,7 +118,7 @@ export const useSettingsStore = defineStore("settings", {
         "auto"
       ),
       // hashu.me: auto scale speeds, on by default: each speed shows in the
-      // member of its unit's family that suits it (TiH/s, PiH/s, EiH/s).
+      // member of its unit's family that suits it (TiH/s .. ZiH/s).
       hashuAutoScaleSpeed: useLocalStorage<boolean>(
         "hashu.settings.autoScaleSpeed",
         true

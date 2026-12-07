@@ -30,6 +30,13 @@ describe("hashu.me defaults", () => {
     expect(formatTihApprox(65_625, "en-US")).toBe("65,600 TiH");
     expect(formatTihApprox(65_625, "en-US", "PiH")).toBe("64.1 PiH");
     expect(formatTihApprox(0.01953, "en-US")).toBe("0.0195 TiH");
+    // A share at block difficulty (~1.48e14) reads in ZiH, not EiH.
+    expect(formatTihApprox(1.48e14 / 256, "en-US", "TiH", true)).toBe(
+      "538 ZiH"
+    );
+    expect(formatTihApprox(1.48e14 / 256, "en-US", "THH", true)).toMatch(
+      / EHh$/
+    );
     // Auto scale fits the amount itself, within the unit's family.
     expect(formatTihApprox(65_625, "en-US", "TiH", true)).toBe("64.1 PiH");
     expect(formatTihApprox(19.53, "en-US", "PiH", true)).toBe("19.5 TiH");

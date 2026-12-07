@@ -56,6 +56,7 @@ describe("UnitsSettings", () => {
       "TiH/s",
       "PiH/s",
       "EiH/s",
+      "ZiH/s",
     ]);
     expect(settings.hashuSpeedUnit).toBe("auto");
     expect(settings.hashuAutoScaleSpeed).toBe(true);
