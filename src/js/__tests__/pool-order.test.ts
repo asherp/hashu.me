@@ -3,7 +3,9 @@ import {
   type OrderCard,
   applyCardOrder,
   cardRank,
+  isSlotWorker,
   moveCard,
+  setCardWorker,
   sortCards,
 } from "src/js/pool-order";
 import { OTHER_POOL_ID } from "src/js/hashu-redeem";
@@ -148,5 +150,56 @@ describe("pool card order", () => {
     const s = settings();
     applyCardOrder([braiins], s);
     expect(s).toEqual(settings());
+  });
+
+  it("changes the worker of the slot a card holds, and nothing else", () => {
+    const s = settings();
+    // not the primary or a backup: nothing
+    expect(setCardWorker(ck, { poolUrl: CK, workerName: "bc1qb.x" }, s)).toBe(
+      false
+    );
+    expect(s).toEqual(settings());
+    // backup 1: same pool, password kept
+    expect(
+      setCardWorker(ocean, { poolUrl: OCEAN, workerName: "bc1qa.rig2" }, s)
+    ).toBe(true);
+    expect(s.hashuFallbackPools).toEqual([
+      {
+        poolId: "ocean",
+        poolUrl: "",
+        workerName: "bc1qa.rig2",
+        workerPassword: "o",
+      },
+    ]);
+    // the primary: keeps its place and, on the same pool, its password
+    expect(setCardWorker(hp, { poolUrl: HP, workerName: "02ab.rig" }, s)).toBe(
+      true
+    );
+    expect(s.hashuWorkerName).toBe("02ab.rig");
+    expect(s.hashuWorkerPassword).toBe("x");
+    expect(isSlotWorker({ poolUrl: HP, workerName: "02AB.rig" }, s)).toBe(true);
+    expect(isSlotWorker({ poolUrl: HP, workerName: "02ab.hashu" }, s)).toBe(
+      false
+    );
+    expect(isSlotWorker({ poolUrl: "", workerName: "02ab.rig" }, s)).toBe(
+      false
+    );
+    // a worker on another pool: the password goes
+    const card2 = {
+      ...hp,
+      workers: [...hp.workers, { poolUrl: HP, workerName: "02ab.rig" }],
+    };
+    setCardWorker(card2, { poolUrl: CK, workerName: "z.z" }, s);
+    expect(s.hashuWorkerPassword).toBe("");
+    const s2 = settings();
+    const oc2 = {
+      ...ocean,
+      workers: [...ocean.workers, { poolUrl: CK, workerName: "q" }],
+    };
+    setCardWorker(oc2, { poolUrl: CK, workerName: "q" }, s2);
+    expect(s2.hashuFallbackPools[0]).toMatchObject({
+      workerName: "q",
+      workerPassword: "",
+    });
   });
 });

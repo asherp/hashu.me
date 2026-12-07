@@ -1,6 +1,7 @@
 /**
  * hashu.me: the order of the pool cards under Accounts > Pools is where
- * redemptions go. The top card is the pool Redeem to pool sends to
+ * redemptions go, and only dragging changes it (a tap just selects a
+ * card). The top card is the pool Redeem to pool sends to
  * ("Primary"); the next MAX_FALLBACK_POOLS cards are its backups,
  * in order. The settings (hashuPool* + hashuFallbackPools) stay the one
  * record: the cards are shown in the order the settings give, and moving
@@ -14,6 +15,7 @@ import {
 import {
   type PoolChoice,
   type PoolSetting,
+  poolChoiceFor,
   poolHost,
   sameWorker,
 } from "src/js/pool-accounts";
@@ -140,4 +142,48 @@ export function moveCard<T>(cards: T[], from: number, to: number): T[] {
   const [c] = next.splice(from, 1);
   next.splice(to, 0, c);
   return next;
+}
+
+/**
+ * A worker row tapped on a card that is the primary pool or a backup:
+ * that slot uses this worker now. The slot keeps its place (nothing moves
+ * up or down) and its password while the pool stays the same. Returns
+ * false, changing nothing, for a card that is neither.
+ */
+export function setCardWorker(
+  card: OrderCard,
+  w: CardWorker,
+  s: PoolSetting
+): boolean {
+  const rank = cardRank(card, s);
+  if (rank < 0) return false;
+  const c = poolChoiceFor(w.poolUrl, w.workerName);
+  const host = poolHost(resolvePoolUrl(c.poolId, c.poolUrl));
+  if (rank === 0) {
+    const same = poolHost(savedUrl(mainEntry(s))) === host;
+    s.hashuPoolId = c.poolId;
+    s.hashuPoolUrl = c.poolUrl;
+    s.hashuWorkerName = c.workerName;
+    if (!same) s.hashuWorkerPassword = "";
+    return true;
+  }
+  const next = [...(s.hashuFallbackPools ?? [])];
+  const old = next[rank - 1];
+  next[rank - 1] = {
+    ...c,
+    workerPassword: poolHost(savedUrl(old)) === host ? old.workerPassword : "",
+  };
+  s.hashuFallbackPools = next;
+  return true;
+}
+
+/** Whether a worker is the one a primary or backup slot uses. */
+export function isSlotWorker(w: CardWorker, s: PoolSetting): boolean {
+  const used = [mainEntry(s), ...(s.hashuFallbackPools ?? [])];
+  return used.some(
+    (u) =>
+      poolHost(savedUrl(u)) === poolHost(w.poolUrl) &&
+      !!poolHost(w.poolUrl) &&
+      sameWorker(u.workerName, w.workerName)
+  );
 }

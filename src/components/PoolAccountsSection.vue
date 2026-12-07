@@ -3,8 +3,9 @@
        mining pools the user watches. Per-pool totals of what redemptions
        sent live in the burger menu (RedemptionsMenu). -->
   <!-- The cards' order is where redemptions go: the top card is the
-       pool Redeem to pool sends to, the next ones its backups, in order
-       (src/js/pool-order.ts). Drag a card by its handle to move it. Auto
+       primary pool Redeem to pool sends to, the next ones its backups, in
+       order (src/js/pool-order.ts). Drag a card by its handle to move it;
+       a tap only selects a card. Auto
        cards are pools the wallet's redemptions sent hashes to that no
        card the user added covers. -->
   <div ref="list" data-testid="pool-accounts">
@@ -20,8 +21,18 @@
         :account="c.account"
         :sent="sentRows"
         :backup="backupOf(c)"
+        :selected="store.selectedCard === c.key"
+        @select="select(c)"
+        @pick-worker="pickWorker(c, $event)"
       />
-      <AutoPoolCard v-else-if="c.auto" :card="c.auto" :backup="backupOf(c)" />
+      <AutoPoolCard
+        v-else-if="c.auto"
+        :card="c.auto"
+        :backup="backupOf(c)"
+        :selected="store.selectedCard === c.key"
+        @select="select(c)"
+        @pick-worker="pickWorker(c, $event)"
+      />
     </div>
   </div>
 </template>
@@ -40,6 +51,7 @@ import {
   applyCardOrder,
   cardRank,
   moveCard,
+  setCardWorker,
   sortCards,
 } from "src/js/pool-order";
 import { redemptionEntries } from "src/js/hashu-redeem";
@@ -158,6 +170,15 @@ export default defineComponent({
     this.timer = setInterval(() => void this.refreshAll(), REFRESH_MS);
   },
   methods: {
+    /** A tap selects a card (and opens it), or closes the selected one.
+     * It never changes the primary pool: only dragging does. */
+    select(c: ListCard) {
+      this.store.selectedCard = this.store.selectedCard === c.key ? "" : c.key;
+    },
+    /** A worker row on the primary or a backup card: that slot uses it. */
+    pickWorker(c: ListCard, w: PoolSent) {
+      setCardWorker(c, w, this as any);
+    },
     /** Backup number of a card (1..), or 0 when it isn't one. */
     backupOf(c: ListCard): number {
       return Math.max(0, cardRank(c, this as any));

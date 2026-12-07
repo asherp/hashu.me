@@ -37,6 +37,9 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
      * src/js/pool-order.ts); the settings decide the top cards. */
     cardOrder: useLocalStorage<string[]>("hashu.poolCardOrder", []),
     byId: {} as Record<string, Entry>,
+    /** The pool card the user tapped last (open, outlined); kept only
+     * while the app runs. Selecting doesn't change where redemptions go. */
+    selectedCard: "",
   }),
   actions: {
     /** Adds an account, or returns an error key and adds nothing. */
