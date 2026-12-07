@@ -516,13 +516,14 @@ export const SPEED_UNITS = {
   "TiH/s": 2 ** 40,
   "PiH/s": 2 ** 50,
   "EiH/s": 2 ** 60,
+  "ZiH/s": 2 ** 70,
 } as const;
 export type SpeedUnit = keyof typeof SPEED_UNITS;
 
 /** Speed units by family, smallest first: auto scale stays in one. */
 const SPEED_FAMILIES: SpeedUnit[][] = [
   ["TH/s", "PH/s", "EH/s"],
-  ["TiH/s", "PiH/s", "EiH/s"],
+  ["TiH/s", "PiH/s", "EiH/s", "ZiH/s"],
 ];
 
 /** The member of `unit`'s family that suits `hs`: the largest one it is
@@ -544,6 +545,7 @@ export function isSpeedUnit(u: unknown): u is SpeedUnit {
 
 const TH_S: HashrateUnit = { label: "TH/s", hs: 1e12 };
 const PH_S: HashrateUnit = { label: "PH/s", hs: 1e15 };
+const EH_S: HashrateUnit = { label: "EH/s", hs: 1e18 };
 
 /**
  * The hashrate unit that goes with a display unit, so a rate reads in the
@@ -559,10 +561,16 @@ export function hashrateUnitFor(unit: DisplayUnit): HashrateUnit {
       return { label: "PiH/s", hs: 2 ** 50 };
     case "EiH":
       return { label: "EiH/s", hs: 2 ** 60 };
+    case "ZiH":
+      return { label: "ZiH/s", hs: 2 ** 70 };
     case "PHH":
     case "PHD":
     case "PHSD":
       return PH_S;
+    case "EHH":
+    case "EHD":
+    case "EHSD":
+      return EH_S;
     default:
       return TH_S;
   }

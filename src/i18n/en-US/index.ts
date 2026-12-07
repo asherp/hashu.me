@@ -237,13 +237,13 @@ export default {
       },
       about: {
         title: "About",
-        caption: "Terms and links",
+        caption: "Version, terms and links",
       },
     },
     hashpool: {
       title: "Hashpool mines",
       description:
-        "Ehash is what a Hashpool mine pays your miner's shares in, one unit per epoch, credited to this wallet's key. Paid epochs are worth the same whenever you convert them.",
+        "Ehash is what a Hashpool mine pays your miner's shares in, one unit per day, credited to this wallet's key. Paid days are worth the same whenever you convert them.",
       auto_collect: {
         toggle: "Collect ehash automatically",
         description:
@@ -252,7 +252,7 @@ export default {
       auto_convert: {
         toggle: "Convert paid epochs to ecash automatically",
         description:
-          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its epoch is paid. Otherwise tap Convert to ecash on the mine card.",
+          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its day is paid. Otherwise tap Convert to ecash on the mine card.",
       },
     },
     pool: {
@@ -591,12 +591,18 @@ export default {
           TiH: "TiH: tebihash, 2^40 hashes",
           PiH: "PiH: pebihash, 1,024 TiH",
           EiH: "EiH: exbihash, 1,048,576 TiH",
+          ZiH: "ZiH: zebihash, 1,024 EiH (a block's work is hundreds of ZiH)",
           THH: "THh: terahash-hour, 1 TH/s for an hour (≈ 3,274 TiH)",
           PHH: "PHh: petahash-hour, 1 PH/s for an hour (1,000 THh)",
+          EHH: "EHh: exahash-hour, 1 EH/s for an hour (1,000 PHh)",
           THD: "THd: terahash-day, 1 TH/s for a day (24 THh)",
           PHD: "PHd: petahash-day, 1 PH/s for a day (1,000 THd)",
+          EHD: "EHd: exahash-day, 1 EH/s for a day (1,000 PHd)",
           THSD: "TH/s/Day: the same as THd, written as hashrate markets quote it",
           PHSD: "PH/s/Day: the same as PHd, written as Luxor quotes hashprice",
+          EHSD: "EH/s/Day: the same as EHd",
+          EHASH:
+            "ehash: Hashpool's share unit, 32 TiH (one share at difficulty 8,192)",
         },
       },
       speed_unit: {
@@ -617,6 +623,7 @@ export default {
           TiH: "TiH/s: 2^40 hashes per second (≈ 1.1 TH/s)",
           PiH: "PiH/s: 2^50 hashes per second (1,024 TiH/s)",
           EiH: "EiH/s: 2^60 hashes per second (1,024 PiH/s)",
+          ZiH: "ZiH/s: 2^70 hashes per second (1,024 EiH/s)",
         },
       },
     },
@@ -821,7 +828,7 @@ export default {
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
     shares_tooltip:
-      "Ehash from a Hashpool mine, earned by mining. Each epoch has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that epoch lands.",
+      "Ehash from a Hashpool mine, earned by mining. Each day has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that day lands.",
     mintUrl: {
       label: "Mine",
       kind: {
@@ -1165,7 +1172,7 @@ export default {
     balance: "Balance",
     best: "Best",
     best_tooltip:
-      "Best share difficulty. A solo pool pays only if a share beats the network difficulty.",
+      "Work it takes on average to find a share this hard (difficulty {d}). A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
     default: {
@@ -1255,6 +1262,7 @@ export default {
     },
   },
   MintSettings: {
+    redeeming_now: "Redeeming now",
     groups: {
       mines: "Mines",
       pools: "Pools",
@@ -1302,7 +1310,7 @@ export default {
         none: "No mints found among the recommendations yet.",
       },
     },
-    shares_tooltip: "Ehash, all epochs together. Tap the card for each epoch.",
+    shares_tooltip: "Ehash, all days together. Tap the card for each day.",
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
@@ -1483,7 +1491,7 @@ export default {
   HashpoolMinerDialog: {
     title: "Mine to this wallet",
     intro:
-      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid epochs to ecash from the mine card, or turn that on automatically in Settings > Pool.",
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid days to ecash from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
     port: "Port",
     user: "Username",
@@ -1496,7 +1504,14 @@ export default {
     collect: "Collect ehash",
     collected: "Collected {amount}.",
     nothing_new: "No new ehash yet.",
-    converted: "Turned paid epochs into {amount}.",
+    converted: "Turned paid days into {amount}.",
+    rotated_key:
+      "Mining to this wallet's key {n} from your seed words. Collecting also checks your earlier keys. Hashpool's own wallet only finds key 1.",
+    new_key: "New mining key",
+    new_key_confirm:
+      "Switch to a fresh username, so {mine} can't link your shares before and after. Ehash on your old keys is still collected here. Change the username in your miners. A new key earns nothing for its first 5 minutes of mining (Hashpool's withholding check). Hashpool's own wallet only finds ehash on your first key.",
+    new_key_ok: "Switch key",
+    new_key_done: "New mining key. Update the username in your miners.",
   },
   BuyHashesDialog: {
     title: "Buy hashes",
@@ -1573,6 +1588,8 @@ export default {
     count_of: "{held} of {total}",
     work: "Work they prove",
     best: "Hardest share",
+    best_caption:
+      "Work it takes on average to find a share this hard (difficulty {d})",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
@@ -1606,7 +1623,7 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the epoch is paid.",
+      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
@@ -2056,6 +2073,7 @@ export default {
         refreshing: "Checking for replies…",
         receive: "Receive hashes",
         claimed: "Already claimed",
+        checking: "Checking whether these were claimed…",
         token: "Hashes · { amount }",
         token_unknown: "Cashu token",
       },
@@ -2126,6 +2144,15 @@ export default {
     sheet_title: "Select Mine",
     badge_mint_error_text: "Error",
     badge_option_mint_error_text: "@:ChooseMint.badge_mint_error_text",
+  },
+  AppVersion: {
+    title: "Version",
+    dev: "development build",
+    built: "Built { time }",
+    built_unknown: "Build time not recorded",
+    reload: "Reload",
+    badge: "Update ready",
+    ready: "New version ready.",
   },
   RedemptionsMenu: {
     title: "Sent to pools",

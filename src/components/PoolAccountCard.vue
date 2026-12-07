@@ -107,6 +107,7 @@
       </div>
     </div>
     <PoolCardWorkers :rows="sentRows" :owner="owner" @pick="pickWorker" />
+    <PoolCardRedemptions :account-id="account.id" />
   </div>
 </template>
 
@@ -132,6 +133,7 @@ import {
   shortAddress,
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { pickDefaultPool } from "src/js/pool-default";
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatHashprice, formatTih } from "src/js/hashu";
@@ -147,6 +149,7 @@ export default defineComponent({
     BitcoinIcon,
     GaugeIcon,
     PickaxeIcon,
+    PoolCardRedemptions,
     PoolCardWorkers,
     PoolLogo,
   },

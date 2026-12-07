@@ -14,9 +14,9 @@
         <!-- <q-item-label header>Your mints</q-item-label> -->
         <!-- MINT CARDS -->
         <!-- hashu.me: the wallet tabs (one per kind) group cards as Mines (Hashu, sell
-             hash vouchers), Pools (Hashpool, pay ehash) and Mints (plain
-             Cashu mints). Every section shows, even empty, with its own
-             Add and Discover for that kind. -->
+             hash vouchers), Pools (pool cards, incl. Hashpool's stratum)
+             and Mints (every other Cashu mint, incl. Hashpool's ehash
+             mint). Every section shows, even empty, with its own Add. -->
         <template v-for="group in mintGroups" :key="group.key">
           <div
             v-if="!kind"
@@ -251,19 +251,30 @@
                     </q-btn>
                   </div>
                 </div>
-                <!-- hashu.me: the mint's vouchers by difficulty epoch; a
-                   click on the card opens and closes them -->
-                <template v-if="hasEpochs(mint)">
+                <!-- hashu.me: the mine's open redemptions (live share bars;
+                   a tap opens the Redeem to pool sheet) and its vouchers by
+                   difficulty epoch; a click on the card opens and closes
+                   them -->
+                <template v-if="expandable(mint)">
                   <div
                     v-if="mint.url === expandedMintUrl"
                     class="q-px-sm q-pb-sm"
                     @click.stop
                   >
-                    <HashpoolEpochShares
-                      v-if="isHashpool(mint)"
-                      :mint-url="mint.url"
+                    <ActiveRedemptions
+                      :entries="activeAt(mint)"
+                      :header="$t('MintSettings.redeeming_now')"
+                      dense
+                      omit="mine"
+                      data-testid="mint-active-redemptions"
                     />
-                    <EpochBalances v-else :mint-url="mint.url" embedded />
+                    <template v-if="hasEpochs(mint)">
+                      <HashpoolEpochShares
+                        v-if="isHashpool(mint)"
+                        :mint-url="mint.url"
+                      />
+                      <EpochBalances v-else :mint-url="mint.url" embedded />
+                    </template>
                   </div>
                   <div class="row justify-center mint-card-expand">
                     <q-icon
@@ -296,7 +307,7 @@
                 style="color: rgba(255, 255, 255, 0.7)"
               >
                 {{
-                  group.key === "pools" && poolAddKind !== "hashpool"
+                  group.key === "pools"
                     ? $t("PoolAccounts.form.description")
                     : $t(`MintSettings.add_account.${group.key}.description`)
                 }}
@@ -313,9 +324,7 @@
                 data-testid="pool-add-kind"
                 :options="poolAddOptions"
               />
-              <template
-                v-if="group.key === 'pools' && poolAddKind !== 'hashpool'"
-              >
+              <template v-if="group.key === 'pools'">
                 <PoolAccountForm
                   :provider="poolAddKind"
                   @added="addingKind = ''"
@@ -452,7 +461,9 @@
               :data-testid="`add-account-${group.key}`"
               @click="openAddForm(group.key)"
             />
+            <!-- Pools are pool cards, not mints: nothing to discover -->
             <q-btn
+              v-if="group.key !== 'pools'"
               flat
               dense
               no-caps
@@ -631,6 +642,7 @@ import {
 import HashpoolEpochShares from "src/components/HashpoolEpochShares.vue";
 import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
+import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import {
   POOL_PROVIDERS,
@@ -647,9 +659,14 @@ import {
   formatDuration,
   formatHashrate,
   redemptionEntries,
+  type RedemptionEntry,
 } from "src/js/hashu-redeem";
+
+/** A mine URL compared without trailing slashes or case. */
+const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
 import { UNIT_TIH, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
+import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
 import { PaymentMethod } from "src/stores/walletTypes";
 import {
@@ -663,6 +680,7 @@ export default defineComponent({
   name: "MintSettings",
   mixins: [windowMixin],
   components: {
+    ActiveRedemptions,
     AddMintDialog,
     MintInfoContainer,
     MintMessagesDialog,
@@ -719,7 +737,7 @@ export default defineComponent({
       otherMintUrl: "",
       // hashu.me: what the Pools Add form adds: a Hashpool mine by URL, or
       // a pool card (ocean, public-pool, braiins)
-      poolAddKind: "hashpool",
+      poolAddKind: POOL_PROVIDERS[0] as string,
       cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
@@ -772,19 +790,19 @@ export default defineComponent({
     poolAccountCount(): number {
       const store = usePoolAccountsStore();
       const auto = autoPoolCards(
-        tihSentByPool(
-          redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
-        ),
+        tihSentByPool(this.redemptions),
         store.accounts,
         store.hiddenAuto
       );
       return store.accounts.length + auto.length;
     },
+    redemptions(): RedemptionEntry[] {
+      return redemptionEntries(
+        (useWalletStore().invoiceHistory as any[]) ?? []
+      );
+    },
     poolAddOptions(): { label: string; value: string }[] {
-      return [
-        { label: "Hashpool", value: "hashpool" },
-        ...POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p })),
-      ];
+      return POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p }));
     },
     ...mapState(useMintsStore, [
       "activeMintUrl",
@@ -936,6 +954,17 @@ export default defineComponent({
     hasEpochs(mint): boolean {
       return !!useEpochsStore().index(mint.url) || this.isHashpool(mint);
     },
+    /** This mine's open redemptions, newest first. */
+    activeAt(mint): RedemptionEntry[] {
+      const url = sameMintUrl(mint.url);
+      return this.redemptions.filter(
+        (e) => e.active && sameMintUrl(e.mint) === url
+      );
+    },
+    /** The card opens to show epochs or open redemptions. */
+    expandable(mint): boolean {
+      return this.hasEpochs(mint) || this.activeAt(mint).length > 0;
+    },
     isHashpool(mint): boolean {
       return isHashpoolMintInfo(mint?.info);
     },
@@ -944,7 +973,7 @@ export default defineComponent({
     async onCardClick(mint) {
       const wasActive = mint.url === this.activeMintUrl;
       if (!wasActive) await this.activateMintUrlInternal(mint.url);
-      if (!this.hasEpochs(mint)) return;
+      if (!this.expandable(mint)) return;
       this.expandedMintUrl =
         wasActive && this.expandedMintUrl === mint.url ? "" : mint.url;
     },
@@ -1145,15 +1174,9 @@ export default defineComponent({
       });
     },
     getMintIconUrl: function (mint) {
-      if (mint.info) {
-        if (mint.info.icon_url) {
-          return mint.info.icon_url;
-        } else {
-          return undefined;
-        }
-      } else {
-        return undefined;
-      }
+      // hashu.me: a known mine's bundled logo (Hashpool) when its info has
+      // no icon.
+      return mint.info?.icon_url || knownMintLogo(mint.url) || undefined;
     },
     // Discovery helpers
     isExistingMint(url) {

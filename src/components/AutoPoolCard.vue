@@ -94,6 +94,7 @@
       </div>
     </div>
     <PoolCardWorkers :rows="card.sent" :owner="card.owner" @pick="pickWorker" />
+    <PoolCardRedemptions :auto-card="card" />
   </div>
 </template>
 
@@ -110,13 +111,14 @@ import {
 } from "src/js/pool-accounts";
 import { pickDefaultPool } from "src/js/pool-default";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { formatTih } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 import PoolLogo from "src/components/PoolLogo.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
-  components: { PickaxeIcon, PoolCardWorkers, PoolLogo },
+  components: { PickaxeIcon, PoolCardRedemptions, PoolCardWorkers, PoolLogo },
   props: {
     card: { type: Object as PropType<AutoPoolCard>, required: true },
   },

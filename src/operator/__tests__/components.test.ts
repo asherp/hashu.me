@@ -489,6 +489,20 @@ describe("ControlsTab", () => {
     expect(call.mock.calls.at(-1)[2].body.fixed_msat_per_pih).toBe(800);
   });
 
+  it("types the fixed price in msat for small hash units", async () => {
+    const { useSettingsStore } = await import("src/stores/settings");
+    const settings = useSettingsStore();
+    const before = settings.hashuDisplayUnit;
+    settings.hashuDisplayUnit = "EHASH";
+    let w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    // 1 ehash = 32 TiH = 1/32 PiH.
+    expect(w.vm.fixedUnit).toEqual({ label: "msat/ehash", msatPerPih: 32 });
+    settings.hashuDisplayUnit = "THD";
+    w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    expect(w.vm.fixedUnit.label).toBe("sats/THd");
+    settings.hashuDisplayUnit = before;
+  });
+
   it("pauses after confirming and resumes at once", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     let ok: any;
@@ -602,6 +616,8 @@ describe("MessagesTab", () => {
     expect(call).toHaveBeenCalledWith(mint, "/api/plan");
     // Current, and only future epochs in the window with room left.
     expect(w.vm.epochOptions.map((o: any) => o.value)).toEqual([null, 461]);
+    expect(w.vm.epochOptions[0].label).toBe("Current epoch 460");
+    expect(w.vm.epochWhy).toBe("");
     expect(w.vm.epochOptions[1].label).toMatch(
       /^Epoch 461 · starts in 3 d · .* free$/
     );
@@ -623,10 +639,71 @@ describe("MessagesTab", () => {
     w.vm.epoch = 462;
     await w.vm.loadEpochs();
     expect(w.vm.epoch).toBeNull();
-    // Epochs off: no plan, no picker.
+    // Epochs off: the picker stays, with only the current epoch and why.
     call.mockRejectedValue(new Error("404"));
     await w.vm.loadEpochs();
-    expect(w.vm.epochOptions).toEqual([]);
+    expect(w.vm.epochOptions).toEqual([
+      { label: "Current epoch", value: null },
+    ]);
+    expect(w.vm.epochWhy).toMatch(/doesn't sell by epoch/);
+  });
+
+  it("keeps the epoch picker and says why when no future epoch is in the horizon", async () => {
+    const nowS = Math.round(NOW / 1000);
+    let plan: any = {
+      horizon_hours: 24,
+      upcoming: [
+        { epoch: 485, current: true, in_window: true, free_tih: 50 },
+        { epoch: 486, in_window: false, starts_at: nowS + 5 * 86_400 },
+        { epoch: 487, in_window: false, starts_at: nowS + 19 * 86_400 },
+      ],
+    };
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/plan" ? plan : {}
+    );
+    const snap = opSnap();
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    await w.vm.openPeer(snap.inbox.conversations[0].peer);
+    w.vm.hashesOpen = true;
+    await settle();
+    await settle();
+    expect(w.vm.epoch).toBeNull();
+    expect(w.vm.epochOptions).toEqual([
+      { label: "Current epoch 485", value: null },
+    ]);
+    expect(w.vm.epochWhy).toBe(
+      "Epoch 486 starts in 5 d, past your 24 h horizon. " +
+        "Raise the horizon on the Stock tab to send into it."
+    );
+    expect(
+      document.querySelector('[data-testid="epoch-select"]')
+    ).not.toBeNull();
+
+    // No horizon reported, no start time: still a sentence.
+    plan = {
+      upcoming: [
+        { epoch: 485, current: true, in_window: true },
+        { epoch: 486, in_window: false },
+      ],
+    };
+    await w.vm.loadEpochs();
+    expect(w.vm.horizonHours).toBeNull();
+    expect(w.vm.epochWhy).toMatch(
+      /^Epoch 486 starts in 0 s, past your horizon\./
+    );
+
+    // In the window but nothing left to sell.
+    plan = {
+      horizon_hours: 336,
+      upcoming: [
+        { epoch: 485, current: true, in_window: true },
+        { epoch: 486, in_window: true, free_tih: 0 },
+      ],
+    };
+    await w.vm.loadEpochs();
+    expect(w.vm.epochWhy).toBe(
+      "Future epochs inside your horizon are sold out."
+    );
   });
 
   it("shows a long thread as one oldest-first column that scrolls to the newest", async () => {

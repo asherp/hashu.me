@@ -13,7 +13,7 @@
  *
  *   seed  = BIP-39 seed of the words (no passphrase)
  *   root  = HMAC-SHA512(seed, "hashpool/locking-key/v1\n" + mint URL)
- *   priv  = BIP-32 m/0 of root
+ *   priv  = BIP-32 m/0 of root (m/n after n key rotations)
  *   pub   = "02" + x-only public key
  *
  * Checked against mint.hashpool.dev on 2026-11-30: a lookup signed this
@@ -53,15 +53,30 @@ export function normalizeMintUrl(url: string): string {
   return (origin + path).replace(/\/+$/, "");
 }
 
-/** The wallet's mining key at a Hashpool mint. */
-export function deriveMinerKey(mnemonic: string, mintUrl: string): MinerKey {
+/** Highest key index the wallet will derive (BIP-32 non-hardened range). */
+export const MAX_KEY_INDEX = 2 ** 31 - 1;
+
+/**
+ * The wallet's mining key at a Hashpool mint: child `m/<index>` of the
+ * per-mint root. Index 0 is the key Hashpool's own wallet uses; later
+ * indexes are fresh keys after "New mining key" (Hashpool leaves them
+ * free for rotation; its wallet doesn't rotate yet).
+ */
+export function deriveMinerKey(
+  mnemonic: string,
+  mintUrl: string,
+  index = 0
+): MinerKey {
+  if (!Number.isInteger(index) || index < 0 || index > MAX_KEY_INDEX) {
+    throw new Error(`bad mining key index ${index}`);
+  }
   const seed = mnemonicToSeedSync(mnemonic.trim().toLowerCase());
   const root = hmac(
     sha512,
     seed,
     new TextEncoder().encode(KEY_TAG + normalizeMintUrl(mintUrl))
   );
-  const priv = HDKey.fromMasterSeed(root).derive("m/0").privateKey;
+  const priv = HDKey.fromMasterSeed(root).derive(`m/${index}`).privateKey;
   if (!priv) throw new Error("no mining key");
   return {
     privHex: bytesToHex(priv),

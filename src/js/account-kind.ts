@@ -4,8 +4,9 @@ import { UNIT_TIH } from "src/js/hashu";
 /**
  * hashu.me: the Accounts tab sorts every Cashu mint the wallet knows into
  * one of three kinds. Mines are Hashu mines (they sell hash vouchers in
- * TiH), pools are Hashpool mints (they pay ehash for shares), and mints are
- * plain Cashu mints (sats or other units).
+ * TiH) and mints are every other Cashu mint (sats, other units, and
+ * Hashpool's ehash mint). Pools holds no mints: it shows pool cards, one
+ * per pool the wallet redeems to (Hashpool's is its stratum).
  */
 export type AccountKind = "mines" | "pools" | "mints";
 
@@ -24,7 +25,7 @@ export function accountKind(
   info: any,
   keysets: { unit?: string }[] = []
 ): AccountKind {
-  if (isHashpoolMintInfo(info)) return "pools";
+  if (isHashpoolMintInfo(info)) return "mints";
   if (keysets.some((k) => k?.unit === UNIT_TIH)) return "mines";
   const methods = info?.nuts?.[4]?.methods;
   if (

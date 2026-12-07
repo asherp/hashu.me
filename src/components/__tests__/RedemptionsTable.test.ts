@@ -72,6 +72,11 @@ afterEach(() => {
   wrapper = null;
 });
 
+/** The open-redemptions list inside the table. */
+function active(w: VueWrapper<any>): VueWrapper<any> {
+  return w.findComponent({ name: "ActiveRedemptions" }) as VueWrapper<any>;
+}
+
 async function mountTable() {
   wrapper = await mountApp(RedemptionsTable);
   await settle(5);
@@ -116,17 +121,17 @@ describe("RedemptionsTable", () => {
     };
     const w0 = await mountApp(RedemptionsTable);
     wrapper = w0;
-    // Answer by quote: the table polls each open one through urlFor.
+    const vm = active(w0).vm;
+    // Answer by quote: the list polls each open one through urlFor.
     http.get.mockImplementation(async (url: string) => {
-      const quote = Object.keys(w0.vm.urls).find((q) => w0.vm.urls[q] === url);
+      const quote = Object.keys(vm.urls).find((q) => vm.urls[q] === url);
       return { data: progress[quote!] };
     });
-    await w0.vm.poll();
+    await vm.poll();
     await settle();
-    const vm = w0.vm;
-    expect(vm.active.map((e: any) => e.quote)).toEqual(["a", "b"]);
-    expect(vm.past.map((e: any) => e.quote)).toEqual(["c"]);
-    const [a, b] = vm.active;
+    expect(w0.vm.active.map((e: any) => e.quote)).toEqual(["a", "b"]);
+    expect(w0.vm.past.map((e: any) => e.quote)).toEqual(["c"]);
+    const [a, b] = vm.entries;
     // Each polled redemption gets a share transfer bar; "a" is paused.
     const bars = w0.findAll('[data-testid="share-transfer"]');
     expect(bars).toHaveLength(2);
@@ -139,7 +144,7 @@ describe("RedemptionsTable", () => {
     expect(vm.pausedBy(b)).toBe("");
     expect(vm.progressText(a)).toMatch(/of .* delivered$/);
     expect(vm.progressText(b)).toMatch(/^starts in about .* · Started/);
-    expect(vm.pastPools(vm.past[0])).toMatch(/two\.example.* and 1 more/);
+    expect(w0.vm.pastPools(w0.vm.past[0])).toMatch(/two\.example.* and 1 more/);
     expect(w0.text()).toContain("Paused by the mine");
     expect(w0.text()).toContain("Waiting for a rig");
     expect(remember).toHaveBeenCalled();
@@ -162,8 +167,8 @@ describe("RedemptionsTable", () => {
   it("shows time left, waiting and unavailable progress", async () => {
     wallet.store.invoiceHistory = [row("a", "pending")];
     http.get.mockRejectedValueOnce(new Error("404"));
-    const w = await mountTable();
-    const a = w.vm.active[0];
+    const w = active(await mountTable());
+    const a = w.vm.entries[0];
     expect(w.vm.progressText(a)).toMatch(/^Progress isn't available/);
 
     w.vm.unavailable = {};

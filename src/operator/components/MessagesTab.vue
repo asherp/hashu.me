@@ -131,7 +131,6 @@
             :hint="amount ? fmtHashes(amount) : ''"
           />
           <q-select
-            v-if="epochOptions.length > 1"
             v-model="epoch"
             :options="epochOptions"
             emit-value
@@ -140,7 +139,15 @@
             dense
             label="Epoch"
             data-testid="epoch-select"
-          />
+          >
+            <template v-if="epochWhy" #after-options>
+              <q-item dense data-testid="epoch-why">
+                <q-item-section class="text-caption op-muted">
+                  {{ epochWhy }}
+                </q-item-section>
+              </q-item>
+            </template>
+          </q-select>
           <div
             v-if="epoch != null"
             class="text-caption op-muted"
@@ -181,6 +188,7 @@ type SendEpoch = {
   current: boolean;
   starts_at?: number;
   free_tih?: number | null;
+  in_window: boolean;
 };
 
 export default defineComponent({
@@ -202,6 +210,8 @@ export default defineComponent({
       /** Epoch to date the hashes to; null is the current one. */
       epoch: null as number | null,
       epochs: [] as SendEpoch[],
+      /** The mine's sales horizon in hours, from its plan. */
+      horizonHours: null as number | null,
     };
   },
   computed: {
@@ -216,21 +226,53 @@ export default defineComponent({
     current(): any {
       return this.conversations.find((c) => c.peer === this.peer);
     },
-    /** Current epoch first, then future epochs that still have room. */
+    /**
+     * Current epoch first (always there, and the default), then future
+     * epochs inside the horizon that still have room.
+     */
     epochOptions(): { label: string; value: number | null }[] {
       const nowS = Date.now() / 1000;
-      return this.epochs
-        .filter((e) => e.current || (e.free_tih ?? 0) > 0)
-        .map((e) =>
-          e.current
-            ? { label: `Current epoch ${e.epoch}`, value: null }
-            : {
-                label: `Epoch ${e.epoch} · starts in ${fmtDuration(
-                  (e.starts_at ?? nowS) - nowS
-                )} · ${fmtHashes(e.free_tih ?? 0)} free`,
-                value: e.epoch,
-              }
-        );
+      const cur = this.epochs.find((e) => e.current);
+      const current = {
+        label: cur ? `Current epoch ${cur.epoch}` : "Current epoch",
+        value: null,
+      };
+      return [
+        current,
+        ...this.sellable.map((e) => ({
+          label: `Epoch ${e.epoch} · starts in ${fmtDuration(
+            (e.starts_at ?? nowS) - nowS
+          )} · ${fmtHashes(e.free_tih ?? 0)} free`,
+          value: e.epoch,
+        })),
+      ];
+    },
+    /** Future epochs in the horizon with room left. */
+    sellable(): SendEpoch[] {
+      return this.epochs.filter(
+        (e) => !e.current && e.in_window && (e.free_tih ?? 0) > 0
+      );
+    },
+    /** Why the list holds only the current epoch, or "" when it doesn't. */
+    epochWhy(): string {
+      if (this.sellable.length) return "";
+      const next = this.epochs.find((e) => !e.current);
+      if (!next) {
+        return "This mine doesn't sell by epoch, so hashes can't be dated.";
+      }
+      if (next.in_window) {
+        return "Future epochs inside your horizon are sold out.";
+      }
+      const nowS = Date.now() / 1000;
+      const h =
+        this.horizonHours != null
+          ? `your ${Math.round(this.horizonHours)} h horizon`
+          : "your horizon";
+      return (
+        `Epoch ${next.epoch} starts in ` +
+        `${fmtDuration((next.starts_at ?? nowS) - nowS)}, past ${h}. ` +
+        "Raise the horizon on the Stock tab to send into it."
+      );
     },
     /** The open conversation's messages, oldest first. */
     thread(): any[] {
@@ -318,16 +360,18 @@ export default defineComponent({
     async loadEpochs() {
       try {
         const plan = await call(this.mint, "/api/plan");
-        this.epochs = (plan?.upcoming || [])
-          .filter((e: any) => e.current || e.in_window)
-          .map((e: any) => ({
-            epoch: Number(e.epoch),
-            current: !!e.current,
-            starts_at: e.starts_at,
-            free_tih: e.free_tih,
-          }));
+        this.epochs = (plan?.upcoming || []).map((e: any) => ({
+          epoch: Number(e.epoch),
+          current: !!e.current,
+          starts_at: e.starts_at,
+          free_tih: e.free_tih,
+          in_window: !!e.in_window,
+        }));
+        this.horizonHours =
+          typeof plan?.horizon_hours === "number" ? plan.horizon_hours : null;
       } catch {
         this.epochs = [];
+        this.horizonHours = null;
       }
       if (!this.epochOptions.some((o) => o.value === this.epoch)) {
         this.epoch = null;

@@ -65,6 +65,13 @@
               >
                 {{ $t("MintDetailsDialog.contact.messages.claimed") }}
               </div>
+              <div
+                v-else-if="!m.outgoing && claimed[part.text] !== 'unspent'"
+                class="text-caption text-grey-6 q-mt-xs"
+                data-testid="mint-message-checking"
+              >
+                {{ $t("MintDetailsDialog.contact.messages.checking") }}
+              </div>
               <q-btn
                 v-else-if="!m.outgoing"
                 unelevated
@@ -135,7 +142,15 @@ import { useMintMessagesStore, MAX_TEXT } from "src/stores/mintMessages";
 import { useWalletStore } from "src/stores/wallet";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { splitTokens } from "src/js/message-tokens";
-import token from "src/js/token";
+import { secretsInHistory } from "src/js/history-from-messages";
+import {
+  ChatPayment,
+  checkPayments,
+  isRemembered,
+  paymentOf,
+  remember,
+} from "src/js/message-claims";
+import { useTokensStore } from "src/stores/tokens";
 
 declare const windowMixin: any;
 
@@ -223,37 +238,44 @@ export default defineComponent({
       );
     },
     /**
-     * Ask the mint whether hashes sent to us in this conversation were
-     * already claimed (the payment listener may have received them first),
-     * so the chat shows "Already claimed" instead of a Receive that fails.
+     * Whether hashes sent to us in this conversation were already claimed
+     * (the payment listener may have received them first), so the chat
+     * shows "Already claimed" instead of a Receive that fails. Claimed is
+     * final: it is remembered on this device, and payments this wallet's
+     * history already holds count as claimed without asking. The rest are
+     * asked about in one NUT-07 request per mine.
      */
     async checkClaimed() {
-      const tokens = new Set<string>();
+      const ask = new Map<ChatPayment, string>();
+      let inHistory: Set<string> | null = null;
       for (const m of this.messages) {
         if (m.outgoing) continue;
         for (const part of splitTokens(m.text)) {
-          if (part.token && !this.claimed[part.text]) tokens.add(part.text);
+          if (!part.token || this.claimed[part.text]) continue;
+          const payment = paymentOf(part.text);
+          if (!payment) {
+            // Can't tell: keep the button; receiving says why.
+            this.claimed[part.text] = "unspent";
+            continue;
+          }
+          inHistory ??= secretsInHistory(useTokensStore().historyTokens);
+          if (
+            isRemembered(payment) ||
+            payment.secrets.every((s) => inHistory!.has(s))
+          ) {
+            remember(payment);
+            this.claimed[part.text] = "spent";
+            continue;
+          }
+          this.claimed[part.text] = "checking";
+          ask.set(payment, part.text);
         }
       }
-      for (const tokenStr of tokens) {
-        this.claimed[tokenStr] = "checking";
-        try {
-          const meta = token.decodeMeta(tokenStr);
-          const decoded = await token.decodeFull(tokenStr);
-          if (!meta || !decoded) throw new Error("undecodable");
-          const wallet = await useWalletStore().mintWallet(
-            token.getMint(meta),
-            token.getUnit(meta)
-          );
-          const { spent } = await wallet.groupProofsByState(decoded.proofs);
-          this.claimed[tokenStr] =
-            spent.length && spent.length === decoded.proofs.length
-              ? "spent"
-              : "unspent";
-        } catch (e) {
-          // Unknown mint or offline: keep the button; receiving says why.
-          this.claimed[tokenStr] = "unspent";
-        }
+      if (!ask.size) return;
+      const states = await checkPayments([...ask.keys()]);
+      for (const [payment, tokenStr] of ask) {
+        // Mine unreachable: keep the button; receiving says why.
+        this.claimed[tokenStr] = states.get(payment) ?? "unspent";
       }
     },
     /** Open a token the mint sent in the wallet's receive dialog. */

@@ -464,7 +464,7 @@ export default defineComponent({
     activeBalanceForUnit(unit: string) {
       return this.activeMint().unitBalance(unit);
     },
-    /** "Epoch 13 · mining now" for a Hashpool share unit. */
+    /** "Day 13 · mining now" for a Hashpool share unit. */
     shareDescription(unit: string) {
       return useHashpoolStore().describe(
         this.activeMintUrl,

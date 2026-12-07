@@ -5,7 +5,7 @@ import {
   type Money,
   type MoneyUnit,
 } from "src/js/money";
-import { SHARE_UNIT_PREFIX } from "src/js/hashpool";
+import { SHARE_UNIT_PREFIX, formatShares } from "src/js/hashpool";
 /**
  * Hashu defaults for the hashu.me fork of Cashu.me.
  *
@@ -58,25 +58,59 @@ export const TIH_PER_THH = 3.6e15 / HASHES_PER_TIH;
 /** TiH in one petahash-hour (1,000 THh), ≈ 3.27 million. */
 export const TIH_PER_PHH = 1000 * TIH_PER_THH;
 
+/** TiH in one exahash-hour (1,000 PHh), ≈ 3.27 billion. */
+export const TIH_PER_EHH = 1000 * TIH_PER_PHH;
+
 /** TiH in one terahash-day (1 TH/s for 24 h = 24 THh), ≈ 78,580. */
 export const TIH_PER_THD = 24 * TIH_PER_THH;
 
 /** TiH in one petahash-day (1,000 THd), ≈ 78.6 million. */
 export const TIH_PER_PHD = 1000 * TIH_PER_THD;
 
+/** TiH in one exahash-day (1,000 PHd), ≈ 78.6 billion. */
+export const TIH_PER_EHD = 1000 * TIH_PER_PHD;
+
+/**
+ * TiH in one ehash at Hashpool's hosted pool (mint.hashpool.dev): one ehash
+ * is the work of one share at difficulty 2^13, i.e. 2^13 × 2^32 = 2^45
+ * hashes = 32 TiH. Hashpool calls the 13 an epoch's `share_scale`; see
+ * {@link tihPerEhash} for other scales.
+ */
+export const TIH_PER_EHASH = 32;
+
+/**
+ * TiH in one ehash at a Hashpool `share_scale` (the log2 of the share
+ * difficulty one ehash stands for): 2^(scale + 32 − 40). null when the
+ * scale is unknown or the epoch is flat (null scale: one ehash per share,
+ * whatever its difficulty), since then ehash has no fixed size in hashes.
+ */
+export function tihPerEhash(shareScale: unknown): number | null {
+  if (typeof shareScale !== "number" || !Number.isInteger(shareScale)) {
+    return null;
+  }
+  return 2 ** (shareScale - 8);
+}
+
 /** Units the wallet can show TiH amounts in, as TiH per display unit. */
 export const DISPLAY_UNITS = {
   TiH: 1,
   PiH: TIH_PER_PIH,
   EiH: TIH_PER_PIH * TIH_PER_PIH,
+  // A share that could be a block is hundreds of ZiH (2^70 hashes).
+  ZiH: TIH_PER_PIH * TIH_PER_PIH * TIH_PER_PIH,
   THH: TIH_PER_THH,
   PHH: TIH_PER_PHH,
+  EHH: TIH_PER_EHH,
   THD: TIH_PER_THD,
   PHD: TIH_PER_PHD,
+  EHD: TIH_PER_EHD,
   // The same day units, written the way hashrate markets quote hashprice
   // (Luxor's Hashrate Index: $/PH/s/Day).
   THSD: TIH_PER_THD,
   PHSD: TIH_PER_PHD,
+  EHSD: TIH_PER_EHD,
+  // Hashpool's share unit at its hosted scale (2^13 difficulty).
+  EHASH: TIH_PER_EHASH,
 } as const;
 
 export type DisplayUnit = keyof typeof DISPLAY_UNITS;
@@ -89,12 +123,17 @@ export const DISPLAY_UNIT_LABELS: Record<DisplayUnit, string> = {
   TiH: "TiH",
   PiH: "PiH",
   EiH: "EiH",
+  ZiH: "ZiH",
   THH: "THh",
   PHH: "PHh",
+  EHH: "EHh",
   THD: "THd",
   PHD: "PHd",
+  EHD: "EHd",
   THSD: "TH/s/Day",
   PHSD: "PH/s/Day",
+  EHSD: "EH/s/Day",
+  EHASH: "ehash",
 };
 
 /** The written form of a display unit, e.g. "THd" for THD. */
@@ -139,10 +178,11 @@ export const DEFAULT_DISPLAY_UNIT: DisplayUnit = "TiH";
  * user sees TiH, PiH or EiH.
  */
 const DISPLAY_UNIT_FAMILIES: DisplayUnit[][] = [
-  ["TiH", "PiH", "EiH"],
-  ["THH", "PHH"],
-  ["THD", "PHD"],
-  ["THSD", "PHSD"],
+  ["TiH", "PiH", "EiH", "ZiH"],
+  ["THH", "PHH", "EHH"],
+  ["THD", "PHD", "EHD"],
+  ["THSD", "PHSD", "EHSD"],
+  ["EHASH"],
 ];
 
 /**
@@ -197,6 +237,49 @@ export function formatTih(
   return `${new Intl.NumberFormat(locale, options).format(
     shown
   )} ${displayUnitLabel(unit)}`;
+}
+
+/**
+ * A Hashpool ehash amount in the wallet's hash unit: ehash × the TiH one
+ * ehash stands for at its epoch's `share_scale` (32 at scale 13), shown as
+ * `formatTih` would show that many TiH ("5,216 TiH", "1.59 THh"). With the
+ * ehash unit chosen, or when the scale is unknown (a flat epoch, or epochs
+ * not fetched yet), it is Hashpool's own figure: "163 ehash". With
+ * `autoScale`, in the member of `unit`'s family that suits the amount.
+ */
+export function formatEhash(
+  value: number | bigint,
+  locale?: string,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  shareScale?: number | null,
+  autoScale = false
+): string {
+  const perEhash = tihPerEhash(shareScale);
+  if (unit === "EHASH" || perEhash === null) return formatShares(value, locale);
+  const tih = Number(value) * perEhash;
+  return formatTih(
+    tih,
+    locale,
+    autoScale ? autoScaleDisplayUnit(unit, tih) : unit
+  );
+}
+
+/**
+ * An estimated TiH amount (such as the expected work behind a share) in
+ * `unit`, to 3 significant digits there: "65,600 TiH", "64.1 PiH". With
+ * `autoScale`, in the member of `unit`'s family that fits this amount.
+ */
+export function formatTihApprox(
+  value: number,
+  locale?: string,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  autoScale = false
+): string {
+  if (autoScale) unit = autoScaleDisplayUnit(unit, value);
+  const shown = unit === "TiH" ? value : tihToDisplay(value, unit);
+  return `${new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 3,
+  }).format(shown)} ${displayUnitLabel(unit)}`;
 }
 
 /** Value of a TiH amount in sats at a mint's msat-per-PiH price. */

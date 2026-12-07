@@ -125,12 +125,13 @@ import { fmtSats, chosenUnit } from "../format";
 import { DISPLAY_UNITS, TIH_PER_PIH, displayUnitLabel } from "src/js/hashu";
 
 /** The unit the fixed price is typed in: the chosen hash unit (PiH for
- * TiH, the mine's own price unit), in msat below a sat per unit. */
+ * TiH, the mine's own price unit), in msat at or below a PiH. */
 function priceUnit(): { label: string; msatPerPih: number } {
   let u = chosenUnit();
   if (u === "TiH") u = "PiH";
   const tih = DISPLAY_UNITS[u];
-  const msat = u === "PiH";
+  // msat at or below a PiH (PiH, ehash): a sat buys more than one.
+  const msat = tih <= TIH_PER_PIH;
   // msat per PiH for one of the typed amount.
   const msatPerPih = ((msat ? 1 : 1000) * TIH_PER_PIH) / tih;
   return {

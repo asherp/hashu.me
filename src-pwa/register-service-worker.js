@@ -4,6 +4,12 @@ import { register } from "register-service-worker";
 // events passes a ServiceWorkerRegistration instance in their arguments.
 // ServiceWorkerRegistration: https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration
 
+// hashu.me: browsers only look for a new sw.js on navigation, and an
+// installed PWA can stay open for days. Look again when the app comes back
+// to the foreground (at most every 10 minutes) and once an hour.
+const CHECK_EVERY_MS = 60 * 60 * 1000;
+const MIN_GAP_MS = 10 * 60 * 1000;
+
 register(process.env.SERVICE_WORKER_FILE, {
   // The registrationOptions object will be passed as the second argument
   // to ServiceWorkerContainer.register()
@@ -15,8 +21,20 @@ register(process.env.SERVICE_WORKER_FILE, {
     // console.log('Service worker is active.')
   },
 
-  registered(/* registration */) {
-    // console.log('Service worker has been registered.')
+  registered(registration) {
+    let last = Date.now();
+    const check = () => {
+      last = Date.now();
+      registration.update().catch(() => {});
+    };
+    setInterval(check, CHECK_EVERY_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - last > MIN_GAP_MS
+      )
+        check();
+    });
   },
 
   cached(/* registration */) {
@@ -28,7 +46,9 @@ register(process.env.SERVICE_WORKER_FILE, {
   },
 
   updated(/* registration */) {
-    // console.log('New content is available; please refresh.')
+    // hashu.me: the new build is installed (skipWaiting); src/js/app-version.ts
+    // offers a reload.
+    window.dispatchEvent(new CustomEvent("hashu-update-ready"));
   },
 
   offline() {

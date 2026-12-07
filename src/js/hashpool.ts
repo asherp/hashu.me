@@ -8,9 +8,12 @@
  * shares for msat ecash at the same mint, pro rata to the pot.
  *
  * These are not Hashu vouchers: an amount is a difficulty-weighted share
- * count, not a number of hashes, so the wallet never converts it to TiH.
- * The wallet calls them "ehash", as Hashpool does (only for Hashpool
- * units: Hashu's own vouchers are never ehash).
+ * count. In a weighted epoch (the mint lists a `share_scale`) one ehash is
+ * the work of one share at difficulty 2^share_scale, so the wallet can show
+ * it in the chosen hash unit (see formatEhash in hashu.ts); in a flat epoch
+ * (no scale) it stays a plain ehash count. The wallet calls them "ehash",
+ * as Hashpool does (only for Hashpool units: Hashu's own vouchers are never
+ * ehash).
  */
 
 /** Every Hashpool epoch unit starts with this. */
@@ -76,6 +79,9 @@ export type HashpoolEpoch = {
   paid_msat: number | null;
   /** Unix seconds the epoch closed; null while it is open. */
   settled_at: number | null;
+  /** log2 of the share difficulty one ehash stands for (13: 32 TiH);
+   * null for a flat epoch (one ehash per share) or an older mint. */
+  share_scale: number | null;
 };
 
 /** Where an epoch is in its life, as the wallet shows it. */
@@ -109,7 +115,8 @@ export function parseEpochs(body: any): HashpoolEpoch[] | null {
         isNumOrNull(e.spent_total) &&
         isNumOrNull(e.pot_sats) &&
         isNumOrNull(e.paid_msat) &&
-        isNumOrNull(e.settled_at)
+        isNumOrNull(e.settled_at) &&
+        (e.share_scale == null || Number.isInteger(e.share_scale))
     )
     .map((e: any) => ({
       unit: e.unit,
@@ -120,6 +127,7 @@ export function parseEpochs(body: any): HashpoolEpoch[] | null {
       pot_sats: e.pot_sats ?? null,
       paid_msat: e.paid_msat ?? null,
       settled_at: e.settled_at ?? null,
+      share_scale: e.share_scale ?? null,
     }));
 }
 
@@ -165,22 +173,28 @@ export function estimateShareMsat(
   return Math.floor((amount * (epoch.pot_sats ?? 0) * 1000) / issued);
 }
 
-/** "Epoch 13", or the start date when the mint doesn't list the epoch. */
+/**
+ * "Day 13", or "Day of Dec 6" when the mint doesn't list the epoch.
+ * Hashpool epochs are called days so they don't read as Hashu's
+ * difficulty epochs. Each one closes when the pool's upstream (Braiins)
+ * payout lands, about once a day, so a missed payout makes one day span
+ * longer.
+ */
 export function epochLabel(
   unit: string,
   epochs: HashpoolEpoch[] | undefined | null,
   locale?: string
 ): string {
   const epoch = epochForUnit(unit, epochs);
-  if (epoch) return `Epoch ${epoch.number.toLocaleString(locale)}`;
+  if (epoch) return `Day ${epoch.number.toLocaleString(locale)}`;
   const started = parseShareUnit(unit)?.startedAt;
   if (started) {
-    return `Epoch of ${started.toLocaleDateString(locale, {
+    return `Day of ${started.toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
     })}`;
   }
-  return "Epoch";
+  return "Day";
 }
 
 /** "1,234 ehash" (Hashpool's own name for its share tokens). */

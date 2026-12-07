@@ -355,9 +355,10 @@ describe("pool details view", () => {
     expect(
       wrapper!.find('[data-testid="pool-account-counted"]').text()
     ).toContain("100");
-    expect(wrapper!.find('[data-testid="pool-account-best"]').text()).toContain(
-      "5K"
-    );
+    // Difficulty 5,000 = 5,000 × 2^32 hashes ≈ 19.5 TiH of work.
+    const best = wrapper!.find('[data-testid="pool-account-best"]').text();
+    expect(best).toContain("≈ 19.5 TiH");
+    expect(best).toContain("difficulty 5K");
     expect(
       wrapper!.find('[data-testid="pool-account-worker-list"]').text()
     ).toContain("hashu");

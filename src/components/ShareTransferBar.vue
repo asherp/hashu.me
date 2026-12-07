@@ -187,14 +187,26 @@ export default defineComponent({
           )
         : null;
     },
-    /** A real share: it leaves now. One without the delivered total
-     * after it can't be sized: take the polled number instead. */
+    /** A real share: it lands at its accepted time after crossing for
+     * its expected find time (or, without those, leaves now). One
+     * without the delivered total after it can't be sized: take the
+     * polled number instead. */
     arrived(s: ArrivedShare) {
       const now = performance.now();
       if (s.filledTih === null) {
         this.model.update(this.amountTih, this.filledTih);
       } else {
-        this.model.arrive(this.amountTih, s.filledTih, now, !reducedMotion());
+        const timing =
+          s.creditedMs != null && s.findMs != null
+            ? { acceptedMs: s.creditedMs, travelMs: s.findMs }
+            : null;
+        this.model.arrive(
+          this.amountTih,
+          s.filledTih,
+          now,
+          !reducedMotion(),
+          timing
+        );
       }
       this.draw(now);
     },

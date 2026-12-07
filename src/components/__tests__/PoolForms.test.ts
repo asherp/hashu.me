@@ -292,4 +292,49 @@ describe("Hashpool miner dialog", () => {
       document.querySelector('[data-testid="miner-summary"]')
     ).not.toBeNull();
   });
+
+  it("switches to a new mining key after asking", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "h",
+      port: 1,
+      user: "u",
+      password: "p",
+    })) as any;
+    miner.rotateKey = vi.fn(async () => {
+      miner.saveSettings(POOL, { keyIndex: 1 });
+      return 1;
+    }) as any;
+    const w = await openFor(POOL);
+    expect(w.vm.keyIndex).toBe(0);
+    expect(
+      document.querySelector('[data-testid="miner-key-note"]')?.textContent
+    ).toMatch(/Hashpool wallet/);
+    let ok: any;
+    const dialog = vi
+      .spyOn(w.vm.$q, "dialog")
+      .mockReturnValue({ onOk: (f: any) => (ok = f) } as any);
+    w.vm.confirmNewKey();
+    expect(dialog.mock.calls[0][0].message).toMatch(/5 minutes/);
+    expect(miner.rotateKey).not.toHaveBeenCalled();
+    const success = vi
+      .spyOn(w.vm, "notifySuccess")
+      .mockImplementation(() => {});
+    ok();
+    await settle();
+    expect(miner.rotateKey).toHaveBeenCalledWith(POOL);
+    expect(success).toHaveBeenCalled();
+    expect(w.vm.keyIndex).toBe(1);
+    await settle();
+    expect(
+      document.querySelector('[data-testid="miner-key-note"]')?.textContent
+    ).toMatch(/key 2/);
+
+    miner.rotateKey = vi.fn(async () => {
+      throw new Error("no more mining keys");
+    }) as any;
+    const fail = vi.spyOn(w.vm, "notifyError").mockImplementation(() => {});
+    await w.vm.newKey();
+    expect(fail).toHaveBeenCalledWith("no more mining keys");
+  });
 });

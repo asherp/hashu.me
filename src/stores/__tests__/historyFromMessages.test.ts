@@ -9,18 +9,18 @@ import { useMintMessagesStore } from "src/stores/mintMessages";
 import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
 
 const state: Record<string, "spent" | "half" | "unspent" | "throw"> = {};
-vi.mock("src/stores/wallet", () => ({
-  useWalletStore: () => ({
-    mintWallet: async () => ({
-      groupProofsByState: async (proofs: any[]) => {
-        const s = state[proofs[0].secret];
-        if (s === "throw") throw new Error("offline");
-        if (s === "spent") return { spent: proofs };
-        if (s === "half") return { spent: proofs.slice(1) };
-        return { spent: [] };
-      },
-    }),
-  }),
+// The mine's NUT-07 answer, per payment (by its first secret); "throw" is
+// a mine that can't be reached, so that payment gets no answer.
+vi.mock("src/js/message-claims", () => ({
+  checkPayments: async (payments: { secrets: string[] }[]) => {
+    const out = new Map();
+    for (const p of payments) {
+      const s = state[p.secrets[0]];
+      if (s === "throw") continue;
+      out.set(p, s === "spent" ? "spent" : "unspent");
+    }
+    return out;
+  },
 }));
 
 const KS = "01c1ba9934d5ac81db94560433d5e28b8a8f4078afd32a5e19aaa28563cbebeeb2";

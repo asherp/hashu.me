@@ -31,12 +31,18 @@
         {{ record.badCount!.toLocaleString() }}
       </div>
     </div>
-    <div v-if="bestDifficulty" class="row no-wrap">
+    <div v-if="bestDifficulty" class="row no-wrap items-start">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.best") }}
       </div>
-      <div class="col text-right ellipsis" data-testid="redemption-shares-best">
-        {{ bestDifficulty }}
+      <div class="col text-right" data-testid="redemption-shares-best">
+        {{ bestWork }}
+        <div
+          class="text-caption text-grey-6"
+          data-testid="redemption-shares-best-caption"
+        >
+          {{ $t("RedemptionShares.best_caption", { d: bestDifficulty }) }}
+        </div>
       </div>
     </div>
     <div
@@ -57,7 +63,13 @@ import {
   useRedemptionSharesStore,
   type ShareRecord,
 } from "src/stores/redemptionShares";
-import { difficultyOf, workTih } from "src/js/share-proofs";
+import { difficultyOf, difficultyTih, workTih } from "src/js/share-proofs";
+import {
+  DEFAULT_DISPLAY_UNIT,
+  formatTihApprox,
+  isDisplayUnit,
+} from "src/js/hashu";
+import { useSettingsStore } from "src/stores/settings";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -112,9 +124,25 @@ export default defineComponent({
         "tih"
       )}`;
     },
-    bestDifficulty(): string {
+    bestDiff(): number {
       const h = this.record?.bestHash;
-      return h ? formatDifficulty(difficultyOf(BigInt("0x" + h))) : "";
+      return h ? difficultyOf(BigInt("0x" + h)) : 0;
+    },
+    bestDifficulty(): string {
+      return formatDifficulty(this.bestDiff);
+    },
+    /** The hardest share as the work it takes on average to find one
+     * that hard, in the wallet's hash unit; with auto scale on, scaled to
+     * fit this amount (not the balance). */
+    bestWork(): string {
+      const settings = useSettingsStore();
+      const unit = settings.hashuDisplayUnit;
+      return `≈ ${formatTihApprox(
+        difficultyTih(this.bestDiff),
+        navigator.language,
+        isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT,
+        settings.hashuAutoScaleUnit
+      )}`;
     },
     statusText(): string {
       const r = this.record!;

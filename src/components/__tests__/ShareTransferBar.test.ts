@@ -141,6 +141,38 @@ describe("ShareTransferBar", () => {
     expect(store.watch).toHaveBeenCalledTimes(2);
   });
 
+  it("lands a share at its accepted time after its expected find time", async () => {
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { listeners } = await shares();
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/t",
+    });
+    const timed = (filledTih: number, creditedMs: number, findMs: number) =>
+      listeners["https://m/r/t"]({
+        seq: 0,
+        filledTih,
+        workTih: 1,
+        atMs: 0,
+        creditedMs,
+        findMs,
+        live: true,
+      });
+    timed(512, 1_000_000, 4000);
+    timed(1024, 1_002_000, 1000);
+    const [a, b] = w.vm.model.flights;
+    // The first leaves now and takes 4 s; the second lands 2 s after it.
+    expect([a.bornMs, a.durationMs]).toEqual([100, 4000]);
+    expect(b.bornMs + b.durationMs).toBe(100 + 4000 + 2000);
+    expect(b.launched).toBe(false);
+    for (let t = 150; t <= 6200; t += 50) frames.run(t);
+    await settle();
+    expect(w.vm.model.right).toBe(1024);
+    expect(frames.queue).toHaveLength(0);
+  });
+
   it("jumps straight to a share's number when motion is reduced", async () => {
     const frames = manualFrames();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));

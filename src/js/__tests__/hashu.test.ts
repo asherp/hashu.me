@@ -12,6 +12,7 @@ import {
   displayUnitLabel,
   TIH_PER_THH,
   formatTih,
+  formatTihApprox,
   hashuInfoUrl,
   isDisplayUnit,
   tihToDisplay,
@@ -21,11 +22,28 @@ import {
   UNIT_TIH,
   hashTypingBuffer,
   hashTypingUnit,
+  TIH_PER_EHASH,
+  tihPerEhash,
+  formatEhash,
 } from "src/js/hashu";
 
 describe("hashu.me defaults", () => {
   it("formats TiH amounts with the TiH label", () => {
     expect(formatTih(4096, "en-US")).toBe("4,096 TiH");
+    expect(formatTihApprox(65_625, "en-US")).toBe("65,600 TiH");
+    expect(formatTihApprox(65_625, "en-US", "PiH")).toBe("64.1 PiH");
+    expect(formatTihApprox(0.01953, "en-US")).toBe("0.0195 TiH");
+    // A share at block difficulty (~1.48e14) reads in ZiH, not EiH.
+    expect(formatTihApprox(1.48e14 / 256, "en-US", "TiH", true)).toBe(
+      "538 ZiH"
+    );
+    expect(formatTihApprox(1.48e14 / 256, "en-US", "THH", true)).toMatch(
+      / EHh$/
+    );
+    // Auto scale fits the amount itself, within the unit's family.
+    expect(formatTihApprox(65_625, "en-US", "TiH", true)).toBe("64.1 PiH");
+    expect(formatTihApprox(19.53, "en-US", "PiH", true)).toBe("19.5 TiH");
+    expect(formatTihApprox(65_625, "en-US", "THH", true)).toBe("20 THh");
     expect(formatBigIntCurrency(1024n, UNIT_TIH, "en-US")).toBe("1,024 TiH");
   });
 
@@ -226,5 +244,40 @@ describe("typing hashes in the display unit", () => {
     expect(hashTypingBuffer(0, "", 1024)).toBe("");
     expect(hashTypingBuffer(4096, "2", 1024)).toBe("4");
     expect(hashTypingBuffer(4096, "abc", 1024)).toBe("4");
+  });
+});
+
+describe("ehash (Hashpool's share unit)", () => {
+  it("is 32 TiH at Hashpool's hosted scale of 2^13", () => {
+    // 2^13 difficulty × 2^32 hashes per difficulty 1 = 2^45 = 32 × 2^40.
+    expect(TIH_PER_EHASH).toBe(32);
+    expect(tihPerEhash(13)).toBe(TIH_PER_EHASH);
+    expect(tihPerEhash(8)).toBe(1);
+    expect(tihPerEhash(7)).toBe(0.5);
+    expect(tihPerEhash(null)).toBeNull();
+    expect(tihPerEhash(undefined)).toBeNull();
+    expect(tihPerEhash(13.5)).toBeNull();
+  });
+
+  it("is a display unit of its own", () => {
+    expect(isDisplayUnit("EHASH")).toBe(true);
+    expect(displayUnitLabel("EHASH")).toBe("ehash");
+    expect(formatTih(5216, "en-US", "EHASH")).toBe("163 ehash");
+    expect(formatTih(16, "en-US", "EHASH")).toBe("0.5 ehash");
+    // Auto scale has nothing to move to.
+    expect(autoScaleDisplayUnit("EHASH", 10 ** 12)).toBe("EHASH");
+    expect(hashTypingUnit("EHASH")).toEqual({ factor: 32, label: "ehash" });
+  });
+
+  it("shows Hashpool ehash in the chosen hash unit", () => {
+    expect(formatEhash(163, "en-US", "TiH", 13)).toBe("5,216 TiH");
+    expect(formatEhash(163n, "en-US", "PiH", 13)).toBe("5.094 PiH");
+    expect(formatEhash(163, "en-US", "TiH", 13, true)).toBe("5.094 PiH");
+    expect(formatEhash(163, "en-US", "EHASH", 13)).toBe("163 ehash");
+    // Another scale converts by its own size.
+    expect(formatEhash(163, "en-US", "TiH", 14)).toBe("10,432 TiH");
+    // Flat epoch or scale not known yet: Hashpool's own figure.
+    expect(formatEhash(163, "en-US", "TiH", null)).toBe("163 ehash");
+    expect(formatEhash(163, "en-US")).toBe("163 ehash");
   });
 });

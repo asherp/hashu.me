@@ -7,8 +7,17 @@
  * replayed from a poll spaced as the mine credited them) leaves when it
  * arrives ({@link ShareTransfer.arrive}), sized by how far it moved the
  * delivered total. Shares fly lowest bit first, like the delivered side,
- * and land on its lowest bit. Each one takes as long to cross as the real
- * gap before it, so at a steady rate one lands as the next leaves.
+ * and land on its lowest bit.
+ *
+ * When the mine says when the pool accepted a share and how fast its rig
+ * hashes, the share lands at its accepted time and takes as long to cross
+ * as that rig is expected to need to find it (difficulty × 2^32 / rate):
+ * it leaves that long before it lands. So the bar plays behind live, by
+ * the longest crossing seen so far, several shares can be in the air at
+ * once, and they land in the order the pool accepted them. Without those
+ * numbers (an older mine) a share leaves when it arrives and takes as long
+ * to cross as the real gap before it.
+ *
  * Without shares to show (a mine that keeps none), the bar jumps to the
  * mine's reported number: nothing is made up.
  */
@@ -19,6 +28,9 @@ export const FLIGHT_MS = 850;
  * a long stall doesn't leave a share crawling for minutes. */
 export const MIN_FLIGHT_MS = 300;
 export const MAX_FLIGHT_MS = 60_000;
+/** The bar never plays further behind live than this, in ms: past it, it
+ * catches up (a share replayed long after it was accepted). */
+export const MAX_LAG_MS = 90_000;
 /** Distance between bit slots, and the size of a bit, in SVG units. */
 export const SLOT = 10;
 export const BIT = 7;
@@ -27,12 +39,25 @@ export const MIN_SLOTS = 47;
 
 export type Flight = {
   value: number;
-  /** Slot it leaves from and lands on (its leftmost bit). */
+  /** Slot it leaves from (set when it leaves) and lands on (its leftmost
+   * bit). */
   from: number;
   to: number;
+  /** When it leaves; until then it is still in what's owed. */
   bornMs: number;
-  /** How long it takes to cross: the gap before it arrived. */
+  /** How long it takes to cross. */
   durationMs: number;
+  /** It has left (it is drawn, and no longer counted as owed). */
+  launched: boolean;
+};
+
+/** What the mine said about a share's timing. */
+export type ShareTiming = {
+  /** When the pool accepted it (the mine credited it), ms since the
+   * epoch. */
+  acceptedMs: number;
+  /** How long its rig is expected to take to find a share like it, ms. */
+  travelMs: number;
 };
 
 /** One drawn frame. Bits are "0"/"1" strings; x values are in slots. */
@@ -42,7 +67,8 @@ export type TransferFrame = {
   left: string;
   /** Delivered, lowest bit first, drawn so it ends at the last slot. */
   right: string;
-  /** Flying shares, lowest bit first, like `right`. */
+  /** Flying shares, lowest bit first, like `right`; fastest first, so
+   * slower ones draw on top. */
   flights: { bits: string; x: number }[];
 };
 
@@ -69,6 +95,13 @@ export class ShareTransfer {
   /** When the last share arrived, and the gap before it. */
   lastArrivalMs: number | null = null;
   lastGapMs: number | null = null;
+  /** Bar clock minus the mine's clock, from the first timed share. */
+  private offsetMs: number | null = null;
+  /** How far behind live the bar plays (only ever grows, up to
+   * MAX_LAG_MS). */
+  lagMs = 0;
+  /** When the last share lands: the next lands no sooner. */
+  private lastLandMs: number | null = null;
 
   /**
    * The mine's reported numbers. They're taken (as a jump, never animated)
@@ -88,18 +121,23 @@ export class ShareTransfer {
     this.right = filled;
     this.flights = [];
     this.known = filled;
+    this.lastLandMs = null;
   }
 
   /**
    * A real share arrived, taking the delivered total to `filledTih`. What
-   * it added leaves now, as one share. Before any report, for a new total,
-   * or with `animate: false` (reduced motion), it jumps there instead.
+   * it added is one share: with `timing` it lands at its accepted time
+   * (on the bar's lagging clock) after crossing for its expected find
+   * time; without, it leaves now and crosses for the gap before it.
+   * Before any report, for a new total, or with `animate: false` (reduced
+   * motion), it jumps there instead.
    */
   arrive(
     totalTih: number,
     filledTih: number,
     nowMs: number,
-    animate = true
+    animate = true,
+    timing: ShareTiming | null = null
   ): void {
     if (this.lastArrivalMs !== null) {
       this.lastGapMs = Math.max(0, nowMs - this.lastArrivalMs);
@@ -114,24 +152,58 @@ export class ShareTransfer {
     if (filled <= this.known) return;
     const value = filled - this.known;
     this.known = filled;
-    const before = bits(this.left).length;
-    const width = bits(value).length;
-    this.left -= value;
-    const gap = this.lastGapMs ?? FLIGHT_MS;
+    const clamp = (ms: number) =>
+      Math.min(MAX_FLIGHT_MS, Math.max(MIN_FLIGHT_MS, ms));
+    let bornMs = nowMs;
+    let durationMs = clamp(this.lastGapMs ?? FLIGHT_MS);
+    if (timing && Number.isFinite(timing.acceptedMs)) {
+      durationMs = clamp(timing.travelMs);
+      if (this.offsetMs === null) this.offsetMs = nowMs - timing.acceptedMs;
+      // It must not leave before now: play further behind if needed.
+      let need = nowMs + durationMs - (timing.acceptedMs + this.offsetMs);
+      if (need > MAX_LAG_MS) {
+        // Far behind (a share replayed long after it was accepted):
+        // catch up rather than fall ever further behind.
+        this.offsetMs = nowMs - timing.acceptedMs;
+        need = durationMs;
+        this.lagMs = 0;
+      }
+      this.lagMs = Math.max(this.lagMs, need);
+      let land = timing.acceptedMs + this.offsetMs + this.lagMs;
+      // Landings stay in the order the pool accepted them.
+      if (this.lastLandMs !== null) land = Math.max(land, this.lastLandMs);
+      this.lastLandMs = land;
+      bornMs = land - durationMs;
+    }
     this.flights.push({
       value,
-      from: Math.max(0, before - width),
+      from: 0,
       // Its lowest bit lands on the delivered side's lowest bit.
       to: slotsFor(this.total) - bits(filled).length,
-      bornMs: nowMs,
-      durationMs: Math.min(MAX_FLIGHT_MS, Math.max(MIN_FLIGHT_MS, gap)),
+      bornMs,
+      durationMs,
+      launched: false,
     });
+    this.launch(nowMs);
+  }
+
+  /** Sends off the shares due to leave by `nowMs`, in order. */
+  private launch(nowMs: number): void {
+    const due = this.flights
+      .filter((f) => !f.launched && f.bornMs <= nowMs)
+      .sort((a, b) => a.bornMs - b.bornMs);
+    for (const f of due) {
+      f.from = Math.max(0, bits(this.left).length - bits(f.value).length);
+      this.left -= f.value;
+      f.launched = true;
+    }
   }
 
   /** Lands the shares that have arrived by `nowMs`. True while any is
    * still moving. */
   step(nowMs: number): boolean {
-    const done = (f: Flight) => nowMs - f.bornMs >= f.durationMs;
+    this.launch(nowMs);
+    const done = (f: Flight) => f.launched && nowMs - f.bornMs >= f.durationMs;
     const landed = this.flights.filter(done);
     if (landed.length) {
       this.flights = this.flights.filter((f) => !done(f));
@@ -146,11 +218,16 @@ export class ShareTransfer {
       slots: slotsFor(this.total),
       left: bits(this.left),
       right: lsbFirst(this.right),
-      flights: this.flights.map((f) => {
-        const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
-        // Steady speed, so back-to-back shares read as one stream.
-        return { bits: lsbFirst(f.value), x: f.from + (f.to - f.from) * p };
-      }),
+      // Drawn fastest first, so a faster share passes behind a slower one.
+      flights: this.flights
+        .filter((f) => f.launched)
+        .map((f) => ({ f, speed: Math.abs(f.to - f.from) / f.durationMs }))
+        .sort((a, b) => b.speed - a.speed)
+        .map(({ f }) => {
+          const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
+          // Steady speed, so back-to-back shares read as one stream.
+          return { bits: lsbFirst(f.value), x: f.from + (f.to - f.from) * p };
+        }),
     };
   }
 }

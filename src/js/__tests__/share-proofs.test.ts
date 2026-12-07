@@ -4,6 +4,8 @@ import {
   checkShare,
   compactToTarget,
   difficultyOf,
+  difficultyTih,
+  expectedFindMs,
   headerHashValue,
   leafHash,
   merkleRoot,
@@ -46,6 +48,15 @@ describe("share proofs", () => {
     );
     expect(difficultyOf(h)).toBeGreaterThan(2500);
     expect(difficultyOf(0n)).toBe(Infinity);
+  });
+
+  it("turns a difficulty into its expected work in TiH", () => {
+    expect(difficultyTih(256)).toBe(1);
+    expect(difficultyTih(16_800_000)).toBe(65_625);
+    expect(difficultyTih(5000)).toBeCloseTo(19.53);
+    expect(difficultyTih(0)).toBe(0);
+    expect(difficultyTih(-1)).toBe(0);
+    expect(difficultyTih(Infinity)).toBe(0);
   });
 
   it("credits difficulty 1 with about 2^32 hashes", () => {
@@ -106,6 +117,34 @@ describe("share proofs", () => {
     expect(parseSharesPage({ ...page, shares: "x" })).toBeNull();
     expect(parseSharesPage({ ...page, leaf_count: -1 })).toBeNull();
     expect(parseSharesPage({ ...page, shares: [{ seq: 0 }] })).toBeNull();
+  });
+
+  it("keeps when a share was sent and its rig's rate, when the mine says", () => {
+    const p = parseSharesPage({
+      from: 0,
+      leaf_count: 3,
+      shares: [
+        share(0, { sent_ms: 5, rig_hashrate_hs: 7e12 }),
+        share(1, { sent_ms: -5, rig_hashrate_hs: 0 }),
+        share(2),
+      ],
+    });
+    expect(p?.shares.map((s) => [s.sent_ms, s.rig_hashrate_hs])).toEqual([
+      [5, 7e12],
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it("expects a share's find time from its difficulty and the rig's rate", () => {
+    // Difficulty 1 is about 2^32 hashes: 2^32 H/s finds one a second.
+    expect(expectedFindMs(0x1d00ffff, 2 ** 32)).toBeCloseTo(1000, 0);
+    // Difficulty 65,536 at 7 TH/s: about 40 s.
+    const d65536 = 0x1b00ffff;
+    expect(expectedFindMs(d65536, 7e12)! / 1000).toBeCloseTo(40.2, 1);
+    expect(expectedFindMs(d65536, null)).toBeNull();
+    expect(expectedFindMs(d65536, 0)).toBeNull();
+    expect(expectedFindMs(d65536, Infinity)).toBeNull();
   });
 
   it("builds the shares URL next to the progress URL", () => {

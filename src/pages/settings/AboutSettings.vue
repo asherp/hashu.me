@@ -3,6 +3,11 @@
     :title="$t('Settings.menu.about.title')"
     :caption="$t('Settings.menu.about.caption')"
   >
+    <!-- hashu.me: which build is running, and updates -->
+    <q-list class="settings-menu-group q-mb-lg">
+      <AppVersionItem />
+    </q-list>
+
     <!-- terms -->
     <q-list class="settings-menu-group q-mb-lg">
       <q-item clickable v-ripple to="/terms" class="settings-menu-item">
@@ -59,6 +64,7 @@
 <script lang="ts">
 import { defineComponent, markRaw } from "vue";
 import SettingsPageShell from "./SettingsPageShell.vue";
+import AppVersionItem from "components/AppVersionItem.vue";
 import {
   Scale as ScaleIcon,
   Globe as GlobeIcon,
@@ -75,6 +81,7 @@ export default defineComponent({
   mixins: [windowMixin],
   components: {
     SettingsPageShell,
+    AppVersionItem,
     ScaleIcon,
     ExternalLinkIcon,
     ChevronRightIcon,

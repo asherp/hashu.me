@@ -108,7 +108,7 @@ describe("redemption share stream", () => {
     sock.send(live(1, 4.5));
     await flush();
     now = 4500;
-    sock.send(live(2, 9));
+    sock.send(live(2, 9, { rig_hashrate_hs: 2 ** 32, sent_ms: 1 }));
     await flush();
     // Heard as each arrived, once checked and stored.
     expect(heard.map((h) => [h.seq, h.filledTih, h.atMs, h.live])).toEqual([
@@ -117,6 +117,14 @@ describe("redemption share stream", () => {
     ]);
     expect(heard[0].workTih).toBeCloseTo(1 / 256, 6);
     expect(heard[0].creditedMs).toBe(1700000000001);
+    // The mine said share 2's rig rate: difficulty 1 at 2^32 H/s is
+    // expected to take a second. Share 1 came without it.
+    expect(heard[0].findMs).toBeNull();
+    expect(heard[1].findMs).toBeCloseTo(1000, 0);
+    expect((await s.sharesOf(URL_))[2]).toMatchObject({
+      sent_ms: 1,
+      rig_hashrate_hs: 2 ** 32,
+    });
     expect(s.driven[URL_]).toBe(true);
     expect(s.records[URL_]).toMatchObject({
       held: 3,
@@ -392,7 +400,12 @@ describe("redemption share stream", () => {
       now = 50000;
       all.push(
         { ...share(2), credited_ms: 10000, filled_tih: 30 } as any,
-        { ...share(3), credited_ms: 12500, filled_tih: 40 } as any,
+        {
+          ...share(3),
+          credited_ms: 12500,
+          filled_tih: 40,
+          rig_hashrate_hs: 2 ** 31,
+        } as any,
         { ...share(4), credited_ms: 13500, filled_tih: 50 } as any,
         { ...share(5), credited_ms: null, filled_tih: null } as any
       );
@@ -402,6 +415,14 @@ describe("redemption share stream", () => {
         [3, 40, false],
         [4, 50, false],
         [5, null, false],
+      ]);
+      // A polled share carries its expected find time like a live one:
+      // difficulty 1 at 2^31 H/s, about 2 s.
+      expect(heard.map((h) => h.findMs && Math.round(h.findMs))).toEqual([
+        null,
+        2000,
+        null,
+        null,
       ]);
       const at = heard.map((h) => h.atMs);
       // Spaced as the mine credited them.

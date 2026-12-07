@@ -31,6 +31,13 @@ export type MinedShare = {
   /** The redemption's delivered TiH right after it (null as above). Not
    * part of the leaf. */
   filled_tih?: number | null;
+  /** When the rig sent it to the mine, ms since the epoch (null on older
+   * mines). Not part of the leaf. */
+  sent_ms?: number | null;
+  /** Its rig's hashrate when it was credited (the mine's 5-minute
+   * average), H/s; null while the mine doesn't know it yet, or on older
+   * mines. Not part of the leaf. */
+  rig_hashrate_hs?: number | null;
 };
 
 /** A share the pool refused (`GET .../shares/rejected`): never credited,
@@ -94,6 +101,31 @@ export function headerHashValue(header: Uint8Array): bigint {
 /** Expected hashes behind one share at `target`: 2^256 / (target + 1). */
 export function workForTarget(target: bigint): bigint {
   return TWO_256 / (target + 1n);
+}
+
+/**
+ * How long a rig hashing at `hashrateHs` is expected to take to find one
+ * share at compact target `targetBits` (difficulty × 2^32 / rate), in ms;
+ * null without a usable rate.
+ */
+export function expectedFindMs(
+  targetBits: number,
+  hashrateHs: number | null | undefined
+): number | null {
+  if (typeof hashrateHs !== "number" || !(hashrateHs > 0)) return null;
+  if (!Number.isFinite(hashrateHs)) return null;
+  const work = Number(workForTarget(compactToTarget(targetBits)));
+  return (work / hashrateHs) * 1000;
+}
+
+/**
+ * Expected work behind one share at difficulty `d`, in TiH: a
+ * difficulty-1 share takes 2^32 hashes on average, so d × 2^32 hashes =
+ * d / 256 TiH. 0 for no difficulty.
+ */
+export function difficultyTih(d: number): number {
+  if (!Number.isFinite(d) || d <= 0) return 0;
+  return d / 256;
 }
 
 /** Difficulty a hash value reaches (difficulty 1 = 0xffff·2^208). */
@@ -193,6 +225,11 @@ export function parseSharesPage(v: any): SharesPage | null {
     s.filled_tih =
       typeof s.filled_tih === "number" && s.filled_tih >= 0
         ? s.filled_tih
+        : null;
+    s.sent_ms = num(s.sent_ms) ? s.sent_ms : null;
+    s.rig_hashrate_hs =
+      typeof s.rig_hashrate_hs === "number" && s.rig_hashrate_hs > 0
+        ? s.rig_hashrate_hs
         : null;
   }
   return {
