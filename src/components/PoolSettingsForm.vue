@@ -107,7 +107,6 @@ import { useMintsStore } from "src/stores/mints";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
-import { getShortUrl } from "src/js/wallet-helpers";
 import { useSettingsStore } from "src/stores/settings";
 import {
   OTHER_POOL_ID,
@@ -123,6 +122,13 @@ import { shortAddress, splitWorkerName } from "src/js/pool-accounts";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
+
+/** A Hashpool mine's stratum address as host:port (the miner's own
+ * settings, else stratum.<domain> on the usual port). */
+function hashpoolStratumAddress(mintUrl: string): string {
+  const s = useHashpoolMinerStore().minerSettings(mintUrl);
+  return `${s.stratumHost}:${s.stratumPort}`;
+}
 
 /**
  * The pool and worker that redemptions send hashrate to. Edits save
@@ -196,7 +202,7 @@ export default defineComponent({
         .filter((m) => isHashpoolMintInfo(m.info))
         .map((m) => ({
           label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
-            mine: getShortUrl(m.url),
+            stratum: hashpoolStratumAddress(m.url),
           }),
           value: hashpoolPoolId(m.url),
         }));
@@ -205,8 +211,11 @@ export default defineComponent({
     hashpoolMintUrl(): string {
       return hashpoolMintFromPoolId(this.hashuPoolId);
     },
+    /** Where the hashes go: the pool's stratum host:port, not its mint. */
     hashpoolHost(): string {
-      return this.hashpoolMintUrl ? getShortUrl(this.hashpoolMintUrl) : "";
+      return this.hashpoolMintUrl
+        ? hashpoolStratumAddress(this.hashpoolMintUrl)
+        : "";
     },
     poolOptions() {
       return [

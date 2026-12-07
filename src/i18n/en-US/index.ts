@@ -1623,11 +1623,11 @@ export default {
     balance: "{ balance } available",
     text: "Point hashrate at your pool. Only the hashes delivered are deducted from your balance. The rest comes back as change for future redemption.",
     hashpool_note:
-      "Hashes mine at { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
+      "Hashes go to { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
     inputs: {
       pool: { label: "Pool" },
       other_pool: "Other pool",
-      hashpool_pool: "Hashpool · { mine } (ehash to this wallet)",
+      hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",
       pool_url: {
         label: "Pool URL",
         hint: "stratum+ssl://host:port",
