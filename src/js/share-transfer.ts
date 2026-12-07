@@ -6,8 +6,9 @@
  * Only real shares fly. Each one the mine sends (over its stream, or
  * replayed from a poll spaced as the mine credited them) leaves when it
  * arrives ({@link ShareTransfer.arrive}), sized by how far it moved the
- * delivered total. Shares fly lowest bit first, like the delivered side,
- * and land on its lowest bit.
+ * delivered total. Shares fly highest bit first, like the owed side they
+ * leave, and land at the start of the delivered side (which stays lowest
+ * bit first).
  *
  * When the mine says when the pool accepted a share and how fast its rig
  * hashes, the share lands at its accepted time and takes as long to cross
@@ -67,7 +68,7 @@ export type TransferFrame = {
   left: string;
   /** Delivered, lowest bit first, drawn so it ends at the last slot. */
   right: string;
-  /** Flying shares, lowest bit first, like `right`; fastest first, so
+  /** Flying shares, highest bit first, like `left`; fastest first, so
    * slower ones draw on top. */
   flights: { bits: string; x: number }[];
 };
@@ -178,7 +179,7 @@ export class ShareTransfer {
     this.flights.push({
       value,
       from: 0,
-      // Its lowest bit lands on the delivered side's lowest bit.
+      // It lands where the delivered side starts (its lowest bit).
       to: slotsFor(this.total) - bits(filled).length,
       bornMs,
       durationMs,
@@ -226,7 +227,7 @@ export class ShareTransfer {
         .map(({ f }) => {
           const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
           // Steady speed, so back-to-back shares read as one stream.
-          return { bits: lsbFirst(f.value), x: f.from + (f.to - f.from) * p };
+          return { bits: bits(f.value), x: f.from + (f.to - f.from) * p };
         }),
     };
   }

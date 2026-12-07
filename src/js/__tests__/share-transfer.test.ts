@@ -118,8 +118,9 @@ describe("ShareTransfer", () => {
     m.arrive(1024, 4, 0);
     // 1024 is 11 bits, 4 is 3: it leaves from slot 8 and lands on 44.
     expect(m.flights[0]).toMatchObject({ value: 4, from: 8, to: 44 });
-    // Lowest bit first, like the delivered side.
-    expect(m.frame(0).flights[0]).toEqual({ bits: "001", x: 8 });
+    // Highest bit first, like what's owed; the delivered side stays
+    // lowest bit first.
+    expect(m.frame(0).flights[0]).toEqual({ bits: "100", x: 8 });
     // Steady speed: halfway at half time.
     expect(m.frame(FLIGHT_MS / 2).flights[0].x).toBe(26);
     expect(m.frame(FLIGHT_MS * 2).flights[0].x).toBe(44);
@@ -148,7 +149,7 @@ describe("ShareTransfer", () => {
     expect(m.flights[1].durationMs).toBe(MAX_FLIGHT_MS);
   });
 
-  it("lands each share on the delivered side's lowest bit", () => {
+  it("lands each share where the delivered side starts", () => {
     const m = new ShareTransfer();
     m.update(4096, 1000);
     m.arrive(4096, 1003, 0);
@@ -234,8 +235,8 @@ describe("ShareTransfer", () => {
       ]);
       // SVG paints in order: fastest first (behind), slowest last (on top).
       expect(m.frame(9_000).flights.map((f) => f.bits)).toEqual([
-        "01",
-        "001",
+        "10",
+        "100",
         "1",
       ]);
     });
