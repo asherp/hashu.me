@@ -557,7 +557,12 @@ import {
   type RedemptionEntry,
 } from "src/js/hashu-redeem";
 import { formatSats } from "src/js/money";
-import { formatTih, formatTihApprox } from "src/js/hashu";
+import {
+  DEFAULT_DISPLAY_UNIT,
+  formatTih,
+  formatTihApprox,
+  isDisplayUnit,
+} from "src/js/hashu";
 import { difficultyTih } from "src/js/share-proofs";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
@@ -782,12 +787,16 @@ export default defineComponent({
         : formatSats(n, this.moneyUnit, this.$i18n.locale);
     },
     /** A best share as the work it takes on average to find one that
-     * hard, in the wallet's hash unit. */
+     * hard, in the wallet's hash unit; with auto scale on, scaled to fit
+     * this amount (not the balance). */
     bestWork(d: number): string {
+      const settings = useSettingsStore();
+      const unit = settings.hashuDisplayUnit;
       return `≈ ${formatTihApprox(
         difficultyTih(d),
         this.$i18n.locale,
-        this.hashuUnit
+        isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT,
+        settings.hashuAutoScaleUnit
       )}`;
     },
     difficulty(d: number): string {

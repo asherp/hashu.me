@@ -201,13 +201,16 @@ export function formatTih(
 
 /**
  * An estimated TiH amount (such as the expected work behind a share) in
- * `unit`, to 3 significant digits there: "65,600 TiH", "64.1 PiH".
+ * `unit`, to 3 significant digits there: "65,600 TiH", "64.1 PiH". With
+ * `autoScale`, in the member of `unit`'s family that fits this amount.
  */
 export function formatTihApprox(
   value: number,
   locale?: string,
-  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  autoScale = false
 ): string {
+  if (autoScale) unit = autoScaleDisplayUnit(unit, value);
   const shown = unit === "TiH" ? value : tihToDisplay(value, unit);
   return `${new Intl.NumberFormat(locale, {
     maximumSignificantDigits: 3,

@@ -132,13 +132,16 @@ export default defineComponent({
       return formatDifficulty(this.bestDiff);
     },
     /** The hardest share as the work it takes on average to find one
-     * that hard, in the wallet's hash unit. */
+     * that hard, in the wallet's hash unit; with auto scale on, scaled to
+     * fit this amount (not the balance). */
     bestWork(): string {
-      const unit = useSettingsStore().hashuUnit;
+      const settings = useSettingsStore();
+      const unit = settings.hashuDisplayUnit;
       return `≈ ${formatTihApprox(
         difficultyTih(this.bestDiff),
         navigator.language,
-        isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT
+        isDisplayUnit(unit) ? unit : DEFAULT_DISPLAY_UNIT,
+        settings.hashuAutoScaleUnit
       )}`;
     },
     statusText(): string {

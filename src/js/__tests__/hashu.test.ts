@@ -30,6 +30,10 @@ describe("hashu.me defaults", () => {
     expect(formatTihApprox(65_625, "en-US")).toBe("65,600 TiH");
     expect(formatTihApprox(65_625, "en-US", "PiH")).toBe("64.1 PiH");
     expect(formatTihApprox(0.01953, "en-US")).toBe("0.0195 TiH");
+    // Auto scale fits the amount itself, within the unit's family.
+    expect(formatTihApprox(65_625, "en-US", "TiH", true)).toBe("64.1 PiH");
+    expect(formatTihApprox(19.53, "en-US", "PiH", true)).toBe("19.5 TiH");
+    expect(formatTihApprox(65_625, "en-US", "THH", true)).toBe("20 THh");
     expect(formatBigIntCurrency(1024n, UNIT_TIH, "en-US")).toBe("1,024 TiH");
   });
 
