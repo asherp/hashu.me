@@ -4,7 +4,6 @@ import {
   MAX_FLIGHT_MS,
   MAX_LAG_MS,
   MIN_FLIGHT_MS,
-  MIN_EXACT_FLIGHT_MS,
   MIN_SLOTS,
   ShareTransfer,
   slotsFor,
@@ -87,20 +86,17 @@ describe("ShareTransfer", () => {
     // Before any report it jumps.
     m.arrive(1024, 100, 0);
     expect([m.left, m.right, m.flights.length]).toEqual([924, 100, 0]);
-    expect(m.lastGapMs).toBeNull();
     m.arrive(1024, 112.9, 2000);
     expect(m.flights.map((f) => [f.value, f.bornMs])).toEqual([[12, 2000]]);
-    expect(m.lastGapMs).toBe(2000);
     // A share under 1 TiH moves nothing yet; the next carries it.
     m.arrive(1024, 112.95, 2400);
     expect(m.flights).toHaveLength(1);
     m.arrive(1024, 130, 5400);
     expect(m.flights.map((f) => f.value)).toEqual([12, 18]);
-    expect(m.lastGapMs).toBe(3000);
     conserved(m);
-    // The last one takes its 3 s gap to cross.
-    expect(run(m, 5400, 5400 + 2999)).toBe(true);
-    expect(run(m, 5400, 5400 + 3000)).toBe(false);
+    // Without the mine's timing each crosses in the assumed flight time.
+    expect(m.step(5400 + FLIGHT_MS - 1)).toBe(true);
+    expect(m.step(5400 + FLIGHT_MS)).toBe(false);
     expect([m.left, m.right]).toEqual([894, 130]);
   });
 
@@ -131,23 +127,18 @@ describe("ShareTransfer", () => {
     expect(m.right).toBe(4);
   });
 
-  it("takes as long to cross as the real gap before each share", () => {
+  it("crosses in the assumed flight time without the mine's timing", () => {
     const m = new ShareTransfer();
     m.update(4096, 0);
     m.arrive(4096, 512, 0);
-    // No gap yet: the default.
-    expect(m.flights[0].durationMs).toBe(FLIGHT_MS);
     m.arrive(4096, 1024, 4000);
-    expect(m.flights[1].durationMs).toBe(4000);
-    // Still moving at 3.9 s after leaving, landed at 4 s.
-    expect(m.step(4000 + 3900)).toBe(true);
-    expect(m.step(4000 + 4000)).toBe(false);
-    expect(m.right).toBe(1024);
-    // Kept to a visible, bounded range.
-    m.arrive(4096, 1100, 4010);
-    expect(m.flights[0].durationMs).toBe(MIN_FLIGHT_MS);
-    m.arrive(4096, 1200, 4010 + 10 * 60_000);
-    expect(m.flights[1].durationMs).toBe(MAX_FLIGHT_MS);
+    m.arrive(4096, 1100, 4010 + 10 * 60_000);
+    // Whatever the gap between them.
+    expect(m.flights.map((f) => f.durationMs)).toEqual([
+      FLIGHT_MS,
+      FLIGHT_MS,
+      FLIGHT_MS,
+    ]);
   });
 
   it("lands each share where the delivered side starts", () => {
@@ -205,24 +196,17 @@ describe("ShareTransfer", () => {
       expect([m.left, m.right]).toEqual([3796, 300]);
     });
 
-    it("keeps a round-trip flight as is, above one frame", () => {
+    it("keeps a round-trip flight as is, between one frame and a minute", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);
-      const exact = (acceptedMs: number, travelMs: number) => ({
-        ...at(acceptedMs, travelMs),
-        exact: true,
-      });
-      m.arrive(4096, 1, 0, true, exact(0, 120));
-      m.arrive(4096, 2, 1000, true, exact(1000, 0));
-      m.arrive(4096, 4, 2000, true, exact(2000, 999_999));
+      m.arrive(4096, 1, 0, true, at(0, 120));
+      m.arrive(4096, 2, 1000, true, at(1000, 0));
+      m.arrive(4096, 4, 2000, true, at(2000, 999_999));
       expect(m.flights.map((f) => f.durationMs)).toEqual([
         120,
-        MIN_EXACT_FLIGHT_MS,
+        MIN_FLIGHT_MS,
         MAX_FLIGHT_MS,
       ]);
-      // A find time gets the usual floor.
-      m.arrive(4096, 8, 3000, true, at(3000, 120));
-      expect(m.flights[3].durationMs).toBe(MIN_FLIGHT_MS);
     });
 
     it("plays further behind when a share needs longer to cross", () => {

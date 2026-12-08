@@ -103,21 +103,6 @@ export function workForTarget(target: bigint): bigint {
   return TWO_256 / (target + 1n);
 }
 
-/**
- * How long a rig hashing at `hashrateHs` is expected to take to find one
- * share at compact target `targetBits` (difficulty × 2^32 / rate), in ms;
- * null without a usable rate.
- */
-export function expectedFindMs(
-  targetBits: number,
-  hashrateHs: number | null | undefined
-): number | null {
-  if (typeof hashrateHs !== "number" || !(hashrateHs > 0)) return null;
-  if (!Number.isFinite(hashrateHs)) return null;
-  const work = Number(workForTarget(compactToTarget(targetBits)));
-  return (work / hashrateHs) * 1000;
-}
-
 /** Flight time for a share whose pool round trip took
  * {@link FLIGHT_RTT_REF_MS}, ms. */
 export const FLIGHT_BASE_MS = 225;

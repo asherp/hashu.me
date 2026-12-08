@@ -10,30 +10,27 @@
  * leave, and land at the start of the delivered side (which stays lowest
  * bit first).
  *
- * When the mine says when it sent a share to the pool and when the pool
- * accepted it, the share lands at its accepted time and crosses in
- * 225 ms × log2(1 + round trip / 64 ms) (see `poolFlightMs`): it leaves
- * that long before it lands. A mine that says only how fast the rig
- * hashes gives the rig's expected find time (difficulty × 2^32 / rate)
- * instead. So the bar plays behind live, by
- * the longest crossing seen so far, several shares can be in the air at
- * once, and they land in the order the pool accepted them. Without those
- * numbers (an older mine) a share leaves when it arrives and takes as long
- * to cross as the real gap before it.
+ * When the mine says when the pool accepted a share, the share lands at
+ * its accepted time and crosses in 225 ms × log2(1 + round trip / 64 ms)
+ * (see `poolFlightMs`), so flight length shows network latency while the
+ * landings keep the real share rate: it leaves that long before it lands.
+ * Without the send time (an older mine) the round trip is taken as 64 ms,
+ * a {@link FLIGHT_MS} crossing. So the bar plays behind live, by the
+ * longest crossing seen so far, several shares can be in the air at once,
+ * and they land in the order the pool accepted them. Without an accepted
+ * time, a share leaves when it arrives and crosses in {@link FLIGHT_MS}.
  *
  * Without shares to show (a mine that keeps none), the bar jumps to the
  * mine's reported number: nothing is made up.
  */
 
-/** How long the first share takes to cross (no gap known yet), in ms. */
-export const FLIGHT_MS = 850;
-/** Crossing times are kept to this range, in ms: a burst stays visible,
- * a long stall doesn't leave a share crawling for minutes. */
-export const MIN_FLIGHT_MS = 300;
+/** Crossing time when the pool's round trip isn't known, in ms: the
+ * flight for an assumed 64 ms round trip (about Braiins' median). */
+export const FLIGHT_MS = 225;
+/** Crossing times are kept to this range, in ms: one frame, so a 0 ms
+ * reply is drawn at all, and a stalled one doesn't crawl for minutes. */
+export const MIN_FLIGHT_MS = 16;
 export const MAX_FLIGHT_MS = 60_000;
-/** Floor for a round-trip flight (a 0 ms reply): one frame, so it is
- * drawn at all. */
-export const MIN_EXACT_FLIGHT_MS = 16;
 /** The bar never plays further behind live than this, in ms: past it, it
  * catches up (a share replayed long after it was accepted). */
 export const MAX_LAG_MS = 90_000;
@@ -62,12 +59,9 @@ export type ShareTiming = {
   /** When the pool accepted it (the mine credited it), ms since the
    * epoch. */
   acceptedMs: number;
-  /** How long it takes to cross, ms: from the pool's round trip, or
-   * how long its rig is expected to take to find a share like it. */
+  /** How long it takes to cross, ms: from the pool's round trip
+   * (`poolFlightMs`), or {@link FLIGHT_MS} when that isn't known. */
   travelMs: number;
-  /** `travelMs` is the round-trip flight: kept as is (no
-   * {@link MIN_FLIGHT_MS} floor), since a fast pool should look fast. */
-  exact?: boolean;
 };
 
 /** One drawn frame. Bits are "0"/"1" strings; x values are in slots. */
@@ -102,9 +96,6 @@ export class ShareTransfer {
   flights: Flight[] = [];
   /** Delivered as far as the bar knows (landed or flying). */
   private known: number | null = null;
-  /** When the last share arrived, and the gap before it. */
-  lastArrivalMs: number | null = null;
-  lastGapMs: number | null = null;
   /** Bar clock minus the mine's clock, from the first timed share. */
   private offsetMs: number | null = null;
   /** How far behind live the bar plays (only ever grows, up to
@@ -137,8 +128,8 @@ export class ShareTransfer {
   /**
    * A real share arrived, taking the delivered total to `filledTih`. What
    * it added is one share: with `timing` it lands at its accepted time
-   * (on the bar's lagging clock) after crossing for its expected find
-   * time; without, it leaves now and crosses for the gap before it.
+   * (on the bar's lagging clock) after crossing for its round-trip
+   * flight time; without, it leaves now and crosses in FLIGHT_MS.
    * Before any report, for a new total, or with `animate: false` (reduced
    * motion), it jumps there instead.
    */
@@ -149,10 +140,6 @@ export class ShareTransfer {
     animate = true,
     timing: ShareTiming | null = null
   ): void {
-    if (this.lastArrivalMs !== null) {
-      this.lastGapMs = Math.max(0, nowMs - this.lastArrivalMs);
-    }
-    this.lastArrivalMs = nowMs;
     const total = whole(totalTih, Number.MAX_SAFE_INTEGER);
     const filled = whole(filledTih, total);
     if (!animate || this.known === null || total !== this.total) {
@@ -162,17 +149,13 @@ export class ShareTransfer {
     if (filled <= this.known) return;
     const value = filled - this.known;
     this.known = filled;
-    const clamp = (ms: number) =>
-      Math.min(MAX_FLIGHT_MS, Math.max(MIN_FLIGHT_MS, ms));
     let bornMs = nowMs;
-    let durationMs = clamp(this.lastGapMs ?? FLIGHT_MS);
+    let durationMs = FLIGHT_MS;
     if (timing && Number.isFinite(timing.acceptedMs)) {
-      durationMs = timing.exact
-        ? Math.min(
-            MAX_FLIGHT_MS,
-            Math.max(MIN_EXACT_FLIGHT_MS, timing.travelMs)
-          )
-        : clamp(timing.travelMs);
+      durationMs = Math.min(
+        MAX_FLIGHT_MS,
+        Math.max(MIN_FLIGHT_MS, timing.travelMs)
+      );
       if (this.offsetMs === null) this.offsetMs = nowMs - timing.acceptedMs;
       // It must not leave before now: play further behind if needed.
       let need = nowMs + durationMs - (timing.acceptedMs + this.offsetMs);

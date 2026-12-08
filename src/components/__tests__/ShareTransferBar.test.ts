@@ -150,15 +150,14 @@ describe("ShareTransferBar", () => {
       filledTih: 0,
       progressUrl: "https://m/r/t",
     });
-    const timed = (filledTih: number, creditedMs: number, findMs: number) =>
+    const timed = (filledTih: number, creditedMs: number, flightMs: number) =>
       listeners["https://m/r/t"]({
         seq: 0,
         filledTih,
         workTih: 1,
         atMs: 0,
         creditedMs,
-        findMs,
-        flightMs: null,
+        flightMs,
         live: true,
       });
     timed(512, 1_000_000, 4000);
@@ -174,7 +173,7 @@ describe("ShareTransferBar", () => {
     expect(frames.queue).toHaveLength(0);
   });
 
-  it("flies a share for its pool round trip, landing at its accepted time", async () => {
+  it("assumes a 64 ms round trip when the mine didn't say when it sent a share", async () => {
     const frames = manualFrames();
     vi.spyOn(performance, "now").mockReturnValue(100);
     const { listeners } = await shares();
@@ -183,27 +182,23 @@ describe("ShareTransferBar", () => {
       filledTih: 0,
       progressUrl: "https://m/r/rtt",
     });
-    const timed = (filledTih: number, creditedMs: number, flightMs: number) =>
+    const timed = (filledTih: number, creditedMs: number) =>
       listeners["https://m/r/rtt"]({
         seq: 0,
         filledTih,
         workTih: 1,
         atMs: 0,
         creditedMs,
-        // The rig's find time is known too, but the round trip wins.
-        findMs: 40_000,
-        flightMs,
+        flightMs: null,
         live: true,
       });
-    // 225 ms: a 64 ms round trip. 50 ms: below the 300 ms floor that
-    // find times get, kept as is.
-    timed(512, 1_000_000, 225);
-    timed(1024, 1_003_000, 50);
+    timed(512, 1_000_000);
+    timed(1024, 1_003_000);
     const [a, b] = w.vm.model.flights;
-    expect([a.bornMs, a.durationMs]).toEqual([100, 225]);
+    expect([a.bornMs, a.durationMs]).toEqual([100, FLIGHT_MS]);
     // Landings keep the real 3 s between accepts.
-    expect(b.durationMs).toBe(50);
-    expect(b.bornMs + b.durationMs).toBe(100 + 225 + 3000);
+    expect(b.durationMs).toBe(FLIGHT_MS);
+    expect(b.bornMs + b.durationMs).toBe(100 + FLIGHT_MS + 3000);
     for (let t = 150; t <= 3400; t += 50) frames.run(t);
     await settle();
     expect(w.vm.model.right).toBe(1024);
