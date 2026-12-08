@@ -601,9 +601,14 @@ export default {
           THSD: "TH/s/Day: the same as THd, written as hashrate markets quote it",
           PHSD: "PH/s/Day: the same as PHd, written as Luxor quotes hashprice",
           EHSD: "EH/s/Day: the same as EHd",
-          EHASH:
-            "ehash: Hashpool's share unit, 32 TiH (one share at difficulty 8,192)",
+          EHASH: "ehash: Hashpool's share unit",
         },
+        ehash_at: "ehash at {pool}",
+        ehash_rate: "Today 1 ehash = {tih} here (the pool sets this per day)",
+        ehash_not_known:
+          "Today's size isn't known yet (or the day is flat), so amounts show in TiH",
+        ehash_unknown:
+          "Add an ehash pool such as Hashpool to use this. Each pool sets its own size, read from its mine.",
       },
       speed_unit: {
         title: "Speed unit",

@@ -122,14 +122,14 @@ import { defineComponent, type PropType } from "vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtSats, chosenUnit } from "../format";
-import { DISPLAY_UNITS, TIH_PER_PIH, displayUnitLabel } from "src/js/hashu";
+import { TIH_PER_PIH, displayUnitLabel, tihPerDisplayUnit } from "src/js/hashu";
 
 /** The unit the fixed price is typed in: the chosen hash unit (PiH for
  * TiH, the mine's own price unit), in msat at or below a PiH. */
 function priceUnit(): { label: string; msatPerPih: number } {
   let u = chosenUnit();
   if (u === "TiH") u = "PiH";
-  const tih = DISPLAY_UNITS[u];
+  const tih = tihPerDisplayUnit(u);
   // msat at or below a PiH (PiH, ehash): a sat buys more than one.
   const msat = tih <= TIH_PER_PIH;
   // msat per PiH for one of the typed amount.

@@ -10,10 +10,16 @@ import {
   formatShares,
   isHashpoolMintInfo,
   isShareUnit,
+  openEpoch,
 } from "src/js/hashpool";
 import { useMintsStore } from "./mints";
 import { useSettingsStore } from "./settings";
-import { DEFAULT_DISPLAY_UNIT, formatEhash, isDisplayUnit } from "src/js/hashu";
+import {
+  DEFAULT_DISPLAY_UNIT,
+  formatEhash,
+  isDisplayUnit,
+  setEhashShareScale,
+} from "src/js/hashu";
 
 /** Ehash the wallet holds in one Hashpool day's unit. */
 export type ShareHolding = { unit: string; amount: number };
@@ -48,6 +54,40 @@ export const useHashpoolStore = defineStore("hashpool", {
       }
       return null;
     },
+    /** URLs of the ehash pools' mints in this wallet (Hashpool and
+     * any other pool paying ehash), in the wallet's order. */
+    ehashMints(): string[] {
+      return useMintsStore()
+        .mints.filter((m) => isHashpoolMintInfo(m.info))
+        .map((m) => m.url);
+    },
+    /**
+     * Today's `share_scale` at one ehash pool: the scale of its open day
+     * (the one still mining). Each pool defines ehash for itself, so this
+     * is never taken from another pool. Null when the mint isn't an ehash
+     * pool in this wallet, its open day isn't known, or that day is flat.
+     */
+    ehashShareScaleAt(state) {
+      return (mintUrl: string): number | null => {
+        if (!this.ehashMints.includes(mintUrl)) return null;
+        const scale = openEpoch(state.byMint[mintUrl]?.epochs)?.share_scale;
+        return Number.isInteger(scale) ? (scale as number) : null;
+      };
+    },
+    /**
+     * The ehash pool the ehash display unit counts in: the one picked in
+     * Settings > Units, else the wallet's only ehash pool. Empty when
+     * there is none, or several and none picked.
+     */
+    ehashMint(): string {
+      const picked = useSettingsStore().hashuEhashMint;
+      if (picked && this.ehashMints.includes(picked)) return picked;
+      return this.ehashMints.length === 1 ? this.ehashMints[0] : "";
+    },
+    /** Today's `share_scale` at that pool (see ehashShareScaleAt). */
+    ehashShareScale(): number | null {
+      return this.ehashMint ? this.ehashShareScaleAt(this.ehashMint) : null;
+    },
     /** The mint's epoch entry for a share unit, if known. */
     epoch() {
       return (mintUrl: string, unit: string) =>
@@ -71,6 +111,11 @@ export const useHashpoolStore = defineStore("hashpool", {
           [mintUrl]: { epochs, fetchedAt: Date.now() },
         };
       }
+      this.syncEhashRate();
+    },
+    /** Pass today's ehash scale to the formatters (src/js/hashu.ts). */
+    syncEhashRate(): void {
+      setEhashShareScale(this.ehashShareScale);
     },
     /** "Day 13 · mining now", "Day 12 · waiting for payout", … */
     describe(mintUrl: string, unit: string, locale?: string): string {

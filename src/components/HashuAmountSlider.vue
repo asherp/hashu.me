@@ -21,7 +21,7 @@
 import { defineComponent } from "vue";
 import { useSettingsStore } from "src/stores/settings";
 import {
-  DISPLAY_UNITS,
+  tihPerDisplayUnit,
   formatTih,
   isDisplayUnit,
   type DisplayUnit,
@@ -83,7 +83,7 @@ export default defineComponent({
       set(pos: number) {
         this.$emit(
           "update:modelValue",
-          tihAtPosition(pos, this.min, this.max, DISPLAY_UNITS[this.unit])
+          tihAtPosition(pos, this.min, this.max, tihPerDisplayUnit(this.unit))
         );
       },
     },

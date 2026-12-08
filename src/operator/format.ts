@@ -4,6 +4,7 @@ import {
   autoScaleDisplayUnit,
   formatTih,
   isDisplayUnit,
+  usableDisplayUnit,
   DEFAULT_DISPLAY_UNIT,
   type DisplayUnit,
 } from "src/js/hashu";
@@ -44,9 +45,11 @@ function num(v: number): string {
 /** The hash unit chosen in Settings. */
 export function chosenUnit(): DisplayUnit {
   const s = useSettingsStore();
-  return isDisplayUnit(s.hashuDisplayUnit)
-    ? s.hashuDisplayUnit
-    : DEFAULT_DISPLAY_UNIT;
+  return usableDisplayUnit(
+    isDisplayUnit(s.hashuDisplayUnit)
+      ? s.hashuDisplayUnit
+      : DEFAULT_DISPLAY_UNIT
+  );
 }
 
 /** A TiH amount in the chosen unit, auto scaled to the amount if on. */

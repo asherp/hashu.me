@@ -5,6 +5,7 @@ import {
   type Money,
   type MoneyUnit,
 } from "src/js/money";
+import { shallowRef } from "vue";
 import { SHARE_UNIT_PREFIX, formatShares } from "src/js/hashpool";
 /**
  * Hashu defaults for the hashu.me fork of Cashu.me.
@@ -71,14 +72,6 @@ export const TIH_PER_PHD = 1000 * TIH_PER_THD;
 export const TIH_PER_EHD = 1000 * TIH_PER_PHD;
 
 /**
- * TiH in one ehash at Hashpool's hosted pool (mint.hashpool.dev): one ehash
- * is the work of one share at difficulty 2^13, i.e. 2^13 × 2^32 = 2^45
- * hashes = 32 TiH. Hashpool calls the 13 an epoch's `share_scale`; see
- * {@link tihPerEhash} for other scales.
- */
-export const TIH_PER_EHASH = 32;
-
-/**
  * TiH in one ehash at a Hashpool `share_scale` (the log2 of the share
  * difficulty one ehash stands for): 2^(scale + 32 − 40). null when the
  * scale is unknown or the epoch is flat (null scale: one ehash per share,
@@ -89,6 +82,25 @@ export function tihPerEhash(shareScale: unknown): number | null {
     return null;
   }
   return 2 ** (shareScale - 8);
+}
+
+/**
+ * TiH in one ehash today at the ehash pool the wallet counts in (see
+ * ehashShareScale in stores/hashpool.ts), read from that pool's open day,
+ * or null while no such day is known: no ehash pool, epochs not fetched
+ * yet, or a flat day. There is no built-in figure: each pool defines
+ * ehash itself, and Hashpool sets the scale per day.
+ */
+const ehashTihNow = shallowRef<number | null>(null);
+
+/** Set today's ehash size from a Hashpool `share_scale` (null: unknown). */
+export function setEhashShareScale(shareScale: unknown): void {
+  ehashTihNow.value = tihPerEhash(shareScale);
+}
+
+/** TiH in one ehash today, or null while unknown. */
+export function ehashTih(): number | null {
+  return ehashTihNow.value;
 }
 
 /** Units the wallet can show TiH amounts in, as TiH per display unit. */
@@ -109,11 +121,33 @@ export const DISPLAY_UNITS = {
   THSD: TIH_PER_THD,
   PHSD: TIH_PER_PHD,
   EHSD: TIH_PER_EHD,
-  // Hashpool's share unit at its hosted scale (2^13 difficulty).
-  EHASH: TIH_PER_EHASH,
 } as const;
 
-export type DisplayUnit = keyof typeof DISPLAY_UNITS;
+/**
+ * Every unit the wallet can show TiH amounts in: the fixed ones above and
+ * EHASH, Hashpool's ehash, whose size in TiH is whatever today's Hashpool
+ * day says (see {@link ehashTih}).
+ */
+export type DisplayUnit = keyof typeof DISPLAY_UNITS | "EHASH";
+
+export const ALL_DISPLAY_UNITS: DisplayUnit[] = [
+  ...(Object.keys(DISPLAY_UNITS) as DisplayUnit[]),
+  "EHASH",
+];
+
+/**
+ * The unit amounts are really shown in: `unit`, except EHASH while today's
+ * ehash size is unknown, which shows TiH rather than a guessed size.
+ */
+export function usableDisplayUnit(unit: DisplayUnit): DisplayUnit {
+  return unit === "EHASH" && ehashTih() === null ? "TiH" : unit;
+}
+
+/** TiH in one of `unit` (as {@link usableDisplayUnit} resolves it). */
+export function tihPerDisplayUnit(unit: DisplayUnit): number {
+  const u = usableDisplayUnit(unit);
+  return u === "EHASH" ? (ehashTih() as number) : DISPLAY_UNITS[u];
+}
 
 /**
  * How each display unit is written. Ids stay as stored in settings; time
@@ -148,8 +182,10 @@ export function displayUnitLabel(unit: DisplayUnit): string {
 export function hashTypingUnit(
   unit: unknown
 ): { factor: number; label: string } | null {
-  if (!isDisplayUnit(unit) || unit === "TiH") return null;
-  return { factor: DISPLAY_UNITS[unit], label: displayUnitLabel(unit) };
+  if (!isDisplayUnit(unit)) return null;
+  const u = usableDisplayUnit(unit);
+  if (u === "TiH") return null;
+  return { factor: tihPerDisplayUnit(u), label: displayUnitLabel(u) };
 }
 
 /**
@@ -194,18 +230,21 @@ export function autoScaleDisplayUnit(
   unit: DisplayUnit,
   tih: number | bigint
 ): DisplayUnit {
+  unit = usableDisplayUnit(unit);
   const amount = Math.abs(Number(tih));
   if (!amount) return unit;
   const family = DISPLAY_UNIT_FAMILIES.find((f) => f.includes(unit)) ?? [unit];
   let best = family[0];
   for (const candidate of family) {
-    if (amount >= DISPLAY_UNITS[candidate]) best = candidate;
+    if (amount >= tihPerDisplayUnit(candidate)) best = candidate;
   }
   return best;
 }
 
 export function isDisplayUnit(unit: unknown): unit is DisplayUnit {
-  return typeof unit === "string" && unit in DISPLAY_UNITS;
+  return (
+    typeof unit === "string" && ALL_DISPLAY_UNITS.includes(unit as DisplayUnit)
+  );
 }
 
 /** Convert an integer TiH amount to the display unit. */
@@ -213,7 +252,7 @@ export function tihToDisplay(
   tih: number | bigint,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
 ): number {
-  return Number(tih) / DISPLAY_UNITS[unit];
+  return Number(tih) / tihPerDisplayUnit(unit);
 }
 
 /**
@@ -226,6 +265,7 @@ export function formatTih(
   locale?: string,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
 ): string {
+  unit = usableDisplayUnit(unit);
   if (unit === "TiH") {
     return `${new Intl.NumberFormat(locale).format(value)} ${UNIT_TIH_LABEL}`;
   }
@@ -241,7 +281,7 @@ export function formatTih(
 
 /**
  * A Hashpool ehash amount in the wallet's hash unit: ehash × the TiH one
- * ehash stands for at its epoch's `share_scale` (32 at scale 13), shown as
+ * ehash stands for at its own day's `share_scale` (32 at scale 13), shown as
  * `formatTih` would show that many TiH ("5,216 TiH", "1.59 THh"). With the
  * ehash unit chosen, or when the scale is unknown (a flat epoch, or epochs
  * not fetched yet), it is Hashpool's own figure: "163 ehash". With
@@ -275,7 +315,9 @@ export function formatTihApprox(
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
   autoScale = false
 ): string {
-  if (autoScale) unit = autoScaleDisplayUnit(unit, value);
+  unit = autoScale
+    ? autoScaleDisplayUnit(unit, value)
+    : usableDisplayUnit(unit);
   const shown = unit === "TiH" ? value : tihToDisplay(value, unit);
   return `${new Intl.NumberFormat(locale, {
     maximumSignificantDigits: 3,
@@ -332,11 +374,13 @@ export function formatHashprice(
   locale?: string,
   money: MoneyUnit | Money = DEFAULT_MONEY_UNIT
 ): string {
-  const msat = tihToSats(DISPLAY_UNITS[unit], msatPerPih) * 1000;
+  unit = usableDisplayUnit(unit);
+  const perUnit = tihPerDisplayUnit(unit);
+  const msat = tihToSats(perUnit, msatPerPih) * 1000;
   const { usdtPerPih } = toMoney(money);
   const usd =
     usdtPerPih && usdtPerPih > 0
-      ? (DISPLAY_UNITS[unit] / TIH_PER_PIH) * usdtPerPih
+      ? (perUnit / TIH_PER_PIH) * usdtPerPih
       : undefined;
   return formatPricePer(msat, displayUnitLabel(unit), money, locale, usd);
 }

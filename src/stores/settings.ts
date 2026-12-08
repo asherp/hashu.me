@@ -2,6 +2,7 @@ import {
   DEFAULT_DISPLAY_UNIT,
   autoScaleDisplayUnit,
   isDisplayUnit,
+  usableDisplayUnit,
   type DisplayUnit,
 } from "src/js/hashu";
 import { DEFAULT_MONEY_UNIT, type MoneyUnit } from "src/js/money";
@@ -104,6 +105,9 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.displayUnit",
         DEFAULT_DISPLAY_UNIT
       ),
+      // hashu.me: with the ehash display unit, the ehash pool (mint URL)
+      // whose ehash amounts count in: each pool defines ehash's size itself.
+      hashuEhashMint: useLocalStorage<string>("hashu.settings.ehashMint", ""),
       // hashu.me: auto scale, on by default. Shows hashes in the chosen
       // unit's family at the scale of the wallet balance (e.g. PHd instead
       // of 1,200 THd).
@@ -170,9 +174,11 @@ export const useSettingsStore = defineStore("settings", {
      * wallet balance in TiH across mints.
      */
     hashuUnit(state): DisplayUnit {
-      const chosen = isDisplayUnit(state.hashuDisplayUnit)
-        ? state.hashuDisplayUnit
-        : DEFAULT_DISPLAY_UNIT;
+      const chosen = usableDisplayUnit(
+        isDisplayUnit(state.hashuDisplayUnit)
+          ? state.hashuDisplayUnit
+          : DEFAULT_DISPLAY_UNIT
+      );
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },
