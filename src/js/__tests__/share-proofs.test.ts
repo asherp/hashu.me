@@ -5,7 +5,7 @@ import {
   compactToTarget,
   difficultyOf,
   difficultyTih,
-  expectedFindMs,
+  poolFlightMs,
   headerHashValue,
   leafHash,
   merkleRoot,
@@ -136,15 +136,20 @@ describe("share proofs", () => {
     ]);
   });
 
-  it("expects a share's find time from its difficulty and the rig's rate", () => {
-    // Difficulty 1 is about 2^32 hashes: 2^32 H/s finds one a second.
-    expect(expectedFindMs(0x1d00ffff, 2 ** 32)).toBeCloseTo(1000, 0);
-    // Difficulty 65,536 at 7 TH/s: about 40 s.
-    const d65536 = 0x1b00ffff;
-    expect(expectedFindMs(d65536, 7e12)! / 1000).toBeCloseTo(40.2, 1);
-    expect(expectedFindMs(d65536, null)).toBeNull();
-    expect(expectedFindMs(d65536, 0)).toBeNull();
-    expect(expectedFindMs(d65536, Infinity)).toBeNull();
+  it("flies a share for 225 ms × log2(1 + round trip / 64 ms)", () => {
+    const T = 1_700_000_000_000;
+    const fly = (rtt: number) => poolFlightMs(T, T + rtt)!;
+    expect(fly(64)).toBeCloseTo(225, 6);
+    expect(fly(147)).toBeCloseTo(387, 0);
+    expect(fly(215)).toBeCloseTo(478, 0);
+    expect(fly(527)).toBeCloseTo(721.6, 1);
+    expect(fly(0)).toBe(0);
+    // A clock step that puts credit before send counts as no wait.
+    expect(poolFlightMs(T + 5, T)).toBe(0);
+    expect(poolFlightMs(null, T)).toBeNull();
+    expect(poolFlightMs(T, undefined)).toBeNull();
+    expect(poolFlightMs(NaN, T)).toBeNull();
+    expect(poolFlightMs(T, Infinity)).toBeNull();
   });
 
   it("builds the shares URL next to the progress URL", () => {

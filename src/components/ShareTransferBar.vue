@@ -84,6 +84,7 @@
 import { defineComponent } from "vue";
 import {
   BIT,
+  FLIGHT_MS,
   SLOT,
   ShareTransfer,
   type TransferFrame,
@@ -188,7 +189,8 @@ export default defineComponent({
         : null;
     },
     /** A real share: it lands at its accepted time after crossing for
-     * its expected find time (or, without those, leaves now). One
+     * its pool round trip's flight time (an assumed one without the
+     * send time; without an accepted time it leaves now). One
      * without the delivered total after it can't be sized: take the
      * polled number instead. */
     arrived(s: ArrivedShare) {
@@ -196,9 +198,11 @@ export default defineComponent({
       if (s.filledTih === null) {
         this.model.update(this.amountTih, this.filledTih);
       } else {
+        // The pool's round trip sets the flight; a mine that doesn't
+        // say when it sent the share gets an assumed 64 ms round trip.
         const timing =
-          s.creditedMs != null && s.findMs != null
-            ? { acceptedMs: s.creditedMs, travelMs: s.findMs }
+          s.creditedMs != null
+            ? { acceptedMs: s.creditedMs, travelMs: s.flightMs ?? FLIGHT_MS }
             : null;
         this.model.arrive(
           this.amountTih,

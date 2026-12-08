@@ -117,10 +117,10 @@ describe("redemption share stream", () => {
     ]);
     expect(heard[0].workTih).toBeCloseTo(1 / 256, 6);
     expect(heard[0].creditedMs).toBe(1700000000001);
-    // The mine said share 2's rig rate: difficulty 1 at 2^32 H/s is
-    // expected to take a second. Share 1 came without it.
-    expect(heard[0].findMs).toBeNull();
-    expect(heard[1].findMs).toBeCloseTo(1000, 0);
+    // Share 2 also said when it was sent on: it flies for the pool's
+    // round trip. Share 1 didn't.
+    expect(heard[0].flightMs).toBeNull();
+    expect(heard[1].flightMs).toBeGreaterThan(0);
     expect((await s.sharesOf(URL_))[2]).toMatchObject({
       sent_ms: 1,
       rig_hashrate_hs: 2 ** 32,
@@ -404,7 +404,7 @@ describe("redemption share stream", () => {
           ...share(3),
           credited_ms: 12500,
           filled_tih: 40,
-          rig_hashrate_hs: 2 ** 31,
+          sent_ms: 12500 - 64,
         } as any,
         { ...share(4), credited_ms: 13500, filled_tih: 50 } as any,
         { ...share(5), credited_ms: null, filled_tih: null } as any
@@ -416,11 +416,11 @@ describe("redemption share stream", () => {
         [4, 50, false],
         [5, null, false],
       ]);
-      // A polled share carries its expected find time like a live one:
-      // difficulty 1 at 2^31 H/s, about 2 s.
-      expect(heard.map((h) => h.findMs && Math.round(h.findMs))).toEqual([
+      // A polled share carries its round-trip flight like a live one:
+      // 64 ms there and back flies in 225 ms.
+      expect(heard.map((h) => h.flightMs && Math.round(h.flightMs))).toEqual([
         null,
-        2000,
+        225,
         null,
         null,
       ]);
