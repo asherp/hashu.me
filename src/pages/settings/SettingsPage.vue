@@ -55,6 +55,7 @@ import {
   Info as InfoIcon,
   Pickaxe as PickaxeIcon,
   Ruler as RulerIcon,
+  Bell as BellIcon,
   ChevronRight as ChevronRightIcon,
 } from "lucide-vue-next";
 
@@ -83,6 +84,11 @@ export default defineComponent({
               key: "units",
               path: "/settings/units",
               icon: markRaw(RulerIcon),
+            },
+            {
+              key: "notifications",
+              path: "/settings/notifications",
+              icon: markRaw(BellIcon),
             },
             {
               key: "backup",

@@ -13,6 +13,7 @@ import { usePriceStore } from "./price";
 import { type AppMeltQuote, normalizeMeltQuote } from "./walletMelt";
 import { createSubpaymentHistoryQuote } from "src/js/invoice-history";
 import { usePaymentHistoryStore } from "./paymentHistory";
+import { useWalletNotificationsStore } from "./walletNotifications";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
 
 // BOLT12: reusable offers
@@ -161,6 +162,13 @@ export async function checkOfferAndMintBolt12(
       verbose
     );
     await proofsStore.addProofs(proofs);
+    // hashu.me: tell a wallet in the background (issue #43).
+    useWalletNotificationsStore().notifyReceived(
+      delta,
+      invoice.unit,
+      invoice.mint,
+      `${quoteId}:${Date.now()}`
+    );
 
     // Get the melt quote again with the mint so we can persist the updated state
     const meltQuoteAfterMint = await mintWallet.checkMintQuoteBolt12(quoteId);

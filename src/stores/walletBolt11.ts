@@ -28,6 +28,7 @@ import { PaymentMethod } from "src/stores/walletTypes";
 import { ensurePaymentMethodMintActive } from "src/js/mint-payment-methods";
 import { type AppMeltQuote, normalizeMeltQuote } from "./walletMelt";
 import { usePaymentHistoryStore } from "./paymentHistory";
+import { useWalletNotificationsStore } from "./walletNotifications";
 
 // These actions are implemented as regular functions that rely on dynamic `this`
 // when attached to the Pinia store (wallet.ts assigns them to actions).
@@ -122,6 +123,16 @@ export async function requestMintBolt11(
   }
 }
 
+/** hashu.me: a purchase was issued; tell a wallet in the background. */
+function notifyPurchase(invoice: InvoiceHistory) {
+  useWalletNotificationsStore().notifyReceived(
+    invoice.amount,
+    invoice.unit,
+    invoice.mint,
+    invoice.quote
+  );
+}
+
 export async function mintBolt11(
   this: any,
   invoice: InvoiceHistory,
@@ -186,6 +197,7 @@ export async function mintBolt11(
       const proofs = await epochs.mintFutureQuote(invoice.quote);
       await this.setInvoicePaid(invoice.quote);
       useTransactionWorkerStore().removeInvoiceFromChecker(invoice.quote);
+      notifyPurchase(invoice);
       return proofs;
     }
     const proofs = await this.retryOnceOnRecoverableError(
@@ -204,6 +216,7 @@ export async function mintBolt11(
     // update UI
     await this.setInvoicePaid(invoice.quote);
     useTransactionWorkerStore().removeInvoiceFromChecker(invoice.quote);
+    notifyPurchase(invoice);
 
     return proofs;
   } catch (error: any) {

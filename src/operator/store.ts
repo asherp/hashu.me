@@ -20,6 +20,8 @@ export type MintSnapshot = {
   supplier?: any; // supplier: GET /api/supplier
   settings?: any; // supplier: GET /api/settings
   error?: string;
+  /** When polls started failing (cleared by the next good one). */
+  errorSinceMs?: number;
   signedOut?: boolean;
   updatedMs?: number;
 };
@@ -137,6 +139,7 @@ export const useOperatorStore = defineStore("operator", {
           snap.settings = settings;
         }
         snap.error = undefined;
+        snap.errorSinceMs = undefined;
         snap.signedOut = false;
         snap.updatedMs = Date.now();
       } catch (e: any) {
@@ -148,6 +151,7 @@ export const useOperatorStore = defineStore("operator", {
               : "The dashboard key was refused.";
         } else {
           snap.error = e?.message || String(e);
+          snap.errorSinceMs ??= Date.now();
         }
       }
       this.snapshots[id] = snap;
@@ -186,6 +190,12 @@ export const useOperatorStore = defineStore("operator", {
             };
           });
         }
+      }
+      // A mine we can't read right now hides its other alerts; keep
+      // them as notified so they don't notify again when it answers.
+      for (const key of seen) {
+        const id = key.slice(0, key.indexOf(":"));
+        if (this.snapshots[id]?.error && !live.includes(key)) live.push(key);
       }
       // Forget alerts that cleared, so they notify again if they return.
       this.notified = live;

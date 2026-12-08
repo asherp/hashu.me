@@ -63,6 +63,10 @@ const walletRoutes = [
         component: () => import("src/pages/settings/UnitsSettings.vue"),
       },
       {
+        path: "notifications",
+        component: () => import("src/pages/settings/NotificationsSettings.vue"),
+      },
+      {
         path: "appearance",
         component: () => import("src/pages/settings/AppearanceSettings.vue"),
       },

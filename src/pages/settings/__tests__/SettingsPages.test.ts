@@ -22,6 +22,7 @@ import { useNostrMintBackupStore } from "src/stores/nostrMintBackup";
 import { useNWCStore } from "src/stores/nwc";
 import { useP2PKStore } from "src/stores/p2pk";
 import { useUiStore } from "src/stores/ui";
+import { useWalletNotificationsStore } from "src/stores/walletNotifications";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -235,6 +236,60 @@ describe("other settings pages", () => {
   it("shows payment request settings", async () => {
     await mountPage("PaymentRequestsSettings");
     expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  describe("notifications", () => {
+    function stub(permission: string, request = permission) {
+      const N: any = vi.fn();
+      N.permission = permission;
+      N.requestPermission = vi.fn(async () => {
+        N.permission = request;
+        return request;
+      });
+      vi.stubGlobal("Notification", N);
+      return N;
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("turns notifications on, then each kind on or off", async () => {
+      stub("default", "granted");
+      const vm = await mountPage("NotificationsSettings");
+      const store = useWalletNotificationsStore();
+      expect(vm.enabled).toBe(false);
+      expect(vm.hint).toBe("");
+      expect(wrapper!.text()).not.toContain("Hashes sent to you");
+      await vm.setEnabled(true);
+      await settle();
+      expect(store.enabled).toBe(true);
+      expect(wrapper!.text()).toContain("Hashes sent to you");
+      expect(wrapper!.text()).toContain("A pool got all the hashes");
+      const toggles = wrapper!.findAllComponents({ name: "QToggle" });
+      toggles[2].vm.$emit("update:model-value", false);
+      expect(store.redemption).toBe(false);
+      await vm.setEnabled(false);
+      expect(store.enabled).toBe(false);
+    });
+
+    it("says when the browser blocks them", async () => {
+      stub("denied");
+      const vm = await mountPage("NotificationsSettings");
+      expect(vm.canEnable).toBe(false);
+      expect(vm.hint).toMatch(/blocked/);
+    });
+
+    it("tells iPhone users to add the wallet to the Home Screen", async () => {
+      vi.stubGlobal("Notification", undefined);
+      const ua = vi
+        .spyOn(navigator, "userAgent", "get")
+        .mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)");
+      let vm = await mountPage("NotificationsSettings");
+      expect(vm.hint).toMatch(/Home Screen/);
+      wrapper!.unmount();
+      ua.mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+      vm = await mountPage("NotificationsSettings");
+      expect(vm.hint).toMatch(/can't show/);
+      ua.mockRestore();
+    });
   });
 
   it("keeps the UI store untouched", () => {

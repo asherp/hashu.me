@@ -1,6 +1,7 @@
-// Hashu Operator service worker addition (imported by the generated sw.js).
-// Tapping an alert notification opens the app on the mine it is about:
-// an open window of the app is focused (and moved to that mine's page),
+// Service worker addition for both apps (imported by the generated sw.js).
+// Tapping a notification opens the app on the page it points to
+// (data.url: the operator's mine page, the wallet's redemptions): an open
+// window of the app is focused (and moved to that page),
 // otherwise a new one is opened.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

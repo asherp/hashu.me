@@ -376,6 +376,45 @@ describe("checking an outgoing payment later", () => {
     );
   });
 
+  it("tells the notifier when a redemption finishes", async () => {
+    const { useWalletNotificationsStore } = await import(
+      "src/stores/walletNotifications"
+    );
+    const notifier = useWalletNotificationsStore();
+    const done = vi
+      .spyOn(notifier, "notifyRedemptionFinished")
+      .mockResolvedValue(true);
+    const self = walletThis(fakeWallet());
+    self.finalizePaidMeltInvoice = vi.fn(async () => ({
+      spentProofs: [],
+      amountPaid: 5919,
+    }));
+    self.invoiceHistory = [
+      {
+        quote: "mq",
+        mint: MINT,
+        unit: "tih",
+        type: "hashrate",
+        request: JSON.stringify({
+          pool_url: "stratum+tcp://pool.example:3333",
+          worker_name: "w",
+        }),
+      },
+    ];
+    await check(self, MeltQuoteState.PAID);
+    expect(done).toHaveBeenCalledWith(
+      5919,
+      "tih",
+      "stratum+tcp://pool.example:3333",
+      "mq"
+    );
+    // A Lightning payment isn't a redemption.
+    done.mockClear();
+    self.invoiceHistory[0].type = "bolt11";
+    await check(self, MeltQuoteState.PAID);
+    expect(done).not.toHaveBeenCalled();
+  });
+
   it("can't rebuild change without the saved outputs", async () => {
     const self = walletThis(fakeWallet());
     self.invoiceHistory = [{ quote: "mq", mint: MINT, unit: "sat" }];

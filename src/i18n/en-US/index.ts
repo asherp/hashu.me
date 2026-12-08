@@ -223,6 +223,10 @@ export default {
         title: "Units",
         caption: "Hash unit and monetary unit",
       },
+      notifications: {
+        title: "Notifications",
+        caption: "Hashes received, redemptions finished",
+      },
       appearance: {
         title: "Appearance",
         caption: "Theme and keyboard",
@@ -397,6 +401,25 @@ export default {
         description: "Use a NIP-07 signing extension",
         not_found: "No NIP-07 signing extension found",
       },
+    },
+    notifications: {
+      title: "Notifications",
+      description:
+        "System notifications while the wallet runs in the background. In front, the wallet shows its own message instead. Once your phone or browser stops the wallet, they wait until you open it again.",
+      enable_toggle: "Show notifications",
+      received: {
+        toggle: "Hashes received",
+        description: "Hashes sent to you in a message, or a purchase paid.",
+      },
+      redemption: {
+        toggle: "Redemption finished",
+        description: "A pool got all the hashes of a redemption.",
+      },
+      blocked:
+        "Notifications are blocked for this site. Allow them in your browser's site settings, then turn this on.",
+      ios_install:
+        "On iPhone and iPad, add the wallet to your Home Screen first (Share, then Add to Home Screen) and open it from there.",
+      unsupported: "This browser can't show notifications.",
     },
     payment_requests: {
       title: "Payment requests",
