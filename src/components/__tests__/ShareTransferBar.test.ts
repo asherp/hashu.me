@@ -199,7 +199,7 @@ describe("ShareTransferBar", () => {
     // Landings keep the real 3 s between accepts.
     expect(b.durationMs).toBe(FLIGHT_MS);
     expect(b.bornMs + b.durationMs).toBe(100 + FLIGHT_MS + 3000);
-    for (let t = 150; t <= 3400; t += 50) frames.run(t);
+    for (let t = 150; t <= 100 + FLIGHT_MS + 3000 + 50; t += 50) frames.run(t);
     await settle();
     expect(w.vm.model.right).toBe(1024);
   });
