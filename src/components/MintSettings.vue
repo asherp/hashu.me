@@ -307,24 +307,72 @@
                 style="color: rgba(255, 255, 255, 0.7)"
               >
                 {{
-                  group.key === "pools"
+                  group.key === "pools" && poolAddKind !== "hashpool"
                     ? $t("PoolAccounts.form.description")
                     : $t(`MintSettings.add_account.${group.key}.description`)
                 }}
               </div>
-              <q-btn-toggle
+              <!-- A list, so every pool fits on a phone -->
+              <q-select
                 v-if="group.key === 'pools'"
                 v-model="poolAddKind"
-                no-caps
                 rounded
-                unelevated
-                toggle-color="primary"
-                text-color="white"
-                class="q-mb-md pool-kind-toggle"
+                outlined
+                dense
+                emit-value
+                map-options
+                class="q-mb-md mint-input"
                 data-testid="pool-add-kind"
+                :label="$t('MintSettings.add_account.pools.pick')"
                 :options="poolAddOptions"
               />
-              <template v-if="group.key === 'pools'">
+              <!-- Hashpool: added by its mint's URL. The mint (ehash)
+                   shows under Mints, its stratum's card here. Custom: any
+                   pool by its stratum URL, or another pool's mint. -->
+              <template v-if="group.key === 'pools' && byUrlPoolKind">
+                <q-input
+                  rounded
+                  outlined
+                  autofocus
+                  data-testid="add-pool-url"
+                  v-model="otherMintUrl"
+                  :placeholder="
+                    poolAddKind === 'custom' ? 'stratum+tcp://' : 'https://'
+                  "
+                  @keydown.enter.prevent="addPoolByUrl"
+                  class="mint-input url-input"
+                />
+                <div
+                  class="text-caption text-grey-6 q-mt-xs"
+                  data-testid="add-pool-url-hint"
+                >
+                  {{ $t(`MintSettings.add_account.pools.${poolAddKind}_hint`) }}
+                </div>
+                <div class="row justify-between items-center q-mt-xs">
+                  <q-btn
+                    flat
+                    no-caps
+                    data-testid="add-pool"
+                    :disable="otherMintUrl.length === 0"
+                    @click="otherMintUrl.length > 0 ? addPoolByUrl() : null"
+                    class="text-white"
+                    :class="{ 'text-grey-7': otherMintUrl.length === 0 }"
+                  >
+                    <q-icon name="add" size="20px" class="q-mr-sm" />
+                    <span>{{ $t("MintSettings.add_account.pools.add") }}</span>
+                  </q-btn>
+                  <q-btn
+                    flat
+                    no-caps
+                    class="text-grey-6"
+                    data-testid="add-account-cancel"
+                    @click="addingKind = ''"
+                  >
+                    {{ $t("global.actions.cancel.label") }}
+                  </q-btn>
+                </div>
+              </template>
+              <template v-else-if="group.key === 'pools'">
                 <PoolAccountForm
                   :provider="poolAddKind"
                   @added="addingKind = ''"
@@ -643,7 +691,13 @@ import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
 import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
-import { POOL_PROVIDERS, poolName } from "src/js/pool-accounts";
+import {
+  HASHPOOL_MINT_URL,
+  HASHPOOL_NAME,
+  POOL_PROVIDERS,
+  poolName,
+} from "src/js/pool-accounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
@@ -730,7 +784,7 @@ export default defineComponent({
       otherMintUrl: "",
       // hashu.me: what the Pools Add form adds: a Hashpool mine by URL, or
       // a pool card (ocean, public-pool, braiins)
-      poolAddKind: POOL_PROVIDERS[0] as string,
+      poolAddKind: "hashpool" as string,
       cashuDialogData: null,
       addingMint: false,
       multiMintSwaps: MULTI_MINT_SWAPS_ENABLED,
@@ -790,7 +844,18 @@ export default defineComponent({
       );
     },
     poolAddOptions(): { label: string; value: string }[] {
-      return POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p }));
+      return [
+        { label: HASHPOOL_NAME, value: "hashpool" },
+        ...POOL_PROVIDERS.map((p) => ({ label: poolName(p), value: p })),
+        {
+          label: this.$t("MintSettings.add_account.pools.custom"),
+          value: "custom",
+        },
+      ];
+    },
+    /** The Pools Add form takes a URL (Hashpool, Custom), not an account. */
+    byUrlPoolKind(): boolean {
+      return this.poolAddKind === "hashpool" || this.poolAddKind === "custom";
     },
     ...mapState(useMintsStore, [
       "activeMintUrl",
@@ -812,6 +877,12 @@ export default defineComponent({
     },
   },
   watch: {
+    // Hashpool's field starts on its hosted mint; Custom starts empty.
+    poolAddKind(kind) {
+      if (kind === "hashpool") this.otherMintUrl = HASHPOOL_MINT_URL;
+      else if (kind === "custom" && this.otherMintUrl === HASHPOOL_MINT_URL)
+        this.otherMintUrl = "";
+    },
     // The Cashu mint form's dialog data lives only while the dialog is open.
     showAddMintDialog(open) {
       if (!open) this.cashuDialogData = null;
@@ -1049,6 +1120,11 @@ export default defineComponent({
     /** Opens one Accounts section's Add form and scrolls to it. */
     openAddForm: function (kind: AccountKind) {
       this.addingKind = kind;
+      // Pools opens on Hashpool, its hosted mint filled in (editable).
+      this.otherMintUrl =
+        kind === "pools" && this.poolAddKind === "hashpool"
+          ? HASHPOOL_MINT_URL
+          : "";
       this.$nextTick(() => this.scrollToAddForm(kind));
     },
     openMinesForm: function () {
@@ -1070,18 +1146,53 @@ export default defineComponent({
       }
       const urlObj = new URL(url);
       urlObj.hostname = urlObj.hostname.toLowerCase();
+      const clean = urlObj.toString().replace(/\/$/, "");
+      // A pool mint the wallet already has: show its stratum's card again
+      // if it was hidden, instead of adding the mint twice.
+      if (
+        kind === "pools" &&
+        (this.mints as any[]).some((m) => m.url === clean)
+      ) {
+        this.showPoolCardOf(clean);
+        this.otherMintUrl = "";
+        this.addingKind = "";
+        return;
+      }
       this.cashuDialogData = {
-        url: urlObj.toString().replace(/\/$/, ""),
+        url: clean,
         nickname: "",
         kind: kind === "pools" ? "pool" : "cashu",
       };
       this.otherMintUrl = "";
       this.showAddMintDialog = true;
     },
+    /** Pools Add by URL: a stratum URL adds a card for that pool; any
+     * other URL is a pool's mint (Hashpool or another ehash pool). */
+    addPoolByUrl() {
+      const url = this.otherMintUrl.trim();
+      if (/^stratum/i.test(url)) {
+        if (usePoolAccountsStore().addCustomPool(url) === "invalid") {
+          notifyError(
+            this.$i18n.t("MintSettings.add_account.pools.invalid_stratum")
+          );
+          return;
+        }
+        this.otherMintUrl = "";
+        this.addingKind = "";
+        return;
+      }
+      this.addOtherMint("pools");
+    },
+    /** Unhides the pool card of a pool mint's stratum. */
+    showPoolCardOf(mintUrl: string) {
+      const host = useHashpoolMinerStore().minerSettings(mintUrl).stratumHost;
+      usePoolAccountsStore().unhideAuto(`host:${host}`);
+    },
     addMintInternal: function (mintToAdd, verbose) {
       this.addingMint = true;
       try {
         this.addMint(mintToAdd, verbose);
+        if (mintToAdd?.kind === "pool") this.showPoolCardOf(mintToAdd.url);
         if (mintToAdd?.kind !== "cashu" && mintToAdd?.kind !== "pool")
           this.addMintData = { url: "", nickname: "" };
         this.addingKind = "";
