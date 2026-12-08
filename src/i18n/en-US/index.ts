@@ -1322,6 +1322,14 @@ export default {
         discover: "Discover pools",
         description:
           "Enter the URL of a pool's mint, such as Hashpool. It pays ehash for the shares you mine.",
+        hashpool_hint:
+          "Its ehash balance shows under Mints; its card with the hashes you send shows here.",
+        custom: "Custom",
+        pick: "Pool",
+        custom_hint:
+          "Any pool's stratum URL, such as stratum+tcp://pool.example:3333. Its card shows the hashes you send there. A pool's mint URL (https://) adds that mint.",
+        invalid_stratum:
+          "Not a stratum URL. Use stratum+tcp://host:port or stratum+ssl://host:port.",
       },
       mints: {
         add: "Add mint",

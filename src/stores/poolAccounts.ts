@@ -15,10 +15,12 @@ import {
   sentToAccount,
   tihSentByPool,
   validatePoolAccount,
+  withCustomPools,
   withHashpoolCards,
+  poolHost,
 } from "src/js/pool-accounts";
 import { type OrderCard, sortCards } from "src/js/pool-order";
-import { redemptionEntries } from "src/js/hashu-redeem";
+import { isStratumUrl, redemptionEntries } from "src/js/hashu-redeem";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { useWalletStore } from "./wallet";
 import { useMintsStore } from "./mints";
@@ -55,6 +57,8 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     accounts: useLocalStorage<PoolAccount[]>("hashu.poolAccounts", []),
     /** Keys of auto pool cards the user hid (see autoPoolCards). */
     hiddenAuto: useLocalStorage<string[]>("hashu.poolAccountsHidden", []),
+    /** Stratum URLs of pools the user added by hand (Add pool > Custom). */
+    customPools: useLocalStorage<string[]>("hashu.customPools", []),
     /** Card keys in the order the user last dragged them to (see
      * src/js/pool-order.ts); the settings decide the top cards. */
     cardOrder: useLocalStorage<string[]>("hashu.poolCardOrder", []),
@@ -83,9 +87,13 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     /** Cards the wallet adds by itself: pools its redemptions sent to,
      * and each Hashpool mine's stratum. */
     autoCards(): AutoPoolCard[] {
-      return withHashpoolCards(
-        autoPoolCards(this.sentRows, this.accounts, this.hiddenAuto),
-        this.hashpoolStratums,
+      return withCustomPools(
+        withHashpoolCards(
+          autoPoolCards(this.sentRows, this.accounts, this.hiddenAuto),
+          this.hashpoolStratums,
+          this.hiddenAuto
+        ),
+        this.customPools,
         this.hiddenAuto
       );
     },
@@ -150,6 +158,24 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     hideAuto(key: string) {
       if (!this.hiddenAuto.includes(key)) {
         this.hiddenAuto = [...this.hiddenAuto, key];
+      }
+    },
+    /** Adds a card for any pool by its stratum URL; a hidden card for
+     * that pool shows again. */
+    addCustomPool(poolUrl: string): "invalid" | "ok" {
+      const url = poolUrl.trim();
+      if (!isStratumUrl(url)) return "invalid";
+      const host = poolHost(url);
+      if (!this.customPools.some((u) => poolHost(u) === host)) {
+        this.customPools = [...this.customPools, url];
+      }
+      this.unhideAuto(`host:${host}`);
+      return "ok";
+    },
+    /** Shows a hidden auto pool card again. */
+    unhideAuto(key: string) {
+      if (this.hiddenAuto.includes(key)) {
+        this.hiddenAuto = this.hiddenAuto.filter((k) => k !== key);
       }
     },
     remove(id: string) {
