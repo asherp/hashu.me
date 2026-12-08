@@ -113,10 +113,14 @@ describe("ShareTransferBar", () => {
     send("https://m/r/a", 512);
     expect(frames.queue).toHaveLength(1);
     expect(w.vm.model.flights.map((f: any) => f.value)).toEqual([512]);
+    // It's taken off what's owed first, then flies.
     frames.run(110);
     await settle();
+    expect(count(w, "share-flight-bit")).toBe(0);
+    frames.run(100 + FLIGHT_MS + 10);
+    await settle();
     expect(count(w, "share-flight-bit")).toBeGreaterThan(0);
-    for (let t = 150; t <= 100 + FLIGHT_MS + 100; t += 50) frames.run(t);
+    for (let t = 400; t <= 100 + 3 * FLIGHT_MS + 100; t += 50) frames.run(t);
     await settle();
     expect(frames.queue).toHaveLength(0);
     expect(w.vm.model.right).toBe(512);
@@ -163,11 +167,12 @@ describe("ShareTransferBar", () => {
     timed(512, 1_000_000, 4000);
     timed(1024, 1_002_000, 1000);
     const [a, b] = w.vm.model.flights;
-    // The first leaves now and takes 4 s; the second lands 2 s after it.
-    expect([a.bornMs, a.durationMs]).toEqual([100, 4000]);
-    expect(b.bornMs + b.durationMs).toBe(100 + 4000 + 2000);
+    // The first starts subtracting now, leaves 4 s later and takes 4 s;
+    // the second lands 2 s after it.
+    expect([a.bornMs, a.durationMs]).toEqual([4100, 4000]);
+    expect(b.bornMs + b.durationMs).toBe(100 + 8000 + 2000);
     expect(b.launched).toBe(false);
-    for (let t = 150; t <= 6200; t += 50) frames.run(t);
+    for (let t = 150; t <= 12_200; t += 50) frames.run(t);
     await settle();
     expect(w.vm.model.right).toBe(1024);
     expect(frames.queue).toHaveLength(0);
@@ -195,11 +200,11 @@ describe("ShareTransferBar", () => {
     timed(512, 1_000_000);
     timed(1024, 1_003_000);
     const [a, b] = w.vm.model.flights;
-    expect([a.bornMs, a.durationMs]).toEqual([100, FLIGHT_MS]);
+    expect([a.bornMs, a.durationMs]).toEqual([100 + FLIGHT_MS, FLIGHT_MS]);
     // Landings keep the real 3 s between accepts.
     expect(b.durationMs).toBe(FLIGHT_MS);
-    expect(b.bornMs + b.durationMs).toBe(100 + FLIGHT_MS + 3000);
-    for (let t = 150; t <= 3400; t += 50) frames.run(t);
+    expect(b.bornMs + b.durationMs).toBe(100 + 2 * FLIGHT_MS + 3000);
+    for (let t = 150; t <= 3200 + 3 * FLIGHT_MS; t += 50) frames.run(t);
     await settle();
     expect(w.vm.model.right).toBe(1024);
   });
