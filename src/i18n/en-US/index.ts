@@ -1723,6 +1723,12 @@ export default {
       plain:
         "This connection is not encrypted (plain stratum+tcp). Anyone on the network path can pose as the pool and take your shares. Use the pool's stratum+ssl:// or Stratum V2 address if it has one.",
       anyway: "Choose Redeem anyway to go ahead.",
+      short: {
+        tls: "Connected · encrypted (TLS)",
+        sv2: "Connected · encrypted (Stratum V2)",
+        plain: "Connected · not encrypted",
+        failed: "Pool test failed",
+      },
     },
     controls: {
       stop_preview:
