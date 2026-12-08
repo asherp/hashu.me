@@ -17,6 +17,7 @@ import {
   workerParts,
   autoPoolCards,
   withHashpoolCards,
+  withCustomPools,
   HASHPOOL_NAME,
   poolNameForHost,
   fetchBraiins,
@@ -1348,5 +1349,41 @@ describe("Hashpool stratum cards", () => {
       []
     );
     expect(withHashpoolCards(other, [])[0].mintUrl).toBeUndefined();
+  });
+});
+
+describe("Custom pool cards", () => {
+  const URL = "stratum+tcp://pool.example:3333";
+  it("adds an empty card for a pool added by its stratum URL", () => {
+    expect(withCustomPools([], [URL])).toEqual([
+      expect.objectContaining({
+        key: "host:pool.example",
+        host: "pool.example",
+        poolUrl: URL,
+        name: "pool.example",
+        provider: null,
+        tih: 0,
+        sent: [],
+      }),
+    ]);
+  });
+  it("keeps a card the pool already has, and hidden cards hidden", () => {
+    const sent = {
+      host: "pool.example",
+      poolUrl: URL,
+      workerName: "me.hashu",
+      tih: 2048,
+      redemptions: 1,
+      active: false,
+    } as any;
+    const cards = withCustomPools(autoPoolCards([sent], []), [URL]);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].tih).toBe(2048);
+    expect(withCustomPools([], [URL], ["host:pool.example"])).toEqual([]);
+    expect(withCustomPools([], ["not a url"])).toEqual([]);
+  });
+  it("names a known pool by its preset", () => {
+    const [c] = withCustomPools([], ["stratum+tcp://btc.viabtc.io:3333"]);
+    expect(c.name).toBe("ViaBTC");
   });
 });

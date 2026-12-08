@@ -104,12 +104,12 @@ width moves the existing squares rather than redrawing them.
 
 ```
 RTT = credited_ms − sent_ms           (from the mine, per share)
-T   = 225 ms × log2(1 + RTT / 64 ms)  (clamped to 16 ms .. 60 s)
+T   = 450 ms × log2(1 + RTT / 64 ms)  (clamped to 16 ms .. 60 s)
 ```
 
-A 64 ms round trip crosses in 225 ms. When the mine doesn't send
-`sent_ms`, assume 64 ms (225 ms). See `poolFlightMs` in
-[`src/js/share-proofs.ts`](../src/js/share-proofs.ts); the 225 ms base is
+A 64 ms round trip crosses in 450 ms. When the mine doesn't send
+`sent_ms`, assume 64 ms (450 ms). See `poolFlightMs` in
+[`src/js/share-proofs.ts`](../src/js/share-proofs.ts); the 450 ms base is
 `FLIGHT_BASE_MS` there.
 
 ### When things happen

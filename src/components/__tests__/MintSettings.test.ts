@@ -11,6 +11,7 @@ import {
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useMintsStore } from "src/stores/mints";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useProofsStore } from "src/stores/proofs";
 import { usePriceStore } from "src/stores/price";
 import { useUiStore } from "src/stores/ui";
@@ -404,13 +405,15 @@ describe("Mines, Pools and Mints tabs", () => {
     w.vm.openAddForm("pools");
     await settle();
     expect(w.find('[data-testid="pool-add-kind"]').exists()).toBe(true);
-    // Hashpool's mint is added under Mints; Pools adds pool cards.
-    expect(w.vm.poolAddKind).toBe("ocean");
+    // Pools opens on Hashpool; Custom takes any pool.
+    expect(w.vm.poolAddKind).toBe("hashpool");
     expect(w.vm.poolAddOptions.map((o: any) => o.value)).toEqual([
+      "hashpool",
       "ocean",
       "public-pool",
       "braiins",
       "rigly",
+      "custom",
     ]);
     w.vm.poolAddKind = "ocean";
     await settle();
@@ -425,6 +428,78 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.find('[data-testid="mint-group-empty-pools"]').exists()).toBe(
       false
     );
+  });
+
+  it("adds Hashpool from the Pools Add form by its hosted mint", async () => {
+    const w = await mountTab([]);
+    w.vm.openAddForm("pools");
+    await settle();
+    expect(w.find('[data-testid="add-pool-url"]').exists()).toBe(true);
+    expect(w.vm.otherMintUrl).toBe("https://mint.hashpool.dev");
+    expect(w.find('[data-testid="add-pool-url-hint"]').text()).toContain(
+      "Mints"
+    );
+    await w.find('[data-testid="add-pool"]').trigger("click");
+    expect(w.vm.cashuDialogData).toEqual({
+      url: "https://mint.hashpool.dev",
+      nickname: "",
+      kind: "pool",
+    });
+    // Adding it shows its stratum card again if it was hidden.
+    const pools = usePoolAccountsStore();
+    pools.hideAuto("host:stratum.hashpool.dev");
+    const mints = useMintsStore();
+    mints.addMint = vi.fn() as any;
+    w.vm.addMintInternal(w.vm.cashuDialogData, true);
+    expect(mints.addMint).toHaveBeenCalled();
+    expect(pools.hiddenAuto).not.toContain("host:stratum.hashpool.dev");
+  });
+
+  it("re-shows the card of a pool mint the wallet already has", async () => {
+    const w = await mountTab([mine, pool]);
+    const pools = usePoolAccountsStore();
+    const key = `host:${pools.hashpoolStratums[0].host}`;
+    pools.hideAuto(key);
+    w.vm.openAddForm("pools");
+    w.vm.otherMintUrl = POOL;
+    w.vm.addPoolByUrl();
+    expect(w.vm.cashuDialogData).toBeNull();
+    expect(w.vm.addingKind).toBe("");
+    expect(pools.hiddenAuto).not.toContain(key);
+  });
+
+  it("adds any pool by its stratum URL under Custom", async () => {
+    const w = await mountTab([]);
+    w.vm.openAddForm("pools");
+    w.vm.poolAddKind = "custom";
+    await settle();
+    expect(w.vm.otherMintUrl).toBe("");
+    w.vm.otherMintUrl = "stratum+tcp://pool";
+    w.vm.addPoolByUrl();
+    expect(notify.error).toHaveBeenCalled();
+    w.vm.otherMintUrl = "stratum+tcp://pool.example:3333";
+    w.vm.addPoolByUrl();
+    await settle();
+    const pools = usePoolAccountsStore();
+    expect(pools.customPools).toEqual(["stratum+tcp://pool.example:3333"]);
+    expect(w.vm.addingKind).toBe("");
+    expect(pools.autoCards.some((c: any) => c.host === "pool.example")).toBe(
+      true
+    );
+    // The same pool again doesn't add a second one.
+    pools.addCustomPool("stratum+ssl://pool.example:4333");
+    expect(pools.customPools).toHaveLength(1);
+    // Switching back to Hashpool refills its mint.
+    w.vm.poolAddKind = "hashpool";
+    await settle();
+    expect(w.vm.otherMintUrl).toBe("https://mint.hashpool.dev");
+    w.vm.poolAddKind = "custom";
+    await settle();
+    expect(w.vm.otherMintUrl).toBe("");
+    // A mint URL under Custom adds that pool's mint.
+    w.vm.otherMintUrl = "other-pool.example";
+    w.vm.addPoolByUrl();
+    expect(w.vm.cashuDialogData.kind).toBe("pool");
   });
 
   it("opens the Add forms from the no-mine banner", async () => {

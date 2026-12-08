@@ -133,15 +133,14 @@
             })
           }}
         </div>
-        <div
+        <PoolCheckNotice
           v-if="poolCheckText"
-          class="row no-wrap items-start text-body2"
-          :class="poolCheckClass"
+          :summary="poolCheckSummary"
+          :detail="poolCheckText"
+          :icon="poolCheckIcon"
+          :color-class="poolCheckClass"
           data-testid="redeem-pool-check"
-        >
-          <q-icon :name="poolCheckIcon" size="18px" class="q-mr-xs q-mt-xs" />
-          <div class="col">{{ poolCheckText }}</div>
-        </div>
+        />
         <q-btn
           rounded
           unelevated
@@ -195,15 +194,14 @@
         >
           {{ backupNotice }}
         </div>
-        <div
+        <PoolCheckNotice
           v-if="poolCheckText && !settled"
-          class="row no-wrap items-start text-body2"
-          :class="poolCheckClass"
+          :summary="poolCheckSummary"
+          :detail="poolCheckText"
+          :icon="poolCheckIcon"
+          :color-class="poolCheckClass"
           data-testid="redeem-pool-check-status"
-        >
-          <q-icon :name="poolCheckIcon" size="18px" class="q-mr-xs q-mt-xs" />
-          <div class="col">{{ poolCheckText }}</div>
-        </div>
+        />
         <template v-if="progress">
           <!-- The mine's logo on the left, the pool's on the right: the
                hashes fly from one to the other. -->
@@ -482,6 +480,7 @@ import RedemptionShares from "src/components/RedemptionShares.vue";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import PoolLogo from "src/components/PoolLogo.vue";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
+import PoolCheckNotice from "src/components/PoolCheckNotice.vue";
 import {
   isStratumUrl,
   resolvePoolUrl,
@@ -521,6 +520,7 @@ const INFO_MS = 30000;
 export default defineComponent({
   name: "RedeemPoolDialog",
   components: {
+    PoolCheckNotice,
     XIcon,
     SquareIcon,
     PoolSettingsForm,
@@ -704,6 +704,17 @@ export default defineComponent({
       if (!c.encrypted) parts.push(t("plain"));
       if (!this.started && !poolCheckClear(c)) parts.push(t("anyway"));
       return parts.join(" ");
+    },
+    /** One line for the pool test; poolCheckText is the detail. */
+    poolCheckSummary(): string {
+      const c = this.started ? this.poolCheck : this.currentPoolCheck;
+      if (!c) return "";
+      if (c.refused) return c.refusal || "";
+      const t = (k: string) =>
+        this.$t(`RedeemPoolDialog.pool_check.short.${k}`);
+      if (!c.ok) return t("failed");
+      if (!c.encrypted) return t("plain");
+      return t(c.transport);
     },
     poolCheckIcon(): string {
       const c = this.started ? this.poolCheck : this.currentPoolCheck;

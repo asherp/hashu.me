@@ -22,7 +22,19 @@ export type MintSnapshot = {
   error?: string;
   signedOut?: boolean;
   updatedMs?: number;
+  /** First failed poll of the current run of failures. */
+  failingSinceMs?: number;
+  /** Failed polls in a row. */
+  failures?: number;
+  /** First good poll since the last failure. */
+  okSinceMs?: number;
 };
+
+/**
+ * Once "can't reach the mine" has notified, it notifies again only after the
+ * mine has been reachable this long, so a mine that keeps flapping alerts once.
+ */
+export const REACHABLE_RESET_MS = 10 * 60_000;
 
 function newId(): string {
   const b = new Uint8Array(8);
@@ -139,7 +151,13 @@ export const useOperatorStore = defineStore("operator", {
         snap.error = undefined;
         snap.signedOut = false;
         snap.updatedMs = Date.now();
+        if (snap.failures || snap.okSinceMs == null)
+          snap.okSinceMs = snap.updatedMs;
+        snap.failures = 0;
+        snap.failingSinceMs = undefined;
       } catch (e: any) {
+        snap.failingSinceMs ??= Date.now();
+        snap.failures = (snap.failures ?? 0) + 1;
         if (e instanceof ApiError && e.status === 401) {
           snap.signedOut = true;
           snap.error =
@@ -162,10 +180,26 @@ export const useOperatorStore = defineStore("operator", {
       if (Notification.permission !== "granted") return;
       const seen = new Set(this.notified);
       const live: string[] = [];
+      const now = Date.now();
       for (const m of this.mints) {
+        const snap = this.snapshots[m.id];
+        const prefix = `${m.id}:`;
+        if (snap?.error) {
+          // Can't see this mine right now: keep what it already notified,
+          // so the same alerts don't fire again when it comes back.
+          live.push(...this.notified.filter((k) => k.startsWith(prefix)));
+        } else if (
+          seen.has(`${prefix}unreachable`) &&
+          snap?.okSinceMs != null &&
+          now - snap.okSinceMs < REACHABLE_RESET_MS
+        ) {
+          // Back only briefly: a new outage soon after is the same outage.
+          live.push(`${prefix}unreachable`);
+        }
         for (const a of this.alerts[m.id] || []) {
-          const key = `${m.id}:${a.id}`;
-          live.push(key);
+          if (a.quiet) continue;
+          const key = `${prefix}${a.id}`;
+          if (!live.includes(key)) live.push(key);
           if (a.level === "info" || seen.has(key)) continue;
           const title = `${m.label}: ${a.title}`;
           // Tapping it opens this mine's page (sw: notification-click.js).

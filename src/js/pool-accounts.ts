@@ -862,6 +862,10 @@ export type HashpoolStratum = { mintUrl: string; host: string; port: number };
 
 export const HASHPOOL_NAME = "Hashpool";
 
+/** Hashpool's hosted mint, filled in when the user adds Hashpool as a
+ * pool. Its stratum card (under Pools) comes from the mint's settings. */
+export const HASHPOOL_MINT_URL = "https://mint.hashpool.dev";
+
 /**
  * The auto cards with Hashpool's stratum cards tied to their mines: the
  * card of a Hashpool mine's stratum host gets the mine's URL (its
@@ -895,6 +899,41 @@ export function withHashpoolCards(
       sent: [],
       setup: null,
       mintUrl: s.mintUrl,
+    });
+  }
+  return out;
+}
+
+/**
+ * The auto cards plus a card for each pool the user added by its stratum
+ * URL (Add pool > Custom), for a pool no card covers yet. Such a card
+ * starts empty and shows the TiH this wallet sends there, from its own
+ * records; it calls no pool. Hidden cards stay hidden.
+ */
+export function withCustomPools(
+  cards: AutoPoolCard[],
+  poolUrls: string[],
+  hidden: string[] = []
+): AutoPoolCard[] {
+  const out = [...cards];
+  for (const poolUrl of poolUrls) {
+    const host = poolHost(poolUrl);
+    const key = `host:${host}`;
+    if (!host || hidden.includes(key) || out.some((c) => c.host === host))
+      continue;
+    out.push({
+      key,
+      host,
+      poolUrl,
+      name: poolNameForHost(host),
+      provider: null,
+      owner: "",
+      workers: [],
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      sent: [],
+      setup: null,
     });
   }
   return out;

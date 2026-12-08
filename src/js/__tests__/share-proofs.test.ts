@@ -136,13 +136,13 @@ describe("share proofs", () => {
     ]);
   });
 
-  it("flies a share for 225 ms × log2(1 + round trip / 64 ms)", () => {
+  it("flies a share for 450 ms × log2(1 + round trip / 64 ms)", () => {
     const T = 1_700_000_000_000;
     const fly = (rtt: number) => poolFlightMs(T, T + rtt)!;
-    expect(fly(64)).toBeCloseTo(225, 6);
-    expect(fly(147)).toBeCloseTo(387, 0);
-    expect(fly(215)).toBeCloseTo(478, 0);
-    expect(fly(527)).toBeCloseTo(721.6, 1);
+    expect(fly(64)).toBeCloseTo(450, 6);
+    expect(fly(147)).toBeCloseTo(774, 0);
+    expect(fly(215)).toBeCloseTo(956, 0);
+    expect(fly(527)).toBeCloseTo(1443.2, 1);
     expect(fly(0)).toBe(0);
     // A clock step that puts credit before send counts as no wait.
     expect(poolFlightMs(T + 5, T)).toBe(0);

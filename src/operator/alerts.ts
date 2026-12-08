@@ -10,7 +10,26 @@ export type Alert = {
   detail?: string;
   /** Tab of the mint page that deals with it. */
   tab?: string;
+  /** Shown in the app but not (yet) worth a system notification. */
+  quiet?: boolean;
 };
+
+/**
+ * A mine counts as down, and notifies, only once polls have failed for this
+ * long in a row...
+ */
+export const UNREACHABLE_AFTER_MS = 2 * 60_000;
+/** ...and at least this many times (a single slow poll never notifies). */
+export const UNREACHABLE_AFTER_FAILS = 3;
+
+/** Whether a mine's failed polls add up to a real outage. */
+export function outageSustained(s: MintSnapshot, now = Date.now()): boolean {
+  return (
+    s.failingSinceMs != null &&
+    now - s.failingSinceMs >= UNREACHABLE_AFTER_MS &&
+    (s.failures ?? 0) >= UNREACHABLE_AFTER_FAILS
+  );
+}
 
 /** Smallest purchase a buyer can make: 1 PiH. */
 const MIN_SALE_TIH = 1024;
@@ -86,16 +105,25 @@ export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
     });
     return out;
   }
-  if (s.error) {
-    out.push({
-      id: "unreachable",
-      level: "error",
-      title: "Can't reach the mine",
-      detail: s.error,
-    });
-    return out;
-  }
   const now = Date.now();
+  if (s.error) {
+    const sustained = outageSustained(s, now);
+    // A brief blip (restart, flaky network, phone waking up) keeps showing
+    // what the mine last reported instead of flashing an error.
+    if (sustained || !(s.op || s.supplier)) {
+      out.push({
+        id: "unreachable",
+        level: "error",
+        title: "Can't reach the mine",
+        detail:
+          sustained && s.failingSinceMs != null
+            ? `${s.error} (since ${fmtAgo(s.failingSinceMs, now)})`
+            : s.error,
+        quiet: !sustained,
+      });
+      return out;
+    }
+  }
   if (m.kind === "supplier") {
     const st = s.supplier;
     if (st && !st.selling) {
