@@ -4,6 +4,7 @@ import { useMintsStore } from "src/stores/mints";
 import { useSettingsStore } from "src/stores/settings";
 import { formatShareAmount, formatShareTotal } from "src/stores/hashpool";
 import { useProofsStore } from "src/stores/proofs";
+import { ehashTih, setEhashShareScale } from "src/js/hashu";
 
 const KEY = "02" + "ab".repeat(32);
 const OPEN = `hash_${KEY}_1883276439067173`;
@@ -69,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  setEhashShareScale(null);
 });
 
 describe("Hashpool epochs", () => {
@@ -162,6 +164,67 @@ describe("Hashpool epochs", () => {
     settings.hashuDisplayUnit = "nonsense" as any;
     settings.hashuAutoScaleUnit = false;
     expect(formatShareAmount(163, OPEN, "en-US")).toBe("5,216 TiH");
+  });
+});
+
+describe("today's ehash size", () => {
+  it("is read from the open day once the epochs load", async () => {
+    hashpoolMint();
+    const pool = useHashpoolStore();
+    expect(pool.ehashShareScale).toBeNull();
+    expect(ehashTih()).toBeNull();
+    serve({ epochs });
+    await pool.refresh(POOL);
+    expect(pool.ehashShareScale).toBe(13);
+    expect(ehashTih()).toBe(32);
+    // The next day can have another scale: it follows the list.
+    const next = epochs.map((e) =>
+      e.unit === OPEN ? { ...e, share_scale: 14 } : e
+    );
+    serve({ epochs: next });
+    await pool.refresh(POOL, true);
+    expect(ehashTih()).toBe(64);
+  });
+
+  it("is unknown for a flat open day, no open day, or mines that disagree", () => {
+    hashpoolMint();
+    const pool = useHashpoolStore();
+    const flat = epochs.map((e) =>
+      e.unit === OPEN ? { ...e, share_scale: null } : e
+    );
+    pool.byMint = { [POOL]: { epochs: flat, fetchedAt: NOW } } as any;
+    expect(pool.ehashShareScale).toBeNull();
+    pool.byMint = {
+      [POOL]: { epochs: epochs.slice(1), fetchedAt: NOW },
+    } as any;
+    expect(pool.ehashShareScale).toBeNull();
+    // A second Hashpool mine on another scale: no single size.
+    const OTHER = "https://pool2.example";
+    useMintsStore().mints = [
+      ...useMintsStore().mints,
+      { ...useMintsStore().mints[0], url: OTHER } as any,
+    ];
+    const other = epochs.map((e) =>
+      e.unit === OPEN ? { ...e, share_scale: 12 } : e
+    );
+    pool.byMint = {
+      [POOL]: { epochs, fetchedAt: NOW },
+      [OTHER]: { epochs: other, fetchedAt: NOW },
+    } as any;
+    expect(pool.ehashShareScale).toBeNull();
+    // Same scale at both: that size.
+    pool.byMint = {
+      [POOL]: { epochs, fetchedAt: NOW },
+      [OTHER]: { epochs, fetchedAt: NOW },
+    } as any;
+    expect(pool.ehashShareScale).toBe(13);
+  });
+
+  it("ignores epoch lists of mines no longer in the wallet", () => {
+    useMintsStore().mints = [];
+    const pool = useHashpoolStore();
+    pool.byMint = { [POOL]: { epochs, fetchedAt: NOW } } as any;
+    expect(pool.ehashShareScale).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
+import { setEhashShareScale } from "src/js/hashu";
 
 let UnitsSettings: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -39,6 +40,38 @@ describe("UnitsSettings", () => {
     const before = settings.hashuAutoScaleUnit;
     await w.find('[data-testid="hashu-auto-scale"]').trigger("click");
     expect(settings.hashuAutoScaleUnit).toBe(!before);
+  });
+
+  it("offers ehash only at the size today's Hashpool day gives", async () => {
+    setEhashShareScale(null);
+    const w = await mountPage();
+    const settings = useSettingsStore();
+    settings.hashuAutoScaleUnit = false;
+    const ehash = () =>
+      w
+        .findAll('[data-testid="hashu-display-unit"]')
+        .find((u) => u.attributes("data-unit") === "EHASH")!;
+    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
+      "Add a Hashpool mine"
+    );
+    expect(ehash().classes()).toContain("disabled");
+    // Chosen anyway (an older setting): amounts show in TiH, not a guess.
+    settings.hashuDisplayUnit = "EHASH";
+    expect(settings.hashuUnit).toBe("TiH");
+    setEhashShareScale(13);
+    await settle();
+    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
+      "Today 1 ehash = 32 TiH"
+    );
+    expect(ehash().classes()).not.toContain("disabled");
+    expect(settings.hashuUnit).toBe("EHASH");
+    setEhashShareScale(14);
+    await settle();
+    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
+      "64 TiH"
+    );
+    setEhashShareScale(null);
+    settings.hashuDisplayUnit = "TiH";
   });
 
   it("picks the speed unit; Auto follows the hash unit", async () => {

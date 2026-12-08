@@ -69,8 +69,9 @@
 import { defineComponent } from "vue";
 import { useSettingsStore } from "src/stores/settings";
 import {
-  DISPLAY_UNITS,
+  ALL_DISPLAY_UNITS,
   displayUnitLabel,
+  ehashTih,
   type DisplayUnit,
 } from "src/js/hashu";
 import { useOperatorStore } from "../store";
@@ -90,7 +91,12 @@ export default defineComponent({
   },
   computed: {
     unitOptions() {
-      return (Object.keys(DISPLAY_UNITS) as DisplayUnit[]).map((u) => ({
+      // ehash only once its size is known (it never is without a
+      // Hashpool mine, so the operator app leaves it out).
+      const units = ALL_DISPLAY_UNITS.filter(
+        (u: DisplayUnit) => u !== "EHASH" || ehashTih() !== null
+      );
+      return units.map((u) => ({
         label: displayUnitLabel(u),
         value: u,
       }));

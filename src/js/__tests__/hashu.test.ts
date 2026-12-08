@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { formatBigIntCurrency } from "src/js/format-currency";
 import {
   autoScaleDisplayUnit,
@@ -22,7 +22,11 @@ import {
   UNIT_TIH,
   hashTypingBuffer,
   hashTypingUnit,
-  TIH_PER_EHASH,
+  ALL_DISPLAY_UNITS,
+  ehashTih,
+  setEhashShareScale,
+  tihPerDisplayUnit,
+  usableDisplayUnit,
   tihPerEhash,
   formatEhash,
 } from "src/js/hashu";
@@ -248,10 +252,11 @@ describe("typing hashes in the display unit", () => {
 });
 
 describe("ehash (Hashpool's share unit)", () => {
-  it("is 32 TiH at Hashpool's hosted scale of 2^13", () => {
+  afterEach(() => setEhashShareScale(null));
+
+  it("is 2^(share_scale - 8) TiH: 32 TiH at scale 13", () => {
     // 2^13 difficulty × 2^32 hashes per difficulty 1 = 2^45 = 32 × 2^40.
-    expect(TIH_PER_EHASH).toBe(32);
-    expect(tihPerEhash(13)).toBe(TIH_PER_EHASH);
+    expect(tihPerEhash(13)).toBe(32);
     expect(tihPerEhash(8)).toBe(1);
     expect(tihPerEhash(7)).toBe(0.5);
     expect(tihPerEhash(null)).toBeNull();
@@ -259,8 +264,37 @@ describe("ehash (Hashpool's share unit)", () => {
     expect(tihPerEhash(13.5)).toBeNull();
   });
 
-  it("is a display unit of its own", () => {
+  it("has no size until a Hashpool day gives one, so shows TiH", () => {
+    setEhashShareScale(null);
+    expect(ehashTih()).toBeNull();
     expect(isDisplayUnit("EHASH")).toBe(true);
+    expect(ALL_DISPLAY_UNITS).toContain("EHASH");
+    expect(usableDisplayUnit("EHASH")).toBe("TiH");
+    expect(usableDisplayUnit("PiH")).toBe("PiH");
+    expect(tihPerDisplayUnit("EHASH")).toBe(1);
+    expect(formatTih(5216, "en-US", "EHASH")).toBe("5,216 TiH");
+    expect(formatTihApprox(5216, "en-US", "EHASH")).toBe("5,220 TiH");
+    expect(autoScaleDisplayUnit("EHASH", 10 ** 6)).toBe("PiH");
+    expect(hashTypingUnit("EHASH")).toBeNull();
+    // A flat day (null scale) is no size either.
+    setEhashShareScale(13);
+    setEhashShareScale(null);
+    expect(ehashTih()).toBeNull();
+  });
+
+  it("follows the day's scale once known", () => {
+    setEhashShareScale(14);
+    expect(ehashTih()).toBe(64);
+    expect(formatTih(6400, "en-US", "EHASH")).toBe("100 ehash");
+    expect(hashTypingUnit("EHASH")).toEqual({ factor: 64, label: "ehash" });
+    // 64 TiH at 1,024 msat/PiH = 64 msat.
+    expect(formatHashprice(1024, "EHASH", "en-US", "sat")).toBe(
+      "64 msat/ehash"
+    );
+  });
+
+  it("is a display unit of its own", () => {
+    setEhashShareScale(13);
     expect(displayUnitLabel("EHASH")).toBe("ehash");
     expect(formatTih(5216, "en-US", "EHASH")).toBe("163 ehash");
     expect(formatTih(16, "en-US", "EHASH")).toBe("0.5 ehash");

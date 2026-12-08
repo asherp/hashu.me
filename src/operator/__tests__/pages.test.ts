@@ -193,6 +193,13 @@ describe("SettingsPage", () => {
     vi.stubGlobal("Notification", N);
     const w = await mountAt(P.SettingsPage, "/settings");
     expect(w.vm.unitOptions.length).toBeGreaterThan(3);
+    // ehash has no size without a Hashpool day, so it isn't offered.
+    const { setEhashShareScale } = await import("src/js/hashu");
+    setEhashShareScale(null);
+    expect(w.vm.unitOptions.map((o: any) => o.value)).not.toContain("EHASH");
+    setEhashShareScale(13);
+    expect(w.vm.unitOptions.map((o: any) => o.value)).toContain("EHASH");
+    setEhashShareScale(null);
     expect(w.vm.commit).toBeTruthy();
     await w.vm.setNotify(true);
     expect(N.requestPermission).toHaveBeenCalled();

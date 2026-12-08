@@ -493,10 +493,16 @@ describe("ControlsTab", () => {
     const { useSettingsStore } = await import("src/stores/settings");
     const settings = useSettingsStore();
     const before = settings.hashuDisplayUnit;
+    const { setEhashShareScale } = await import("src/js/hashu");
     settings.hashuDisplayUnit = "EHASH";
+    // No Hashpool day known: ehash has no size, so PiH (as for TiH).
     let w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
-    // 1 ehash = 32 TiH = 1/32 PiH.
+    expect(w.vm.fixedUnit).toEqual({ label: "msat/PiH", msatPerPih: 1 });
+    // At scale 13, 1 ehash = 32 TiH = 1/32 PiH.
+    setEhashShareScale(13);
+    w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     expect(w.vm.fixedUnit).toEqual({ label: "msat/ehash", msatPerPih: 32 });
+    setEhashShareScale(null);
     settings.hashuDisplayUnit = "THD";
     w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     expect(w.vm.fixedUnit.label).toBe("sats/THd");

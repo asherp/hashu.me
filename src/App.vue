@@ -8,9 +8,18 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
+import { useHashpoolStore } from "src/stores/hashpool";
+import { setEhashShareScale } from "src/js/hashu";
 
 export default defineComponent({
   name: "App",
+  created() {
+    // hashu.me: ehash's size in TiH follows today's Hashpool day, read
+    // from the mine's epoch list (kept between visits), never assumed.
+    this.$watch(() => useHashpoolStore().ehashShareScale, setEhashShareScale, {
+      immediate: true,
+    });
+  },
   mounted() {
     const splash = document.getElementById("app-splash");
     if (!splash) return;

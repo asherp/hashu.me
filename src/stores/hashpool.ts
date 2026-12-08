@@ -10,10 +10,16 @@ import {
   formatShares,
   isHashpoolMintInfo,
   isShareUnit,
+  openEpoch,
 } from "src/js/hashpool";
 import { useMintsStore } from "./mints";
 import { useSettingsStore } from "./settings";
-import { DEFAULT_DISPLAY_UNIT, formatEhash, isDisplayUnit } from "src/js/hashu";
+import {
+  DEFAULT_DISPLAY_UNIT,
+  formatEhash,
+  isDisplayUnit,
+  setEhashShareScale,
+} from "src/js/hashu";
 
 /** Ehash the wallet holds in one Hashpool day's unit. */
 export type ShareHolding = { unit: string; amount: number };
@@ -48,6 +54,26 @@ export const useHashpoolStore = defineStore("hashpool", {
       }
       return null;
     },
+    /**
+     * Today's `share_scale` at the Hashpool mines in this wallet: the
+     * scale of each mine's open day (the one still mining), when they all
+     * name the same whole number. Null when no open day is known, a mine's
+     * open day is flat, or mines disagree: then ehash has no size in TiH
+     * the wallet can show, and it shows none rather than guess.
+     */
+    ehashShareScale(state): number | null {
+      const mints = useMintsStore().mints;
+      const scales = new Set<number | null>();
+      for (const [url, stored] of Object.entries(state.byMint)) {
+        const mint = mints.find((m) => m.url === url);
+        if (!mint || !isHashpoolMintInfo(mint.info)) continue;
+        const open = openEpoch(stored?.epochs);
+        if (open) scales.add(open.share_scale ?? null);
+      }
+      if (scales.size !== 1) return null;
+      const [scale] = [...scales];
+      return Number.isInteger(scale) ? (scale as number) : null;
+    },
     /** The mint's epoch entry for a share unit, if known. */
     epoch() {
       return (mintUrl: string, unit: string) =>
@@ -71,6 +97,11 @@ export const useHashpoolStore = defineStore("hashpool", {
           [mintUrl]: { epochs, fetchedAt: Date.now() },
         };
       }
+      this.syncEhashRate();
+    },
+    /** Pass today's ehash scale to the formatters (src/js/hashu.ts). */
+    syncEhashRate(): void {
+      setEhashShareScale(this.ehashShareScale);
     },
     /** "Day 13 · mining now", "Day 12 · waiting for payout", … */
     describe(mintUrl: string, unit: string, locale?: string): string {

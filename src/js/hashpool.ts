@@ -79,10 +79,25 @@ export type HashpoolEpoch = {
   paid_msat: number | null;
   /** Unix seconds the epoch closed; null while it is open. */
   settled_at: number | null;
-  /** log2 of the share difficulty one ehash stands for (13: 32 TiH);
+  /** log2 of the share difficulty one ehash stands for (13: 32 TiH,
+   * 1 ehash = 2^(share_scale − 8) TiH);
    * null for a flat epoch (one ehash per share) or an older mint. */
   share_scale: number | null;
 };
+
+/**
+ * The day still mining (not settled yet), the latest if a list somehow
+ * holds more than one; undefined when none is listed.
+ */
+export function openEpoch(
+  epochs: HashpoolEpoch[] | null | undefined
+): HashpoolEpoch | undefined {
+  let open: HashpoolEpoch | undefined;
+  for (const e of epochs ?? []) {
+    if (e.settled_at == null && (!open || e.number > open.number)) open = e;
+  }
+  return open;
+}
 
 /** Where an epoch is in its life, as the wallet shows it. */
 export type EpochStage = "mining" | "waiting" | "paid";

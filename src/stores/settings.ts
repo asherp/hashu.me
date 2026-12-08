@@ -2,6 +2,7 @@ import {
   DEFAULT_DISPLAY_UNIT,
   autoScaleDisplayUnit,
   isDisplayUnit,
+  usableDisplayUnit,
   type DisplayUnit,
 } from "src/js/hashu";
 import { DEFAULT_MONEY_UNIT, type MoneyUnit } from "src/js/money";
@@ -170,9 +171,11 @@ export const useSettingsStore = defineStore("settings", {
      * wallet balance in TiH across mints.
      */
     hashuUnit(state): DisplayUnit {
-      const chosen = isDisplayUnit(state.hashuDisplayUnit)
-        ? state.hashuDisplayUnit
-        : DEFAULT_DISPLAY_UNIT;
+      const chosen = usableDisplayUnit(
+        isDisplayUnit(state.hashuDisplayUnit)
+          ? state.hashuDisplayUnit
+          : DEFAULT_DISPLAY_UNIT
+      );
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },

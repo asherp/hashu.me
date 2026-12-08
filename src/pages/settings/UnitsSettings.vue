@@ -29,6 +29,7 @@
         clickable
         data-testid="hashu-display-unit"
         :data-unit="unit"
+        :disable="unit === 'EHASH' && ehashTihNow === null"
         @click="hashuDisplayUnit = unit"
         :active="hashuDisplayUnit === unit"
         active-class="text-weight-bold text-primary"
@@ -47,6 +48,13 @@
           <q-item-label>{{
             $t(`Settings.appearance.hashu_unit.units.${unit}`)
           }}</q-item-label>
+          <!-- Hashpool sets ehash's size per day: read, never assumed -->
+          <q-item-label
+            v-if="unit === 'EHASH'"
+            caption
+            data-testid="hashu-ehash-rate"
+            >{{ ehashCaption }}</q-item-label
+          >
         </q-item-section>
       </q-item>
     </SettingsSection>
@@ -148,8 +156,10 @@
 <script lang="ts">
 import {
   DEFAULT_DISPLAY_UNIT,
-  DISPLAY_UNITS,
+  ALL_DISPLAY_UNITS,
+  ehashTih,
   formatHashprice,
+  formatTih,
   isDisplayUnit,
 } from "src/js/hashu";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
@@ -186,7 +196,20 @@ export default defineComponent({
       return toMoneyUnit(this.moneyUnit);
     },
     hashuDisplayUnits() {
-      return Object.keys(DISPLAY_UNITS);
+      return ALL_DISPLAY_UNITS;
+    },
+    /** TiH in one ehash today, null while no Hashpool day says. */
+    ehashTihNow(): number | null {
+      return ehashTih();
+    },
+    ehashCaption(): string {
+      const tih = this.ehashTihNow;
+      if (tih === null) {
+        return this.$t("Settings.appearance.hashu_unit.ehash_unknown");
+      }
+      return this.$t("Settings.appearance.hashu_unit.ehash_rate", {
+        tih: formatTih(tih, navigator.language, "TiH"),
+      });
     },
     speedUnits(): string[] {
       return ["auto", ...Object.keys(SPEED_UNITS)];

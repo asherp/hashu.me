@@ -10,6 +10,7 @@ import {
   formatShares,
   isHashpoolMintInfo,
   isShareUnit,
+  openEpoch,
   parseEpochs,
   parseShareUnit,
   type HashpoolEpoch,
@@ -199,5 +200,17 @@ describe("hashpoolRealized", () => {
     ).toMatchObject({
       tih: 0,
     });
+  });
+});
+
+describe("openEpoch", () => {
+  const day = (number: number, settled_at: number | null) =>
+    ({ unit: `hash_ab_${number}`, number, settled_at } as any);
+
+  it("is the latest day not settled yet", () => {
+    expect(openEpoch([day(1, 5), day(3, null), day(2, null)])?.number).toBe(3);
+    expect(openEpoch([day(1, 5)])).toBeUndefined();
+    expect(openEpoch([])).toBeUndefined();
+    expect(openEpoch(null)).toBeUndefined();
   });
 });
