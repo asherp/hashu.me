@@ -105,7 +105,7 @@ export function workForTarget(target: bigint): bigint {
 
 /** Flight time for a share whose pool round trip took
  * {@link FLIGHT_RTT_REF_MS}, ms. */
-export const FLIGHT_BASE_MS = 225;
+export const FLIGHT_BASE_MS = 450;
 /** Round trip that flies in {@link FLIGHT_BASE_MS} (about Braiins'
  * median), ms. */
 export const FLIGHT_RTT_REF_MS = 64;
@@ -114,7 +114,7 @@ export const FLIGHT_RTT_REF_MS = 64;
  * How long a share flies across the bar, from how long the pool took to
  * accept it: the mine's credit time minus when it sent the share on
  * (`credited_ms - sent_ms`, one round trip to the pool). Log scaled,
- * T = 225 ms × log2(1 + RTT / 64 ms), so slower pools fly slower while a
+ * T = 450 ms × log2(1 + RTT / 64 ms), so slower pools fly slower while a
  * stalled reply doesn't crawl. Null when the mine didn't say when it sent
  * the share (shares journaled before it kept this).
  */

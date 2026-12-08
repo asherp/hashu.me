@@ -11,7 +11,7 @@
  * bit first).
  *
  * When the mine says when the pool accepted a share, the share lands at
- * its accepted time and crosses in 225 ms × log2(1 + round trip / 64 ms)
+ * its accepted time and crosses in 450 ms × log2(1 + round trip / 64 ms)
  * (see `poolFlightMs`), so flight length shows network latency while the
  * landings keep the real share rate: it leaves that long before it lands.
  * Without the send time (an older mine) the round trip is taken as 64 ms,
@@ -26,7 +26,7 @@
 
 /** Crossing time when the pool's round trip isn't known, in ms: the
  * flight for an assumed 64 ms round trip (about Braiins' median). */
-export const FLIGHT_MS = 225;
+export const FLIGHT_MS = 450;
 /** Crossing times are kept to this range, in ms: one frame, so a 0 ms
  * reply is drawn at all, and a stalled one doesn't crawl for minutes. */
 export const MIN_FLIGHT_MS = 16;

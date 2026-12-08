@@ -417,10 +417,10 @@ describe("redemption share stream", () => {
         [5, null, false],
       ]);
       // A polled share carries its round-trip flight like a live one:
-      // 64 ms there and back flies in 225 ms.
+      // 64 ms there and back flies in 450 ms.
       expect(heard.map((h) => h.flightMs && Math.round(h.flightMs))).toEqual([
         null,
-        225,
+        450,
         null,
         null,
       ]);
