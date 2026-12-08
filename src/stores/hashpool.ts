@@ -54,25 +54,39 @@ export const useHashpoolStore = defineStore("hashpool", {
       }
       return null;
     },
+    /** URLs of the ehash pools' mints in this wallet (Hashpool and
+     * any other pool paying ehash), in the wallet's order. */
+    ehashMints(): string[] {
+      return useMintsStore()
+        .mints.filter((m) => isHashpoolMintInfo(m.info))
+        .map((m) => m.url);
+    },
     /**
-     * Today's `share_scale` at the Hashpool mines in this wallet: the
-     * scale of each mine's open day (the one still mining), when they all
-     * name the same whole number. Null when no open day is known, a mine's
-     * open day is flat, or mines disagree: then ehash has no size in TiH
-     * the wallet can show, and it shows none rather than guess.
+     * Today's `share_scale` at one ehash pool: the scale of its open day
+     * (the one still mining). Each pool defines ehash for itself, so this
+     * is never taken from another pool. Null when the mint isn't an ehash
+     * pool in this wallet, its open day isn't known, or that day is flat.
      */
-    ehashShareScale(state): number | null {
-      const mints = useMintsStore().mints;
-      const scales = new Set<number | null>();
-      for (const [url, stored] of Object.entries(state.byMint)) {
-        const mint = mints.find((m) => m.url === url);
-        if (!mint || !isHashpoolMintInfo(mint.info)) continue;
-        const open = openEpoch(stored?.epochs);
-        if (open) scales.add(open.share_scale ?? null);
-      }
-      if (scales.size !== 1) return null;
-      const [scale] = [...scales];
-      return Number.isInteger(scale) ? (scale as number) : null;
+    ehashShareScaleAt(state) {
+      return (mintUrl: string): number | null => {
+        if (!this.ehashMints.includes(mintUrl)) return null;
+        const scale = openEpoch(state.byMint[mintUrl]?.epochs)?.share_scale;
+        return Number.isInteger(scale) ? (scale as number) : null;
+      };
+    },
+    /**
+     * The ehash pool the ehash display unit counts in: the one picked in
+     * Settings > Units, else the wallet's only ehash pool. Empty when
+     * there is none, or several and none picked.
+     */
+    ehashMint(): string {
+      const picked = useSettingsStore().hashuEhashMint;
+      if (picked && this.ehashMints.includes(picked)) return picked;
+      return this.ehashMints.length === 1 ? this.ehashMints[0] : "";
+    },
+    /** Today's `share_scale` at that pool (see ehashShareScaleAt). */
+    ehashShareScale(): number | null {
+      return this.ehashMint ? this.ehashShareScaleAt(this.ehashMint) : null;
     },
     /** The mint's epoch entry for a share unit, if known. */
     epoch() {

@@ -186,7 +186,7 @@ describe("today's ehash size", () => {
     expect(ehashTih()).toBe(64);
   });
 
-  it("is unknown for a flat open day, no open day, or mines that disagree", () => {
+  it("is unknown for a flat open day or no open day", () => {
     hashpoolMint();
     const pool = useHashpoolStore();
     const flat = epochs.map((e) =>
@@ -198,7 +198,10 @@ describe("today's ehash size", () => {
       [POOL]: { epochs: epochs.slice(1), fetchedAt: NOW },
     } as any;
     expect(pool.ehashShareScale).toBeNull();
-    // A second Hashpool mine on another scale: no single size.
+  });
+
+  it("is each pool's own: the picked pool, never another's", () => {
+    hashpoolMint();
     const OTHER = "https://pool2.example";
     useMintsStore().mints = [
       ...useMintsStore().mints,
@@ -207,17 +210,33 @@ describe("today's ehash size", () => {
     const other = epochs.map((e) =>
       e.unit === OPEN ? { ...e, share_scale: 12 } : e
     );
+    const pool = useHashpoolStore();
+    const settings = useSettingsStore();
     pool.byMint = {
       [POOL]: { epochs, fetchedAt: NOW },
       [OTHER]: { epochs: other, fetchedAt: NOW },
     } as any;
+    expect(pool.ehashMints).toEqual([POOL, OTHER]);
+    expect(pool.ehashShareScaleAt(POOL)).toBe(13);
+    expect(pool.ehashShareScaleAt(OTHER)).toBe(12);
+    expect(pool.ehashShareScaleAt("https://cashu.example")).toBeNull();
+    // Two pools and none picked: no size.
+    settings.hashuEhashMint = "";
+    expect(pool.ehashMint).toBe("");
     expect(pool.ehashShareScale).toBeNull();
-    // Same scale at both: that size.
-    pool.byMint = {
-      [POOL]: { epochs, fetchedAt: NOW },
-      [OTHER]: { epochs, fetchedAt: NOW },
-    } as any;
+    settings.hashuEhashMint = OTHER;
+    expect(pool.ehashShareScale).toBe(12);
+    pool.syncEhashRate();
+    expect(ehashTih()).toBe(16);
+    settings.hashuEhashMint = POOL;
     expect(pool.ehashShareScale).toBe(13);
+    // A picked pool that left the wallet falls back to the only one left.
+    settings.hashuEhashMint = OTHER;
+    useMintsStore().mints = useMintsStore().mints.filter(
+      (m) => m.url !== OTHER
+    );
+    expect(pool.ehashMint).toBe(POOL);
+    settings.hashuEhashMint = "";
   });
 
   it("ignores epoch lists of mines no longer in the wallet", () => {

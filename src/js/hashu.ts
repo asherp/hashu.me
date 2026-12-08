@@ -85,11 +85,11 @@ export function tihPerEhash(shareScale: unknown): number | null {
 }
 
 /**
- * TiH in one ehash today, read from the open day of the Hashpool mines in
- * this wallet (see ehashShareScale in stores/hashpool.ts), or null while
- * no such day is known: no Hashpool mine, epochs not fetched yet, a flat
- * day, or mines that disagree. There is no built-in figure, because
- * Hashpool sets the scale per day.
+ * TiH in one ehash today at the ehash pool the wallet counts in (see
+ * ehashShareScale in stores/hashpool.ts), read from that pool's open day,
+ * or null while no such day is known: no ehash pool, epochs not fetched
+ * yet, or a flat day. There is no built-in figure: each pool defines
+ * ehash itself, and Hashpool sets the scale per day.
  */
 const ehashTihNow = shallowRef<number | null>(null);
 

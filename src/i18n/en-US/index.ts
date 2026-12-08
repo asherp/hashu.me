@@ -603,9 +603,12 @@ export default {
           EHSD: "EH/s/Day: the same as EHd",
           EHASH: "ehash: Hashpool's share unit",
         },
-        ehash_rate: "Today 1 ehash = {tih} (Hashpool sets this per day)",
+        ehash_at: "ehash at {pool}",
+        ehash_rate: "Today 1 ehash = {tih} here (the pool sets this per day)",
+        ehash_not_known:
+          "Today's size isn't known yet (or the day is flat), so amounts show in TiH",
         ehash_unknown:
-          "Add a Hashpool mine to use this. Hashpool sets its size per day, so it is read from the mine.",
+          "Add an ehash pool such as Hashpool to use this. Each pool sets its own size, read from its mine.",
       },
       speed_unit: {
         title: "Speed unit",

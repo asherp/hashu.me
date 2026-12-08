@@ -105,6 +105,9 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.displayUnit",
         DEFAULT_DISPLAY_UNIT
       ),
+      // hashu.me: with the ehash display unit, the ehash pool (mint URL)
+      // whose ehash amounts count in: each pool defines ehash's size itself.
+      hashuEhashMint: useLocalStorage<string>("hashu.settings.ehashMint", ""),
       // hashu.me: auto scale, on by default. Shows hashes in the chosen
       // unit's family at the scale of the wallet balance (e.g. PHd instead
       // of 1,200 THd).

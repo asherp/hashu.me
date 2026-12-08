@@ -5,6 +5,7 @@ import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { setEhashShareScale } from "src/js/hashu";
+import { useHashpoolStore } from "src/stores/hashpool";
 
 let UnitsSettings: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -42,36 +43,74 @@ describe("UnitsSettings", () => {
     expect(settings.hashuAutoScaleUnit).toBe(!before);
   });
 
-  it("offers ehash only at the size today's Hashpool day gives", async () => {
+  it("offers ehash per ehash pool, at that pool's size today", async () => {
     setEhashShareScale(null);
-    const w = await mountPage();
     const settings = useSettingsStore();
     settings.hashuAutoScaleUnit = false;
-    const ehash = () =>
+    useMintsStore().mints = [];
+    const w = await mountPage();
+    const ehashRows = () =>
       w
         .findAll('[data-testid="hashu-display-unit"]')
-        .find((u) => u.attributes("data-unit") === "EHASH")!;
-    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
-      "Add a Hashpool mine"
-    );
-    expect(ehash().classes()).toContain("disabled");
+        .filter((u) => u.attributes("data-unit") === "EHASH");
+    // No ehash pool: one row, greyed out, saying why.
+    expect(ehashRows()).toHaveLength(1);
+    expect(ehashRows()[0].classes()).toContain("disabled");
+    expect(ehashRows()[0].text()).toContain("Add an ehash pool");
+    await ehashRows()[0].trigger("click");
+    expect(settings.hashuDisplayUnit).not.toBe("EHASH");
     // Chosen anyway (an older setting): amounts show in TiH, not a guess.
     settings.hashuDisplayUnit = "EHASH";
     expect(settings.hashuUnit).toBe("TiH");
-    setEhashShareScale(13);
-    await settle();
-    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
-      "Today 1 ehash = 32 TiH"
-    );
-    expect(ehash().classes()).not.toContain("disabled");
-    expect(settings.hashuUnit).toBe("EHASH");
-    setEhashShareScale(14);
-    await settle();
-    expect(w.find('[data-testid="hashu-ehash-rate"]').text()).toContain(
-      "64 TiH"
-    );
-    setEhashShareScale(null);
+
+    // Two pools, each with its own size.
+    const KEY = "02" + "ab".repeat(32);
+    const OPEN = `hash_${KEY}_1883276439067173`;
+    const info = {
+      nuts: { 4: { methods: [{ method: "ehash", unit: OPEN }] } },
+    };
+    const A = "https://mint.hashpool.dev";
+    const B = "https://mint.otherpool.example";
+    useMintsStore().mints = [
+      { url: A, keys: [], keysets: [], info } as any,
+      { url: B, keys: [], keysets: [], info } as any,
+    ];
+    const day = (share_scale: number | null) => [
+      {
+        unit: OPEN,
+        number: 20,
+        share_scale,
+        issued_total: null,
+        spent_total: null,
+        pot_sats: null,
+        paid_msat: null,
+        settled_at: null,
+      },
+    ];
+    const pool = useHashpoolStore();
+    pool.byMint = {
+      [A]: { epochs: day(13), fetchedAt: Date.now() },
+      [B]: { epochs: day(null), fetchedAt: Date.now() },
+    } as any;
     settings.hashuDisplayUnit = "TiH";
+    await settle();
+    const rows = ehashRows();
+    expect(rows.map((r) => r.attributes("data-mint"))).toEqual([A, B]);
+    expect(rows[0].text()).toContain("ehash at mint.hashpool.dev");
+    expect(rows[0].text()).toContain("Today 1 ehash = 32 TiH here");
+    expect(rows[1].text()).toContain("isn't known yet");
+    await rows[0].trigger("click");
+    await settle();
+    expect(settings.hashuDisplayUnit).toBe("EHASH");
+    expect(settings.hashuEhashMint).toBe(A);
+    expect(ehashRows()[0].classes()).toContain("text-primary");
+    setEhashShareScale(pool.ehashShareScale);
+    expect(settings.hashuUnit).toBe("EHASH");
+    settings.hashuEhashMint = "";
+    settings.hashuDisplayUnit = "TiH";
+    useMintsStore().mints = [];
+    pool.byMint = {};
+    setEhashShareScale(null);
   });
 
   it("picks the speed unit; Auto follows the hash unit", async () => {
