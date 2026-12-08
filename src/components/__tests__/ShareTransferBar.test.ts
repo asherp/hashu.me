@@ -247,4 +247,29 @@ describe("ShareTransferBar", () => {
     expect(frames.cancel).toHaveBeenCalled();
     expect(stops).toEqual(["https://m/r/e"]);
   });
+
+  it("shows the final number when the redemption ends mid-replay", async () => {
+    manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { store, send } = await shares();
+    const url = "https://m/r/done";
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: url,
+    });
+    // Reopened after it finished: shares replay, and drive the bar.
+    store.driven[url] = true;
+    send(url, 512);
+    // The poll says it's all delivered: shares still drive, so it waits.
+    await w.setProps({ filledTih: 4096 });
+    expect(w.vm.model.right).toBe(0);
+    // It ended and stops listening: the bar takes the mine's number.
+    await w.setProps({ progressUrl: "" });
+    expect(w.vm.model.left).toBe(0);
+    expect(w.vm.model.right).toBe(4096);
+    expect(w.vm.model.flights).toHaveLength(0);
+    expect(count(w, "share-left-bit")).toBe(0);
+    delete store.driven[url];
+  });
 });
