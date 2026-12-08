@@ -54,7 +54,19 @@
       <div class="text-right q-ml-sm">
         <div class="text-weight-bold">{{ amount(row.amount) }}</div>
         <q-btn
-          v-if="row.status === 'expired'"
+          v-if="row.status === 'expired' && sealedOf(row)?.sealed.settled"
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          :loading="claiming === row.epoch"
+          :label="$t('Epochs.claim.action')"
+          :data-testid="`epoch-claim-${row.epoch}`"
+          @click="claim(row)"
+        />
+        <q-btn
+          v-if="row.status === 'expired' && !sealedOf(row)"
           flat
           dense
           no-caps
@@ -165,6 +177,9 @@ import {
   tihPixels,
   buyableEpochs,
   formatEpochDate,
+  sealedEpoch,
+  expectedShare,
+  hostOf,
   type EpochBalanceRow,
   type EpochStatus,
 } from "src/js/hashu-epochs";
@@ -183,6 +198,7 @@ export default defineComponent({
   data() {
     return {
       converting: null as number | null,
+      claiming: null as number | null,
       sendOpen: false,
       sendRow: null as EpochBalanceRow | null,
       sendAmount: null as number | null,
@@ -294,10 +310,46 @@ export default defineComponent({
           return this.$t("Epochs.status.current", { date });
         case "future":
           return this.$t("Epochs.status.future", { date });
-        case "expired":
-          return this.$t("Epochs.status.expired");
+        case "expired": {
+          const sealed = this.sealedOf(row);
+          if (!sealed) return this.$t("Epochs.status.expired");
+          const pool = hostOf(sealed.pool.mint);
+          if (!sealed.sealed.settled) {
+            return this.$t("Epochs.status.mining", { pool });
+          }
+          const share = expectedShare(sealed.sealed, row.amount);
+          const ehash = Object.values(share).reduce((a, b) => a + b, 0);
+          return this.$t("Epochs.status.claimable", {
+            pool,
+            ehash: ehash.toLocaleString(),
+          });
+        }
         default:
           return this.$t("Epochs.status.perpetual");
+      }
+    },
+    sealedOf(row: EpochBalanceRow) {
+      return sealedEpoch(this.index, row.epoch);
+    },
+    async claim(row: EpochBalanceRow) {
+      if (row.epoch === null) return;
+      const store = useEpochsStore();
+      const proofs = store.sealedProofs(this.mintUrl, row.epoch);
+      if (!proofs.length) return;
+      this.claiming = row.epoch;
+      try {
+        const got = await store.claim(this.mintUrl, proofs, row.epoch);
+        const ehash = Object.values(got).reduce((a, b) => a + b, 0);
+        notifySuccess(
+          this.$t("Epochs.claim.done", {
+            ehash: ehash.toLocaleString(),
+            epoch: row.epoch,
+          })
+        );
+      } catch (e) {
+        notifyApiError(e, this.$t("Epochs.claim.failed"));
+      } finally {
+        this.claiming = null;
       }
     },
     formatDate(at?: number): string {

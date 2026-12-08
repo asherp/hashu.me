@@ -790,7 +790,14 @@ export default {
       current: "Current epoch, ends {date}",
       future: "Spendable from about {date}",
       expired: "Expired. Convert to the current epoch",
+      mining: "Expired. Being mined into {pool} for its holders",
+      claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
       perpetual: "Not dated to an epoch",
+    },
+    claim: {
+      action: "Claim",
+      done: "Claimed {ehash} ehash for epoch {epoch}",
+      failed: "Could not claim",
     },
     convert: {
       action: "Convert",
