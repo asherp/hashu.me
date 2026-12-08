@@ -256,6 +256,7 @@ describe("pool test before redeeming", () => {
       "https://mine.example/checkout/api/pool-check"
     );
     expect(w.vm.poolCheckText).toMatch(/over TLS/);
+    expect(w.vm.poolCheckSummary).toBe("Connected · encrypted (TLS)");
     expect(w.vm.poolCheckIcon).toBe("lock");
     expect(w.vm.poolCheckClass).toBe("text-positive");
   });
@@ -275,12 +276,14 @@ describe("pool test before redeeming", () => {
     expect(w.vm.redeemLabel).toBe("Redeem anyway");
     expect(w.vm.poolCheckText).toMatch(/Pool test failed: connect/);
     expect(w.vm.poolCheckText).toMatch(/not encrypted/);
+    expect(w.vm.poolCheckSummary).toBe("Pool test failed");
     expect(w.vm.poolCheckIcon).toBe("error_outline");
     expect(w.vm.poolCheckClass).toBe("text-negative");
     expect(await w.vm.poolCheckPasses()).toBe(true);
     // Typing another worker forgets the test.
     useSettingsStore().hashuWorkerName = "me.other";
     expect(w.vm.poolCheckText).toBe("");
+    expect(w.vm.poolCheckSummary).toBe("");
     expect(w.vm.poolCheckIcon).toBe("");
     expect(w.vm.poolCheckClass).toBe("");
     expect(w.vm.redeemLabel).toBe("Redeem");
@@ -294,6 +297,17 @@ describe("pool test before redeeming", () => {
     await w.vm.poolCheckPasses();
     expect(w.vm.poolCheckIcon).toBe("lock_open");
     expect(w.vm.poolCheckClass).toBe("text-warning");
+    expect(w.vm.poolCheckSummary).toBe("Connected · not encrypted");
+    expect(w.vm.poolCheckText).toMatch(/stratum\+ssl/);
+  });
+
+  it("names Stratum V2 in the one line", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { ok: true, transport: "sv2", encrypted: true },
+    });
+    const w = await open();
+    await w.vm.poolCheckPasses();
+    expect(w.vm.poolCheckSummary).toBe("Connected · encrypted (Stratum V2)");
   });
 
   it("shows the mine's refusal and blocks", async () => {
@@ -303,6 +317,7 @@ describe("pool test before redeeming", () => {
     const w = await open();
     expect(await w.vm.poolCheckPasses()).toBe(false);
     expect(w.vm.poolCheckText).toBe("private address");
+    expect(w.vm.poolCheckSummary).toBe("private address");
     expect(w.vm.poolCheckNeedsAck).toBe(false);
   });
 
