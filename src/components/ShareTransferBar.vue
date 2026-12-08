@@ -36,28 +36,39 @@
             />
           </template>
         </g>
-        <rect
-          v-for="(b, i) in frame.left"
-          :key="`l${i}`"
-          :x="i * SLOT"
-          y="2"
-          :width="BIT"
-          :height="BIT"
-          rx="1"
-          :class="b === '1' ? 'bit-on' : 'bit-off'"
-          data-testid="share-left-bit"
-        />
-        <rect
-          v-for="(b, i) in frame.right"
-          :key="`r${i}`"
-          :x="(frame.slots - frame.right.length + i) * SLOT"
-          y="2"
-          :width="BIT"
-          :height="BIT"
-          rx="1"
-          :class="b === '1' ? 'bit-on' : 'bit-off'"
-          data-testid="share-right-bit"
-        />
+        <!-- Each digit keeps its place value as its key, so when a
+             leading zero fades out (owed) or a new top digit comes in
+             (delivered) the others slide one slot over. -->
+        <TransitionGroup name="share-bit" tag="g">
+          <rect
+            v-for="(b, i) in frame.left"
+            :key="`l${frame.left.length - 1 - i}`"
+            x="0"
+            y="2"
+            :width="BIT"
+            :height="BIT"
+            rx="1"
+            :style="{ transform: `translateX(${i * SLOT}px)` }"
+            :class="['share-bit', b === '1' ? 'bit-on' : 'bit-off']"
+            data-testid="share-left-bit"
+          />
+          <rect
+            v-for="(b, i) in frame.right"
+            :key="`r${i}`"
+            x="0"
+            y="2"
+            :width="BIT"
+            :height="BIT"
+            rx="1"
+            :style="{
+              transform: `translateX(${
+                (frame.slots - frame.right.length + i) * SLOT
+              }px)`,
+            }"
+            :class="['share-bit', b === '1' ? 'bit-on' : 'bit-off']"
+            data-testid="share-right-bit"
+          />
+        </TransitionGroup>
       </svg>
       <slot name="end" />
     </div>
@@ -254,6 +265,20 @@ export default defineComponent({
 .bit-off {
   fill: transparent;
   stroke: #777;
+}
+/* Digits slide one slot when the owed side drops a leading zero or the
+   delivered side grows a top digit; those fade out and in. */
+.share-bit {
+  transition: transform 300ms linear, opacity 300ms linear;
+}
+.share-bit-enter-from,
+.share-bit-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .share-bit {
+    transition: none;
+  }
 }
 .share-transfer--paused .bit-on {
   fill: #9e9e9e;
