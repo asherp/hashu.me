@@ -1,7 +1,7 @@
 // Alerts an operator should see: worked out from what the mint reports.
 import type { OperatorMint } from "./api";
 import type { MintSnapshot } from "./store";
-import { fmtAgo, fmtDuration, fmtHashes, rigName } from "./format";
+import { fmtAgo, fmtHashes, rigName } from "./format";
 
 export type Alert = {
   id: string;
@@ -16,11 +16,6 @@ export type Alert = {
 const MIN_SALE_TIH = 1024;
 /** A rig gone this long counts as offline. */
 const RIG_GRACE_MS = 2 * 60_000;
-/**
- * A mine that stops answering for less than this is a blip (the phone
- * woke, Wi-Fi changed, the mine restarted): shown, but no alert.
- */
-export const UNREACHABLE_GRACE_MS = 2 * 60_000;
 /** Look this far back for rigs that went away. */
 const RIG_LOOKBACK_MS = 60 * 60_000;
 
@@ -91,43 +86,16 @@ export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
     });
     return out;
   }
-  const now = Date.now();
   if (s.error) {
-    const offline =
-      typeof navigator !== "undefined" && navigator.onLine === false;
-    const brief =
-      s.errorSinceMs != null && now - s.errorSinceMs < UNREACHABLE_GRACE_MS;
-    out.push(
-      offline
-        ? {
-            id: "offline",
-            level: "info",
-            title: "This device is offline",
-            detail: "Checking the mine again once it's back online.",
-          }
-        : brief
-        ? {
-            id: "reconnecting",
-            level: "info",
-            title: "Reconnecting to the mine",
-            detail: s.error,
-          }
-        : {
-            id: "unreachable",
-            level: "error",
-            title: "Can't reach the mine",
-            detail: s.errorSinceMs
-              ? `${s.error.replace(
-                  /\.?$/,
-                  "."
-                )} Not answering for ${fmtDuration(
-                  (now - s.errorSinceMs) / 1000
-                )}.`
-              : s.error,
-          }
-    );
+    out.push({
+      id: "unreachable",
+      level: "error",
+      title: "Can't reach the mine",
+      detail: s.error,
+    });
     return out;
   }
+  const now = Date.now();
   if (m.kind === "supplier") {
     const st = s.supplier;
     if (st && !st.selling) {

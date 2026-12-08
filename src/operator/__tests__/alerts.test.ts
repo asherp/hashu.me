@@ -79,28 +79,6 @@ describe("operator alerts", () => {
     ]);
   });
 
-  it("waits out a brief outage before alerting", () => {
-    const at = (sinceMs: number) =>
-      alertsFor(op(), { error: "Failed to fetch", errorSinceMs: sinceMs })[0];
-    expect(at(NOW - 30_000)).toEqual({
-      id: "reconnecting",
-      level: "info",
-      title: "Reconnecting to the mine",
-      detail: "Failed to fetch",
-    });
-    const long = at(NOW - 5 * MIN);
-    expect(long.id).toBe("unreachable");
-    expect(long.level).toBe("error");
-    expect(long.detail).toMatch(/^Failed to fetch\. Not answering for 5/);
-  });
-
-  it("blames this device, quietly, when it is offline", () => {
-    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const a = alertsFor(op(), { error: "x", errorSinceMs: NOW - 60 * MIN });
-    expect(a.map((x) => [x.id, x.level])).toEqual([["offline", "info"]]);
-    onLine.mockRestore();
-  });
-
   it("asks a supplier for what's missing to sell", () => {
     const detail = (supplier: any) => alertsFor(sup, { supplier })[0]?.detail;
     expect(detail({ selling: false })).toBe("Set an ask price to sell.");

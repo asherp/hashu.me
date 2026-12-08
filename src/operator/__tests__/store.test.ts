@@ -284,68 +284,6 @@ describe("notifications", () => {
     focus.mockRestore();
   });
 
-  it("doesn't notify a brief outage, nor old alerts again after it", async () => {
-    const shown = withNotifications("granted");
-    const store = useOperatorStore();
-    store.notify = true;
-    store.mints = [
-      {
-        id: "s",
-        kind: "supplier",
-        label: "S",
-        api: "https://s",
-        mintUrl: "https://s",
-        key: "k",
-        addedMs: 0,
-      },
-    ];
-    store.snapshots = { s: { supplier: { selling: false } } };
-    store.notifyNew();
-    await flush();
-    expect(shown).toHaveLength(1);
-    // A poll fails: a blip, so no alert, and the old one stays notified.
-    routes({ "/api/supplier": new Response("", { status: 502 }) });
-    await store.refreshAll();
-    await flush();
-    const since = store.snapshots.s.errorSinceMs;
-    expect(since).toBeGreaterThan(0);
-    expect(store.alerts.s[0].id).toBe("reconnecting");
-    expect(shown).toHaveLength(1);
-    expect(store.notified).toContain("s:not-selling");
-    // Still failing: the first failure's time is kept.
-    await store.refreshAll();
-    expect(store.snapshots.s.errorSinceMs).toBe(since);
-    // Back: the old alert doesn't notify again.
-    routes({ "/api/supplier": { selling: false }, "/api/settings": {} });
-    await store.refreshAll();
-    await flush();
-    expect(store.snapshots.s.errorSinceMs).toBeUndefined();
-    expect(shown).toHaveLength(1);
-  });
-
-  it("notifies once a mine stays unreachable", async () => {
-    const shown = withNotifications("granted");
-    const store = useOperatorStore();
-    store.notify = true;
-    store.mints = [
-      {
-        id: "s",
-        kind: "supplier",
-        label: "S",
-        api: "https://s",
-        mintUrl: "https://s",
-        key: "k",
-        addedMs: 0,
-      },
-    ];
-    store.snapshots = {
-      s: { error: "down", errorSinceMs: Date.now() - 10 * 60_000 },
-    };
-    store.notifyNew();
-    await flush();
-    expect(shown.map((x) => x[0])).toEqual(["S: Can't reach the mine"]);
-  });
-
   it("stays quiet when off or not allowed", () => {
     const shown = withNotifications("denied");
     const store = useOperatorStore();
