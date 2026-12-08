@@ -74,8 +74,63 @@ describe("operator alerts", () => {
         detail: "again",
       },
     ]);
-    expect(alertsFor(op(), { error: "down" }).map((a) => a.id)).toEqual([
-      "unreachable",
+    expect(alertsFor(op(), { error: "down" })).toEqual([
+      {
+        id: "unreachable",
+        level: "error",
+        title: "Can't reach the mine",
+        detail: "down",
+        quiet: true,
+      },
+    ]);
+  });
+
+  it("rides out a brief outage on the last read", () => {
+    const last = { inbox: { unread: 1 }, op: {} };
+    // One failed poll a minute ago: keep showing what the mine last said.
+    expect(
+      alertsFor(op(), {
+        ...last,
+        error: "timeout",
+        failingSinceMs: NOW - MIN,
+        failures: 3,
+      }).map((a) => a.id)
+    ).toEqual(["no-rigs", "unread:1"]);
+    // Long enough but only twice (e.g. the phone slept in between).
+    expect(
+      alertsFor(op(), {
+        ...last,
+        error: "timeout",
+        failingSinceMs: NOW - 30 * MIN,
+        failures: 2,
+      }).map((a) => a.id)
+    ).toEqual(["no-rigs", "unread:1"]);
+    expect(
+      alertsFor(sup, {
+        supplier: { selling: true },
+        error: "timeout",
+        failures: 1,
+        failingSinceMs: NOW,
+      })
+    ).toEqual([]);
+  });
+
+  it("calls a mine down after 2 minutes and 3 failed polls", () => {
+    expect(
+      alertsFor(op(), {
+        op: {},
+        error: "timeout",
+        failingSinceMs: NOW - 2 * MIN,
+        failures: 3,
+      })
+    ).toEqual([
+      {
+        id: "unreachable",
+        level: "error",
+        title: "Can't reach the mine",
+        detail: "timeout (since 2 min ago)",
+        quiet: false,
+      },
     ]);
   });
 

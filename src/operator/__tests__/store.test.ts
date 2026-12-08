@@ -103,7 +103,50 @@ describe("operator mints", () => {
     });
     const store = useOperatorStore();
     const m = await store.addOperatorMint("mint.example", "a", "b");
-    expect(store.snapshots[m.id]).toMatchObject({ error: "db down" });
+    expect(store.snapshots[m.id]).toMatchObject({
+      error: "db down",
+      failingSinceMs: NOW,
+      failures: 1,
+    });
+  });
+
+  it("counts failed polls in a row and resets when the mine answers", async () => {
+    let up = true;
+    routes({
+      "POST /operator/api/session": session,
+      "/operator/api/operator": () =>
+        up
+          ? new Response(JSON.stringify({ mint: {} }))
+          : new Response("{}", { status: 502 }),
+      "/operator/api/hashrate": {},
+    });
+    const store = useOperatorStore();
+    const m = await store.addOperatorMint("mint.example", "a", "b");
+    expect(store.snapshots[m.id]).toMatchObject({
+      failures: 0,
+      okSinceMs: NOW,
+    });
+    up = false;
+    vi.setSystemTime(NOW + 20_000);
+    await store.refresh(m.id);
+    vi.setSystemTime(NOW + 40_000);
+    await store.refresh(m.id);
+    expect(store.snapshots[m.id]).toMatchObject({
+      failures: 2,
+      failingSinceMs: NOW + 20_000,
+      op: { mint: {} },
+    });
+    up = true;
+    vi.setSystemTime(NOW + 60_000);
+    await store.refresh(m.id);
+    expect(store.snapshots[m.id]).toMatchObject({
+      failures: 0,
+      failingSinceMs: undefined,
+      okSinceMs: NOW + 60_000,
+    });
+    vi.setSystemTime(NOW + 80_000);
+    await store.refresh(m.id);
+    expect(store.snapshots[m.id].okSinceMs).toBe(NOW + 60_000);
   });
 
   it("signs out, telling the mine to end the session", async () => {
@@ -282,6 +325,94 @@ describe("notifications", () => {
     expect(n.close).toHaveBeenCalled();
     expect(assign).toHaveBeenCalledWith("/mint/a%20b");
     focus.mockRestore();
+  });
+
+  describe("when a mine can't be reached", () => {
+    const MIN = 60_000;
+    const mine = {
+      id: "o",
+      kind: "operator",
+      label: "Mine",
+      api: "https://o/operator",
+      mintUrl: "https://o",
+      token: "t",
+      addedMs: 0,
+    } as any;
+    const good = { op: {}, inbox: { unread: 1 }, okSinceMs: NOW - 60 * MIN };
+    const down = (forMs: number, failures = 3) => ({
+      ...good,
+      error: "timeout",
+      failingSinceMs: NOW - forMs,
+      failures,
+    });
+    const titles = (shown: any[]) => shown.map((s) => s[0]);
+
+    it("waits for a sustained outage and doesn't repeat old alerts", async () => {
+      const shown = withNotifications("granted");
+      const store = useOperatorStore();
+      store.notify = true;
+      store.mints = [mine];
+      store.snapshots = { o: good };
+      store.notifyNew();
+      await flush();
+      expect(titles(shown)).toEqual([
+        "Mine: No rigs connected",
+        "Mine: 1 unread message",
+      ]);
+      // A blip: nothing new, and the old alerts stay remembered.
+      store.snapshots = { o: down(20_000, 1) };
+      store.notifyNew();
+      await flush();
+      expect(shown).toHaveLength(2);
+      // Down for real.
+      store.snapshots = { o: down(2 * MIN) };
+      store.notifyNew();
+      await flush();
+      expect(titles(shown).at(-1)).toBe("Mine: Can't reach the mine");
+      expect(store.notified).toContain("o:no-rigs");
+      // Back: the alerts it had before don't fire again.
+      store.snapshots = { o: { ...good, okSinceMs: NOW } };
+      store.notifyNew();
+      await flush();
+      expect(shown).toHaveLength(3);
+      // Down again within 10 minutes: same outage, no second alert.
+      store.snapshots = { o: down(3 * MIN) };
+      store.notifyNew();
+      await flush();
+      expect(shown).toHaveLength(3);
+    });
+
+    it("alerts again once the mine was back for 10 minutes", async () => {
+      const shown = withNotifications("granted");
+      const store = useOperatorStore();
+      store.notify = true;
+      store.mints = [mine];
+      store.notified = ["o:unreachable", "o:no-rigs", "o:unread:1"];
+      store.snapshots = { o: { ...good, okSinceMs: NOW - 5 * MIN } };
+      store.notifyNew();
+      expect(store.notified).toContain("o:unreachable");
+      store.snapshots = { o: { ...good, okSinceMs: NOW - 10 * MIN } };
+      store.notifyNew();
+      expect(store.notified).not.toContain("o:unreachable");
+      store.snapshots = { o: down(2 * MIN) };
+      store.notifyNew();
+      await flush();
+      expect(titles(shown)).toEqual(["Mine: Can't reach the mine"]);
+    });
+
+    it("doesn't notify for a mine that never answered yet", async () => {
+      const shown = withNotifications("granted");
+      const store = useOperatorStore();
+      store.notify = true;
+      store.mints = [mine];
+      store.snapshots = {
+        o: { error: "timeout", failingSinceMs: NOW, failures: 1 },
+      };
+      store.notifyNew();
+      await flush();
+      expect(shown).toEqual([]);
+      expect(store.notified).toEqual([]);
+    });
   });
 
   it("stays quiet when off or not allowed", () => {
