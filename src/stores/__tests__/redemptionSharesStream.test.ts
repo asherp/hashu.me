@@ -121,6 +121,10 @@ describe("redemption share stream", () => {
     // expected to take a second. Share 1 came without it.
     expect(heard[0].findMs).toBeNull();
     expect(heard[1].findMs).toBeCloseTo(1000, 0);
+    // Share 2 also said when it was sent on: it flies for the pool's
+    // round trip. Share 1 didn't.
+    expect(heard[0].flightMs).toBeNull();
+    expect(heard[1].flightMs).toBeGreaterThan(0);
     expect((await s.sharesOf(URL_))[2]).toMatchObject({
       sent_ms: 1,
       rig_hashrate_hs: 2 ** 32,

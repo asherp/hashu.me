@@ -118,6 +118,31 @@ export function expectedFindMs(
   return (work / hashrateHs) * 1000;
 }
 
+/** Flight time for a share whose pool round trip took
+ * {@link FLIGHT_RTT_REF_MS}, ms. */
+export const FLIGHT_BASE_MS = 225;
+/** Round trip that flies in {@link FLIGHT_BASE_MS} (about Braiins'
+ * median), ms. */
+export const FLIGHT_RTT_REF_MS = 64;
+
+/**
+ * How long a share flies across the bar, from how long the pool took to
+ * accept it: the mine's credit time minus when it sent the share on
+ * (`credited_ms - sent_ms`, one round trip to the pool). Log scaled,
+ * T = 225 ms × log2(1 + RTT / 64 ms), so slower pools fly slower while a
+ * stalled reply doesn't crawl. Null when the mine didn't say when it sent
+ * the share (shares journaled before it kept this).
+ */
+export function poolFlightMs(
+  sentMs: number | null | undefined,
+  creditedMs: number | null | undefined
+): number | null {
+  if (typeof sentMs !== "number" || typeof creditedMs !== "number") return null;
+  if (!Number.isFinite(sentMs) || !Number.isFinite(creditedMs)) return null;
+  const rtt = Math.max(0, creditedMs - sentMs);
+  return FLIGHT_BASE_MS * Math.log2(1 + rtt / FLIGHT_RTT_REF_MS);
+}
+
 /**
  * Expected work behind one share at difficulty `d`, in TiH: a
  * difficulty-1 share takes 2^32 hashes on average, so d × 2^32 hashes =

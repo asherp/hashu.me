@@ -158,6 +158,7 @@ describe("ShareTransferBar", () => {
         atMs: 0,
         creditedMs,
         findMs,
+        flightMs: null,
         live: true,
       });
     timed(512, 1_000_000, 4000);
@@ -171,6 +172,41 @@ describe("ShareTransferBar", () => {
     await settle();
     expect(w.vm.model.right).toBe(1024);
     expect(frames.queue).toHaveLength(0);
+  });
+
+  it("flies a share for its pool round trip, landing at its accepted time", async () => {
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { listeners } = await shares();
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/rtt",
+    });
+    const timed = (filledTih: number, creditedMs: number, flightMs: number) =>
+      listeners["https://m/r/rtt"]({
+        seq: 0,
+        filledTih,
+        workTih: 1,
+        atMs: 0,
+        creditedMs,
+        // The rig's find time is known too, but the round trip wins.
+        findMs: 40_000,
+        flightMs,
+        live: true,
+      });
+    // 225 ms: a 64 ms round trip. 50 ms: below the 300 ms floor that
+    // find times get, kept as is.
+    timed(512, 1_000_000, 225);
+    timed(1024, 1_003_000, 50);
+    const [a, b] = w.vm.model.flights;
+    expect([a.bornMs, a.durationMs]).toEqual([100, 225]);
+    // Landings keep the real 3 s between accepts.
+    expect(b.durationMs).toBe(50);
+    expect(b.bornMs + b.durationMs).toBe(100 + 225 + 3000);
+    for (let t = 150; t <= 3400; t += 50) frames.run(t);
+    await settle();
+    expect(w.vm.model.right).toBe(1024);
   });
 
   it("jumps straight to a share's number when motion is reduced", async () => {

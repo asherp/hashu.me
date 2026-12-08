@@ -4,6 +4,7 @@ import {
   MAX_FLIGHT_MS,
   MAX_LAG_MS,
   MIN_FLIGHT_MS,
+  MIN_EXACT_FLIGHT_MS,
   MIN_SLOTS,
   ShareTransfer,
   slotsFor,
@@ -202,6 +203,26 @@ describe("ShareTransfer", () => {
       expect(m.step(7999)).toBe(true);
       expect(m.step(8000)).toBe(false);
       expect([m.left, m.right]).toEqual([3796, 300]);
+    });
+
+    it("keeps a round-trip flight as is, above one frame", () => {
+      const m = new ShareTransfer();
+      m.update(4096, 0);
+      const exact = (acceptedMs: number, travelMs: number) => ({
+        ...at(acceptedMs, travelMs),
+        exact: true,
+      });
+      m.arrive(4096, 1, 0, true, exact(0, 120));
+      m.arrive(4096, 2, 1000, true, exact(1000, 0));
+      m.arrive(4096, 4, 2000, true, exact(2000, 999_999));
+      expect(m.flights.map((f) => f.durationMs)).toEqual([
+        120,
+        MIN_EXACT_FLIGHT_MS,
+        MAX_FLIGHT_MS,
+      ]);
+      // A find time gets the usual floor.
+      m.arrive(4096, 8, 3000, true, at(3000, 120));
+      expect(m.flights[3].durationMs).toBe(MIN_FLIGHT_MS);
     });
 
     it("plays further behind when a share needs longer to cross", () => {

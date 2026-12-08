@@ -10,10 +10,12 @@
  * leave, and land at the start of the delivered side (which stays lowest
  * bit first).
  *
- * When the mine says when the pool accepted a share and how fast its rig
- * hashes, the share lands at its accepted time and takes as long to cross
- * as that rig is expected to need to find it (difficulty × 2^32 / rate):
- * it leaves that long before it lands. So the bar plays behind live, by
+ * When the mine says when it sent a share to the pool and when the pool
+ * accepted it, the share lands at its accepted time and crosses in
+ * 225 ms × log2(1 + round trip / 64 ms) (see `poolFlightMs`): it leaves
+ * that long before it lands. A mine that says only how fast the rig
+ * hashes gives the rig's expected find time (difficulty × 2^32 / rate)
+ * instead. So the bar plays behind live, by
  * the longest crossing seen so far, several shares can be in the air at
  * once, and they land in the order the pool accepted them. Without those
  * numbers (an older mine) a share leaves when it arrives and takes as long
@@ -29,6 +31,9 @@ export const FLIGHT_MS = 850;
  * a long stall doesn't leave a share crawling for minutes. */
 export const MIN_FLIGHT_MS = 300;
 export const MAX_FLIGHT_MS = 60_000;
+/** Floor for a round-trip flight (a 0 ms reply): one frame, so it is
+ * drawn at all. */
+export const MIN_EXACT_FLIGHT_MS = 16;
 /** The bar never plays further behind live than this, in ms: past it, it
  * catches up (a share replayed long after it was accepted). */
 export const MAX_LAG_MS = 90_000;
@@ -57,8 +62,12 @@ export type ShareTiming = {
   /** When the pool accepted it (the mine credited it), ms since the
    * epoch. */
   acceptedMs: number;
-  /** How long its rig is expected to take to find a share like it, ms. */
+  /** How long it takes to cross, ms: from the pool's round trip, or
+   * how long its rig is expected to take to find a share like it. */
   travelMs: number;
+  /** `travelMs` is the round-trip flight: kept as is (no
+   * {@link MIN_FLIGHT_MS} floor), since a fast pool should look fast. */
+  exact?: boolean;
 };
 
 /** One drawn frame. Bits are "0"/"1" strings; x values are in slots. */
@@ -158,7 +167,12 @@ export class ShareTransfer {
     let bornMs = nowMs;
     let durationMs = clamp(this.lastGapMs ?? FLIGHT_MS);
     if (timing && Number.isFinite(timing.acceptedMs)) {
-      durationMs = clamp(timing.travelMs);
+      durationMs = timing.exact
+        ? Math.min(
+            MAX_FLIGHT_MS,
+            Math.max(MIN_EXACT_FLIGHT_MS, timing.travelMs)
+          )
+        : clamp(timing.travelMs);
       if (this.offsetMs === null) this.offsetMs = nowMs - timing.acceptedMs;
       // It must not leave before now: play further behind if needed.
       let need = nowMs + durationMs - (timing.acceptedMs + this.offsetMs);

@@ -188,7 +188,8 @@ export default defineComponent({
         : null;
     },
     /** A real share: it lands at its accepted time after crossing for
-     * its expected find time (or, without those, leaves now). One
+     * its pool round trip's flight time (or its expected find time, or,
+     * without those, leaves now). One
      * without the delivered total after it can't be sized: take the
      * polled number instead. */
     arrived(s: ArrivedShare) {
@@ -196,9 +197,17 @@ export default defineComponent({
       if (s.filledTih === null) {
         this.model.update(this.amountTih, this.filledTih);
       } else {
+        // The pool's round trip sets the flight; an older mine that
+        // doesn't say when it sent the share falls back to the rig's
+        // expected find time.
+        const travelMs = s.flightMs ?? s.findMs;
         const timing =
-          s.creditedMs != null && s.findMs != null
-            ? { acceptedMs: s.creditedMs, travelMs: s.findMs }
+          s.creditedMs != null && travelMs != null
+            ? {
+                acceptedMs: s.creditedMs,
+                travelMs,
+                exact: s.flightMs != null,
+              }
             : null;
         this.model.arrive(
           this.amountTih,
