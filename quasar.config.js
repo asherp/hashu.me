@@ -205,8 +205,9 @@ module.exports = configure(function (/* ctx */) {
       workboxOptions: {
         skipWaiting: true,
         clientsClaim: true,
-        // Operator: tapping an alert notification opens the app (public-operator/).
-        ...(OPERATOR ? { importScripts: ["notification-click.js"] } : {}),
+        // Tapping a notification opens the app where it points
+        // (public/notification-click.js): operator alerts, wallet notices.
+        importScripts: ["notification-click.js"],
       },
       // useFilenameHashes: true,
       // extendGenerateSWOptions (cfg) {}

@@ -1,4 +1,4 @@
-// public-operator/notification-click.js runs inside the operator's service
+// public/notification-click.js runs inside the operator's service
 // worker: tapping an alert must open or focus the app on that mine's page.
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import vm from "node:vm";
 
 const SRC = readFileSync(
-  resolve(__dirname, "../../../public-operator/notification-click.js"),
+  resolve(__dirname, "../../../public/notification-click.js"),
   "utf8"
 );
 const ORIGIN = "https://ops.example";

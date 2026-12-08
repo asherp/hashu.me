@@ -24,6 +24,7 @@ import { onchainNetwork } from "src/js/onchain";
 import { type AppMeltQuote, normalizeMeltQuote } from "./walletMelt";
 import { createSubpaymentHistoryQuote } from "src/js/invoice-history";
 import { usePaymentHistoryStore } from "./paymentHistory";
+import { useWalletNotificationsStore } from "./walletNotifications";
 
 type AppMintQuote = Omit<
   MintQuoteOnchainResponse,
@@ -193,6 +194,13 @@ export async function checkOnchainAndMint(
       verbose
     );
     await proofsStore.addProofs(proofs);
+    // hashu.me: tell a wallet in the background (issue #43).
+    useWalletNotificationsStore().notifyReceived(
+      delta,
+      invoice.unit,
+      invoice.mint,
+      `${quoteId}:${Date.now()}`
+    );
 
     const mintQuoteAfterMint = await mintWallet.checkMintQuoteOnchain(quoteId);
     const normalizedMintQuote = normalizeMintQuote(mintQuoteAfterMint);

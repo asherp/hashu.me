@@ -38,6 +38,7 @@ import {
 } from "../js/notify";
 import { useSendTokensStore } from "./sendTokensStore";
 import { usePRStore } from "./payment-request";
+import { useWalletNotificationsStore } from "./walletNotifications";
 import token from "../js/token";
 import { HistoryToken } from "./tokens";
 
@@ -522,9 +523,11 @@ export const useNostrStore = defineStore("nostr", {
           receiveStore.receiveData.tokensBase64 = tokenStr;
           sendTokensStore.showSendTokens = false;
           const knowThisMint = receiveStore.knowThisMintOfTokenJson(token);
+          let claimed = false;
           if (prStore.receivePaymentRequestsAutomatically && knowThisMint) {
             const success = await receiveStore.receiveIfDecodes();
             if (success) {
+              claimed = true;
               prStore.showPRDialog = false;
             } else {
               notifyWarning("Could not receive incoming payment");
@@ -533,6 +536,14 @@ export const useNostrStore = defineStore("nostr", {
             prStore.showPRDialog = false;
             receiveStore.showReceiveTokens = true;
           }
+          // hashu.me: tell a wallet in the background (issue #43).
+          useWalletNotificationsStore().notifyReceived(
+            token.proofs.reduce((n, p) => n + Number(p.amount), 0),
+            unit ?? "sat",
+            mint,
+            historyId ?? tokenStr.slice(-16),
+            claimed
+          );
           return;
         }
       } catch (e) {

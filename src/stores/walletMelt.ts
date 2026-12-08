@@ -27,6 +27,8 @@ import { usePaymentHistoryStore } from "./paymentHistory";
 import { useProofsStore } from "./proofs";
 import { type MutexPriority, useUiStore } from "src/stores/ui";
 import { cashuAmountToNumber } from "src/js/cashu-amount";
+import { parseHashrateRequest } from "src/js/hashu-redeem";
+import { useWalletNotificationsStore } from "src/stores/walletNotifications";
 
 let isUnloading = false;
 if (typeof window !== "undefined") {
@@ -496,6 +498,15 @@ export async function checkOutgoingInvoiceGeneric(
         proofs,
         true
       );
+      if (invoice.type === PaymentMethod.Hashrate) {
+        // hashu.me: tell a wallet in the background (issue #43).
+        useWalletNotificationsStore().notifyRedemptionFinished(
+          finalizeData.amountPaid,
+          invoice.unit,
+          parseHashrateRequest(invoice.request || meltQuote.request)?.pool_url,
+          quote
+        );
+      }
       if (finalizeData.spentProofs?.length == proofs.length) {
         useUiStore().vibrate();
         notifySuccess(

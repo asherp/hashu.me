@@ -29,6 +29,7 @@ import * as nobleSecp256k1 from "@noble/secp256k1";
 import { bytesToHex } from "@noble/hashes/utils";
 import { currentDateStr } from "src/js/utils";
 import { notifyApiError, notifySuccess } from "src/js/notify";
+import { useWalletNotificationsStore } from "src/stores/walletNotifications";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { useMintsStore } from "./mints";
 import { useProofsStore } from "./proofs";
@@ -311,6 +312,13 @@ export const useHashuOnchainStore = defineStore("hashuOnchain", {
         Promise.resolve(uiStore.vibrate?.()).catch(() => {});
         notifySuccess(
           `Received ${uiStore.formatCurrency(invoice.amount, invoice.unit)}`
+        );
+        // In the background, a system notification too (issue #43).
+        useWalletNotificationsStore().notifyReceived(
+          invoice.amount,
+          invoice.unit,
+          invoice.mint,
+          quoteId
         );
         return "minted";
       } catch (error: any) {
