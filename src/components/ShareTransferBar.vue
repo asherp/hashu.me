@@ -165,8 +165,12 @@ export default defineComponent({
     filledTih() {
       this.sync();
     },
+    /** Shares stop driving it when it stops listening (the redemption
+     * ended, or it's a different one): show the mine's own number, or
+     * it stays where the last share left it. */
     progressUrl() {
       this.listen();
+      this.sync();
     },
   },
   mounted() {
