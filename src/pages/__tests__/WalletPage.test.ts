@@ -139,6 +139,7 @@ beforeEach(() => {
   welcome.termsAccepted = true;
   welcome.showWelcome = false;
   useMintsStore().mints = [];
+  useMintsStore().addDefaultPoolMint = vi.fn(async () => true) as any;
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -259,7 +260,15 @@ describe("WalletPage tabs and lists", () => {
 
 describe("WalletPage", () => {
   it("runs the startup tasks once and opens the mines tab without an active mine", async () => {
+    // Hashpool's default mint is tried in the background; a failure is
+    // only logged.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    useMintsStore().addDefaultPoolMint = vi.fn(async () => {
+      throw new Error("offline");
+    }) as any;
     const w = await mountPage();
+    expect(useMintsStore().addDefaultPoolMint).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("default pool mint", expect.any(Error));
     expect(useMigrationsStore().runMigrations).toHaveBeenCalled();
     expect(wallet.store.initPaymentHistory).toHaveBeenCalled();
     expect(useTokensStore().initEcashHistory).toHaveBeenCalled();
@@ -339,6 +348,8 @@ describe("WalletPage", () => {
     setUrl("http://localhost/?x=1#frag");
     await mountPage();
     expect(push).toHaveBeenCalledWith("/welcome?x=1#frag");
+    // Onboarding adds Hashpool's mint itself, after Hashu's.
+    expect(useMintsStore().addDefaultPoolMint).not.toHaveBeenCalled();
     expect(wallet.store.initializeMnemonic).not.toHaveBeenCalled();
     expect(useNWCStore().listenToNWCCommands).toHaveBeenCalled();
     expect(useNostrStore().subscribeToNip17DirectMessages).toHaveBeenCalled();
