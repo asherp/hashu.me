@@ -81,7 +81,7 @@
             class="col-12 col-sm-11 col-md-8 q-px-lg q-mb-sm"
             style="max-width: 600px"
           >
-            <ChooseMint />
+            <ChooseMint :kind="activeUnit === 'tih' ? 'mines' : null" />
             <q-banner
               v-if="paymentRequestMintWarning"
               dense

@@ -120,6 +120,24 @@ describe("ChooseMint", () => {
     expect(vm.chosenMint.url).toBe(A);
   });
 
+  it("offers only mines when asked for that kind", async () => {
+    const M = "https://mine.example";
+    const H = "https://hashpool.example";
+    const ms = useMintsStore();
+    ms.mints = [
+      mintRec(A, ["sat"], [{ method: "bolt11", unit: "sat" }]),
+      mintRec(H, ["sat", "hash_1"], [{ method: "ehash", unit: "hash_1" }]),
+      mintRec(M, ["tih"], [{ method: "bolt11", unit: "tih" }]),
+    ] as any;
+    const vm = await mountChoose({ kind: "mines" });
+    expect(vm.chooseMintOptions().map((o: any) => o.url)).toEqual([M]);
+    expect(vm.chosenMint.url).toBe(M);
+    await wrapper!.setProps({ kind: "mints" });
+    expect(vm.chooseMintOptions().map((o: any) => o.url)).toEqual([A, H]);
+    await wrapper!.setProps({ kind: null });
+    expect(vm.chooseMintOptions()).toHaveLength(3);
+  });
+
   it("shows nothing chosen without mines", async () => {
     useMintsStore().mints = [] as any;
     const vm = await mountChoose({ showBalances: false });
