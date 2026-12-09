@@ -194,6 +194,43 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(chips(cashu)).toEqual(["usd"]);
   });
 
+  it("shows hashes dated to a future epoch as their own chip", async () => {
+    const dated = {
+      ...mine,
+      keysets: [...mine.keysets, { id: "kf", unit: "tih", active: false }],
+    };
+    const w = await mountTab([dated, pool, cashu]);
+    const now = Date.now() / 1000;
+    useEpochsStore().indexes = {
+      [MINE]: {
+        index: {
+          epoch: 485,
+          ends_at: now + 86400,
+          keysets: { kt: { epoch: 485, active: true, perpetual: false } },
+          epochs: [{ epoch: 486, keyset_id: "kf", starts_at: now + 86400 }],
+        } as any,
+        fetchedAt: Date.now(),
+      },
+    };
+    useProofsStore().proofs = [
+      ...useProofsStore().proofs,
+      { id: "kf", amount: 8192, secret: "f1" },
+      { id: "kf", amount: 2048, secret: "f2" },
+    ] as any;
+    await settle();
+    const chips = w.vm.balanceChips(dated);
+    const future = chips.find((c: any) => c.key === "future-486");
+    expect(future.text).toBe(w.vm.formatBalance(10240, "tih"));
+    expect(future.icon).toBe("schedule");
+    expect(future.tooltip).toContain("epoch 486");
+    // Not counted in the spendable chip.
+    const tih = chips.find((c: any) => c.key === "tih");
+    expect(tih.text).not.toBe(w.vm.formatBalance(10240, "tih"));
+    expect(w.find('[data-testid="mint-balance-future-486"]').exists()).toBe(
+      true
+    );
+  });
+
   it("shows a pool's sat and msat as one sats chip", async () => {
     const both = {
       ...pool,

@@ -1397,6 +1397,8 @@ export default {
     eta_label: "ETA",
     eta_tooltip:
       "About how long redeeming your whole balance here would take at this hashrate, after redemptions already queued.",
+    future_epoch_tooltip:
+      "Dated to epoch {epoch}: held, and spendable from about {date}",
     price_tooltip:
       "The mine's hashprice: what vouchers cost here. THd is 1 TH/s for a day.",
     hashrate_tooltip:

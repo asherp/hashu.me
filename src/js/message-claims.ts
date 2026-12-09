@@ -11,8 +11,14 @@ export type ClaimState = "checking" | "spent" | "unspent";
 /** The payment in a chat token part: its mine and proof secrets. */
 export type ChatPayment = { mint: string; secrets: string[] };
 
-/** Claimed payments, by their first proof secret. */
-const STORE_KEY = "hashu.claimedPayments";
+/**
+ * Claimed payments, by their first proof secret. v2: the first list also
+ * took in payments that only had a pending history row (received over
+ * chat, then the receive failed), so they showed "Already claimed" for
+ * good. It is dropped; payments are asked about again once.
+ */
+const STORE_KEY = "hashu.claimedPayments.v2";
+const OLD_STORE_KEYS = ["hashu.claimedPayments"];
 /** Payments remembered; the oldest are forgotten first. */
 const KEEP = 2000;
 /** Ys per NUT-07 request (cashu-ts default is 100). */
@@ -23,6 +29,11 @@ const CHUNK = 100;
 let remembered: string[] | null = null;
 function load(): string[] {
   if (remembered) return remembered;
+  try {
+    for (const k of OLD_STORE_KEYS) localStorage.removeItem(k);
+  } catch {
+    // storage unavailable: nothing to drop
+  }
   try {
     const v = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
     remembered = Array.isArray(v) ? v.filter((s) => typeof s === "string") : [];

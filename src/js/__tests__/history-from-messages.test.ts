@@ -109,6 +109,10 @@ describe("history from mine messages", () => {
       { id: "none", amount: 5, status: "paid" },
     ];
     expect(secretsInHistory(history)).toEqual(new Set(["b"]));
+    // A pending row counts as in history, but not as received.
+    const pending = [{ ...history[1], id: "p", status: "pending" }];
+    expect(secretsInHistory(pending)).toEqual(new Set(["b"]));
+    expect(secretsInHistory(pending, true)).toEqual(new Set());
     expect(missingReceipts(receipts, history).map((r) => r.id)).toEqual([
       messageRowId("e3"),
     ]);
