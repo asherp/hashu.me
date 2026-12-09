@@ -152,6 +152,7 @@ import BottomSheet from "./BottomSheet.vue";
 import { formatMsat } from "src/js/money";
 import { mergeSatBalances } from "src/js/sat-units";
 import { usePriceStore } from "src/stores/price";
+import { mintAccountKind, type AccountKind } from "src/js/account-kind";
 
 declare const windowMixin: any;
 
@@ -225,6 +226,12 @@ export default defineComponent({
       type: String,
       default: "",
     },
+    // hashu.me: offer only accounts of this kind ("mines" on Send Hashes,
+    // so sat mints and Hashpool's ehash mint are left out). null: all.
+    kind: {
+      type: String as PropType<AccountKind | null>,
+      default: null,
+    },
   },
   emits: ["update:modelValue"],
   data: function () {
@@ -268,6 +275,9 @@ export default defineComponent({
       this.initializeChosenMint();
     },
     filterMintOperation() {
+      this.initializeChosenMint();
+    },
+    kind() {
       this.initializeChosenMint();
     },
     activeUnit() {
@@ -372,6 +382,9 @@ export default defineComponent({
         ? (this.mints as StoredMint[])
         : [];
       for (const mintData of availableMints) {
+        if (this.kind && mintAccountKind(mintData) !== this.kind) {
+          continue;
+        }
         if (
           this.filterPaymentMethods.length &&
           !this.filterPaymentMethods.some((method) =>
