@@ -1,20 +1,78 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
+const satKeys = { id: "satks", unit: "sat", keys: { 1: "02aa" } };
 const wallet = {
-  mintWallet: vi.fn(async (url: string, unit: string) => ({ url, unit })),
+  mintWallet: vi.fn(async (url: string, unit: string) => ({
+    url,
+    unit,
+    keysetId: unit + "ks",
+    keyChain: {
+      getKeyset: () => ({
+        toMintKeys: () => (unit === "sat" && noSatKeys ? null : satKeys),
+      }),
+    },
+  })),
   requestMintBolt11: vi.fn(),
   meltQuote: vi.fn(),
   melt: vi.fn(async () => {}),
   checkInvoiceBolt11: vi.fn(async () => {}),
+  send: vi.fn(async () => ({ keepProofs: [], sendProofs: split })),
+  invoiceHistory: [] as any[],
 };
 let held = [{ amount: 32768 }, { amount: 8192 }, { amount: 1024 }]; // 41,984 msat
+let satProofs: any[] = [];
+let split: any[] = [];
+let noSatKeys = false;
+// Pays sat and msat invoices, like mint.hashpool.dev
+const poolInfo = {
+  nuts: {
+    5: {
+      methods: [
+        { method: "bolt11", unit: "sat" },
+        { method: "bolt11", unit: "msat" },
+      ],
+    },
+  },
+};
+let poolMint: any = { url: "https://pool", info: poolInfo };
+
+const proofs = {
+  setReserved: vi.fn(async () => {}),
+  addProofs: vi.fn(async () => {}),
+  removeProofs: vi.fn(async () => {}),
+};
+const epochs = {
+  outputsFor: vi.fn(async (_k: any, amount: number) => ({
+    outputs: [{ blindedMessage: { amount, id: "satks", B_: "02bb" } }],
+  })),
+  toProofs: vi.fn(() => [{ id: "satks", amount: 7, secret: "new", C: "c" }]),
+};
 
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+vi.mock("src/stores/proofs", () => ({ useProofsStore: () => proofs }));
+vi.mock("src/stores/epochs", () => ({ useEpochsStore: () => epochs }));
 vi.mock("src/stores/mints", () => ({
   useMintsStore: () => ({
-    mints: [{ url: "https://pool" }, { url: "https://hashu" }],
-    mintUnitProofs: () => held,
+    mints: [poolMint, { url: "https://hashu" }],
+    mintUnitProofs: (_m: any, unit: string) =>
+      unit === "sat" ? satProofs : held,
+  }),
+}));
+// Invoices "lnbc-<tih>" carry a route hint costing `hintFee` msat.
+let hintFee = 0;
+vi.mock("light-bolt11-decoder", () => ({
+  decode: (req: string) => ({
+    paymentRequest: req,
+    sections: hintFee
+      ? [
+          { name: "amount", value: "6000" },
+          {
+            name: "route_hint",
+            value: [{ fee_base_msat: hintFee, fee_proportional_millionths: 0 }],
+          },
+        ]
+      : [],
   }),
 }));
 vi.mock("src/stores/price", () => ({
@@ -32,6 +90,12 @@ describe("buy hashes store", () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
     held = [{ amount: 32768 }, { amount: 8192 }, { amount: 1024 }];
+    satProofs = [];
+    split = [{ id: "msatks", amount: 7000, secret: "s1", C: "c1" }];
+    noSatKeys = false;
+    hintFee = 0;
+    poolMint = { url: "https://pool", info: poolInfo };
+    wallet.invoiceHistory = [];
     wallet.requestMintBolt11.mockImplementation(async (tih: number) => ({
       quote: `mq-${tih}`,
       request: `lnbc-${tih}`,
@@ -72,7 +136,7 @@ describe("buy hashes store", () => {
     expect(wallet.melt).toHaveBeenCalledWith(
       held,
       expect.objectContaining({ quote: "melt1" }),
-      { url: "https://pool", unit: "msat" },
+      expect.objectContaining({ url: "https://pool", unit: "msat" }),
       true
     );
     expect(wallet.checkInvoiceBolt11).toHaveBeenCalledWith(s.mintQuote, false);
@@ -92,7 +156,9 @@ describe("buy hashes store", () => {
     await s.quote();
     expect(await s.pay()).toBe(false);
     expect(s.stage).toBe("quoted");
-    expect(s.error).toBe("route not found");
+    expect(s.error).toBe(
+      "pool couldn't pay the Hashu mine's invoice: its Lightning node found no route to the Hashu mine (pool said: route not found). Nothing was spent: your sats are still at pool."
+    );
     expect(wallet.checkInvoiceBolt11).not.toHaveBeenCalled();
   });
 
@@ -103,5 +169,270 @@ describe("buy hashes store", () => {
     s.budgetSats = 0;
     expect(await s.quote()).toBe(false);
     expect(s.error).toMatch(/minimum/);
+  });
+
+  // mint.hashpool.dev 2026-12-09: msat melts reserve 2% (120 msat on a
+  // 6 sat invoice), sat melts at least 4 sat; the invoice's hint costs
+  // 1,001 msat.
+  function hashpoolQuotes() {
+    hintFee = 1001;
+    wallet.meltQuote.mockImplementation(async (w: any) =>
+      w.unit === "msat"
+        ? { quote: "m-msat", amount: 6000, fee_reserve: 120 }
+        : { quote: "m-sat", amount: 6, fee_reserve: 4 }
+    );
+  }
+
+  it("pays from whole sats when msat can't cover the invoice's fee", async () => {
+    hashpoolQuotes();
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(true);
+    expect(s.meltUnit).toBe("sat");
+    expect(s.meltQuote?.quote).toBe("m-sat");
+    expect(s.convertSats).toBe(10);
+    expect(s.quotedTotalSats).toBe(10);
+  });
+
+  it("counts whole sats already held before converting msat", async () => {
+    hashpoolQuotes();
+    satProofs = [{ amount: 4 }];
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(true);
+    expect(s.convertSats).toBe(6);
+  });
+
+  it("shrinks the buy when the sat reserve doesn't fit", async () => {
+    hashpoolQuotes();
+    held = [{ amount: 9000 }]; // 9 whole sats
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 9;
+    // 6 + 4 > 9 on both tries: the quotes don't shrink in this mock
+    expect(await s.quote()).toBe(false);
+    expect(s.error).toMatch(/fee reserve/);
+    expect(wallet.requestMintBolt11).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses when the mine can't pay from sat either", async () => {
+    hashpoolQuotes();
+    poolMint = { url: "https://pool", info: { nuts: {} } };
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(false);
+    expect(s.error).toMatch(/reserves too little .* \(1001 msat\)/);
+  });
+
+  it("refuses when the sat reserve is too small as well", async () => {
+    hashpoolQuotes();
+    hintFee = 5000;
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(false);
+    expect(s.error).toMatch(/\(5000 msat\)/);
+  });
+
+  it("keeps paying from msat when its reserve covers the fee", async () => {
+    hintFee = 100;
+    wallet.meltQuote.mockResolvedValue({
+      quote: "m-msat",
+      amount: 6000,
+      fee_reserve: 120,
+    });
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(true);
+    expect(s.meltUnit).toBe("msat");
+    expect(s.convertSats).toBe(0);
+  });
+
+  describe("turning msat into whole sats", () => {
+    const fetchMock = vi.fn();
+    beforeEach(() => {
+      fetchMock.mockReset();
+      vi.stubGlobal("fetch", fetchMock);
+    });
+
+    it("swaps exactly the msat needed, then pays from sat", async () => {
+      hashpoolQuotes();
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ signatures: [{ id: "satks", amount: 10 }] }),
+      });
+      poolMint.url = "https://pool/";
+      const s = useBuyHashesStore();
+      s.open("https://pool/", "msat", "https://hashu");
+      s.budgetSats = 5;
+      expect(await s.quote(), s.error).toBe(true);
+      expect(await s.pay()).toBe(true);
+      expect(wallet.send).toHaveBeenCalledWith(held, expect.anything(), 10000);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://pool/v1/swap");
+      const body = JSON.parse(init.body);
+      expect(body.inputs).toEqual([
+        { id: "msatks", amount: 7000, secret: "s1", C: "c1" },
+      ]);
+      expect(body.outputs[0].amount).toBe(10);
+      expect(proofs.addProofs).toHaveBeenCalled();
+      expect(proofs.removeProofs).toHaveBeenCalledWith(split);
+      expect(wallet.melt).toHaveBeenCalledWith(
+        satProofs,
+        expect.objectContaining({ quote: "m-sat" }),
+        expect.objectContaining({ unit: "sat" }),
+        true
+      );
+      expect(s.convertSats).toBe(0);
+      expect(s.stage).toBe("done");
+    });
+
+    it("passes a witness along", async () => {
+      hashpoolQuotes();
+      split = [{ id: "k", amount: 10000, secret: "s", C: "c", witness: "w" }];
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ signatures: [] }),
+      });
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      s.budgetSats = 5;
+      await s.quote();
+      await s.toWholeSats(10);
+      expect(
+        JSON.parse(fetchMock.mock.calls[0][1].body).inputs[0].witness
+      ).toBe("w");
+    });
+
+    it("gives the msat back when the mine refuses the swap", async () => {
+      hashpoolQuotes();
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 400,
+        json: async () => ({ detail: "Units mismatch", code: 11005 }),
+      });
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      s.budgetSats = 5;
+      await s.quote();
+      expect(await s.pay()).toBe(false);
+      expect(proofs.setReserved).toHaveBeenCalledWith(split, false);
+      expect(wallet.melt).not.toHaveBeenCalled();
+      expect(s.stage).toBe("quoted");
+      expect(s.error).toBe(
+        "pool couldn't turn msat into the whole sats this payment needs (Units mismatch). Nothing was spent."
+      );
+    });
+
+    it("says HTTP status when the refusal has no detail", async () => {
+      hashpoolQuotes();
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new Error("not json");
+        },
+      });
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      await expect(s.toWholeSats(1)).rejects.toThrow("HTTP 502");
+    });
+
+    it("unreserves when the swap never got an answer", async () => {
+      hashpoolQuotes();
+      fetchMock.mockRejectedValue(new Error("offline"));
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      await expect(s.toWholeSats(1)).rejects.toThrow("offline");
+      expect(proofs.setReserved).toHaveBeenCalledWith(split, false);
+    });
+
+    it("stops without sat keys or with too many outputs", async () => {
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      noSatKeys = true;
+      await expect(s.toWholeSats(1)).rejects.toThrow("no sat keys");
+      noSatKeys = false;
+      epochs.outputsFor.mockResolvedValueOnce({
+        outputs: new Array(1001).fill({ blindedMessage: { amount: 1 } }),
+      });
+      await expect(s.toWholeSats(1)).rejects.toThrow("too many outputs");
+      expect(fetchMock).not.toHaveBeenCalled();
+      poolMint = { url: "elsewhere" };
+      await expect(s.toWholeSats(1)).rejects.toThrow("mine not found");
+    });
+  });
+
+  it("doesn't offer to pay again while the mine is still sending", async () => {
+    wallet.meltQuote.mockResolvedValue({
+      quote: "melt1",
+      amount: 30000,
+      fee_reserve: 1000,
+    });
+    wallet.melt.mockImplementationOnce(async () => {
+      wallet.invoiceHistory = [{ quote: "melt1", status: "pending" }];
+      throw new Error("timeout");
+    });
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    await s.quote();
+    expect(await s.pay()).toBe(true);
+    expect(s.stage).toBe("done");
+    expect(s.error).toMatch(/^pool is still sending the payment/);
+  });
+
+  it("shows the error when a quote can't be had", async () => {
+    wallet.requestMintBolt11.mockRejectedValueOnce(new Error("paused"));
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    expect(await s.quote()).toBe(false);
+    expect(s.error).toBe("paused");
+  });
+
+  it("pays nothing before a quote, or when the source mine is gone", async () => {
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    expect(await s.pay()).toBe(false);
+    s.stage = "quoted";
+    s.meltQuote = { quote: "x", amount: 1, fee_reserve: 0 } as any;
+    s.fromUrl = "https://gone";
+    expect(await s.pay()).toBe(false);
+    expect(wallet.melt).not.toHaveBeenCalled();
+  });
+
+  it("says the hashes come later when the mine is slow to see the payment", async () => {
+    vi.useFakeTimers();
+    try {
+      wallet.meltQuote.mockResolvedValue({
+        quote: "melt1",
+        amount: 30000,
+        fee_reserve: 1000,
+      });
+      wallet.checkInvoiceBolt11.mockRejectedValue(new Error("not paid"));
+      const s = useBuyHashesStore();
+      s.open("https://pool", "msat", "https://hashu");
+      await s.quote();
+      const paid = s.pay();
+      await vi.runAllTimersAsync();
+      expect(await paid).toBe(true);
+      expect(wallet.checkInvoiceBolt11).toHaveBeenCalledTimes(10);
+      expect(s.stage).toBe("done");
+      expect(s.error).toMatch(/^Paid\./);
+    } finally {
+      vi.useRealTimers();
+      wallet.checkInvoiceBolt11.mockReset();
+      wallet.checkInvoiceBolt11.mockResolvedValue(undefined);
+    }
+  });
+
+  it("waits for the Hashu mine's price", async () => {
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://unpriced");
+    expect(await s.quote()).toBe(false);
+    expect(s.error).toMatch(/price isn't known/);
   });
 });
