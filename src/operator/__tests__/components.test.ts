@@ -176,6 +176,7 @@ beforeAll(async () => {
     "AlertList",
     "StockTab",
     "ControlsTab",
+    "SatMintsCard",
     "MessagesTab",
     "PlannerTab",
     "RedemptionsTab",
@@ -515,8 +516,11 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
+    // The trusted sat mints card loads its list; nothing else yet.
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     w.vm.setPaused(true);
-    expect(call).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledTimes(1);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -930,5 +934,70 @@ describe("HashrateChart", () => {
     expect(w.vm.area).toBe("");
     expect(w.vm.bands).toEqual([]);
     expect(w.vm.max).toBe(1);
+  });
+});
+
+describe("SatMintsCard", () => {
+  const list = {
+    mints: [
+      { url: "https://sats.example", balance_sats: 0 },
+      { url: "https://other.example", balance_sats: 3 },
+    ],
+    max: 20,
+  };
+
+  it("lists the trusted mints with what the mine holds there", async () => {
+    call.mockResolvedValue(list);
+    const w = await mountIt(C.SatMintsCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
+    const rows = w.findAll('[data-testid="sat-mint"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain("sats.example");
+    expect(rows[1].text()).toContain("left over from fees");
+  });
+
+  it("shows none on a mine without the list", async () => {
+    call.mockRejectedValue(new Error("404"));
+    const w = await mountIt(C.SatMintsCard, { mint });
+    expect(w.find('[data-testid="sat-mints-none"]').exists()).toBe(true);
+  });
+
+  it("adds a mint, and keeps the URL when the mine refuses it", async () => {
+    const w = await mountIt(C.SatMintsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    await w.vm.add(); // nothing typed: nothing sent
+    expect(call).toHaveBeenCalledTimes(1);
+    call.mockRejectedValueOnce(new Error("didn't answer as a Cashu mint"));
+    w.vm.url = "https://nope.example";
+    await w.vm.add();
+    await settle();
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+    expect(w.vm.url).toBe("https://nope.example");
+    call.mockResolvedValueOnce(list);
+    w.vm.url = " https://sats.example ";
+    await w.vm.add();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/sat-mints", {
+      body: { add: "https://sats.example" },
+    });
+    expect(w.vm.url).toBe("");
+    expect(w.vm.mints).toHaveLength(2);
+  });
+
+  it("removes a mint after asking", async () => {
+    call.mockResolvedValue(list);
+    const w = await mountIt(C.SatMintsCard, { mint });
+    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: () => void) => f(),
+    } as any);
+    call.mockResolvedValueOnce({ mints: [list.mints[1]], max: 20 });
+    await w.find('[data-testid="sat-mint-remove"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/sat-mints", {
+      body: { remove: "https://sats.example" },
+    });
+    expect(w.vm.mints).toHaveLength(1);
   });
 });
