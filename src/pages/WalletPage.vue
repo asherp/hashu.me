@@ -37,7 +37,7 @@
             data-testid="wallet-send"
             class="q-px-md q-ml-md wallet-action-btn"
             color="primary"
-            @click="showSendDialog = true"
+            @click="openSend"
           >
             <div class="button-content">
               <span>{{ $t("WalletPage.actions.send.label") }}</span>
@@ -46,6 +46,8 @@
         </div>
         <ReceiveDialog v-model="showReceiveDialog" />
         <SendDialog v-model="showSendDialog" />
+        <!-- hashu.me: Send for the future epoch picked on a mine's card -->
+        <EpochSendDialog v-model="showEpochSendDialog" />
       </div>
       <!-- ///////////////////////////////////////////
       ////////////////// TABLES /////////////////
@@ -268,6 +270,8 @@ import HashpoolMinerDialog from "components/HashpoolMinerDialog.vue";
 import InvoiceDetailDialog from "components/InvoiceDetailDialog.vue";
 import CreateInvoiceDialog from "components/CreateInvoiceDialog.vue";
 import SendDialog from "components/SendDialog.vue";
+import EpochSendDialog from "components/EpochSendDialog.vue";
+import { useEpochsStore } from "src/stores/epochs";
 import ReceiveDialog from "components/ReceiveDialog.vue";
 import QrcodeReader from "components/QrcodeReader.vue";
 import iOSPWAPrompt from "components/iOSPWAPrompt.vue";
@@ -320,6 +324,7 @@ declare const GIT_COMMIT: string;
 export default {
   mixins: [windowMixin],
   components: {
+    EpochSendDialog,
     BalanceView,
     MintSettings,
     HistoryTable,
@@ -363,6 +368,9 @@ export default {
     };
   },
   computed: {
+    ...mapWritableState(useEpochsStore, {
+      showEpochSendDialog: "showSendDialog",
+    }),
     ...mapState(useUiStore, ["tickerShort"]),
     ...mapWritableState(useUiStore, [
       "showInvoiceDetails",
@@ -425,6 +433,15 @@ export default {
     },
   },
   methods: {
+    /** Send: the picked future epoch's own Send, else the usual one. */
+    openSend() {
+      const epochs = useEpochsStore();
+      if (epochs.selectedRow(useMintsStore().activeMintUrl)) {
+        epochs.showSendDialog = true;
+      } else {
+        this.showSendDialog = true;
+      }
+    },
     ...mapActions(useProofsStore, [
       "serializeProofs",
       "getProofsMint",

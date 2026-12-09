@@ -342,6 +342,7 @@ import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
+import { buyableEpochs } from "src/js/hashu-epochs";
 import { useSettingsStore } from "src/stores/settings";
 import { usePriceStore } from "src/stores/price";
 import type { InvoiceHistory } from "src/stores/wallet";
@@ -816,7 +817,8 @@ export default defineComponent({
   watch: {
     showCreateInvoiceDialog: function (val) {
       if (val) {
-        this.buyEpoch = null;
+        // hashu.me: a future epoch picked on the mine's card is bought.
+        this.buyEpoch = this.pickedEpoch();
         this.onchainAddAmount = false;
         this.npubCashAddAmount = false;
         this.npubCashAddressCopied = false;
@@ -857,6 +859,16 @@ export default defineComponent({
     },
   },
   methods: {
+    /** The future epoch picked on the active mine's card, if it's on sale. */
+    pickedEpoch(): number | null {
+      const url = useMintsStore().activeMintUrl;
+      const row = useEpochsStore().selectedRow(url);
+      const index = useEpochsStore().index(url);
+      if (!row || row.epoch === null || !index) return null;
+      return buyableEpochs(index).some((e) => e.epoch === row.epoch)
+        ? row.epoch
+        : null;
+    },
     /**
      * Keep the display-unit buffer on the TiH amount when something else
      * set it (slider, reset): unless what was typed already rounds to it.

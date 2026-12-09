@@ -438,6 +438,48 @@ describe("CreateInvoiceDialog Hashu purchases", () => {
     expect(vm.buyEpoch).toBe(null);
   });
 
+  it("buys the future epoch picked on the mine's card", async () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = {
+      [HASHU]: {
+        index: {
+          epoch: 6,
+          ends_at: Date.now() / 1000 + 3600,
+          keysets: {},
+          epochs: [
+            {
+              epoch: 7,
+              keyset_id: "k7",
+              free_tih: 3000,
+              starts_at: Date.now() / 1000 + 3600,
+            },
+            {
+              epoch: 8,
+              keyset_id: "k8",
+              free_tih: 0,
+              starts_at: Date.now() / 1000 + 7200,
+            },
+          ],
+        },
+        fetchedAt: Date.now(),
+      },
+    } as any;
+    epochs.select(HASHU, 7);
+    const vm = await open([hashuMint()], { unit: "tih" });
+    useUiStore().showCreateInvoiceDialog = false;
+    await settle();
+    useUiStore().showCreateInvoiceDialog = true;
+    await settle();
+    expect(vm.buyEpoch).toBe(7);
+    // Nothing picked, or picked but not on sale: now.
+    epochs.select(HASHU, null);
+    expect(vm.pickedEpoch()).toBe(null);
+    epochs.indexes[HASHU].index.epochs[0].free_tih = 0;
+    epochs.select(HASHU, 7);
+    expect(vm.pickedEpoch()).toBe(null);
+    epochs.select(HASHU, null);
+  });
+
   it("keeps the typed display-unit amount in step with TiH", async () => {
     const s = useSettingsStore();
     s.hashuDisplayUnit = "PiH" as any;

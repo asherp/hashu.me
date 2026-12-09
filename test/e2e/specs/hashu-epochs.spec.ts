@@ -77,8 +77,15 @@ test("future-epoch vouchers move between Hashu wallets and stay in their epoch @
   const aliceRow = await futureRow(alice, next);
   await expect(aliceRow).toContainText("2,048");
 
-  // She sends Bob 1,024 of them: the swap stays in the epoch.
-  await aliceRow.getByTestId(`epoch-send-${next}`).click();
+  // She picks that epoch on the card: the balance shows it, and Send
+  // sends from it. She sends Bob 1,024: the swap stays in the epoch.
+  await aliceRow.click();
+  await expect(aliceRow).toHaveAttribute("data-selected", "true");
+  await expect(alice.balance).toContainText("2,048");
+  await expect(alice.page.getByTestId("balance-epoch")).toContainText(
+    `Epoch ${next}`
+  );
+  await alice.page.getByTestId("wallet-send").click();
   const amount = alice.page.locator(
     '[data-testid="epoch-send-amount"] input, input[data-testid="epoch-send-amount"]'
   );
@@ -113,7 +120,8 @@ test("future-epoch vouchers move between Hashu wallets and stay in their epoch @
   await bob.home();
 
   const row = await futureRow(alice, next);
-  await row.getByTestId(`epoch-send-${next}`).click();
+  await row.click();
+  await alice.page.getByTestId("wallet-send").click();
   await amount.fill("512");
   await alice.page
     .locator(

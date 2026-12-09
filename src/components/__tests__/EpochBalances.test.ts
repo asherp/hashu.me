@@ -13,7 +13,6 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useMintsStore } from "src/stores/mints";
 import { useProofsStore } from "src/stores/proofs";
 import { useUiStore } from "src/stores/ui";
-import { useSendTokensStore } from "src/stores/sendTokensStore";
 import type { HashuEpochIndex } from "src/js/hashu-epochs";
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), apiError: vi.fn() }));
@@ -164,9 +163,75 @@ describe("EpochBalances", () => {
     expect(w.text()).toMatch(/Spendable from about/);
     expect(w.text()).toMatch(/Not dated to an epoch/);
     expect(w.vm.icon("future")).toBe("schedule");
-    expect(w.find('[data-testid="epoch-buy"]').exists()).toBe(true);
-    await w.find('[data-testid="epoch-buy"]').trigger("click");
-    expect(useUiStore().showCreateInvoiceDialog).toBe(true);
+    // No Buy or per-row Send: the wallet's own buttons do both.
+    expect(w.find('[data-testid="epoch-buy"]').exists()).toBe(false);
+    expect(w.find('[data-testid="epoch-send-471"]').exists()).toBe(false);
+  });
+
+  it("lists future epochs on sale even with nothing held in them", async () => {
+    const w = await mountWith([{ id: "k470", amount: 4 }]);
+    expect(w.vm.show).toBe(true);
+    const row = w.find('[data-testid="epoch-row-future"]');
+    expect(row.attributes("data-epoch")).toBe("471");
+    expect(row.text()).toMatch(/On sale, starts about/);
+    // Sold out: nothing to pick.
+    w.unmount();
+    const empty = await mountWith([{ id: "k470", amount: 4 }], {}, index(0));
+    expect(empty.find('[data-testid="epoch-row-future"]').exists()).toBe(false);
+  });
+
+  it("picks a future epoch for the wallet, and goes back to now", async () => {
+    const mints = useMintsStore();
+    mints.activeMintUrl = "https://other.example";
+    mints.activateMintUrl = vi.fn(async (url: string) => {
+      mints.activeMintUrl = url;
+    }) as any;
+    const w = await mountWith([
+      { id: "k470", amount: 4 },
+      { id: "k471", amount: 8 },
+    ]);
+    const epochs = useEpochsStore();
+    const current = w.find('[data-testid="epoch-row-current"]');
+    // Nothing picked: the current row does nothing.
+    expect(current.attributes("role")).toBeUndefined();
+    await current.trigger("click");
+    expect(epochs.selection).toBeNull();
+
+    const future = w.find('[data-testid="epoch-row-future"]');
+    expect(future.attributes("role")).toBe("button");
+    await future.trigger("click");
+    await settle();
+    // The mine becomes the wallet's, in TiH, with epoch 471 picked.
+    expect(mints.activateMintUrl).toHaveBeenCalledWith(MINT);
+    expect(mints.activeUnit).toBe("tih");
+    expect(epochs.selection).toEqual({ mintUrl: MINT, epoch: 471 });
+    expect(epochs.selectedRow(MINT)?.amount).toBe(8);
+    expect(
+      w.find('[data-testid="epoch-row-future"]').attributes("data-selected")
+    ).toBe("true");
+    // Tapping it again goes back to now; so does the current row.
+    await w.find('[data-testid="epoch-row-future"]').trigger("click");
+    expect(epochs.selection).toBeNull();
+    await w.find('[data-testid="epoch-row-future"]').trigger("keydown.enter");
+    await settle();
+    expect(epochs.selection).toEqual({ mintUrl: MINT, epoch: 471 });
+    expect(w.find('[data-testid="epoch-row-current"]').attributes("role")).toBe(
+      "button"
+    );
+    await w.find('[data-testid="epoch-row-current"]').trigger("click");
+    expect(epochs.selection).toBeNull();
+  });
+
+  it("stays on now if the mine can't be made the wallet's", async () => {
+    const mints = useMintsStore();
+    mints.activeMintUrl = "https://other.example";
+    mints.activateMintUrl = vi.fn(async () => undefined) as any;
+    const w = await mountWith([{ id: "k471", amount: 8 }]);
+    await w.vm.pick(w.vm.rows.find((r: any) => r.status === "future"));
+    expect(useEpochsStore().selection).toBeNull();
+    // Expired and perpetual rows can't be picked.
+    await w.vm.pick({ status: "expired", epoch: 469, amount: 1 });
+    expect(useEpochsStore().selection).toBeNull();
   });
 
   it("hides amounts with the balance", async () => {
@@ -259,100 +324,5 @@ describe("EpochBalances", () => {
     await w.vm.claim({ ...row, epoch: 400 });
     await w.vm.claim({ ...row, epoch: null });
     expect(epochs.claim).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends future vouchers as a token shown in the send dialog", async () => {
-    const w = await mountWith([
-      { id: "k471", amount: 16 },
-      { id: "k471", amount: 4 },
-    ]);
-    const epochs = useEpochsStore();
-    const history = { amount: -16, token: "cashuBfuture", status: "pending" };
-    epochs.sendFuture = vi.fn(async () => ({
-      token: "cashuBfuture",
-      proofs: [{ id: "k471", amount: 16 }],
-      historyToken: history,
-    })) as any;
-    // Only future rows offer Send.
-    expect(w.find('[data-testid="epoch-send-470"]').exists()).toBe(false);
-    await w.find('[data-testid="epoch-send-471"]').trigger("click");
-    await settle();
-    expect(w.vm.sendOpen).toBe(true);
-    expect(w.vm.sendAmount).toBe(20);
-    // Typed in TiH while the display unit is TiH.
-    expect(w.vm.typedUnit).toBe("TiH");
-    w.vm.sendAmount = 25;
-    expect(w.vm.sendValid).toBe(false);
-    w.vm.sendAmount = 16;
-    expect(w.vm.sendValid).toBe(true);
-    // No lock by default; a bad key blocks the send.
-    expect(w.vm.lockKey).toBe("");
-    expect(w.vm.lockHint).toContain("Unlocked");
-    w.vm.sendLock = "not a key";
-    expect(w.vm.lockInvalid).toBe(true);
-    expect(w.vm.sendValid).toBe(false);
-    w.vm.sendLock = null;
-    expect(w.vm.lockInvalid).toBe(false);
-    await w.vm.send();
-    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16, undefined);
-    const send = useSendTokensStore();
-    expect(send.sendData.tokensBase64).toBe("cashuBfuture");
-    expect(send.sendData.historyToken).toEqual(history);
-    expect(send.showSendTokens).toBe(true);
-    expect(w.vm.sendOpen).toBe(false);
-    expect(w.vm.sending).toBe(false);
-  });
-
-  it("locks a future send to the receiver's npub or key", async () => {
-    const w = await mountWith([{ id: "k471", amount: 16 }]);
-    const epochs = useEpochsStore();
-    epochs.sendFuture = vi.fn(async () => ({
-      token: "cashuBlocked",
-      proofs: [{ id: "k471", amount: 16 }],
-      historyToken: { amount: -16 },
-    })) as any;
-    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
-    await settle();
-    expect(
-      document.body.querySelector('[data-testid="epoch-send-lock"]')
-    ).not.toBeNull();
-    // An npub becomes its x-only key with the 02 prefix.
-    const hex =
-      "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
-    w.vm.sendLock =
-      " npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d ";
-    expect(w.vm.lockKey).toBe("02" + hex);
-    expect(w.vm.lockInvalid).toBe(false);
-    expect(w.vm.lockHint).toContain("final now");
-    await w.vm.send();
-    expect(epochs.sendFuture).toHaveBeenCalledWith(MINT, 471, 16, "02" + hex);
-    // A key that isn't an npub passes through as typed; a broken npub
-    // is refused.
-    w.vm.sendLock = "03" + hex;
-    expect(w.vm.lockKey).toBe("03" + hex);
-    w.vm.sendLock = "npub1broken";
-    expect(w.vm.lockInvalid).toBe(true);
-    // Reopening clears the lock.
-    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
-    expect(w.vm.sendLock).toBe("");
-  });
-
-  it("reports a failed send and keeps the dialog open", async () => {
-    const w = await mountWith([{ id: "k471", amount: 16 }]);
-    const epochs = useEpochsStore();
-    epochs.sendFuture = vi.fn(async () => {
-      throw new Error("mine down");
-    }) as any;
-    w.vm.openSend(w.vm.rows.find((r: any) => r.status === "future"));
-    await w.vm.send();
-    expect(notify.apiError).toHaveBeenCalledWith(
-      expect.any(Error),
-      "Could not send"
-    );
-    expect(w.vm.sendOpen).toBe(true);
-    // Nothing to send without a valid amount.
-    w.vm.sendAmount = 0;
-    await w.vm.send();
-    expect(epochs.sendFuture).toHaveBeenCalledTimes(1);
   });
 });

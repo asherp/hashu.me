@@ -29,6 +29,8 @@ import {
   epochStatus,
   fetchEpochIndex,
   lockedKeysetIds,
+  withBuyableRows,
+  type EpochBalanceRow,
 } from "src/js/hashu-epochs";
 
 /** How long a fetched epoch index is trusted before refetching. */
@@ -136,6 +138,13 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       "hashu.epochs.pendingClaims",
       []
     ),
+    /**
+     * The future epoch picked on a mine's card: the wallet's balance, Send
+     * and Receive (buy) then work in that epoch. Not kept across reloads.
+     */
+    selection: null as { mintUrl: string; epoch: number } | null,
+    /** The selected epoch's Send dialog. */
+    showSendDialog: false,
     /** Bumped every minute so time-based states (future -> current) update. */
     clock: Date.now(),
     showEpochsDialog: false,
@@ -167,6 +176,30 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     },
     isLocked(keysetId: string): boolean {
       return this.lockedIds.has(keysetId);
+    },
+    /**
+     * The epoch rows a mine's card lists: what the wallet holds by epoch,
+     * plus the future epochs the mine sells that it holds nothing in.
+     */
+    rows(mintUrl: string): EpochBalanceRow[] {
+      const index = this.index(mintUrl);
+      if (!index) return [];
+      return withBuyableRows(index, this.balances(mintUrl), this.clock / 1000);
+    },
+    /**
+     * The selected future epoch's row on `mintUrl`, or undefined: none
+     * picked there, or it has started (its vouchers are spendable now).
+     */
+    selectedRow(mintUrl: string): EpochBalanceRow | undefined {
+      const s = this.selection;
+      if (!s || s.mintUrl !== mintUrl) return undefined;
+      return this.rows(mintUrl).find(
+        (r) => r.status === "future" && r.epoch === s.epoch
+      );
+    },
+    /** Pick future epoch `epoch` of `mintUrl`, or go back to now (null). */
+    select(mintUrl: string, epoch: number | null) {
+      this.selection = epoch === null ? null : { mintUrl, epoch };
     },
     /** Fetch a mint's epoch index (skipped if fresh, unless forced). */
     async refresh(

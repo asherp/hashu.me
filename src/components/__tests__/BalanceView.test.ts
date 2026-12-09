@@ -120,6 +120,49 @@ async function mountAt(url: string, unit = "sat", tab?: string) {
 }
 
 describe("BalanceView", () => {
+  it("shows the future epoch picked on the mine's card, and goes back", async () => {
+    const epochs = useEpochsStore();
+    const now = Date.now() / 1000;
+    epochs.indexes = {
+      [MINE]: {
+        index: {
+          epoch: 470,
+          ends_at: now + 3600,
+          keysets: { kt: { epoch: 470, active: true, perpetual: false } },
+          epochs: [{ epoch: 471, keyset_id: "kf", starts_at: now + 3600 }],
+        },
+        fetchedAt: Date.now(),
+      },
+    } as any;
+    const w = await mountAt(MINE, "tih");
+    const mints = useMintsStore();
+    mints.mints[0].keysets.push({ id: "kf", unit: "tih", active: false });
+    useProofsStore().proofs = [
+      ...useProofsStore().proofs,
+      { id: "kf", amount: 2048, secret: "f" },
+    ] as any;
+    await settle();
+    expect(w.vm.totalBalanceForUnit("tih")).toBe(4096);
+    expect(w.find('[data-testid="balance-epoch"]').exists()).toBe(false);
+    epochs.select(MINE, 471);
+    await settle();
+    expect(w.vm.totalBalanceForUnit("tih")).toBe(2048);
+    expect(w.vm.showTotal).toBe(false);
+    expect(w.find('[data-testid="balance-epoch"]').text()).toContain(
+      "Epoch 471"
+    );
+    w.vm.clearEpoch();
+    await settle();
+    expect(epochs.selection).toBe(null);
+    expect(w.vm.totalBalanceForUnit("tih")).toBe(4096);
+    // Picked on this mine, then another account becomes the wallet's.
+    epochs.select(MINE, 471);
+    mints.activeMintUrl = CASHU;
+    await settle();
+    expect(epochs.selection).toBe(null);
+    epochs.indexes = {};
+  });
+
   it("shows a Hashu mine's TiH balance and price", async () => {
     usePriceStore().hashuPrices = {
       [MINE]: { msatPerPih: 600_000, updated: Date.now() },

@@ -9,9 +9,21 @@
       v-for="row in rows"
       :key="`${row.status}:${row.epoch}`"
       class="epoch-row row items-center no-wrap q-px-md q-py-xs"
-      :class="`epoch-row--${row.status}`"
+      :class="[
+        `epoch-row--${row.status}`,
+        {
+          'epoch-row--selectable': selectable(row),
+          'epoch-row--selected': isSelected(row),
+        },
+      ]"
       :data-testid="`epoch-row-${row.status}`"
       :data-epoch="row.epoch ?? 'perpetual'"
+      :data-selected="isSelected(row) ? 'true' : undefined"
+      :role="selectable(row) ? 'button' : undefined"
+      :aria-pressed="selectable(row) ? isSelected(row) : undefined"
+      :tabindex="selectable(row) ? 0 : undefined"
+      @click="pick(row)"
+      @keydown.enter="pick(row)"
     >
       <HashuLogoIcon
         v-if="row.status === 'current'"
@@ -26,12 +38,12 @@
         :color="row.status === 'expired' ? 'warning' : 'grey-6'"
       />
       <div class="col text-left">
-        <div class="text-weight-medium row items-center no-wrap">
-          {{ title(row) }}
+        <div class="text-weight-medium row items-center epoch-head">
+          <span class="epoch-title q-mr-sm">{{ title(row) }}</span>
           <!-- hashu.me: hashes held in this epoch, whole TiH as bits, highest first -->
           <span
             v-if="pixels(row).length"
-            class="epoch-pixels q-ml-sm"
+            class="epoch-pixels"
             data-testid="epoch-pixels"
             :data-tih="row.amount"
           >
@@ -77,105 +89,19 @@
           :data-testid="`epoch-convert-${row.epoch}`"
           @click="convert(row)"
         />
-        <q-btn
-          v-if="row.status === 'future' && row.epoch !== null"
-          flat
-          dense
-          no-caps
-          size="sm"
-          color="primary"
-          :label="$t('Epochs.send.action')"
-          :data-testid="`epoch-send-${row.epoch}`"
-          @click="openSend(row)"
-        />
       </div>
-    </div>
-    <q-dialog v-model="sendOpen" data-testid="epoch-send-dialog">
-      <q-card v-if="sendRow" class="q-pa-md epoch-send-card">
-        <div class="text-h6">
-          {{ $t("Epochs.send.title", { epoch: sendRow.epoch }) }}
-        </div>
-        <div class="text-caption text-grey-6 q-mt-xs">
-          {{
-            $t("Epochs.send.hint", {
-              epoch: sendRow.epoch,
-              date: formatDate(sendRow.at),
-            })
-          }}
-        </div>
-        <HashAmountInput
-          v-model="sendAmount"
-          :label="
-            $t('Epochs.send.amount', {
-              unit: typedUnit,
-              max: amount(sendRow.amount),
-            })
-          "
-          class="q-mt-md"
-          autofocus
-          data-testid="epoch-send-amount"
-        />
-        <q-input
-          v-model="sendLock"
-          outlined
-          dense
-          clearable
-          class="q-mt-md"
-          :label="$t('Epochs.send.lock')"
-          :placeholder="$t('Epochs.send.lock_placeholder')"
-          :hint="lockHint"
-          :error="lockInvalid"
-          :error-message="$t('Epochs.send.lock_invalid')"
-          data-testid="epoch-send-lock"
-        />
-        <div class="row justify-end q-gutter-sm q-mt-md">
-          <q-btn
-            flat
-            no-caps
-            :label="$t('global.actions.cancel.label')"
-            v-close-popup
-          />
-          <q-btn
-            unelevated
-            no-caps
-            color="primary"
-            :loading="sending"
-            :disable="!sendValid"
-            :label="$t('Epochs.send.confirm')"
-            data-testid="epoch-send-confirm"
-            @click="send"
-          />
-        </div>
-      </q-card>
-    </q-dialog>
-    <div class="row justify-center q-mt-xs" v-if="canBuy">
-      <q-btn
-        flat
-        dense
-        no-caps
-        size="sm"
-        color="primary"
-        icon="event"
-        :label="$t('Epochs.buy.action')"
-        data-testid="epoch-buy"
-        @click="showCreateInvoiceDialog = true"
-      />
     </div>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
 import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
-import { useSendTokensStore } from "src/stores/sendTokensStore";
-import { useP2PKStore } from "src/stores/p2pk";
-import { formatTih, hashTypingUnit } from "src/js/hashu";
-import HashAmountInput from "src/components/HashAmountInput.vue";
+import { useMintsStore } from "src/stores/mints";
+import { formatTih, UNIT_TIH } from "src/js/hashu";
 import {
   tihPixels,
-  buyableEpochs,
   formatEpochDate,
   sealedEpoch,
   expectedShare,
@@ -188,7 +114,7 @@ import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 
 export default defineComponent({
   name: "EpochBalances",
-  components: { HashuLogoIcon, HashAmountInput },
+  components: { HashuLogoIcon },
   props: {
     mintUrl: { type: String, required: true },
     /** Inside a mint card: no frame, and shown even when every voucher
@@ -199,70 +125,26 @@ export default defineComponent({
     return {
       converting: null as number | null,
       claiming: null as number | null,
-      sendOpen: false,
-      sendRow: null as EpochBalanceRow | null,
-      sendAmount: null as number | null,
-      /** Receiver's P2PK pubkey or npub; empty sends an unlocked token. */
-      sendLock: "" as string | null,
-      sending: false,
       timer: null as ReturnType<typeof setInterval> | null,
     };
   },
   computed: {
-    ...mapWritableState(useUiStore, ["showCreateInvoiceDialog"]),
     index() {
       return useEpochsStore().index(this.mintUrl);
     },
+    /** Held epochs, plus future epochs on sale (to pick and buy). */
     rows(): EpochBalanceRow[] {
-      return useEpochsStore().balances(this.mintUrl);
+      return useEpochsStore().rows(this.mintUrl);
     },
-    canBuy(): boolean {
-      return !!this.index && buyableEpochs(this.index).length > 0;
-    },
-    /** The unit the amount is typed in (the display unit). */
-    typedUnit(): string {
-      return hashTypingUnit(useSettingsStore().hashuUnit)?.label ?? "TiH";
-    },
-    /** The lock key as hex (an npub converted), or "" for none. */
-    lockKey(): string {
-      const raw = (this.sendLock || "").trim();
-      if (!raw) return "";
-      try {
-        return useP2PKStore().maybeConvertNpub(raw);
-      } catch {
-        return raw;
-      }
-    },
-    lockInvalid(): boolean {
-      if (!this.lockKey) return false;
-      try {
-        return !useP2PKStore().isValidPubkey(this.lockKey);
-      } catch {
-        // A malformed npub.
-        return true;
-      }
-    },
-    lockHint(): string {
-      return this.lockKey
-        ? this.$t("Epochs.send.lock_on")
-        : this.$t("Epochs.send.lock_off");
-    },
-    sendValid(): boolean {
-      const a = this.sendAmount;
-      return (
-        !this.lockInvalid &&
-        !!this.sendRow &&
-        typeof a === "number" &&
-        Number.isInteger(a) &&
-        a > 0 &&
-        a <= this.sendRow.amount
-      );
+    /** The future epoch picked on this mine, if any. */
+    selectedEpoch(): number | null {
+      return useEpochsStore().selectedRow(this.mintUrl)?.epoch ?? null;
     },
     show(): boolean {
       if (!this.index) return false;
       if (this.embedded) return true;
       // Nothing to explain when everything is in the current epoch.
-      return this.rows.some((r) => r.status !== "current") || this.canBuy;
+      return this.rows.some((r) => r.status !== "current");
     },
   },
   watch: {
@@ -282,6 +164,37 @@ export default defineComponent({
     if (this.timer) clearInterval(this.timer);
   },
   methods: {
+    /** Future rows pick that epoch; the current row goes back to now. */
+    selectable(row: EpochBalanceRow): boolean {
+      return (
+        row.epoch !== null &&
+        (row.status === "future" ||
+          (row.status === "current" && !!this.selectedEpoch))
+      );
+    },
+    isSelected(row: EpochBalanceRow): boolean {
+      return row.status === "future" && row.epoch === this.selectedEpoch;
+    },
+    /**
+     * Tap a future epoch to work in it: the wallet's balance, Send and
+     * Receive then use that epoch on this mine. Tap it again, or the
+     * current epoch, to go back to now.
+     */
+    async pick(row: EpochBalanceRow) {
+      if (!this.selectable(row)) return;
+      const store = useEpochsStore();
+      if (row.status !== "future" || this.isSelected(row)) {
+        store.select(this.mintUrl, null);
+        return;
+      }
+      const mints = useMintsStore();
+      if (mints.activeMintUrl !== this.mintUrl) {
+        await mints.activateMintUrl(this.mintUrl);
+        if (mints.activeMintUrl !== this.mintUrl) return;
+      }
+      mints.activeUnit = UNIT_TIH;
+      store.select(this.mintUrl, row.epoch);
+    },
     /** Bits of the TiH held in a row's epoch; none while balances are
      * hidden. */
     pixels(row: EpochBalanceRow): number[] {
@@ -309,6 +222,10 @@ export default defineComponent({
         case "current":
           return this.$t("Epochs.status.current", { date });
         case "future":
+          // Nothing held yet: on sale, picked to buy it.
+          if (!(row.amount > 0)) {
+            return this.$t("Epochs.status.on_sale", { date });
+          }
           return this.$t("Epochs.status.future", { date });
         case "expired": {
           const sealed = this.sealedOf(row);
@@ -352,42 +269,6 @@ export default defineComponent({
         this.claiming = null;
       }
     },
-    formatDate(at?: number): string {
-      return formatEpochDate(at);
-    },
-    openSend(row: EpochBalanceRow) {
-      this.sendRow = row;
-      this.sendAmount = row.amount;
-      this.sendLock = "";
-      this.sendOpen = true;
-    },
-    async send() {
-      const row = this.sendRow;
-      if (!row || row.epoch === null || !this.sendValid) return;
-      this.sending = true;
-      try {
-        const amount = this.sendAmount as number;
-        const { token, proofs, historyToken } =
-          await useEpochsStore().sendFuture(
-            this.mintUrl,
-            row.epoch,
-            amount,
-            this.lockKey || undefined
-          );
-        const sendStore = useSendTokensStore();
-        sendStore.sendData.amount = amount;
-        sendStore.sendData.historyAmount = -amount;
-        sendStore.sendData.tokens = proofs as any;
-        sendStore.sendData.tokensBase64 = token;
-        sendStore.sendData.historyToken = historyToken;
-        this.sendOpen = false;
-        sendStore.showSendTokens = true;
-      } catch (e) {
-        notifyApiError(e, this.$t("Epochs.send.failed"));
-      } finally {
-        this.sending = false;
-      }
-    },
     async convert(row: EpochBalanceRow) {
       const store = useEpochsStore();
       const proofs = store.expiredProofs(this.mintUrl, row.epoch ?? undefined);
@@ -427,6 +308,12 @@ export default defineComponent({
   border-top: 1px solid rgba(128, 128, 128, 0.2);
   border-radius: 0;
 }
+.epoch-title {
+  white-space: nowrap;
+}
+.epoch-head {
+  row-gap: 2px;
+}
 .epoch-pixels {
   display: inline-flex;
   gap: 2px;
@@ -442,11 +329,16 @@ export default defineComponent({
   background: var(--q-primary);
   border-color: var(--q-primary);
 }
-.epoch-send-card {
-  width: 360px;
-  max-width: calc(100vw - 32px);
-}
 .epoch-row--future {
   opacity: 0.8;
+}
+.epoch-row--selectable {
+  cursor: pointer;
+  border-radius: 8px;
+}
+.epoch-row--selected {
+  opacity: 1;
+  background: rgba(247, 147, 26, 0.12);
+  box-shadow: inset 0 0 0 1px var(--q-primary);
 }
 </style>

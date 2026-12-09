@@ -817,6 +817,7 @@ export default {
     status: {
       current: "Current epoch, ends {date}",
       future: "Spendable from about {date}",
+      on_sale: "On sale, starts about {date}. Tap, then Receive to buy",
       expired: "Expired. Convert to the current epoch",
       mining: "Expired. Being mined into {pool} for its holders",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
@@ -849,6 +850,7 @@ export default {
       lock_off:
         "Unlocked: anyone with the token can claim it, and it isn't final until someone does.",
       lock_invalid: "Not a valid public key or npub",
+      empty: "No hashes held in epoch {epoch} yet. Receive buys some.",
     },
     picker: {
       label: "Difficulty epoch",
@@ -860,6 +862,7 @@ export default {
     },
   },
   BalanceView: {
+    epoch: "Epoch {epoch}, spendable from about {date}",
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
     shares_tooltip:

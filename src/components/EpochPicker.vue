@@ -159,8 +159,10 @@ export default defineComponent({
   watch: {
     mintUrl: {
       immediate: true,
-      handler(url: string) {
-        this.$emit("update:modelValue", null);
+      handler(url: string, previous?: string) {
+        // Another mint's epochs don't apply here. On first show the
+        // parent's choice stands (e.g. the epoch picked on a mine's card).
+        if (previous !== undefined) this.$emit("update:modelValue", null);
         if (url) useEpochsStore().refresh(url);
       },
     },
