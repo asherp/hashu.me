@@ -4,6 +4,8 @@ import { useLocalStorage } from "@vueuse/core";
 import axios from "axios";
 import { toMoneyUnit, type Money } from "src/js/money";
 import {
+  epochPrices,
+  hashpriceUrl,
   hashuInfoUrl,
   type HashuMintPrice,
   type MintDelivery,
@@ -35,6 +37,10 @@ export const usePriceStore = defineStore("price", {
         }
       >
     ),
+    // hashu.me: msat per PiH by mint URL and epoch, from each mine's
+    // /v1/hashu/hashprice: what that epoch's hashes sell for now. Not
+    // persisted; without it the mine's one price applies.
+    hashuEpochPrices: {} as Record<string, Record<number, number>>,
     // Delivery figures by mint URL, for redemption time estimates. Not
     // persisted: they go stale in minutes.
     hashuDelivery: {} as Record<
@@ -199,6 +205,22 @@ export const usePriceStore = defineStore("price", {
         };
       } catch (error) {
         console.debug(`No Hashu info from ${mintUrl}:`, error);
+        return;
+      }
+      await this.fetchHashuEpochPrices(mintUrl);
+    },
+    /** Fetch a Hashu mine's price per epoch; older mines lack the route. */
+    fetchHashuEpochPrices: async function (mintUrl: string) {
+      try {
+        const { data } = await axios.get(hashpriceUrl(mintUrl), {
+          timeout: 5000,
+        });
+        this.hashuEpochPrices = {
+          ...this.hashuEpochPrices,
+          [mintUrl]: epochPrices(data),
+        };
+      } catch (error) {
+        console.debug(`No hash price per epoch from ${mintUrl}:`, error);
       }
     },
     /**
@@ -218,6 +240,18 @@ export const usePriceStore = defineStore("price", {
     },
     msatPerPihForMint: function (mintUrl: string): number {
       return this.hashuPrices[mintUrl]?.msatPerPih || 0;
+    },
+    /**
+     * What `epoch`'s hashes sell for at `mintUrl`, msat per PiH: the
+     * mine's own price for that epoch when it publishes one, else its one
+     * price. 0 when neither is known.
+     */
+    msatPerPihFor: function (mintUrl: string, epoch?: number | null): number {
+      if (epoch != null) {
+        const msat = this.hashuEpochPrices[mintUrl]?.[epoch];
+        if (msat && msat > 0) return msat;
+      }
+      return this.msatPerPihForMint(mintUrl);
     },
     updateBitcoinPriceForCurrentCurrency: function () {
       const settingsStore = useSettingsStore();

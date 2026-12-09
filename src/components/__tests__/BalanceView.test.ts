@@ -151,9 +151,22 @@ describe("BalanceView", () => {
     expect(w.find('[data-testid="balance-epoch"]').text()).toContain(
       "Epoch 471"
     );
+    // The mine's price for that epoch, once it says.
+    const price = usePriceStore();
+    price.hashuPrices = {
+      [MINE]: { msatPerPih: 600_000, updated: Date.now() },
+    } as any;
+    await settle();
+    expect(w.vm.msatPerPih).toBe(600_000);
+    price.hashuEpochPrices = { [MINE]: { 470: 600_000, 471: 500_000 } };
+    await settle();
+    expect(w.vm.msatPerPih).toBe(500_000);
     w.vm.clearEpoch();
     await settle();
     expect(epochs.selection).toBe(null);
+    expect(w.vm.msatPerPih).toBe(600_000);
+    price.hashuEpochPrices = {};
+    price.hashuPrices = {};
     expect(w.vm.totalBalanceForUnit("tih")).toBe(4096);
     // Picked on this mine, then another account becomes the wallet's.
     epochs.select(MINE, 471);

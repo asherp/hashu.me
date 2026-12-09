@@ -8,7 +8,7 @@ vi.mock("axios", () => ({ default: { get: http.get } }));
 
 const { usePriceStore } = await import("src/stores/price");
 const { useSettingsStore } = await import("src/stores/settings");
-const { hashuInfoUrl } = await import("src/js/hashu");
+const { hashuInfoUrl, hashpriceUrl } = await import("src/js/hashu");
 
 const MINT = "https://mint.example";
 
@@ -80,8 +80,23 @@ describe("a Hashu mine's info", () => {
         capacity_ends_ms: 123,
       },
     });
+    // Then its price per epoch.
+    http.get.mockResolvedValueOnce({
+      data: {
+        rates: [
+          { epoch: 486, current: true, msat_per_pih: 600 },
+          { epoch: 487, current: false, msat_per_pih: 540 },
+        ],
+      },
+    });
     await price.fetchHashuPrice(MINT);
     expect(http.get.mock.calls[0][0]).toBe(hashuInfoUrl(MINT));
+    expect(http.get.mock.calls[1][0]).toBe(hashpriceUrl(MINT));
+    expect(price.hashuEpochPrices[MINT]).toEqual({ 486: 600, 487: 540 });
+    expect(price.msatPerPihFor(MINT, 487)).toBe(540);
+    // An epoch it doesn't price, or none: the mine's one price.
+    expect(price.msatPerPihFor(MINT, 999)).toBe(600);
+    expect(price.msatPerPihFor(MINT, null)).toBe(600);
     expect(price.msatPerPihForMint(MINT)).toBe(600);
     expect(price.hashuPrices[MINT]).toMatchObject({
       minRedeemTih: 1024,
@@ -110,7 +125,16 @@ describe("a Hashu mine's info", () => {
 
     // Fresh: not fetched again.
     await price.fetchHashuPrice(MINT);
-    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the mine's one price when it has no price per epoch", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({ data: { msat_per_pih: 700 } });
+    http.get.mockRejectedValueOnce(new Error("404"));
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuEpochPrices[MINT]).toBeUndefined();
+    expect(price.msatPerPihFor(MINT, 486)).toBe(700);
   });
 
   it("drops what the mine no longer publishes and skips non-Hashu mints", async () => {

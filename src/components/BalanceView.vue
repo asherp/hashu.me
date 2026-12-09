@@ -358,8 +358,12 @@ export default defineComponent({
       "currentCurrencyPrice",
       "hashuPrices",
     ]),
+    // The picked epoch's price when one is picked, else the mine's.
     msatPerPih: function (): number {
-      return this.hashuPrices[this.activeMintUrl]?.msatPerPih || 0;
+      return usePriceStore().msatPerPihFor(
+        this.activeMintUrl,
+        this.selectedEpochRow?.epoch
+      );
     },
     ...mapState(useSettingsStore, [
       "bitcoinPriceCurrency",

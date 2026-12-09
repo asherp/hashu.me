@@ -440,6 +440,30 @@ export type MintDelivery = {
   start_in_s?: number | null;
 };
 
+/** URL of a mint's hash price per epoch (`GET /v1/hashu/hashprice`). */
+export function hashpriceUrl(mintUrl: string): string {
+  return `${mintUrl.replace(/\/+$/, "")}/v1/hashu/hashprice`;
+}
+
+/**
+ * msat per PiH by epoch from a mine's `/v1/hashu/hashprice` answer: what
+ * a purchase of that epoch's hashes is billed now. Rows without an epoch
+ * (a mine without epochs) or without a Lightning price are left out.
+ */
+export function epochPrices(data: unknown): Record<number, number> {
+  const rates = (data as { rates?: unknown })?.rates;
+  const out: Record<number, number> = {};
+  if (!Array.isArray(rates)) return out;
+  for (const r of rates) {
+    const epoch = Number(r?.epoch);
+    const msat = Number(r?.msat_per_pih);
+    if (r?.epoch == null || !Number.isInteger(epoch) || epoch < 0) continue;
+    if (!Number.isFinite(msat) || msat <= 0) continue;
+    out[epoch] = msat;
+  }
+  return out;
+}
+
 /** URL of a mint's Hashu price endpoint. */
 export function hashuInfoUrl(mintUrl: string): string {
   return `${mintUrl.replace(/\/+$/, "")}/checkout/api/info`;

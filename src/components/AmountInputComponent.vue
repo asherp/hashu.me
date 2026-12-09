@@ -112,6 +112,12 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    // hashu.me: the epoch being bought (null = the current one), priced
+    // at what the mine sells that epoch for.
+    hashuEpoch: {
+      type: Number,
+      default: null,
+    },
   },
   emits: [
     "update:modelValue",
@@ -133,15 +139,15 @@ export default defineComponent({
       ["activeUnit", "activeUnitLabel", "activeUnitCurrencyMultiplyer"] as any
     ),
     ...mapState(useSettingsStore, ["bitcoinPriceCurrency"]),
-    ...mapState(usePriceStore, [
-      "bitcoinPrice",
-      "currentCurrencyPrice",
-      "hashuPrices",
-    ]),
+    ...mapState(usePriceStore, ["bitcoinPrice", "currentCurrencyPrice"]),
     // hashu.me: sats value of a TiH amount at the active mint's price.
     tihSatsDisplay(): string {
       const mintUrl = useMintsStore().activeMintUrl;
-      const msatPerPih = this.hashuPrices[mintUrl]?.msatPerPih;
+      // The epoch being bought, when one is picked: its own price.
+      const msatPerPih = usePriceStore().msatPerPihFor(
+        mintUrl,
+        this.hashuEpoch
+      );
       if (this.activeUnit !== UNIT_TIH) return "";
       const amount = this.modelValue || 0;
       const parts: string[] = [];

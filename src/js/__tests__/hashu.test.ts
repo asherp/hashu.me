@@ -14,6 +14,8 @@ import {
   formatTih,
   formatTihApprox,
   hashuInfoUrl,
+  hashpriceUrl,
+  epochPrices,
   isDisplayUnit,
   tihToDisplay,
   tihToSats,
@@ -94,6 +96,28 @@ describe("price", () => {
     expect(hashuInfoUrl("https://mint.hashu.io/")).toBe(
       "https://mint.hashu.io/checkout/api/info"
     );
+    expect(hashpriceUrl("https://mint.hashu.io//")).toBe(
+      "https://mint.hashu.io/v1/hashu/hashprice"
+    );
+  });
+
+  it("reads the price per epoch, skipping rows it can't use", () => {
+    expect(
+      epochPrices({
+        rates: [
+          { epoch: 486, msat_per_pih: 600 },
+          { epoch: 487, msat_per_pih: "540" },
+          { epoch: null, msat_per_pih: 600 }, // undated mine
+          { epoch: 488, msat_per_pih: null }, // Lightning off
+          { epoch: 489, msat_per_pih: 0 },
+          { epoch: -1, msat_per_pih: 600 },
+          { epoch: 1.5, msat_per_pih: 600 },
+          null,
+        ],
+      })
+    ).toEqual({ 486: 600, 487: 540 });
+    expect(epochPrices({})).toEqual({});
+    expect(epochPrices(null)).toEqual({});
   });
 });
 

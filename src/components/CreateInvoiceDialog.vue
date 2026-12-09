@@ -181,6 +181,7 @@
               :hashu-factor="hashuDisplay ? hashuDisplay.factor : 1"
               :hashu-label="hashuDisplay ? hashuDisplay.label : ''"
               :hashu-buy="isHashuBuy"
+              :hashu-epoch="isHashuBuy ? buyEpoch : null"
               @update:hashu-buffer="(v: string) => (hashuBuffer = v)"
               :enabled="
                 !isOnchain || isHashuOnchain || !createInvoiceButtonBlocked
