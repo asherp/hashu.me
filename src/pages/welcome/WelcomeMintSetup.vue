@@ -20,7 +20,7 @@
       <!-- Your added mints -->
       <div class="mints-section">
         <div class="mints-section-header">
-          <h3 v-if="mints.mints.length > 0" class="section-title">
+          <h3 v-if="listedMints.length > 0" class="section-title">
             {{ $t("WelcomeMintSetup.sections.your_mints") }}
           </h3>
           <!-- Restoring indicator during recover + Nostr search -->
@@ -34,7 +34,7 @@
             </div>
           </div>
         </div>
-        <div v-for="mint in mints.mints" :key="mint.url" class="mint-item">
+        <div v-for="mint in listedMints" :key="mint.url" class="mint-item">
           <div class="mint-content">
             <q-avatar
               v-if="getMintIconUrlExisting(mint)"
@@ -125,6 +125,7 @@ import AddMintDialog from "src/components/AddMintDialog.vue";
 import NostrMintRestore from "src/components/NostrMintRestore.vue";
 import { useNostrMintBackupStore } from "src/stores/nostrMintBackup";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
+import { isHashpoolMintInfo } from "src/js/hashpool";
 
 export default {
   name: "WelcomeMintSetup",
@@ -145,6 +146,12 @@ export default {
     // Show spinner while the Nostr mint search is in progress in recover flow
     const restoringMints = computed(
       () => isSeedValid.value && nostrMintBackup.searchInProgress
+    );
+
+    // Connected mines: Hashpool's ehash mint, added by default too, is a
+    // mint (and a pool), not a mine, so it isn't listed here.
+    const listedMints = computed(() =>
+      mints.mints.filter((m: any) => !isHashpoolMintInfo(m?.info))
     );
 
     const addMintData = mints.addMintData; // reactive from store
@@ -204,6 +211,7 @@ export default {
       welcome,
       restore,
       mints,
+      listedMints,
       isSeedValid,
       addMintData,
       showAddMintDialog,

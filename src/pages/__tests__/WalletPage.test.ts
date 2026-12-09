@@ -348,6 +348,8 @@ describe("WalletPage", () => {
     setUrl("http://localhost/?x=1#frag");
     await mountPage();
     expect(push).toHaveBeenCalledWith("/welcome?x=1#frag");
+    // Onboarding adds Hashpool's mint itself, after Hashu's.
+    expect(useMintsStore().addDefaultPoolMint).not.toHaveBeenCalled();
     expect(wallet.store.initializeMnemonic).not.toHaveBeenCalled();
     expect(useNWCStore().listenToNWCCommands).toHaveBeenCalled();
     expect(useNostrStore().subscribeToNip17DirectMessages).toHaveBeenCalled();

@@ -153,6 +153,20 @@ describe("welcome slides", () => {
     // Hashpool's mint follows Hashu's, so Hashu's stays active.
     await settle();
     expect(useMintsStore().addDefaultPoolMint).toHaveBeenCalled();
+    // Hashpool's mint isn't one of the connected mines.
+    useMintsStore().mints = [
+      { url: "https://mint.hashu.io", keys: [], keysets: [] },
+      {
+        url: "https://mint.hashpool.dev",
+        keys: [],
+        keysets: [],
+        info: { nuts: { 4: { methods: [{ method: "ehash" }] } } },
+      },
+    ] as any;
+    expect(vm.listedMints.map((m: any) => m.url)).toEqual([
+      "https://mint.hashu.io",
+    ]);
+    useMintsStore().mints = [] as any;
     expect(
       (useMintsStore().addMint as any).mock.invocationCallOrder[0]
     ).toBeLessThan(

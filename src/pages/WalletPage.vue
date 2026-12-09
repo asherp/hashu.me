@@ -752,9 +752,13 @@ export default {
     this.historyHydrated = true;
     // hashu.me: Hashpool's mint and pool card, once, for wallets made
     // before they came by default. In the background: it needs the network.
-    useMintsStore()
-      .addDefaultPoolMint()
-      .catch((e) => console.warn("default pool mint", e));
+    // Not during onboarding, which adds it after Hashu's own mine.
+    const welcome = useWelcomeStore();
+    if (welcome.termsAccepted && !welcome.showWelcome) {
+      useMintsStore()
+        .addDefaultPoolMint()
+        .catch((e) => console.warn("default pool mint", e));
+    }
 
     // check if another tab is open
     this.registerBroadcastChannel();
