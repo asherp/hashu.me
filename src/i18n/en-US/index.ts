@@ -1607,6 +1607,8 @@ export default {
     at_most: "at most {sats} sat",
     fee_note:
       "Includes this mine's Lightning fee reserve. Whatever it doesn't use comes back as change.",
+    convert_note:
+      "Paid from whole sats: this mine's msat payments reserve too little for the Lightning fee to the Hashu mine, so {sats} sat of your msat become whole sats first.",
     review: "Review",
     back: "Back",
     buy: "Buy",

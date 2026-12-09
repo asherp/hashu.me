@@ -7,6 +7,7 @@
  * at the source mine, then mints the vouchers. Hashu mines never pay
  * Lightning, so the other direction does not exist.
  */
+import { decode as decodeBolt11 } from "light-bolt11-decoder";
 import { TIH_PER_PIH, UNIT_TIH, invoiceSats } from "src/js/hashu";
 
 /** Hashu's purchase floor: 1 PiH. */
@@ -64,4 +65,67 @@ export function tihForBudget(budgetSats: number, msatPerPih: number): number {
   while (tih > 0 && invoiceSats(tih, msatPerPih) > budgetSats) tih--;
   while (invoiceSats(tih + 1, msatPerPih) <= budgetSats) tih++;
   return tih >= MIN_BUY_TIH ? tih : 0;
+}
+
+/**
+ * Least msat the invoice's own route hints charge to reach the payee
+ * (the cheapest hinted route, each hop's base + proportional fee). A
+ * melt's fee reserve below this can't pay the invoice: its Lightning node
+ * finds no route within budget. 0 when the invoice has no hints or can't
+ * be read.
+ *
+ * Phoenix/phoenixd invoices, like a Hashu mine's, carry one hint through
+ * ACINQ that alone costs 1,000 msat + 100 ppm.
+ */
+export function routeHintFeeMsat(request: string): number {
+  let sections: any[];
+  try {
+    sections = decodeBolt11(request).sections;
+  } catch {
+    return 0;
+  }
+  const msat = Number(sections.find((s) => s?.name === "amount")?.value) || 0;
+  let least = Infinity;
+  for (const s of sections) {
+    if (s?.name !== "route_hint" || !Array.isArray(s.value)) continue;
+    const fee = s.value.reduce(
+      (sum: number, hop: any) =>
+        sum +
+        (Number(hop?.fee_base_msat) || 0) +
+        Math.ceil(
+          (msat * (Number(hop?.fee_proportional_millionths) || 0)) / 1e6
+        ),
+      0
+    );
+    least = Math.min(least, fee);
+  }
+  return Number.isFinite(least) ? least : 0;
+}
+
+/** A melt quote's fee reserve in msat. */
+export function reserveMsat(feeReserve: number, unit: string): number {
+  return unit.toLowerCase() === "msat" ? feeReserve : feeReserve * 1000;
+}
+
+/**
+ * The wallet's words for a buy whose payment the source mine refused:
+ * which mine couldn't pay, its reason, and that nothing left the wallet.
+ */
+export function refusedPaymentText(host: string, detail: string): string {
+  const d = (detail || "").trim();
+  const why = /no route|route ?not ?found|noroute/i.test(d)
+    ? "its Lightning node found no route to the Hashu mine"
+    : /ran out of attempts|retries exhausted|payment failed/i.test(d)
+    ? "its Lightning node couldn't get the payment through"
+    : /insufficient|could not cover/i.test(d)
+    ? "its Lightning node couldn't cover the amount and fees right now"
+    : /expired|already paid/i.test(d)
+    ? "the invoice had expired or was already paid"
+    : "";
+  const said = d ? ` (${host} said: ${d})` : "";
+  return (
+    `${host} couldn't pay the Hashu mine's invoice` +
+    (why ? `: ${why}` : "") +
+    `${said}. Nothing was spent: your sats are still at ${host}.`
+  );
 }

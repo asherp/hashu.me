@@ -113,6 +113,15 @@
           <div class="text-grey-6 text-caption q-mt-sm">
             {{ $t("BuyHashesDialog.fee_note") }}
           </div>
+          <div
+            v-if="store.convertSats > 0"
+            class="text-grey-6 text-caption q-mt-xs"
+            data-testid="buy-convert-note"
+          >
+            {{
+              $t("BuyHashesDialog.convert_note", { sats: store.convertSats })
+            }}
+          </div>
         </div>
 
         <div

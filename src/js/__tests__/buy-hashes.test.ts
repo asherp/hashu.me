@@ -4,6 +4,9 @@ import {
   balanceSats,
   isBuySourceUnit,
   paysLightningFrom,
+  refusedPaymentText,
+  reserveMsat,
+  routeHintFeeMsat,
   satsInUnit,
   sellsTihOverLightning,
   tihForBudget,
@@ -70,5 +73,61 @@ describe("buy hashes with sats", () => {
     expect(tihForBudget(1000, 1_000_000)).toBe(MIN_BUY_TIH);
     expect(tihForBudget(1000, 0)).toBe(0);
     expect(tihForBudget(0, 600)).toBe(0);
+  });
+});
+
+// A 6 sat buy invoice from mint.hashu.io (phoenixd) on 2026-12-09: one
+// route hint through ACINQ, 1,000 msat base + 100 ppm.
+const PHOENIXD_INVOICE =
+  "lnbc60n1p43ne47pp5cl8nzv892n062tk3grr3mfv092y0seud79ystkwpnjxwujc35w2qcqzyssp5y3way2zfxmrlvkqq7cc0dnpprxnexkfwa739adlu2zelk6h5d3wq9q7sqqqqqqqqqqqqqqqqqqqsqqqqqysgqdqcfpshx6r48gsrsdehxys9g62gmqz9gxqrrssrzjqwryaup9lh50kkranzgcdnn2fgvx390wgj5jd07rwr3vxeje0glcllu7udnja478wuqqqqlgqqqqqeqqjq09fvshc3fu6atju86x7ylayfjpehkgr7yyyr82gzvvzpxuz5elk3yan0eahag7uxfuu7ncqh60dsps4xn8p4545emgk6usjhelxuqdcp29n8vd";
+
+describe("Lightning fee the invoice itself asks for", () => {
+  it("reads the route hint's fee", () => {
+    // 1,000 msat base + ceil(6,000 msat x 100 ppm) = 1,001 msat
+    expect(routeHintFeeMsat(PHOENIXD_INVOICE)).toBe(1001);
+  });
+
+  it("is 0 for an unreadable invoice", () => {
+    expect(routeHintFeeMsat("lnbc-nonsense")).toBe(0);
+    expect(routeHintFeeMsat("")).toBe(0);
+  });
+
+  it("states a fee reserve in msat", () => {
+    expect(reserveMsat(120, "msat")).toBe(120);
+    expect(reserveMsat(4, "sat")).toBe(4000);
+    expect(reserveMsat(4, "SAT")).toBe(4000);
+  });
+});
+
+describe("refused payment text", () => {
+  const host = "mint.hashpool.dev";
+  it("names the mine, its reason, and that nothing was spent", () => {
+    const t = refusedPaymentText(host, "Payment failed");
+    expect(t).toMatch(
+      /^mint\.hashpool\.dev couldn't pay the Hashu mine's invoice/
+    );
+    expect(t).toMatch(/couldn't get the payment through/);
+    expect(t).toMatch(/said: Payment failed/);
+    expect(t).toMatch(
+      /Nothing was spent: your sats are still at mint\.hashpool\.dev\.$/
+    );
+  });
+
+  it("knows the common Lightning reasons", () => {
+    expect(refusedPaymentText(host, "route not found")).toMatch(/no route/);
+    expect(refusedPaymentText(host, "Insufficient funds")).toMatch(
+      /couldn't cover/
+    );
+    expect(refusedPaymentText(host, "invoice expired")).toMatch(/had expired/);
+  });
+
+  it("keeps an unknown reason as the mine said it", () => {
+    const t = refusedPaymentText(host, "teapot");
+    expect(t).toBe(
+      "mint.hashpool.dev couldn't pay the Hashu mine's invoice (mint.hashpool.dev said: teapot). Nothing was spent: your sats are still at mint.hashpool.dev."
+    );
+    expect(refusedPaymentText(host, "")).toBe(
+      "mint.hashpool.dev couldn't pay the Hashu mine's invoice. Nothing was spent: your sats are still at mint.hashpool.dev."
+    );
   });
 });
