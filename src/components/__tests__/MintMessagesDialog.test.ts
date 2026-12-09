@@ -251,4 +251,32 @@ describe("MintMessagesDialog", () => {
     await settle();
     expect(vm.claimed[offlineTok]).toBe("unspent");
   });
+
+  it("asks the mine about a payment whose history row is only pending", async () => {
+    // A payment that came in over chat gets a pending row before it is
+    // received; if receiving failed, it is not claimed.
+    const tok = tokenOf("p");
+    const vm = await mountDialog();
+    const convo = vm.store.open(PUB, []);
+    useTokensStore().historyTokens = [
+      {
+        id: "pending",
+        status: "pending",
+        amount: 8,
+        date: "2026-12-09 13:49:00",
+        token: tok,
+        mint: MINT,
+        unit: "sat",
+      },
+    ] as any;
+    convo.messages.push({ id: "1", outgoing: false, text: tok, created_at: 1 });
+    await settle();
+    await vm.checkClaimed();
+    expect(checkPayments).toHaveBeenCalledTimes(1);
+    expect(vm.claimed[tok]).toBe("unspent");
+    expect(wrapper!.find('[data-testid="mint-message-receive"]').exists()).toBe(
+      true
+    );
+    expect(claims.isRemembered({ mint: MINT, secrets: ["p"] })).toBe(false);
+  });
 });

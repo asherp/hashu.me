@@ -92,27 +92,32 @@ describe("message claims", () => {
   it("remembers each payment once and forgets the oldest past its limit", () => {
     remember({ mint: "m", secrets: ["first"] });
     remember({ mint: "m", secrets: ["first"] });
-    expect(JSON.parse(localStorage.getItem("hashu.claimedPayments")!)).toEqual([
-      "first",
-    ]);
+    expect(
+      JSON.parse(localStorage.getItem("hashu.claimedPayments.v2")!)
+    ).toEqual(["first"]);
     remember({ mint: "m", secrets: ["second"] });
-    expect(JSON.parse(localStorage.getItem("hashu.claimedPayments")!)).toEqual([
-      "first",
-      "second",
-    ]);
+    expect(
+      JSON.parse(localStorage.getItem("hashu.claimedPayments.v2")!)
+    ).toEqual(["first", "second"]);
     for (let i = 0; i < 2000; i++) remember({ mint: "m", secrets: [`p${i}`] });
     expect(isRemembered({ mint: "m", secrets: ["first"] })).toBe(false);
     expect(isRemembered({ mint: "m", secrets: ["p1999"] })).toBe(true);
   });
 
+  it("drops the first list, which took in unclaimed payments", () => {
+    localStorage.setItem("hashu.claimedPayments", JSON.stringify(["old"]));
+    expect(isRemembered({ mint: "m", secrets: ["old"] })).toBe(false);
+    expect(localStorage.getItem("hashu.claimedPayments")).toBeNull();
+  });
+
   it("survives a damaged or full store", () => {
-    localStorage.setItem("hashu.claimedPayments", "{not json");
+    localStorage.setItem("hashu.claimedPayments.v2", "{not json");
     expect(isRemembered({ mint: "m", secrets: ["x"] })).toBe(false);
     resetClaimsCache();
-    localStorage.setItem("hashu.claimedPayments", JSON.stringify([1, "y"]));
+    localStorage.setItem("hashu.claimedPayments.v2", JSON.stringify([1, "y"]));
     expect(isRemembered({ mint: "m", secrets: ["y"] })).toBe(true);
     resetClaimsCache();
-    localStorage.setItem("hashu.claimedPayments", JSON.stringify({}));
+    localStorage.setItem("hashu.claimedPayments.v2", JSON.stringify({}));
     expect(isRemembered({ mint: "m", secrets: ["y"] })).toBe(false);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {

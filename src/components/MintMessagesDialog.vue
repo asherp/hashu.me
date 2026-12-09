@@ -258,7 +258,9 @@ export default defineComponent({
             this.claimed[part.text] = "unspent";
             continue;
           }
-          inHistory ??= secretsInHistory(useTokensStore().historyTokens);
+          // Received rows only: a pending row is a payment that
+          // arrived but may not have been received.
+          inHistory ??= secretsInHistory(useTokensStore().historyTokens, true);
           if (
             isRemembered(payment) ||
             payment.secrets.every((s) => inHistory!.has(s))

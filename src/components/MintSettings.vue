@@ -137,7 +137,12 @@
                         :data-testid="`mint-balance-${chip.key}`"
                       >
                         <span class="currency-unit-text">
-                          {{ chip.text }}
+                          <q-icon
+                            v-if="chip.icon"
+                            :name="chip.icon"
+                            size="14px"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ chip.text }}
                         </span>
                         <q-tooltip v-if="chip.tooltip">
                           {{ chip.tooltip }}
@@ -680,6 +685,7 @@ import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 import MintInfoContainer from "./MintInfoContainer.vue";
 import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { formatEpochDate } from "src/js/hashu-epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { isShareUnit } from "src/js/hashpool";
 import {
@@ -919,6 +925,7 @@ export default defineComponent({
         key: string;
         text: string;
         tooltip?: string;
+        icon?: string;
       }[] = [];
       // A Hashpool mine's ehash shows on its stratum's pool card.
       const plain = (mc.units as string[]).filter((u) => !isShareUnit(u));
@@ -943,6 +950,20 @@ export default defineComponent({
       }
       if (!chips.length && plain.length) {
         chips.push({ key: plain[0], text: this.formatCurrency(0, plain[0]) });
+      }
+      // Vouchers dated to an epoch that hasn't started: held, but not
+      // spendable yet, so outside the balance above. One chip per epoch.
+      for (const row of useEpochsStore().balances(mint.url)) {
+        if (row.status !== "future" || !(row.amount > 0)) continue;
+        chips.push({
+          key: `future-${row.epoch}`,
+          text: this.formatBalance(row.amount, UNIT_TIH),
+          icon: "schedule",
+          tooltip: this.$t("MintSettings.future_epoch_tooltip", {
+            epoch: row.epoch,
+            date: formatEpochDate(row.at),
+          }) as string,
+        });
       }
       return chips;
     },

@@ -67,11 +67,20 @@ export function messageReceipts(
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Proof secrets of every incoming token already in history. */
-export function secretsInHistory(history: HistoryToken[]): Set<string> {
+/**
+ * Proof secrets of every incoming token already in history. With
+ * `paidOnly`, only rows the wallet actually received: a payment that came
+ * in over chat gets a pending row before it is received, and stays pending
+ * if receiving fails, so a pending row doesn't mean it was claimed.
+ */
+export function secretsInHistory(
+  history: HistoryToken[],
+  paidOnly = false
+): Set<string> {
   const seen = new Set<string>();
   for (const h of history) {
     if (!h.token || !(h.amount > 0)) continue;
+    if (paidOnly && h.status !== "paid") continue;
     try {
       for (const p of token.decodeMeta(h.token)?.proofs ?? [])
         if (p.secret) seen.add(p.secret);
