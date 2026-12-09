@@ -6,30 +6,130 @@
         Miners can swap ehash from these pools for TiH. Each day's ehash buys
         the work it stands for, at the share scale the pool publishes that day
         (32 TiH per ehash at scale 13); days without a scale are refused. The
-        mine keeps the ehash. Only add pools you trust to pay it out.
+        mine keeps the ehash: withdraw a day as a token, or convert a paid-out
+        day to msat at the pool and pay a Lightning invoice from it. Only add
+        pools you trust to pay it out.
       </div>
       <q-list v-if="mints.length" bordered separator class="rounded-borders">
-        <q-item v-for="m in mints" :key="m.url" data-testid="ehash-mint">
-          <q-item-section>
-            <q-item-label>{{ host(m.url) }}</q-item-label>
-            <q-item-label caption>{{ caption(m) }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
+        <div v-for="m in mints" :key="m.url" data-testid="ehash-mint">
+          <q-item>
+            <q-item-section>
+              <q-item-label>{{ host(m.url) }}</q-item-label>
+              <q-item-label caption>{{ caption(m) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <q-btn
+                flat
+                round
+                dense
+                icon="close"
+                :aria-label="`Stop taking ehash from ${host(m.url)}`"
+                :loading="busy === m.url"
+                @click="remove(m.url)"
+                data-testid="ehash-mint-remove"
+              />
+            </q-item-section>
+          </q-item>
+          <q-item
+            v-for="d in m.days || []"
+            :key="d.unit"
+            dense
+            class="q-pl-lg"
+            data-testid="ehash-day"
+          >
+            <q-item-section>
+              <q-item-label>
+                {{ dayName(d) }} · {{ d.ehash.toLocaleString() }} ehash
+              </q-item-label>
+              <q-item-label caption>{{ stage(d) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <div class="row q-gutter-xs no-wrap">
+                <q-btn
+                  v-if="d.stage === 'paid' || d.converting"
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  label="Convert"
+                  :loading="busy === `convert ${m.url} ${d.unit}`"
+                  :disable="!!busy"
+                  @click="convert(m.url, d)"
+                  data-testid="ehash-day-convert"
+                />
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  label="Withdraw"
+                  :loading="busy === `withdraw ${m.url} ${d.unit}`"
+                  :disable="!!busy"
+                  @click="withdraw(m.url, d)"
+                  data-testid="ehash-day-withdraw"
+                />
+              </div>
+            </q-item-section>
+          </q-item>
+          <q-item v-if="m.msat" class="q-pl-lg" data-testid="ehash-msat">
+            <q-item-section>
+              <q-item-label>
+                {{ m.msat.toLocaleString() }} msat converted, held at the pool
+              </q-item-label>
+              <div class="row q-col-gutter-sm items-start q-mt-xs">
+                <div class="col">
+                  <q-input
+                    v-model="invoices[m.url]"
+                    outlined
+                    dense
+                    label="Lightning invoice"
+                    placeholder="lnbc…"
+                    data-testid="ehash-invoice"
+                  />
+                </div>
+                <div class="col-auto">
+                  <q-btn
+                    unelevated
+                    no-caps
+                    color="primary"
+                    label="Pay"
+                    :disable="!(invoices[m.url] || '').trim() || !!busy"
+                    :loading="busy === `pay ${m.url}`"
+                    @click="pay(m.url)"
+                    data-testid="ehash-pay"
+                  />
+                </div>
+              </div>
+            </q-item-section>
+          </q-item>
+        </div>
+      </q-list>
+      <div v-else class="text-body2" data-testid="ehash-mints-none">
+        None yet: the mine takes no ehash.
+      </div>
+      <div v-if="token" class="q-mt-md" data-testid="ehash-token">
+        <div class="text-body2 q-mb-xs">
+          Withdrawn: the mine no longer holds this ehash. Copy the token into a
+          wallet that takes it.
+        </div>
+        <q-input
+          :model-value="token"
+          outlined
+          dense
+          readonly
+          autogrow
+          input-class="text-caption"
+        >
+          <template #append>
             <q-btn
               flat
               round
               dense
-              icon="close"
-              :aria-label="`Stop taking ehash from ${host(m.url)}`"
-              :loading="busy === m.url"
-              @click="remove(m.url)"
-              data-testid="ehash-mint-remove"
+              icon="content_copy"
+              aria-label="Copy token"
+              @click="copy(token)"
             />
-          </q-item-section>
-        </q-item>
-      </q-list>
-      <div v-else class="text-body2" data-testid="ehash-mints-none">
-        None yet: the mine takes no ehash.
+          </template>
+        </q-input>
       </div>
       <div class="row q-col-gutter-sm items-start q-mt-md">
         <div class="col">
@@ -75,7 +175,20 @@ type Held = {
   unissued?: { id: string; quote: string; tih: number }[];
   pending?: number;
 };
-type EhashMint = { url: string; held: Held | null };
+type Day = {
+  unit: string;
+  ehash: number;
+  number?: number | null;
+  stage?: "mining" | "waiting" | "paid" | null;
+  msat_due?: number | null;
+  converting?: boolean;
+};
+type EhashMint = {
+  url: string;
+  held: Held | null;
+  days?: Day[];
+  msat?: number | null;
+};
 
 export default defineComponent({
   name: "EhashMintsCard",
@@ -88,6 +201,8 @@ export default defineComponent({
       max: 20,
       url: "",
       busy: "",
+      invoices: {} as Record<string, string>,
+      token: "",
     };
   },
   mounted() {
@@ -116,6 +231,90 @@ export default defineComponent({
       if (owed) parts.push(`${fmtHashes(owed)} not issued yet`);
       if (h.pending) parts.push(`${h.pending} waiting on the pool`);
       return parts.join(" · ");
+    },
+    dayName(d: Day): string {
+      return d.number == null ? d.unit.slice(-8) : `Day ${d.number}`;
+    },
+    /** Where the day stands at the pool, from the pool's own list. */
+    stage(d: Day): string {
+      if (d.converting)
+        return "Converting: the pool's answer was lost, convert again to fetch it";
+      switch (d.stage) {
+        case "paid":
+          return d.msat_due == null
+            ? "Paid out"
+            : `Paid out: converts to ${d.msat_due.toLocaleString()} msat`;
+        case "waiting":
+          return "Day closed, waiting for the pool's payout";
+        case "mining":
+          return "Still mining";
+        default:
+          return "The pool didn't say";
+      }
+    },
+    copy(text: string) {
+      navigator.clipboard?.writeText(text);
+      this.$q.notify({ message: "Copied", position: "top" });
+    },
+    async convert(mint: string, d: Day) {
+      await this.act(
+        { convert: { mint, unit: d.unit } },
+        `convert ${mint} ${d.unit}`,
+        (done) =>
+          `Converted ${done.ehash.toLocaleString()} ehash to ${done.msat.toLocaleString()} msat`
+      );
+    },
+    withdraw(mint: string, d: Day) {
+      this.$q
+        .dialog({
+          title: `Withdraw ${this.dayName(d)}?`,
+          message: `The mine hands its ${d.ehash.toLocaleString()} ehash to you as a token and stops holding it.`,
+          cancel: { flat: true, noCaps: true },
+          ok: { label: "Withdraw", flat: true, noCaps: true },
+        })
+        .onOk(async () => {
+          const done = await this.act(
+            { withdraw: { mint, unit: d.unit } },
+            `withdraw ${mint} ${d.unit}`,
+            (done) => `Withdrew ${done.ehash.toLocaleString()} ehash`
+          );
+          if (done) this.token = done.token;
+        });
+    },
+    async pay(mint: string) {
+      const invoice = (this.invoices[mint] || "").trim();
+      if (!invoice) return;
+      const done = await this.act(
+        { pay: { mint, invoice } },
+        `pay ${mint}`,
+        (done) =>
+          `Paid ${done.msat.toLocaleString()} msat (fee ${done.fee_msat.toLocaleString()} msat)`
+      );
+      if (done) this.invoices[mint] = "";
+    },
+    /** An action on held ehash; its result (`done`), or null. */
+    async act(
+      body: any,
+      busy: string,
+      say: (done: any) => string
+    ): Promise<any> {
+      if (this.busy) return null;
+      this.busy = busy;
+      try {
+        const v: any = await call(this.mint, "/api/ehash-mints", { body });
+        this.show(v);
+        this.$q.notify({ message: say(v.done || {}), position: "top" });
+        return v.done || {};
+      } catch (e: any) {
+        this.$q.notify({
+          type: "negative",
+          message: e?.message || String(e),
+          position: "top",
+        });
+        return null;
+      } finally {
+        this.busy = "";
+      }
     },
     show(v: any) {
       this.mints = Array.isArray(v?.mints) ? v.mints : [];
