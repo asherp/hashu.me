@@ -19,6 +19,15 @@
 /** NUT-05 melt method that converts vouchers between epochs. */
 export const EPOCH_METHOD = "epoch";
 
+/**
+ * NUT-05 melt method that claims an expired epoch's share of what its
+ * designated pool paid (hashu #228). With a designated pool, a mine seals
+ * each epoch when it ends: its vouchers no longer convert or redeem, the
+ * mine mines their hashes into the pool, and holders claim a pro-rata
+ * share of the pool's pay (Hashpool ehash) once that work is done.
+ */
+export const CLAIM_METHOD = "expired";
+
 /** Blocks in a Bitcoin difficulty epoch. */
 export const EPOCH_SIZE = 2016;
 /**
@@ -46,6 +55,30 @@ export type HashuEpochRow = {
   free_tih?: number | null;
 };
 
+/** A sealed epoch, as the index lists it under `expired_pool.sealed`. */
+export type SealedEpoch = {
+  epoch: number;
+  /** Unspent TiH when it ended (plus change that came back later). */
+  owed_tih: number;
+  claimed_tih: number;
+  /** TiH the mine's own redemptions were opened for. */
+  mining_tih: number;
+  mined: boolean;
+  /** Mined and collected: claims are open. */
+  settled: boolean;
+  /** Ehash the pot holds, by pool unit. */
+  ehash: Record<string, number>;
+};
+
+/** Where a mine mines expired epochs (hashu #228). */
+export type ExpiredPool = {
+  /** The pool's mint, where its pay is held (e.g. a Hashpool mint). */
+  mint: string;
+  stratum: string;
+  /** Sealed epochs by keyset id. */
+  sealed: Record<string, SealedEpoch>;
+};
+
 export type HashuEpochIndex = {
   tip_height: number;
   epoch: number;
@@ -58,6 +91,8 @@ export type HashuEpochIndex = {
     string,
     { epoch: number | null; perpetual: boolean; active: boolean }
   >;
+  /** The mine's designated pool for expired epochs, if it has one. */
+  expired_pool?: ExpiredPool | null;
 };
 
 /** What a keyset's vouchers are, relative to the mint's current epoch. */
@@ -238,4 +273,56 @@ export function formatEpochDate(
     month: "short",
     day: "numeric",
   });
+}
+
+/** Expired epoch `epoch`'s seal, if the mine mined it into its pool. */
+export function sealedEpoch(
+  index: HashuEpochIndex | undefined,
+  epoch: number | null
+): { keysetId: string; sealed: SealedEpoch; pool: ExpiredPool } | null {
+  const pool = index?.expired_pool;
+  if (!pool || epoch === null) return null;
+  for (const [keysetId, sealed] of Object.entries(pool.sealed ?? {})) {
+    if (sealed.epoch === epoch) return { keysetId, sealed, pool };
+  }
+  return null;
+}
+
+/** Request string of an `expired` melt. */
+export function claimRequest(
+  epoch: number,
+  amountTih: number,
+  nonce: string
+): string {
+  return JSON.stringify({ epoch, amount_tih: amountTih, nonce });
+}
+
+/**
+ * Ehash a claim of `amountTih` would get, by unit: its pro-rata share of
+ * what the pot holds, rounded down (all of it for the last claim). An
+ * estimate: the mine sets aside what earlier claims haven't fetched yet.
+ */
+export function expectedShare(
+  sealed: SealedEpoch,
+  amountTih: number
+): Record<string, number> {
+  const left = Math.max(sealed.owed_tih - sealed.claimed_tih, 0);
+  const out: Record<string, number> = {};
+  for (const [unit, held] of Object.entries(sealed.ehash ?? {})) {
+    const n =
+      left === 0 || amountTih >= left
+        ? held
+        : Math.floor((held * amountTih) / left);
+    if (n > 0) out[unit] = n;
+  }
+  return out;
+}
+
+/** Host of a URL, for short labels ("mint.hashpool.dev"). */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }

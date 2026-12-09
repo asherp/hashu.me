@@ -33,9 +33,17 @@ vi.mock("src/stores/proofs", () => ({
 }));
 
 // Token history: only the pending entry a send adds.
-const t = vi.hoisted(() => ({ addPendingToken: vi.fn(() => "h1") }));
+const t = vi.hoisted(() => ({
+  addPendingToken: vi.fn(() => "h1"),
+  historyTokens: [] as any[],
+}));
 vi.mock("src/stores/tokens", () => ({
-  useTokensStore: () => ({ addPendingToken: t.addPendingToken }),
+  useTokensStore: () => ({
+    addPendingToken: t.addPendingToken,
+    get historyTokens() {
+      return t.historyTokens;
+    },
+  }),
 }));
 
 // The wallet store: counters, seed and a scripted mint wallet.
@@ -46,6 +54,8 @@ const w = vi.hoisted(() => ({
   mintWalletArgs: [] as any[],
   send: vi.fn(),
   sendToLock: vi.fn(),
+  redeemed: [] as string[],
+  redeem: vi.fn(),
 }));
 vi.mock("src/stores/wallet", () => ({
   useWalletStore: () => ({
@@ -58,6 +68,7 @@ vi.mock("src/stores/wallet", () => ({
     },
     send: w.send,
     sendToLock: w.sendToLock,
+    redeem: w.redeem,
   }),
 }));
 
@@ -661,5 +672,171 @@ describe("converting expired vouchers", () => {
     await expect(epochs.finishConversion("other")).rejects.toThrow(
       "unknown conversion"
     );
+  });
+});
+
+describe("claiming sealed epochs", () => {
+  const POOL = "https://pool.example";
+  const sealedIndex: HashuEpochIndex = {
+    ...index,
+    expired_pool: {
+      mint: POOL,
+      stratum: "stratum+tcp://pool.example:3333",
+      sealed: {
+        k469: {
+          epoch: 469,
+          owed_tih: 24,
+          claimed_tih: 0,
+          mining_tih: 24,
+          mined: true,
+          settled: true,
+          ehash: { hash_u_1: 96 },
+        },
+      },
+    },
+  };
+
+  function scriptedMint(
+    completeMelt?: () => Promise<any>,
+    checkState = "UNPAID"
+  ) {
+    w.mintWallet = {
+      keysetId: "k470",
+      createMeltQuote: vi.fn(async () => ({
+        quote: "cq",
+        amount: 8,
+        fee_reserve: 0,
+      })),
+      prepareMelt: vi.fn(async () => ({ prepared: true })),
+      completeMelt: vi.fn(
+        completeMelt ?? (async () => ({ quote: { state: "PAID" } }))
+      ),
+      mint: { checkMeltQuote: vi.fn(async () => ({ state: checkState })) },
+    };
+    return w.mintWallet;
+  }
+
+  function claimRoutes(body: any = {}) {
+    return routes({
+      "/v1/hashu/epochs/claim/cq": {
+        mint: POOL,
+        amount_tih: 8,
+        share: { hash_u_1: 32 },
+        tokens: { hash_u_1: "cashuBtoken" },
+        done: true,
+        ...body,
+      },
+      "/v1/hashu/epochs": sealedIndex,
+    });
+  }
+
+  beforeEach(() => {
+    t.historyTokens = [];
+    w.redeem.mockImplementation(async () => {
+      const { useReceiveTokensStore } = await import(
+        "src/stores/receiveTokensStore"
+      );
+      w.redeemed.push(useReceiveTokensStore().receiveData.tokensBase64);
+    });
+    w.redeemed = [];
+  });
+
+  it("lists a sealed epoch's vouchers", () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index: sealedIndex, fetchedAt: NOW * 1000 } };
+    p.proofs = [
+      { id: "k469", amount: 8 },
+      { id: "k469", amount: 4, reserved: true },
+      { id: "k470", amount: 2 },
+    ];
+    expect(epochs.sealedProofs(MINT, 469)).toEqual([{ id: "k469", amount: 8 }]);
+    expect(epochs.sealedProofs(MINT, 468)).toEqual([]);
+  });
+
+  it("melts every voucher of the epoch and receives the pool's tokens", async () => {
+    const mints = addMint();
+    useMintsStore().mints = [
+      mints,
+      { url: POOL, keys: [], keysets: [] } as any,
+    ];
+    const mint = scriptedMint();
+    claimRoutes();
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8, secret: "old" }];
+    p.proofs = [...old];
+    expect(await epochs.claim(MINT, old as any, 469)).toEqual({ hash_u_1: 32 });
+    const req = mint.createMeltQuote.mock.calls[0];
+    expect(req[0]).toBe("expired");
+    expect(JSON.parse(req[1].request)).toMatchObject({
+      epoch: 469,
+      amount_tih: 8,
+    });
+    // No change: every input is spent for the claim.
+    expect(mint.prepareMelt.mock.calls[0][3]).toMatchObject({
+      nut08Change: false,
+    });
+    expect(w.redeemed).toEqual(["cashuBtoken"]);
+    expect(p.proofs).toEqual([]);
+    expect(epochs.pendingClaims).toEqual([]);
+  });
+
+  it("adds the pool's mint and skips a token already received", async () => {
+    addMint();
+    const add = vi
+      .spyOn(useMintsStore(), "addMint")
+      .mockImplementation(async () => ({} as any));
+    t.historyTokens = [{ token: "cashuBtoken", amount: 32 }];
+    const epochs = useEpochsStore();
+    epochs.pendingClaims = [{ mint: MINT, quote: "cq", epoch: 469, amount: 8 }];
+    claimRoutes();
+    await epochs.resumePending();
+    expect(add).toHaveBeenCalledWith({ url: POOL });
+    expect(w.redeemed).toEqual([]);
+    expect(epochs.pendingClaims).toEqual([]);
+  });
+
+  it("keeps the claim while the mine hasn't handed everything over", async () => {
+    addMint();
+    useMintsStore().mints.push({ url: POOL, keys: [], keysets: [] } as any);
+    const epochs = useEpochsStore();
+    epochs.pendingClaims = [{ mint: MINT, quote: "cq", epoch: 469, amount: 8 }];
+    claimRoutes({ done: false });
+    await expect(epochs.finishClaim("cq")).rejects.toThrow(
+      "hasn't handed over"
+    );
+    expect(epochs.pendingClaims).toHaveLength(1);
+    await expect(epochs.finishClaim("nope")).rejects.toThrow("unknown claim");
+  });
+
+  it("finishes when the melt errors but the mine took the inputs", async () => {
+    addMint();
+    useMintsStore().mints.push({ url: POOL, keys: [], keysets: [] } as any);
+    scriptedMint(async () => {
+      throw new Error("connection dropped");
+    }, "PAID");
+    claimRoutes();
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8 }];
+    expect(await epochs.claim(MINT, old as any, 469)).toEqual({ hash_u_1: 32 });
+  });
+
+  it("gives the vouchers back when the mine refuses or doesn't settle", async () => {
+    scriptedMint(async () => {
+      throw new Error("still being mined");
+    });
+    const epochs = useEpochsStore();
+    const old = [{ id: "k469", amount: 8, reserved: false }];
+    await expect(epochs.claim(MINT, old as any, 469)).rejects.toThrow(
+      "still being mined"
+    );
+    expect(old[0].reserved).toBe(false);
+    scriptedMint(async () => ({ quote: { state: "PENDING" } }));
+    await expect(epochs.claim(MINT, old as any, 469)).rejects.toThrow(
+      "claim not settled (PENDING)"
+    );
+    await expect(epochs.claim(MINT, [], 469)).rejects.toThrow(
+      "nothing to claim"
+    );
+    expect(epochs.pendingClaims).toEqual([]);
   });
 });

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLAIM_METHOD,
+  claimRequest,
+  expectedShare,
+  hostOf,
+  sealedEpoch,
   buyableEpochs,
   convertRequest,
   effectiveEpoch,
@@ -182,5 +187,55 @@ describe("a mine's epoch index", () => {
       epochs: index.epochs.filter((e) => e.epoch === 470),
     };
     expect(epochStartsAt(next, 471)).toBe(index.ends_at);
+  });
+});
+
+describe("sealed epochs (hashu #228)", () => {
+  const pool = {
+    mint: "https://pool.example/",
+    stratum: "stratum+tcp://pool.example:3333",
+    sealed: {
+      k1: {
+        epoch: 469,
+        owed_tih: 30,
+        claimed_tih: 10,
+        mining_tih: 30,
+        mined: true,
+        settled: true,
+        ehash: { a: 100, b: 1 },
+      },
+    },
+  };
+  const idx = { epoch: 470, expired_pool: pool } as any;
+
+  it("finds an epoch's seal", () => {
+    expect(sealedEpoch(idx, 469)?.keysetId).toBe("k1");
+    expect(sealedEpoch(idx, 468)).toBeNull();
+    expect(sealedEpoch(idx, null)).toBeNull();
+    expect(sealedEpoch({ epoch: 470 } as any, 469)).toBeNull();
+    expect(sealedEpoch(undefined, 469)).toBeNull();
+  });
+
+  it("estimates a claim's share, the last claim taking the rest", () => {
+    const s = pool.sealed.k1;
+    // 5 of the 20 unclaimed TiH: a quarter, rounded down.
+    expect(expectedShare(s, 5)).toEqual({ a: 25 });
+    expect(expectedShare(s, 20)).toEqual({ a: 100, b: 1 });
+    expect(expectedShare({ ...s, claimed_tih: 30 }, 1)).toEqual({
+      a: 100,
+      b: 1,
+    });
+    expect(expectedShare({ ...s, ehash: undefined as any }, 1)).toEqual({});
+  });
+
+  it("builds the claim request and short pool labels", () => {
+    expect(JSON.parse(claimRequest(469, 8, "n"))).toEqual({
+      epoch: 469,
+      amount_tih: 8,
+      nonce: "n",
+    });
+    expect(CLAIM_METHOD).toBe("expired");
+    expect(hostOf("https://mint.hashpool.dev/x")).toBe("mint.hashpool.dev");
+    expect(hostOf("not a url")).toBe("not a url");
   });
 });

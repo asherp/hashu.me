@@ -20,8 +20,10 @@ async function walletStore() {
 }
 import { UNIT_TIH } from "src/js/hashu";
 import {
+  CLAIM_METHOD,
   EPOCH_METHOD,
   type HashuEpochIndex,
+  claimRequest,
   convertRequest,
   epochBalances,
   epochStatus,
@@ -82,6 +84,17 @@ function wireOutputs(outputs: OutputData[]) {
   }));
 }
 
+/**
+ * A claim on an expired epoch melted but not yet received. Kept until the
+ * tokens are in the wallet: the mine hands the same tokens over again.
+ */
+export type PendingClaim = {
+  mint: string;
+  quote: string;
+  epoch: number;
+  amount: number;
+};
+
 function base(url: string): string {
   return url.replace(/\/+$/, "");
 }
@@ -117,6 +130,10 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     ),
     pendingConversions: useLocalStorage<PendingConversion[]>(
       "hashu.epochs.pendingConversions",
+      []
+    ),
+    pendingClaims: useLocalStorage<PendingClaim[]>(
+      "hashu.epochs.pendingClaims",
       []
     ),
     /** Bumped every minute so time-based states (future -> current) update. */
@@ -427,6 +444,117 @@ export const useEpochsStore = defineStore("hashuEpochs", {
           console.warn("epochs: conversion still unfinished", c.quote, e);
         }
       }
+      for (const c of [...this.pendingClaims]) {
+        try {
+          await this.finishClaim(c.quote);
+        } catch (e) {
+          console.warn("epochs: claim still unfinished", c.quote, e);
+        }
+      }
+    },
+
+    // ---- claiming sealed epochs (hashu #228) ----------------------------
+
+    /**
+     * Claim the designated pool's pay for `proofs` (all of them, every one
+     * from sealed epoch `epoch`): melt them with method `expired`, then
+     * receive the pool's tokens. Returns the ehash received, by unit.
+     */
+    async claim(
+      mintUrl: string,
+      proofs: WalletProof[],
+      epoch: number
+    ): Promise<Record<string, number>> {
+      const proofsStore = useProofsStore();
+      const amount = proofsStore.sumProofs(proofs);
+      if (amount <= 0) throw new Error("nothing to claim");
+      const mintWallet: Wallet = await (
+        await walletStore()
+      ).mintWallet(mintUrl, UNIT_TIH, true);
+      const request = claimRequest(epoch, amount, randomNonce());
+      const quote: any = await mintWallet.createMeltQuote(CLAIM_METHOD, {
+        request,
+        unit: UNIT_TIH,
+        method: CLAIM_METHOD,
+      } as any);
+      await proofsStore.setReserved(proofs, true, quote.quote);
+      let state: MeltQuoteState | string = MeltQuoteState.UNPAID;
+      try {
+        const preview = await mintWallet.prepareMelt(
+          CLAIM_METHOD,
+          {
+            ...quote,
+            amount: Amount.from(quote.amount),
+            fee_reserve: Amount.from(quote.fee_reserve ?? 0),
+          } as any,
+          proofs as any,
+          { keysetId: mintWallet.keysetId, nut08Change: false }
+        );
+        const res = await mintWallet.completeMelt(preview);
+        state = res.quote.state;
+      } catch (e) {
+        // The mine may have taken the inputs anyway; ask.
+        const latest: any = await mintWallet.mint.checkMeltQuote(
+          CLAIM_METHOD,
+          quote.quote
+        );
+        state = latest.state;
+        if (state !== MeltQuoteState.PAID) {
+          await proofsStore.setReserved(proofs, false);
+          throw e;
+        }
+      }
+      if (state !== MeltQuoteState.PAID) {
+        await proofsStore.setReserved(proofs, false);
+        throw new Error(`claim not settled (${state})`);
+      }
+      // Spent: record the claim first so it can be finished after a failure.
+      this.pendingClaims = [
+        ...this.pendingClaims,
+        { mint: mintUrl, quote: quote.quote, epoch, amount },
+      ];
+      await proofsStore.removeProofs(proofs);
+      return this.finishClaim(quote.quote);
+    },
+    /** Fetch a melted claim's tokens from the mine and receive them. */
+    async finishClaim(quote: string): Promise<Record<string, number>> {
+      const c = this.pendingClaims.find((p) => p.quote === quote);
+      if (!c) throw new Error("unknown claim");
+      const data = await postJson(
+        `${base(c.mint)}/v1/hashu/epochs/claim/${quote}`,
+        {}
+      );
+      const tokens: Record<string, string> = data.tokens ?? {};
+      if (!data.done) throw new Error("the mine hasn't handed over every unit");
+      const mints = useMintsStore();
+      if (data.mint && !mints.mints.some((m) => m.url === base(data.mint))) {
+        await mints.addMint({ url: base(data.mint) });
+      }
+      const wallet = await walletStore();
+      const { useReceiveTokensStore } = await import("./receiveTokensStore");
+      const receive = useReceiveTokensStore();
+      const got: Record<string, number> = {};
+      for (const [unit, token] of Object.entries(tokens)) {
+        const history = useTokensStore().historyTokens;
+        if (!history.some((t) => t.token === token && t.amount > 0)) {
+          receive.receiveData.tokensBase64 = token;
+          await wallet.redeem();
+        }
+        got[unit] = data.share?.[unit] ?? 0;
+      }
+      this.pendingClaims = this.pendingClaims.filter((p) => p.quote !== quote);
+      await this.refresh(c.mint, true);
+      return got;
+    },
+    /** Unreserved proofs of sealed epoch `epoch` at `mintUrl`. */
+    sealedProofs(mintUrl: string, epoch: number): WalletProof[] {
+      const keysetId = Object.entries(
+        this.index(mintUrl)?.expired_pool?.sealed ?? {}
+      ).find(([, s]) => s.epoch === epoch)?.[0];
+      if (!keysetId) return [];
+      return useProofsStore().proofs.filter(
+        (p) => !p.reserved && p.id === keysetId
+      );
     },
     /** Expired proofs for `mintUrl`, to convert. */
     /** Unreserved proofs dated to future epoch `epoch` of `mintUrl`. */

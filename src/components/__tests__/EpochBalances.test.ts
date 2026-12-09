@@ -59,6 +59,26 @@ const index = (freeNext = 5000): HashuEpochIndex => ({
   },
 });
 
+/** `index()` with epoch 469 sealed into a pool, mined or still mining. */
+const sealed = (settled: boolean): HashuEpochIndex => ({
+  ...index(),
+  expired_pool: {
+    mint: "https://pool.example",
+    stratum: "stratum+tcp://pool.example:3333",
+    sealed: {
+      k469: {
+        epoch: 469,
+        owed_tih: 64,
+        claimed_tih: 0,
+        mining_tih: 64,
+        mined: settled,
+        settled,
+        ehash: settled ? { hash_u_1: 96 } : {},
+      },
+    },
+  },
+});
+
 let EpochBalances: any;
 let wrapper: VueWrapper<any> | null = null;
 
@@ -191,6 +211,54 @@ describe("EpochBalances", () => {
     );
     await w.vm.convert({ ...row, epoch: 400 });
     expect(epochs.convert).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a sealed epoch being mined into the pool, without Convert", async () => {
+    const idx = sealed(false);
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
+    expect(w.text()).toContain(
+      "Expired. Being mined into pool.example for its holders"
+    );
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
+  });
+
+  it("claims a mined epoch's share and says how much came in", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    // 16 of 64 unclaimed TiH: a quarter of 96 ehash.
+    expect(w.text()).toContain(
+      "Expired. Mined into pool.example: claim about 24 ehash"
+    );
+    const epochs = useEpochsStore();
+    epochs.claim = vi.fn(async () => ({ hash_u_1: 24 })) as any;
+    await w.find('[data-testid="epoch-claim-469"]').trigger("click");
+    await settle();
+    expect(epochs.claim).toHaveBeenCalledWith(
+      MINT,
+      [expect.objectContaining({ id: "k469" })],
+      469
+    );
+    expect(notify.success.mock.calls[0][0]).toBe(
+      "Claimed 24 ehash for epoch 469"
+    );
+    expect(w.vm.claiming).toBeNull();
+  });
+
+  it("reports a failed claim, and skips an empty one", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    const epochs = useEpochsStore();
+    epochs.claim = vi.fn(async () => {
+      throw new Error("pool down");
+    }) as any;
+    const row = w.vm.rows.find((r: any) => r.status === "expired");
+    await w.vm.claim(row);
+    expect(notify.apiError).toHaveBeenCalledWith(
+      expect.any(Error),
+      "Could not claim"
+    );
+    await w.vm.claim({ ...row, epoch: 400 });
+    await w.vm.claim({ ...row, epoch: null });
+    expect(epochs.claim).toHaveBeenCalledTimes(1);
   });
 
   it("sends future vouchers as a token shown in the send dialog", async () => {
