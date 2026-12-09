@@ -931,7 +931,7 @@ export default {
       },
     },
     p2: {
-      text: "Vouchers are issued by Hashu mines, which sell hashrate from their miners. Connect to the mines you trust; mint.hashu.io is added by default.",
+      text: "Vouchers are issued by Hashu mines, which sell hashrate from their miners. Connect to the mines you trust; mint.hashu.io and Hashpool's mint.hashpool.dev are added by default.",
     },
     p3: {
       text: "This wallet stores vouchers that only you have access to. If you delete your browser data without a seed phrase backup, you will lose your vouchers.",

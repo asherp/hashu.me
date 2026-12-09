@@ -205,6 +205,65 @@ describe("mints store: adding and activating", () => {
   });
 });
 
+describe("mints store: Hashpool's mint by default", () => {
+  const HP = "https://mint.hashpool.dev";
+  beforeEach(() => {
+    mines[HP] = {
+      info: { name: "Hashpool", nuts: {} },
+      keysets: [
+        {
+          id: "00cccccccccccccc",
+          unit: "msat",
+          active: true,
+          input_fee_ppk: 0,
+        },
+      ],
+    };
+  });
+
+  it("adds it once, without making it the active mint", async () => {
+    const s = useMintsStore();
+    s.hashpoolDefaultAdded = false;
+    await s.addMint({ url: URL_B });
+    // Onboarding and the wallet page asking at once share one try.
+    const [a, b] = await Promise.all([
+      s.addDefaultPoolMint(),
+      s.addDefaultPoolMint(),
+    ]);
+    expect([a, b]).toEqual([true, true]);
+    expect(s.mints.map((m) => m.url)).toEqual([URL_B, HP]);
+    expect(s.mints[1].info?.name).toBe("Hashpool");
+    expect(s.mints[1].keys).toHaveLength(1);
+    expect(s.activeMintUrl).toBe(URL_B);
+    expect(s.hashpoolDefaultAdded).toBe(true);
+    // Removed by the user: it stays removed.
+    await s.removeMint(HP);
+    expect(await s.addDefaultPoolMint()).toBe(false);
+    expect(s.mints.map((m) => m.url)).toEqual([URL_B]);
+  });
+
+  it("leaves it out while unreachable and tries again next time", async () => {
+    const s = useMintsStore();
+    s.hashpoolDefaultAdded = false;
+    mines[HP].fail = true;
+    expect(await s.addDefaultPoolMint()).toBe(false);
+    expect(s.mints).toHaveLength(0);
+    expect(s.hashpoolDefaultAdded).toBe(false);
+    mines[HP].fail = false;
+    expect(await s.addDefaultPoolMint()).toBe(true);
+    expect(s.mints.map((m) => m.url)).toEqual([HP]);
+  });
+
+  it("counts a wallet that already has it as done", async () => {
+    const s = useMintsStore();
+    s.hashpoolDefaultAdded = false;
+    await s.addMint({ url: HP });
+    expect(await s.addDefaultPoolMint()).toBe(false);
+    expect(s.mints).toHaveLength(1);
+    expect(s.hashpoolDefaultAdded).toBe(true);
+  });
+});
+
 describe("mints store: balances and helpers", () => {
   function seed() {
     const s = useMintsStore();

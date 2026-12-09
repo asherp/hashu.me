@@ -72,6 +72,7 @@ beforeEach(() => {
   w.onboardingPath = "";
   useMintsStore().mints = [] as any;
   useMintsStore().addMint = vi.fn(async () => undefined) as any;
+  useMintsStore().addDefaultPoolMint = vi.fn(async () => true) as any;
   clip.copy.mockClear();
 });
 
@@ -149,6 +150,14 @@ describe("welcome slides", () => {
   it("adds Hashu's mine for a new wallet, or leaves its address to retry", async () => {
     const vm = await mountPage("WelcomeMintSetup");
     expect(useMintsStore().addMint).toHaveBeenCalled();
+    // Hashpool's mint follows Hashu's, so Hashu's stays active.
+    await settle();
+    expect(useMintsStore().addDefaultPoolMint).toHaveBeenCalled();
+    expect(
+      (useMintsStore().addMint as any).mock.invocationCallOrder[0]
+    ).toBeLessThan(
+      (useMintsStore().addDefaultPoolMint as any).mock.invocationCallOrder[0]
+    );
     expect(useWelcomeStore().mintSetupCompleted).toBe(true);
     wrapper!.unmount();
 

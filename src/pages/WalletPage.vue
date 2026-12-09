@@ -750,6 +750,11 @@ export default {
       console.warn("history from messages", e)
     );
     this.historyHydrated = true;
+    // hashu.me: Hashpool's mint and pool card, once, for wallets made
+    // before they came by default. In the background: it needs the network.
+    useMintsStore()
+      .addDefaultPoolMint()
+      .catch((e) => console.warn("default pool mint", e));
 
     // check if another tab is open
     this.registerBroadcastChannel();

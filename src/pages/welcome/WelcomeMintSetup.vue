@@ -192,9 +192,11 @@ export default {
       welcome.mintSetupCompleted = true;
       // hashu.me: start every new wallet with Hashu's own mint. If it can't
       // be reached, leave its address in the box so it's one tap to retry.
-      if (mints.mints.length === 0) {
-        addDefaultMint();
-      }
+      // Hashpool's mint (and so its pool card) comes along, added after
+      // Hashu's so that one stays the active mine.
+      const first =
+        mints.mints.length === 0 ? addDefaultMint() : Promise.resolve();
+      first.then(() => mints.addDefaultPoolMint());
     });
 
     return {

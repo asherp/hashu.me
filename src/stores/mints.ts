@@ -27,6 +27,7 @@ import { bytesToHex } from "@noble/hashes/utils"; // already an installed depend
 import { PaymentMethod } from "src/stores/walletTypes";
 import { sumProofAmounts } from "src/js/proofs";
 import { primarySatUnit } from "src/js/sat-units";
+import { HASHPOOL_MINT_URL } from "src/js/pool-accounts";
 
 export type StoredMint = {
   url: string;
@@ -132,6 +133,9 @@ type BlindSignatureAudit = {
   r: string;
 };
 
+/** The one running addDefaultPoolMint, if any. */
+let defaultPoolMintTry: Promise<boolean> | null = null;
+
 export const useMintsStore = defineStore("mints", {
   state: () => {
     const t = i18n.global.t;
@@ -143,6 +147,12 @@ export const useMintsStore = defineStore("mints", {
       nickname: "",
     });
     const mints = useLocalStorage("cashu.mints", [] as StoredMint[]);
+    // hashu.me: set once Hashpool's mint was added by default (or was
+    // already there), so a wallet that removes it doesn't get it back.
+    const hashpoolDefaultAdded = useLocalStorage<boolean>(
+      "hashu.defaults.hashpoolMint",
+      false
+    );
     const showAddMintDialog = ref(false);
     const addMintBlocking = ref(false);
     const showRemoveMintDialog = ref(false);
@@ -168,6 +178,7 @@ export const useMintsStore = defineStore("mints", {
       activeMintUrl,
       addMintData,
       mints,
+      hashpoolDefaultAdded,
       showAddMintDialog,
       addMintBlocking,
       showRemoveMintDialog,
@@ -421,6 +432,46 @@ export const useMintsStore = defineStore("mints", {
         this.showAddMintDialog = false;
         this.addMintBlocking = false;
       }
+    },
+    /**
+     * hashu.me: every wallet starts with Hashpool's ehash mint (under
+     * Mints), which also brings its stratum's card (under Pools). Added
+     * once, quietly: it doesn't become the active mint, and a wallet that
+     * removes it keeps it removed. If the mint can't be reached it is left
+     * out and tried again on the next start.
+     */
+    addDefaultPoolMint: function (): Promise<boolean> {
+      // Onboarding and the wallet page may both ask; they share one try.
+      if (!defaultPoolMintTry) {
+        defaultPoolMintTry = this.tryAddDefaultPoolMint().finally(() => {
+          defaultPoolMintTry = null;
+        });
+      }
+      return defaultPoolMintTry;
+    },
+    tryAddDefaultPoolMint: async function (): Promise<boolean> {
+      if (this.hashpoolDefaultAdded) return false;
+      const url = HASHPOOL_MINT_URL;
+      if (this.mints.some((m) => m.url === url)) {
+        this.hashpoolDefaultAdded = true;
+        return false;
+      }
+      const mint = { url, keys: [], keysets: [] } as StoredMint;
+      try {
+        // Reachable first, so an offline wallet never lists it, even
+        // briefly; keys are stored on the listed mint.
+        mint.info = await this.fetchMintInfo(mint);
+        mint.lastInfoUpdated = new Date().toISOString();
+        this.mints.push(mint);
+        await this.fetchMintKeys(mint);
+      } catch (error) {
+        console.warn("Could not add Hashpool's mint", error);
+        this.mints = this.mints.filter((m) => m.url !== url);
+        return false;
+      }
+      this.hashpoolDefaultAdded = true;
+      this.triggerNostrBackup();
+      return true;
     },
     activateMintUrl: async function (
       url: string,
