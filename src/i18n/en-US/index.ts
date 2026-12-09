@@ -1175,6 +1175,13 @@ export default {
     empty: "No ehash yet.",
     convert: "Convert to ecash",
     converted: "Converted to {amount}.",
+    swap: "Swap for {tih}",
+    swap_title: "Swap for hashes?",
+    swap_message:
+      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. The mine keeps the ehash.",
+    swap_ok: "Swap",
+    swapped: "Got {tih} at {mine}.",
+    swap_below_min: "Needs at least {min} to swap at {mine}.",
     stage: {
       mining: "Mining now",
       waiting: "Waiting for payout",

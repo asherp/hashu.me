@@ -26,6 +26,12 @@ import {
   type MinerKey,
 } from "src/js/hashpool-miner";
 import { sumProofAmounts } from "src/js/proofs";
+import {
+  ehashSwapUrl,
+  nothingSpent,
+  tihForEhash,
+  type EhashSwapResult,
+} from "src/js/ehash-swap";
 
 // wallet.ts pulls in modules that use this store at load time.
 async function walletStore() {
@@ -230,6 +236,85 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       });
       this.lastConvert = { msat, epochs: 1, failed: 0 };
       return msat;
+    },
+
+    /**
+     * Swap all of one day's ehash at `poolUrl` for TiH at the Hashu mine
+     * `mineUrl` (hashu #227), 1:1 by work at the day's share scale as the
+     * pool publishes it. The mine checks the same scale and refuses if it
+     * changed (`expect_tih`). Returns the TiH received.
+     */
+    async swapForTih(
+      poolUrl: string,
+      unit: string,
+      mineUrl: string
+    ): Promise<number> {
+      const mints = useMintsStore();
+      const hashpool = useHashpoolStore();
+      const proofsStore = useProofsStore();
+      await hashpool.refresh(poolUrl, true);
+      const mint = mints.mints.find((m) => m.url === poolUrl);
+      if (!mint) throw new Error("pool not found");
+      const scale = hashpool.epoch(poolUrl, unit)?.share_scale;
+      const proofs = mints
+        .mintUnitProofs(mint, unit)
+        .filter((p: any) => !p.reserved);
+      if (!proofs.length) throw new Error("no ehash to swap");
+      const ehash = sumProofAmounts(proofs);
+      const tih = tihForEhash(ehash, scale);
+      if (tih === null) {
+        throw new Error(
+          "this day has no share scale, so its ehash stands for no fixed work"
+        );
+      }
+      await proofsStore.setReserved(proofs, true);
+      let res: Response;
+      try {
+        res = await fetch(ehashSwapUrl(mineUrl), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mint: poolUrl,
+            unit,
+            expect_tih: tih,
+            proofs: proofs.map((p: any) => ({
+              id: p.id,
+              amount: Number(p.amount),
+              secret: p.secret,
+              C: p.C,
+              ...(p.witness ? { witness: p.witness } : {}),
+            })),
+          }),
+        });
+      } catch (e) {
+        // Never reached the mine: nothing was taken.
+        await proofsStore.setReserved(proofs, false);
+        throw e;
+      }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = String(body?.error || `swap failed: HTTP ${res.status}`);
+        // Left reserved when the mine may have taken them; a later sync
+        // with the pool sorts that out.
+        if (nothingSpent(msg) || res.status < 500) {
+          await proofsStore.setReserved(proofs, false);
+        }
+        throw new Error(msg);
+      }
+      const result = body as EhashSwapResult;
+      await proofsStore.removeProofs(proofs);
+      const { useReceiveTokensStore } = await import("./receiveTokensStore");
+      const receive = useReceiveTokensStore();
+      receive.receiveData.tokensBase64 = result.token;
+      try {
+        await receive.receiveToken(result.token);
+      } catch (e) {
+        // The TiH are the wallet's: leave the token to claim by hand.
+        receive.receiveData.tokensBase64 = result.token;
+        receive.showReceiveTokens = true;
+        throw e;
+      }
+      return Number(result.amount_tih) || tih;
     },
 
     recordConversion(mintUrl: string, c: HashpoolConversion) {

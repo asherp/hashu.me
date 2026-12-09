@@ -43,6 +43,31 @@
           data-testid="hashpool-convert"
           @click="convert(row.unit)"
         />
+        <q-btn
+          v-if="row.swapTih && swapMine"
+          flat
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          :loading="swapping === row.unit"
+          :disable="!!swapping || !!converting || row.swapTih < swapMin"
+          :label="$t('HashpoolShares.swap', { tih: tihLabel(row.swapTih) })"
+          data-testid="hashpool-swap"
+          @click="confirmSwap(row)"
+        />
+        <div
+          v-if="row.swapTih && swapMine && row.swapTih < swapMin"
+          class="text-caption text-grey-6"
+          data-testid="hashpool-swap-min"
+        >
+          {{
+            $t("HashpoolShares.swap_below_min", {
+              min: tihLabel(swapMin),
+              mine: host(swapMine),
+            })
+          }}
+        </div>
       </div>
     </div>
     <!-- Realized hash price: sats from converted epochs over the TiH this
@@ -99,7 +124,8 @@ import {
   sentSpans,
   type SentSpan,
 } from "src/js/pool-accounts";
-import { formatHashprice, formatTih } from "src/js/hashu";
+import { formatHashprice, formatTih, UNIT_TIH } from "src/js/hashu";
+import { minesTaking, tihForEhash } from "src/js/ehash-swap";
 import { useSettingsStore } from "src/stores/settings";
 import { useWalletStore } from "src/stores/wallet";
 import { notifyError, notifySuccess } from "src/js/notify";
@@ -113,6 +139,8 @@ type Row = {
   stage: "mining" | "waiting" | "paid" | "unknown";
   amount: number;
   msat: number;
+  /** TiH a Hashu mine gives for it (1:1 by work), null: no scale. */
+  swapTih: number | null;
 };
 
 /** A Hashpool mine's shares, one row per epoch, with paid ones convertible. */
@@ -124,7 +152,7 @@ export default defineComponent({
     mintUrl: { type: String, required: true },
   },
   data() {
-    return { converting: "" };
+    return { converting: "", swapping: "" };
   },
   computed: {
     rows(): Row[] {
@@ -149,6 +177,7 @@ export default defineComponent({
           stage: epoch ? epochStage(epoch) : "unknown",
           amount,
           msat: hashpool.estimateMsat(this.mintUrl, unit, amount),
+          swapTih: tihForEhash(amount, epoch?.share_scale),
         });
       }
       return rows;
@@ -162,6 +191,18 @@ export default defineComponent({
         redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
         host
       );
+    },
+    /** The Hashu mine in this wallet that takes this pool's ehash: the
+     * active one if it does, else the first. Empty: none does. */
+    swapMine(): string {
+      const price = usePriceStore();
+      const mines = minesTaking(price.hashuEhashMints, this.mintUrl);
+      const active = useMintsStore().activeMintUrl;
+      return mines.includes(active) ? active : mines[0] || "";
+    },
+    /** That mine's smallest purchase, which a swap must reach. */
+    swapMin(): number {
+      return usePriceStore().hashuStock[this.swapMine]?.minBuyTih || 0;
     },
     sentHere(): boolean {
       return this.spans.length > 0;
@@ -210,6 +251,16 @@ export default defineComponent({
       },
     },
   },
+  mounted() {
+    // Which Hashu mines in this wallet take ehash (their published info).
+    const price = usePriceStore();
+    for (const m of useMintsStore().mints) {
+      if (m.url === this.mintUrl) continue;
+      if (m.keysets?.some((k: any) => k.unit === UNIT_TIH)) {
+        price.fetchHashuInfo(m.url);
+      }
+    }
+  },
   methods: {
     /** A paid epoch's rough worth, rounded, in the Monetary unit. */
     estimate(msat: number): string {
@@ -219,6 +270,54 @@ export default defineComponent({
         usePriceStore().money(),
         navigator.language
       );
+    },
+    host(url: string): string {
+      return url.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    },
+    tihLabel(tih: number): string {
+      return formatTih(tih, this.$i18n.locale, useSettingsStore().hashuUnit);
+    },
+    confirmSwap(row: Row) {
+      const mine = this.swapMine;
+      if (!mine || !row.swapTih) return;
+      this.$q
+        .dialog({
+          title: this.$t("HashpoolShares.swap_title"),
+          message: this.$t("HashpoolShares.swap_message", {
+            ehash: row.amount.toLocaleString(this.$i18n.locale),
+            day: row.label,
+            tih: this.tihLabel(row.swapTih),
+            mine: this.host(mine),
+            pool: this.host(this.mintUrl),
+          }),
+          cancel: { flat: true, noCaps: true },
+          ok: {
+            label: this.$t("HashpoolShares.swap_ok"),
+            flat: true,
+            noCaps: true,
+          },
+        })
+        .onOk(() => this.swap(row.unit, mine));
+    },
+    async swap(unit: string, mine: string) {
+      this.swapping = unit;
+      try {
+        const tih = await useHashpoolMinerStore().swapForTih(
+          this.mintUrl,
+          unit,
+          mine
+        );
+        notifySuccess(
+          this.$t("HashpoolShares.swapped", {
+            tih: this.tihLabel(tih),
+            mine: this.host(mine),
+          })
+        );
+      } catch (e: any) {
+        notifyError(e?.message || String(e));
+      } finally {
+        this.swapping = "";
+      }
     },
     async convert(unit: string) {
       this.converting = unit;

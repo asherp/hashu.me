@@ -413,6 +413,8 @@ export type HashuMintPrice = {
   encrypted_pools_only?: boolean | null;
   capacity_ends_ms?: number | null;
   delivery?: MintDelivery | null;
+  /** Ehash pools whose ehash the mine swaps for TiH (hashu #227). */
+  ehash_mints?: string[] | null;
   /** On-chain rail (NUT-04 method `onchain`); null when the mint has it
    * off. `min_sats` is the smallest order the mint takes. */
   onchain?: {

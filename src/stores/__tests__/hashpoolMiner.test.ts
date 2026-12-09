@@ -49,6 +49,7 @@ const epochs = [
   {
     unit: OPEN,
     number: 13,
+    share_scale: 13,
     issued_total: null,
     spent_total: null,
     pot_sats: null,
@@ -58,6 +59,14 @@ const epochs = [
 ];
 
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+const receive = vi.hoisted(() => ({
+  receiveData: { tokensBase64: "" },
+  showReceiveTokens: false,
+  receiveToken: vi.fn(async (_t: string) => {}),
+}));
+vi.mock("src/stores/receiveTokensStore", () => ({
+  useReceiveTokensStore: () => receive,
+}));
 vi.mock("src/stores/proofs", () => ({ useProofsStore: () => proofs }));
 vi.mock("src/stores/mints", () => ({
   useMintsStore: () => ({
@@ -369,5 +378,110 @@ describe("hashpool miner store", () => {
     expect(() => deriveMinerKey(WORDS, MINT, 1.5)).toThrow();
     s.saveSettings(MINT, { keyIndex: -3 as any });
     expect(s.minerSettings(MINT).keyIndex).toBe(0);
+  });
+
+  describe("swapping ehash for TiH at a Hashu mine", () => {
+    const MINE = "https://mint.hashu.io";
+    const answer = (status: number, body: any) =>
+      vi.fn(
+        async (_u: string, _init: any) =>
+          new Response(JSON.stringify(body), { status })
+      );
+
+    beforeEach(() => {
+      held = [
+        { unit: OPEN, id: "ks-open", amount: 32, secret: "a", C: "c" },
+        { unit: OPEN, id: "ks-open", amount: 32, secret: "b", C: "c" },
+      ];
+      receive.showReceiveTokens = false;
+      receive.receiveToken.mockImplementation(async () => {});
+    });
+
+    it("posts the day's ehash with the TiH it expects and receives the token", async () => {
+      const f = answer(200, { token: "cashuBtih", amount_tih: 2048 });
+      vi.stubGlobal("fetch", f);
+      const tih = await useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE);
+      expect(tih).toBe(2048);
+      const [url, init] = f.mock.calls[0];
+      expect(url).toBe(`${MINE}/checkout/api/ehash/swap`);
+      const sent = JSON.parse(init.body);
+      expect(sent).toMatchObject({ mint: MINT, unit: OPEN, expect_tih: 2048 });
+      expect(sent.proofs).toHaveLength(2);
+      expect(sent.proofs[0]).toEqual({
+        id: "ks-open",
+        amount: 32,
+        secret: "a",
+        C: "c",
+      });
+      expect(proofs.setReserved).toHaveBeenCalledWith(held, true);
+      expect(proofs.removeProofs).toHaveBeenCalledWith(held);
+      expect(receive.receiveToken).toHaveBeenCalledWith("cashuBtih");
+      vi.unstubAllGlobals();
+    });
+
+    it("frees the ehash when the mine spent nothing", async () => {
+      vi.stubGlobal(
+        "fetch",
+        answer(409, { error: "is 1024 TiH now. Nothing was spent" })
+      );
+      await expect(
+        useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE)
+      ).rejects.toThrow(/Nothing was spent/);
+      expect(proofs.setReserved).toHaveBeenLastCalledWith(held, false);
+      expect(proofs.removeProofs).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+
+    it("keeps the ehash reserved when the mine may have taken it", async () => {
+      vi.stubGlobal("fetch", answer(502, { error: "answer was lost" }));
+      await expect(
+        useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE)
+      ).rejects.toThrow(/answer was lost/);
+      expect(proofs.setReserved).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("fetch", answer(500, "not json"));
+      await expect(
+        useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE)
+      ).rejects.toThrow(/HTTP 500/);
+      vi.unstubAllGlobals();
+    });
+
+    it("frees the ehash when the mine can't be reached", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          throw new Error("offline");
+        })
+      );
+      await expect(
+        useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE)
+      ).rejects.toThrow("offline");
+      expect(proofs.setReserved).toHaveBeenLastCalledWith(held, false);
+      vi.unstubAllGlobals();
+    });
+
+    it("leaves the TiH token to claim by hand if receiving fails", async () => {
+      vi.stubGlobal("fetch", answer(200, { token: "cashuBtih" }));
+      receive.receiveToken.mockRejectedValueOnce(new Error("mint down"));
+      await expect(
+        useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE)
+      ).rejects.toThrow("mint down");
+      expect(receive.showReceiveTokens).toBe(true);
+      expect(receive.receiveData.tokensBase64).toBe("cashuBtih");
+      vi.unstubAllGlobals();
+    });
+
+    it("refuses flat days, missing ehash and unknown pools", async () => {
+      const s = useHashpoolMinerStore();
+      await expect(s.swapForTih(MINT, PAID, MINE)).rejects.toThrow(
+        /no ehash to swap/
+      );
+      held = [{ unit: PAID, id: "ks-paid", amount: 64, secret: "p", C: "c" }];
+      await expect(s.swapForTih(MINT, PAID, MINE)).rejects.toThrow(
+        /no share scale/
+      );
+      await expect(
+        s.swapForTih("https://nope.example", OPEN, MINE)
+      ).rejects.toThrow(/pool not found/);
+    });
   });
 });
