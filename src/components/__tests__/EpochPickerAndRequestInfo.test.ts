@@ -79,9 +79,12 @@ describe("EpochPicker", () => {
     await wrapper.setProps({ modelValue: 11 });
     expect(vm.selectValue).toBe("11");
     expect(vm.selectedDate).toBeTruthy();
+    // Shown first: the parent's choice stands (no reset emitted).
+    expect(emitted.filter((e) => e[0] === null)).toHaveLength(1);
 
-    // Another mine with no index: nothing to pick.
+    // Another mine with no index: nothing to pick, and the choice resets.
     await wrapper.setProps({ mintUrl: "https://other.example" });
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual([null]);
     expect(vm.options).toEqual([]);
     expect(vm.currentStart).toBeUndefined();
   });

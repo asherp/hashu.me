@@ -220,6 +220,31 @@
         </span>
       </div>
     </div>
+    <!-- hashu.me: the future epoch picked on the mine's card; tap to go
+         back to now -->
+    <div
+      v-if="selectedEpochRow && !poolMode && !kindMismatch"
+      class="row q-mb-none text-secondary"
+      data-testid="balance-epoch"
+    >
+      <div class="col-12">
+        <q-chip
+          dense
+          removable
+          outline
+          color="primary"
+          icon="schedule"
+          :label="
+            $t('BalanceView.epoch', {
+              epoch: selectedEpochRow.epoch,
+              date: formatEpochDate(selectedEpochRow.at),
+            })
+          "
+          data-testid="balance-epoch-chip"
+          @remove="clearEpoch"
+        />
+      </div>
+    </div>
     <!-- What every account holds in this unit, when that's more than the
          selected one's -->
     <div
@@ -257,6 +282,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import AnimatedNumber from "src/components/AnimatedNumber.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { formatEpochDate, type EpochBalanceRow } from "src/js/hashu-epochs";
 import { formatShareTotal, useHashpoolStore } from "src/stores/hashpool";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
@@ -332,8 +358,12 @@ export default defineComponent({
       "currentCurrencyPrice",
       "hashuPrices",
     ]),
+    // The picked epoch's price when one is picked, else the mine's.
     msatPerPih: function (): number {
-      return this.hashuPrices[this.activeMintUrl]?.msatPerPih || 0;
+      return usePriceStore().msatPerPihFor(
+        this.activeMintUrl,
+        this.selectedEpochRow?.epoch
+      );
     },
     ...mapState(useSettingsStore, [
       "bitcoinPriceCurrency",
@@ -451,9 +481,15 @@ export default defineComponent({
       }
       return this.unitTotal(page);
     },
+    /** The future epoch picked on the active mine's card, if any. */
+    selectedEpochRow(): EpochBalanceRow | undefined {
+      if (!this.activeMintUrl) return undefined;
+      return useEpochsStore().selectedRow(this.activeMintUrl);
+    },
     /** Other accounts hold some of this unit too. */
     showTotal(): boolean {
       if (this.poolMode || this.kindMismatch) return false;
+      if (this.selectedEpochRow) return false;
       return (
         this.allAccountsBalance > this.totalBalanceForUnit(this.activePage)
       );
@@ -490,6 +526,11 @@ export default defineComponent({
       immediate: true,
       handler(url: string, previous?: string) {
         if (url) useEpochsStore().refresh(url);
+        // A future epoch picked on another mine no longer applies.
+        const picked = useEpochsStore().selection;
+        if (picked && picked.mintUrl !== url) {
+          useEpochsStore().select(picked.mintUrl, null);
+        }
         // Hashpool mints: which epochs are mining, waiting or paid.
         if (url) useHashpoolStore().refresh(url);
         // ...and collect this wallet's new shares, converting paid epochs.
@@ -576,6 +617,11 @@ export default defineComponent({
       if (text.length <= 12) return {};
       return { fontSize: `min(3rem, ${(150 / text.length).toFixed(1)}vw)` };
     },
+    formatEpochDate,
+    /** Back to now: the wallet's spendable balance. */
+    clearEpoch() {
+      useEpochsStore().select(this.activeMintUrl, null);
+    },
     toggleHideBalance() {
       this.hideBalance = !this.hideBalance;
     },
@@ -591,6 +637,9 @@ export default defineComponent({
      * sat and msat as one, in msat, when it holds both). */
     totalBalanceForUnit(unit: string): number {
       const mint = this.activeMint();
+      // A future epoch picked on the mine's card: what it holds there.
+      const picked = this.selectedEpochRow;
+      if (picked && this.isTihUnit(unit)) return picked.amount;
       if (this.satsMerged && isSatOrMsat(unit)) {
         return (
           toMsat(mint.unitBalance("sat"), "sat") +

@@ -11,6 +11,7 @@ import { reactive } from "vue";
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useMintsStore } from "src/stores/mints";
+import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useSendTokensStore } from "src/stores/sendTokensStore";
@@ -63,6 +64,7 @@ async function mountPage() {
         CreateInvoiceDialog: true,
         QrcodeReader: true,
         SendDialog: true,
+        EpochSendDialog: true,
         ReceiveDialog: true,
         iOSPWAPrompt: true,
         AndroidPWAPrompt: true,
@@ -441,5 +443,22 @@ describe("WalletPage", () => {
     const btns = document.querySelectorAll<HTMLElement>(".wallet-action-btn");
     expect(btns.length).toBe(2);
     expect(btns[0].style.width).toBe(btns[1].style.width);
+  });
+
+  it("sends from the future epoch picked on the mine's card", async () => {
+    const w = await mountPage();
+    const epochs = useEpochsStore();
+    const url = useMintsStore().activeMintUrl;
+    epochs.selectedRow = vi.fn((u: string) =>
+      u === url ? ({ status: "future", epoch: 9, amount: 4 } as any) : undefined
+    ) as any;
+    w.vm.openSend();
+    expect(epochs.showSendDialog).toBe(true);
+    expect(w.vm.showSendDialog).toBe(false);
+    epochs.showSendDialog = false;
+    epochs.selectedRow = vi.fn(() => undefined) as any;
+    w.vm.openSend();
+    expect(w.vm.showSendDialog).toBe(true);
+    expect(epochs.showSendDialog).toBe(false);
   });
 });

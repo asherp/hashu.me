@@ -6,6 +6,7 @@ import {
   hostOf,
   sealedEpoch,
   buyableEpochs,
+  withBuyableRows,
   convertRequest,
   effectiveEpoch,
   epochBalances,
@@ -108,6 +109,17 @@ describe("hashu epochs", () => {
 
   it("offers future epochs with room", () => {
     expect(buyableEpochs(index).map((e) => e.epoch)).toEqual([471]);
+    // Rows for epochs on sale that hold nothing, after the current one.
+    const held = epochBalances(index, [], NOW);
+    const rows = withBuyableRows(index, held, NOW);
+    expect(rows.map((r) => [r.status, r.epoch, r.amount])).toEqual([
+      ["future", 471, 0],
+    ]);
+    // Already held: no second row.
+    const one = [
+      { status: "future", epoch: 471, keysetIds: ["k"], amount: 2 },
+    ] as any;
+    expect(withBuyableRows(index, one, NOW)).toBe(one);
   });
 
   it("builds the epoch melt request", () => {

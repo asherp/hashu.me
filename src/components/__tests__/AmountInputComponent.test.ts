@@ -186,6 +186,13 @@ describe("AmountInputComponent", () => {
     expect(w.vm.secondaryDisplay).toContain("PiH");
     await w.setProps({ hashuBuy: true });
     expect(w.vm.tihSatsDisplay).not.toContain("≈");
+    // Buying a future epoch the mine prices on its own: that price.
+    const before = w.vm.tihSatsDisplay;
+    usePriceStore().hashuEpochPrices = { [MINT]: { 487: 300_000 } };
+    await w.setProps({ hashuEpoch: 487 });
+    expect(w.vm.tihSatsDisplay).not.toBe(before);
+    await w.setProps({ hashuEpoch: null });
+    expect(w.vm.tihSatsDisplay).toBe(before);
     await type("1");
     expect(lastValue()).toBe(20481);
   });

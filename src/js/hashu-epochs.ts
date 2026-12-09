@@ -234,17 +234,49 @@ export function epochBalances(
     if (!row.keysetIds.includes(p.id)) row.keysetIds.push(p.id);
     row.amount += p.amount;
   }
-  const order: Record<EpochStatus, number> = {
-    current: 0,
-    future: 1,
-    expired: 2,
-    perpetual: 3,
-  };
-  return [...rows.values()].sort((a, b) => {
-    if (a.status !== b.status) return order[a.status] - order[b.status];
+  return sortRows([...rows.values()]);
+}
+
+const ROW_ORDER: Record<EpochStatus, number> = {
+  current: 0,
+  future: 1,
+  expired: 2,
+  perpetual: 3,
+};
+
+/** Display order: current, future (soonest first), expired (newest
+ * first), perpetual. */
+function sortRows(rows: EpochBalanceRow[]): EpochBalanceRow[] {
+  return rows.sort((a, b) => {
+    if (a.status !== b.status) return ROW_ORDER[a.status] - ROW_ORDER[b.status];
     if (a.status === "future") return (a.epoch ?? 0) - (b.epoch ?? 0);
     return (b.epoch ?? 0) - (a.epoch ?? 0);
   });
+}
+
+/**
+ * `rows` plus an empty row for each future epoch the mint sells that the
+ * wallet holds nothing in yet, so it can be picked (and bought) too.
+ */
+export function withBuyableRows(
+  index: HashuEpochIndex,
+  rows: EpochBalanceRow[],
+  nowS: number = Date.now() / 1000
+): EpochBalanceRow[] {
+  const held = new Set(
+    rows.filter((r) => r.status === "future").map((r) => r.epoch)
+  );
+  const current = effectiveEpoch(index, nowS);
+  const extra: EpochBalanceRow[] = buyableEpochs(index)
+    .filter((e) => e.epoch > current && !held.has(e.epoch))
+    .map((e) => ({
+      status: "future",
+      epoch: e.epoch,
+      keysetIds: e.keyset_id ? [e.keyset_id] : [],
+      amount: 0,
+      at: e.starts_at,
+    }));
+  return extra.length ? sortRows([...rows, ...extra]) : rows;
 }
 
 /** Future epochs the mint will sell now, with room left. */
