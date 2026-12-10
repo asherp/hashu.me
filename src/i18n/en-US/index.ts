@@ -2295,7 +2295,7 @@ export default {
     accounting: "Accounting",
     settings: "Settings",
     export: {
-      title: "Export",
+      title: "Backup",
       shares: "Mined shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",

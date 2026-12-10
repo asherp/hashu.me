@@ -94,6 +94,7 @@ describe("RedemptionsMenu", () => {
     ];
     const w = await mount(RedemptionsMenu);
     expect(w.text()).not.toContain("Sent to pools");
+    expect(w.find('[data-testid="menu-export"]').text()).toContain("Backup");
     expect(w.find('[data-testid="accounting-pool"]').exists()).toBe(false);
     expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
   });
