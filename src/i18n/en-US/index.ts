@@ -1622,8 +1622,17 @@ export default {
     no_pool: "Add a pool first.",
     no_mine: "Add a Hashu mine to redeem hashes from.",
   },
-  PoolMineSheet: {
-    title: "Mine at {pool}",
+  PoolSheets: {
+    receive_title: "Receive at {pool}",
+    send_title: "Send from {pool}",
+    ehash_receive: {
+      label: "Shares",
+      caption: "Paste or scan a share token ({pool}'s ehash)",
+    },
+    ehash_send: {
+      label: "Shares",
+      caption: "Send shares as a token ({pool}'s ehash)",
+    },
     miner: {
       label: "Point a miner here",
       caption: "Stratum settings for your own miner",
@@ -1632,9 +1641,27 @@ export default {
       label: "Redeem hashes here",
       caption: "Send hashes from a Hashu mine to {pool}",
     },
+    payouts: {
+      label: "Payouts",
+      caption: "What {pool} pays, and where",
+    },
+    swap: {
+      label: "Swap shares for hashes",
+      caption: "Trade shares for hash vouchers at a Hashu mine",
+    },
+    send_empty:
+      "Nothing to send from {pool}: it pays your address or account directly, outside this wallet.",
+    no_ehash: "No shares to send.",
   },
-  PoolReceiveDialog: {
-    title: "Receive from {pool}",
+  PoolSwapDialog: {
+    title: "Swap shares for hashes",
+    intro:
+      "A Hashu mine that takes {pool}'s shares (its ehash) sells hash vouchers for them, at the work each day's shares stand for. Pick a day.",
+    no_mine:
+      "None of your Hashu mines takes {pool}'s shares yet. A mine's operator turns it on.",
+  },
+  PoolPayoutsDialog: {
+    title: "Payouts from {pool}",
     intro:
       "{pool} pays the address or account below directly, on its own schedule. Hashu never pays sats: what you get here is what the pool pays for the hashes sent to it.",
     paid_to: "Paid to",

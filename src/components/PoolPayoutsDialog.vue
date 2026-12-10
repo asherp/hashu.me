@@ -1,6 +1,6 @@
 <template>
   <q-dialog
-    v-model="showPoolReceiveDialog"
+    v-model="showPoolPayoutsDialog"
     position="bottom"
     :maximized="$q.screen.lt.sm"
     transition-show="slide-up"
@@ -16,7 +16,7 @@
         </q-btn>
         <div class="col text-center">
           <span class="text-h6">{{
-            $t("PoolReceiveDialog.title", { pool: name })
+            $t("PoolPayoutsDialog.title", { pool: name })
           }}</span>
         </div>
         <div style="width: 40px" />
@@ -25,7 +25,7 @@
       <!-- Hashpool: it pays in ehash to this wallet's key; collect it. -->
       <q-card-section v-if="hashpoolMint" class="q-pa-md q-gutter-y-md">
         <div class="text-grey-5 text-body2">
-          {{ $t("PoolReceiveDialog.hashpool.intro", { pool: name }) }}
+          {{ $t("PoolPayoutsDialog.hashpool.intro", { pool: name }) }}
         </div>
         <div
           v-if="collected"
@@ -57,12 +57,12 @@
       <!-- Other pools pay their own payout address or account. -->
       <q-card-section v-else class="q-pa-md q-gutter-y-md">
         <div class="text-grey-5 text-body2">
-          {{ $t("PoolReceiveDialog.intro", { pool: name }) }}
+          {{ $t("PoolPayoutsDialog.intro", { pool: name }) }}
         </div>
         <div v-if="user" class="miner-fields">
           <div class="row items-center no-wrap q-py-xs">
             <div class="text-grey-5 text-caption miner-label">
-              {{ $t("PoolReceiveDialog.paid_to") }}
+              {{ $t("PoolPayoutsDialog.paid_to") }}
             </div>
             <div
               class="col miner-value text-weight-medium"
@@ -78,7 +78,7 @@
               icon="content_copy"
               :aria-label="
                 $t('HashpoolMinerDialog.copy', {
-                  what: $t('PoolReceiveDialog.paid_to'),
+                  what: $t('PoolPayoutsDialog.paid_to'),
                 })
               "
               @click="copyText(user)"
@@ -90,7 +90,7 @@
           class="text-grey-5 text-caption"
           data-testid="pool-receive-no-user"
         >
-          {{ $t("PoolReceiveDialog.no_user", { pool: name }) }}
+          {{ $t("PoolPayoutsDialog.no_user", { pool: name }) }}
         </div>
         <q-btn
           v-if="detailsQuery"
@@ -99,7 +99,7 @@
           color="primary"
           text-color="black"
           class="full-width"
-          :label="$t('PoolReceiveDialog.details', { pool: name })"
+          :label="$t('PoolPayoutsDialog.details', { pool: name })"
           data-testid="pool-receive-details"
           @click="openDetails"
         />
@@ -123,20 +123,20 @@ import {
 } from "src/js/pool-actions";
 
 /**
- * hashu.me: Pools tab > Receive: what the pool the balance shows pays
+ * hashu.me: Pools tab > Receive > Payouts: what the pool the balance shows pays
  * you. Hashpool pays ehash to this wallet's key, collected here; other
  * pools pay their payout address or account directly (Hashu never pays
  * sats), and their details page shows what the pool reports.
  */
 export default defineComponent({
-  name: "PoolReceiveDialog",
+  name: "PoolPayoutsDialog",
   mixins: [windowMixin],
   components: { XIcon },
   data() {
     return { collected: "" };
   },
   computed: {
-    ...mapWritableState(useUiStore, ["showPoolReceiveDialog"]),
+    ...mapWritableState(useUiStore, ["showPoolPayoutsDialog"]),
     miner() {
       return useHashpoolMinerStore();
     },
@@ -157,7 +157,7 @@ export default defineComponent({
     },
   },
   watch: {
-    showPoolReceiveDialog(open: boolean) {
+    showPoolPayoutsDialog(open: boolean) {
       if (open) this.collected = "";
     },
   },
@@ -174,7 +174,7 @@ export default defineComponent({
           : this.$t("HashpoolMinerDialog.nothing_new");
     },
     openDetails() {
-      this.showPoolReceiveDialog = false;
+      this.showPoolPayoutsDialog = false;
       this.$router.push({
         path: "/pooldetails",
         query: this.detailsQuery ?? {},

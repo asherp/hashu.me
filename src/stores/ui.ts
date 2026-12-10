@@ -97,9 +97,11 @@ export const useUiStore = defineStore("ui", {
     showRedeemPoolDialog: false,
     // hashu.me: Pools tab > Mine, for a pool that isn't a Hashpool mine.
     showPoolMineDialog: false,
-    // Pools tab > Mine (point a miner or redeem) and > Receive (payouts).
-    showPoolMineSheet: false,
-    showPoolReceiveDialog: false,
+    // Pools tab > Receive and > Send sheets, and what they open.
+    showPoolReceiveSheet: false,
+    showPoolSendSheet: false,
+    showPoolPayoutsDialog: false,
+    showPoolSwapDialog: false,
     // hashu.me: the burger menu (redemptions by pool, settings)
     showMainMenu: false,
     // Seconds left before the app reloads (header refresh button or pull
@@ -171,8 +173,10 @@ export const useUiStore = defineStore("ui", {
           this.showReceiveEcashDrawer ||
           this.showRedeemPoolDialog ||
           this.showPoolMineDialog ||
-          this.showPoolMineSheet ||
-          this.showPoolReceiveDialog ||
+          this.showPoolReceiveSheet ||
+          this.showPoolSendSheet ||
+          this.showPoolPayoutsDialog ||
+          this.showPoolSwapDialog ||
           this.openLocalSheets > 0
       );
     },
@@ -184,8 +188,10 @@ export const useUiStore = defineStore("ui", {
       this.showReceiveEcashDrawer = false;
       this.showRedeemPoolDialog = false;
       this.showPoolMineDialog = false;
-      this.showPoolMineSheet = false;
-      this.showPoolReceiveDialog = false;
+      this.showPoolReceiveSheet = false;
+      this.showPoolSendSheet = false;
+      this.showPoolPayoutsDialog = false;
+      this.showPoolSwapDialog = false;
       this.closeLocalSheetsSignal = Date.now();
     },
     async lockMutex(priority: MutexPriority = "normal") {

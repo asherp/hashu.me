@@ -14,8 +14,9 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useMintsStore } from "src/stores/mints";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 
-let PoolMineSheet: any;
-let PoolReceiveDialog: any;
+let PoolActionSheet: any;
+let PoolPayoutsDialog: any;
+let PoolSwapDialog: any;
 let wrapper: VueWrapper<any> | null = null;
 let push: ReturnType<typeof vi.fn>;
 
@@ -28,8 +29,9 @@ const hashpool = {
 
 beforeAll(async () => {
   await bootApp();
-  PoolMineSheet = (await import("../PoolMineSheet.vue")).default;
-  PoolReceiveDialog = (await import("../PoolReceiveDialog.vue")).default;
+  PoolActionSheet = (await import("../PoolActionSheet.vue")).default;
+  PoolPayoutsDialog = (await import("../PoolPayoutsDialog.vue")).default;
+  PoolSwapDialog = (await import("../PoolSwapDialog.vue")).default;
 });
 beforeEach(() => {
   localStorage.clear();
@@ -51,8 +53,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = "";
   const ui = useUiStore();
-  ui.showPoolMineSheet = false;
-  ui.showPoolReceiveDialog = false;
+  ui.showPoolPayoutsDialog = false;
+  ui.showPoolSwapDialog = false;
 });
 
 const q = (id: string) =>
@@ -60,7 +62,7 @@ const q = (id: string) =>
 
 async function mount(
   c: any,
-  flag: "showPoolMineSheet" | "showPoolReceiveDialog"
+  flag: "showPoolPayoutsDialog" | "showPoolSwapDialog"
 ) {
   wrapper = await mountApp(c, {
     global: { mocks: { $router: { push } } },
@@ -70,34 +72,78 @@ async function mount(
   return wrapper;
 }
 
-describe("PoolMineSheet", () => {
-  it("offers pointing a miner or redeeming hashes at the shown pool", async () => {
-    usePoolAccountsStore().accounts = [
-      { id: "pa_1", provider: "ocean", address: "bc1qme" },
-    ] as any;
-    const w = await mount(PoolMineSheet, "showPoolMineSheet");
-    expect(document.body.textContent).toContain("Mine at OCEAN");
-    expect(document.body.textContent).toContain(
-      "Send hashes from a Hashu mine to OCEAN"
-    );
-    q("pool-mine-miner")!.click();
-    await settle();
-    expect(w.emitted("miner")).toHaveLength(1);
-    expect(useUiStore().showPoolMineSheet).toBe(false);
-    useUiStore().showPoolMineSheet = true;
+describe("PoolActionSheet", () => {
+  it("lists the rows, emits the one picked and closes", async () => {
+    const rows = [
+      {
+        id: "miner",
+        label: "Point a miner here",
+        caption: "c",
+        icon: "mining",
+      },
+      { id: "redeem", label: "Redeem hashes here", icon: "hashes" },
+      { id: "payouts", label: "Payouts", icon: "payouts" },
+    ];
+    wrapper = await mountApp(PoolActionSheet, {
+      props: { modelValue: true, title: "Receive at OCEAN", rows, testid: "s" },
+    });
     await settle(4);
-    q("pool-mine-redeem")!.click();
+    expect(document.body.textContent).toContain("Receive at OCEAN");
+    q("s-redeem")!.click();
     await settle();
-    expect(w.emitted("redeem")).toHaveLength(1);
+    expect(wrapper.emitted("pick")).toEqual([["redeem"]]);
+    expect(wrapper.emitted("update:modelValue")).toEqual([[false]]);
+  });
+
+  it("says why when there is nothing to pick", async () => {
+    wrapper = await mountApp(PoolActionSheet, {
+      props: {
+        modelValue: true,
+        title: "Send from OCEAN",
+        rows: [],
+        empty: "Nothing to send",
+        testid: "s",
+      },
+    });
+    await settle(4);
+    expect(q("s-empty")!.textContent).toContain("Nothing to send");
   });
 });
 
-describe("PoolReceiveDialog", () => {
+describe("PoolSwapDialog", () => {
+  beforeEach(async () => {
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    useHashpoolStore().refresh = vi.fn(async () => undefined) as any;
+  });
+  it("shows the Hashpool card's shares and says when no mine takes them", async () => {
+    useMintsStore().mints = [JSON.parse(JSON.stringify(hashpool))] as any;
+    const { usePriceStore } = await import("src/stores/price");
+    usePriceStore().hashuEhashMints = {};
+    const w = await mount(PoolSwapDialog, "showPoolSwapDialog");
+    expect(w.vm.mintUrl).toBe(hashpool.url);
+    expect(q("pool-swap-no-mine")).not.toBeNull();
+    expect(q("hashpool-shares")).not.toBeNull();
+    usePriceStore().hashuEhashMints = {
+      "https://mine.example": [hashpool.url],
+    };
+    await settle();
+    expect(w.vm.mines).toEqual(["https://mine.example"]);
+    expect(q("pool-swap-no-mine")).toBeNull();
+  });
+
+  it("has nothing to swap without a Hashpool card", async () => {
+    const w = await mount(PoolSwapDialog, "showPoolSwapDialog");
+    expect(w.vm.mintUrl).toBe("");
+    expect(w.vm.mines).toEqual([]);
+  });
+});
+
+describe("PoolPayoutsDialog", () => {
   it("shows where the pool pays and opens its details", async () => {
     usePoolAccountsStore().accounts = [
       { id: "pa_1", provider: "ocean", address: "bc1qme" },
     ] as any;
-    const w = await mount(PoolReceiveDialog, "showPoolReceiveDialog");
+    const w = await mount(PoolPayoutsDialog, "showPoolPayoutsDialog");
     expect(q("pool-receive-user")!.textContent!.trim()).toBe("bc1qme");
     const copy = vi.spyOn(w.vm, "copyText").mockImplementation(() => {});
     (
@@ -112,12 +158,12 @@ describe("PoolReceiveDialog", () => {
       path: "/pooldetails",
       query: { id: "pa_1" },
     });
-    expect(useUiStore().showPoolReceiveDialog).toBe(false);
+    expect(useUiStore().showPoolPayoutsDialog).toBe(false);
   });
 
   it("says so when the card doesn't know the payout yet", async () => {
     usePoolAccountsStore().customPools = ["stratum+tcp://pool.example:3333"];
-    await mount(PoolReceiveDialog, "showPoolReceiveDialog");
+    await mount(PoolPayoutsDialog, "showPoolPayoutsDialog");
     expect(q("pool-receive-no-user")).not.toBeNull();
     expect(q("pool-receive-details")).not.toBeNull();
   });
@@ -132,7 +178,7 @@ describe("PoolReceiveDialog", () => {
     miner.sync = vi.fn(async () => {
       miner.lastCollect = results.shift() as any;
     }) as any;
-    const w = await mount(PoolReceiveDialog, "showPoolReceiveDialog");
+    const w = await mount(PoolPayoutsDialog, "showPoolPayoutsDialog");
     expect(w.vm.hashpoolMint).toBe(hashpool.url);
     await w.vm.collect();
     expect(miner.sync).toHaveBeenCalledWith(hashpool.url);
@@ -150,9 +196,9 @@ describe("PoolReceiveDialog", () => {
     expect(q("pool-receive-error")!.textContent).toContain("offline");
     // Reopening clears the last result.
     w.vm.collected = "x";
-    useUiStore().showPoolReceiveDialog = false;
+    useUiStore().showPoolPayoutsDialog = false;
     await settle();
-    useUiStore().showPoolReceiveDialog = true;
+    useUiStore().showPoolPayoutsDialog = true;
     await settle();
     expect(w.vm.collected).toBe("");
   });
