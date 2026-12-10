@@ -39,55 +39,48 @@ One row of equal squares on a single baseline:
 
 ## One share's life
 
-Each share has a crossing time `T` (below). Its life is three steps,
-each exactly `T` long:
+Each share has a crossing time `T` (below). Its life is:
 
 1. **Subtract** it from the owed side, one digit per step, lowest bit
-   first.
-2. **Cross**: the share flies from the owed side to the delivered side.
-3. **Add** it to the delivered side, one digit per step, lowest bit
-   first.
+   first, over `T`.
+2. **Cross**: the share flies from the owed side to the delivered side,
+   over `T`.
+3. **Land**: the delivered side shows the new total in the frame the
+   share lands. No delay, no digit-by-digit addition.
 
-### Subtract and add, digit by digit
+### Subtract, digit by digit
 
-Work the sum the way it's written by hand, from the lowest bit up. With
-`a` the side's number before and `s` the share:
+Work the subtraction the way it's written by hand, from the lowest bit
+up. With `a` the owed number before and `s` the share:
+`d_i = a_i - s_i - b_i`, digit `r_i = d_i mod 2`, borrow `b_{i+1} = 1`
+if `d_i < 0`.
 
-- Subtract: `d_i = a_i - s_i - b_i`, digit `r_i = d_i mod 2`, borrow
-  `b_{i+1} = 1` if `d_i < 0`.
-- Add: `d_i = a_i + s_i + c_i`, digit `r_i = d_i mod 2`, carry
-  `c_{i+1} = floor(d_i / 2)`.
-
-Equivalently, with `v = a ∓ s` computed up front: the digits touched are
+Equivalently, with `v = a − s` computed up front: the digits touched are
 `n = bits(a XOR v)` (everything from bit 0 up to the highest digit that
 changes). Digit `j` takes its new value at `(j + 1) / n × T`, so the
 last digit lands exactly at `T` whatever the size of the share. Before
 then, the shown number is `v`'s low digits over `a`'s high digits. The
-borrow or carry is never drawn, so a half-done sum can briefly show a
-number that is neither `a` nor `v`. That is expected: it is a written sum
+borrow is never drawn, so a half-done sum can briefly show a number
+that is neither `a` nor `v`. That is expected: it is a written sum
 halfway through.
 
 Examples (`T` = 400 ms):
 
-| Time   | 1000 − 1 (owed) | 0111 + 1 (delivered) |
-| ------ | --------------- | -------------------- |
-| 0      | 1000            | 0111                 |
-| 100 ms | 1001            | 0110                 |
-| 200 ms | 1011            | 0100                 |
-| 300 ms | 1111            | 0000                 |
-| 400 ms | 111             | 1000                 |
+| Time   | 1000 − 1 (owed) |
+| ------ | --------------- |
+| 0      | 1000            |
+| 100 ms | 1001            |
+| 200 ms | 1011            |
+| 300 ms | 1111            |
+| 400 ms | 111             |
 
 - **Owed contracts:** when the top digit becomes 0 it fades out (300 ms)
   and the remaining digits slide one slot left, keeping the side
   left-aligned.
-- **Delivered expands:** the side is kept at least as wide as before the
-  addition (a carry passing through leaves zeros on screen). When a new
-  top digit appears, it shows at once on the left end of the side; the
-  others stay put (the lowest bit is pinned to the last slot). The
-  delivered side never fades or slides.
-- **First share:** when a share lands on an empty delivered side, the
-  whole share shows the moment it lands (no digit-by-digit addition).
-  Later shares add digit by digit as above.
+- **Delivered jumps:** when a share lands, the delivered side shows the
+  new total at once. A new top digit appears on its left end; the others
+  stay put (the lowest bit is pinned to the last slot). The delivered
+  side never fades or slides.
 
 Give every owed square its place value as its identity (key), so a
 change in width moves the existing squares rather than redrawing them.
@@ -128,7 +121,6 @@ time `credited_ms`, on a clock that plays behind live:
 land     = credited_ms + offset + lag
 leave    = land − T
 subtract = leave − T   (start of the subtraction)
-added    = land + T    (end of the addition)
 ```
 
 - `offset` is the wallet clock minus the mine clock, taken from the first
@@ -144,10 +136,10 @@ longer round trips show as slower crossings.
 
 ## Overlapping shares
 
-Shares can be mid-subtraction or mid-addition at the same time. Keep, per
-side, a base number (every finished sum folded in) and the list of sums
-under way in the order they started. With `v_0` = base and
-`v_i = v_{i−1} ∓ s_i`, digit `j` shows the latest `v_m` such that every
+Several shares can be mid-subtraction at the same time. Keep, for the
+owed side, a base number (every finished sum folded in) and the list of
+sums under way in the order they started. With `v_0` = base and
+`v_i = v_{i−1} − s_i`, digit `j` shows the latest `v_m` such that every
 sum `1..m` has already reached digit `j`. A sum is folded into the base
 only when it and every sum before it have finished. `partialSum` in
 `share-transfer.ts` does exactly this.
@@ -159,7 +151,7 @@ Keep the authoritative numbers apart from what is drawn:
 - owed (text label) drops when a share leaves, delivered (text label)
   rises when it lands, so owed + in flight + delivered = total at all
   times.
-- The drawn digits may be mid-sum and need not add up.
+- The drawn owed digits may be mid-sum and need not add up.
 - Queue shares; never hold up accounting for the animation.
 - Drive everything from elapsed time, not frame counts.
 - Respect "reduce motion": jump instead of animating.
