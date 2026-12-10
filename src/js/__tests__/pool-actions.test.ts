@@ -120,3 +120,20 @@ describe("pool card actions", () => {
     ).toBe(false);
   });
 });
+
+describe("cardDetailsQuery", () => {
+  it("opens a user card by id and an auto card by key", async () => {
+    const { cardDetailsQuery } = await import("src/js/pool-actions");
+    expect(
+      cardDetailsQuery({
+        choice: null,
+        account: { id: "pa_1", provider: "ocean", address: "bc1q" },
+      })
+    ).toEqual({ id: "pa_1" });
+    expect(
+      cardDetailsQuery({ choice: null, auto: auto({ key: "host:x" }) })
+    ).toEqual({ auto: "host:x" });
+    expect(cardDetailsQuery({ choice: null, auto: auto() })).toBeNull();
+    expect(cardDetailsQuery(undefined)).toBeNull();
+  });
+});

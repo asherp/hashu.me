@@ -16,11 +16,7 @@
             @click="openReceive"
           >
             <div class="button-content">
-              <span>{{
-                onPools
-                  ? $t("WalletPage.actions.mine.label")
-                  : $t("WalletPage.actions.receive.label")
-              }}</span>
+              <span>{{ $t(`WalletPage.actions.${leftAction}.label`) }}</span>
             </div>
           </q-btn>
         </div>
@@ -44,11 +40,7 @@
             @click="openSend"
           >
             <div class="button-content">
-              <span>{{
-                onPools
-                  ? $t("WalletPage.actions.redeem.label")
-                  : $t("WalletPage.actions.send.label")
-              }}</span>
+              <span>{{ $t(`WalletPage.actions.${rightAction}.label`) }}</span>
             </div>
           </q-btn>
         </div>
@@ -139,6 +131,8 @@
     <BuyHashesDialog />
     <HashpoolMinerDialog />
     <PoolMineDialog />
+    <PoolMineSheet @miner="openPoolMiner" @redeem="openPoolRedeem" />
+    <PoolReceiveDialog />
 
     <!-- hashu.me: History and Redemptions, opened from the burger menu -->
     <q-dialog
@@ -277,6 +271,8 @@ import RedeemPoolDialog from "components/RedeemPoolDialog.vue";
 import BuyHashesDialog from "components/BuyHashesDialog.vue";
 import HashpoolMinerDialog from "components/HashpoolMinerDialog.vue";
 import PoolMineDialog from "components/PoolMineDialog.vue";
+import PoolMineSheet from "components/PoolMineSheet.vue";
+import PoolReceiveDialog from "components/PoolReceiveDialog.vue";
 import InvoiceDetailDialog from "components/InvoiceDetailDialog.vue";
 import CreateInvoiceDialog from "components/CreateInvoiceDialog.vue";
 import SendDialog from "components/SendDialog.vue";
@@ -355,6 +351,8 @@ export default {
     BuyHashesDialog,
     HashpoolMinerDialog,
     PoolMineDialog,
+    PoolMineSheet,
+    PoolReceiveDialog,
     InvoiceDetailDialog,
     CreateInvoiceDialog,
     QrcodeReader,
@@ -403,9 +401,20 @@ export default {
     ]),
     ...mapWritableState(useUiStore, ["expandHistory"]),
     /** hashu.me: on Pools the buttons act on the pool the balance shows:
-     * Mine (point a miner there) and Redeem (send hashes there). */
+     * Mine (point a miner or redeem hashes there) and Receive (what the
+     * pool pays). */
     onPools(): boolean {
       return this.tab === "pools";
+    },
+    /** The buttons' labels per tab: Mines Buy / Mine, Pools Mine /
+     * Receive, Mints Receive / Send. */
+    leftAction(): string {
+      if (this.tab === "mines") return "buy";
+      return this.onPools ? "mine" : "receive";
+    },
+    rightAction(): string {
+      if (this.tab === "mines") return "mine";
+      return this.onPools ? "receive" : "send";
     },
     /** hashu.me: Mines, Pools and Mints, one tab each. */
     walletTabs(): readonly string[] {
@@ -458,17 +467,22 @@ export default {
     },
   },
   methods: {
-    /** Receive, or on Pools: Mine to the pool the balance shows. */
+    /** The left button: Receive (Buy on Mines), or on Pools: Mine. */
     openReceive() {
       if (!this.onPools) {
         this.showReceiveDialog = true;
         return;
       }
-      const card = usePoolAccountsStore().shownCard;
-      if (!card) {
+      if (!usePoolAccountsStore().shownCard) {
         notifyWarning(this.$t("PoolMineDialog.no_pool"));
         return;
       }
+      useUiStore().showPoolMineSheet = true;
+    },
+    /** Pools > Mine > Point a miner here: the stratum settings. */
+    openPoolMiner() {
+      const card = usePoolAccountsStore().shownCard;
+      if (!card) return;
       const hashpool = cardHashpoolMint(card);
       if (hashpool) {
         const miner = useHashpoolMinerStore();
@@ -529,10 +543,15 @@ export default {
         useUiStore().selectedByKind
       );
     },
-    /** Send: the picked future epoch's own Send, else the usual one. */
+    /** The right button: Send (Mine on Mines: the picked future epoch's
+     * own Send, else the usual sheet), or on Pools: Receive. */
     openSend() {
       if (this.onPools) {
-        void this.openPoolRedeem();
+        if (!usePoolAccountsStore().shownCard) {
+          notifyWarning(this.$t("PoolMineDialog.no_pool"));
+          return;
+        }
+        useUiStore().showPoolReceiveDialog = true;
         return;
       }
       const epochs = useEpochsStore();

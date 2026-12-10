@@ -64,6 +64,8 @@ async function mountPage() {
         BuyHashesDialog: true,
         HashpoolMinerDialog: true,
         PoolMineDialog: true,
+        PoolMineSheet: true,
+        PoolReceiveDialog: true,
         InvoiceDetailDialog: true,
         CreateInvoiceDialog: true,
         QrcodeReader: true,
@@ -518,33 +520,46 @@ describe("WalletPage on the Pools tab", () => {
     useHashpoolMinerStore().showDialog = false;
   });
 
-  it("labels the buttons Mine and Redeem, and warns without a pool", async () => {
+  it("labels the buttons per tab, and warns on Pools without a pool", async () => {
     const w = await onPools([mine], mine.url);
-    expect(w.find('[data-testid="wallet-receive"]').text()).toBe("Mine");
-    expect(w.find('[data-testid="wallet-send"]').text()).toBe("Redeem");
+    const labels = () => [
+      w.find('[data-testid="wallet-receive"]').text(),
+      w.find('[data-testid="wallet-send"]').text(),
+    ];
+    expect(labels()).toEqual(["Mine", "Receive"]);
     w.vm.openReceive();
+    w.vm.openSend();
     await w.vm.openPoolRedeem();
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(useUiStore().showPoolMineDialog).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(useUiStore().showPoolMineSheet).toBe(false);
+    expect(useUiStore().showPoolReceiveDialog).toBe(false);
     expect(useUiStore().showRedeemPoolDialog).toBe(false);
+    w.vm.openPoolMiner();
+    expect(useUiStore().showPoolMineDialog).toBe(false);
     useUiStore().tab = "mines";
     await settle(2);
-    expect(w.find('[data-testid="wallet-receive"]').text()).toBe("Receive");
-    expect(w.find('[data-testid="wallet-send"]').text()).toBe("Send");
+    expect(labels()).toEqual(["Buy", "Mine"]);
     w.vm.openReceive();
     expect(w.vm.showReceiveDialog).toBe(true);
+    useUiStore().tab = "mints";
+    await settle(2);
+    expect(labels()).toEqual(["Receive", "Send"]);
   });
 
-  it("Mine opens the pool's stratum settings; Redeem points redemptions there and stays on Pools", async () => {
+  it("Mine offers a miner's settings or redeeming there; Receive shows payouts; Redeem stays on Pools", async () => {
     const pools = usePoolAccountsStore();
     pools.accounts = [
       { id: "pa_1", provider: "ocean", address: "bc1qmeexample" },
     ] as any;
     const w = await onPools([mint, mine], mint.url);
     w.vm.openReceive();
+    expect(useUiStore().showPoolMineSheet).toBe(true);
+    w.vm.openPoolMiner();
     expect(useUiStore().showPoolMineDialog).toBe(true);
-
     w.vm.openSend();
+    expect(useUiStore().showPoolReceiveDialog).toBe(true);
+
+    await w.vm.openPoolRedeem();
     await settle(4);
     const s = useSettingsStore() as any;
     expect(s.hashuPoolId).toBe("ocean");
@@ -573,7 +588,7 @@ describe("WalletPage on the Pools tab", () => {
     expect(useUiStore().showRedeemPoolDialog).toBe(false);
   });
 
-  it("on a Hashpool card, Mine opens Hashpool's own sheet and Redeem uses this wallet's key", async () => {
+  it("on a Hashpool card, Point a miner opens Hashpool's own sheet and Redeem uses this wallet's key", async () => {
     const miner = useHashpoolMinerStore();
     miner.stratum = vi.fn(async () => ({
       host: "pool.hashpool.dev",
@@ -582,7 +597,7 @@ describe("WalletPage on the Pools tab", () => {
       password: "x",
     })) as any;
     const w = await onPools([hashpool, mine], hashpool.url);
-    w.vm.openReceive();
+    w.vm.openPoolMiner();
     expect(miner.showDialog).toBe(true);
     expect(miner.dialogMint).toBe(hashpool.url);
     expect(useUiStore().showPoolMineDialog).toBe(false);

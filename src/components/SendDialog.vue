@@ -12,7 +12,11 @@
           <XIcon />
         </q-btn>
         <div class="col text-center">
-          <span class="text-h6">{{ $t("SendDialog.title") }}</span>
+          <span class="text-h6">{{
+            tab === "mines"
+              ? $t("WalletPage.actions.mine.label")
+              : $t("SendDialog.title")
+          }}</span>
         </div>
         <q-btn
           flat
@@ -28,6 +32,29 @@
 
       <q-card-section class="q-pa-md">
         <div class="q-gutter-y-md">
+          <!-- hashu.me: on a mine, mining (redeeming) comes first -->
+          <div
+            v-if="canRedeemHashrate"
+            class="action-row"
+            role="button"
+            tabindex="0"
+            data-testid="send-hashrate-option"
+            @click="showRedeemPool"
+            @keydown.enter.prevent="showRedeemPool"
+            @keydown.space.prevent="showRedeemPool"
+          >
+            <div class="row items-center no-wrap">
+              <div class="icon-circle">
+                <PickaxeIcon :size="24" />
+              </div>
+              <div class="col q-ml-md">
+                <div class="text-body1 text-weight-medium">
+                  {{ $t("SendDialog.actions.hashrate.label") }}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div
             class="action-row"
             role="button"
@@ -74,28 +101,6 @@
               <div class="col q-ml-md">
                 <div class="text-body1 text-weight-medium">
                   {{ $t("SendDialog.actions.lightning.label") }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            v-if="canRedeemHashrate"
-            class="action-row"
-            role="button"
-            tabindex="0"
-            data-testid="send-hashrate-option"
-            @click="showRedeemPool"
-            @keydown.enter.prevent="showRedeemPool"
-            @keydown.space.prevent="showRedeemPool"
-          >
-            <div class="row items-center no-wrap">
-              <div class="icon-circle">
-                <PickaxeIcon :size="24" />
-              </div>
-              <div class="col q-ml-md">
-                <div class="text-body1 text-weight-medium">
-                  {{ $t("SendDialog.actions.hashrate.label") }}
                 </div>
               </div>
             </div>

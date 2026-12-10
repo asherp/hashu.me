@@ -17,6 +17,7 @@ import {
 export type ActionCard = {
   account?: PoolAccount;
   auto?: {
+    key?: string;
     poolUrl: string;
     name: string;
     owner: string;
@@ -104,4 +105,13 @@ export function canRedeemTo(card: ActionCard | undefined): boolean {
   if (!card) return false;
   if (cardHashpoolMint(card)) return true;
   return !!card.choice && !!poolHost(cardPoolUrl(card));
+}
+
+/** The pool details page query for a card (see PoolDetailsPage). */
+export function cardDetailsQuery(
+  card: ActionCard | undefined
+): Record<string, string> | null {
+  if (card?.account) return { id: card.account.id };
+  if (card?.auto?.key) return { auto: card.auto.key };
+  return null;
 }

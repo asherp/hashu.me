@@ -768,8 +768,8 @@ export default {
       mine: {
         label: "Mine",
       },
-      redeem: {
-        label: "Redeem",
+      buy: {
+        label: "Buy",
       },
     },
     tabs: {
@@ -1613,6 +1613,30 @@ export default {
       "Hashes your own miner sends go straight to the pool. This wallet counts only the hashes it redeems there.",
     no_pool: "Add a pool first.",
     no_mine: "Add a Hashu mine to redeem hashes from.",
+  },
+  PoolMineSheet: {
+    title: "Mine at {pool}",
+    miner: {
+      label: "Point a miner here",
+      caption: "Stratum settings for your own miner",
+    },
+    redeem: {
+      label: "Redeem hashes here",
+      caption: "Send hashes from a Hashu mine to {pool}",
+    },
+  },
+  PoolReceiveDialog: {
+    title: "Receive from {pool}",
+    intro:
+      "{pool} pays the address or account below directly, on its own schedule. Hashu never pays sats: what you get here is what the pool pays for the hashes sent to it.",
+    paid_to: "Paid to",
+    no_user:
+      "This card doesn't know where {pool} pays you yet. Redeem hashes there, or add the pool's stats, and it will.",
+    details: "See what {pool} reports",
+    hashpool: {
+      intro:
+        "{pool} pays every share in ehash, credited to this wallet's key. Collect it here; the paid days show on the card.",
+    },
   },
   BuyHashesDialog: {
     title: "Buy hashes",
