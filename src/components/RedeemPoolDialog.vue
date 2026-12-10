@@ -57,9 +57,6 @@
             }}
           </div>
         </div>
-        <div class="text-grey-5 text-body2">
-          {{ $t("RedeemPoolDialog.text") }}
-        </div>
         <PoolSettingsForm :mint-url="activeMintUrl" />
         <q-expansion-item
           dense
@@ -93,6 +90,13 @@
           class="redeem-amount"
           data-testid="redeem-amount"
         >
+          <template #label>
+            {{ $t("RedeemPoolDialog.inputs.amount.label", { unit: typedUnit })
+            }}<HelpChip
+              :text="$t('RedeemPoolDialog.text')"
+              data-testid="redeem-amount-help"
+            />
+          </template>
           <template v-if="etaShort" #append>
             <div
               class="redeem-eta row no-wrap items-center text-body2"
@@ -472,6 +476,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
+import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
@@ -524,6 +529,7 @@ export default defineComponent({
     XIcon,
     SquareIcon,
     PoolSettingsForm,
+    HelpChip,
     FallbackPoolsForm,
     HashuAmountSlider,
     HashAmountInput,

@@ -1,7 +1,8 @@
 /**
  * Share progress drawn as bits: what a redemption still owes, in binary,
- * sits on the left; what it has delivered, in binary with its lowest bit
- * first, sits on the right; each share flies from one to the other.
+ * sits on the left; what it has delivered, in binary with its highest bit
+ * first too, sits on the right (so it reads like the owed side once the
+ * redemption is done); each share flies from one to the other.
  * docs/share-transfer-animation.md explains it for other implementers.
  *
  * Only real shares fly. Each one the mine sends (over its stream, or
@@ -15,8 +16,9 @@
  * 2. Cross: the share flies highest bit first, like the owed side it
  *    leaves, at a steady speed to the start of the delivered side.
  * 3. Add: the delivered side takes it in one digit at a time, lowest bit
- *    first (carries aren't drawn), growing a new top digit on the right
- *    when it needs one.
+ *    first (carries aren't drawn), growing a new top digit on its left
+ *    end when it needs one. The first share onto an empty delivered side
+ *    shows whole the moment it lands.
  *
  * The step per digit is the crossing time over the digits that step
  * touches, so both sums take exactly as long as the crossing.
@@ -90,7 +92,8 @@ export type TransferFrame = {
    * is the partly worked number (lower digits already the result, upper
    * ones not yet), without leading zeros. */
   left: string;
-  /** Delivered, lowest bit first, drawn so it ends at the last slot.
+  /** Delivered, highest bit first like `left`, drawn so its lowest bit
+   * is on the last slot.
    * Mid-addition it is the partly worked number, kept at least as wide as
    * before the addition (zeros a carry is passing through stay drawn). */
   right: string;
@@ -248,7 +251,8 @@ export class ShareTransfer {
     this.flights.push({
       value,
       from: 0,
-      // It lands where the delivered side starts (its lowest bit).
+      // It lands as it slides fully under the delivered side, its first
+      // bit at that side's first (highest) digit.
       to: slotsFor(this.total) - bits(filled).length,
       bornMs,
       durationMs,
@@ -302,6 +306,12 @@ export class ShareTransfer {
       this.flights = this.flights.filter((f) => !landed(f));
       for (const f of down) {
         this.right += f.value;
+        // The first share onto an empty delivered side shows whole the
+        // moment it lands: there is nothing to add it to digit by digit.
+        if (this.rightBase === 0 && this.adds.length === 0) {
+          this.rightBase = f.value;
+          continue;
+        }
         this.adds.push({
           value: f.value,
           startMs: f.bornMs + f.durationMs,
@@ -330,10 +340,7 @@ export class ShareTransfer {
     return {
       slots: slotsFor(this.total),
       left: left > 0n ? left.toString(2) : "",
-      right:
-        right > 0n || this.rightBase > 0
-          ? rightBits.split("").reverse().join("")
-          : "",
+      right: right > 0n || this.rightBase > 0 ? rightBits : "",
       // Drawn fastest first, so a faster share passes behind a slower one.
       flights: this.flights
         .filter((f) => f.launched)

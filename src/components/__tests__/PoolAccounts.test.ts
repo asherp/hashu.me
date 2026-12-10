@@ -100,11 +100,13 @@ let PoolDetailsPage: any;
 let push: ReturnType<typeof vi.fn>;
 let wrapper: VueWrapper<any> | null = null;
 
+let AccountingPage: any;
 beforeAll(async () => {
   await bootApp();
   PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
   PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
   PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
+  AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
 });
 
 beforeEach(() => {
@@ -1213,16 +1215,27 @@ describe("realized hash price", () => {
     ];
   });
 
-  it("shows sats credited since the first redemption per hash sent", async () => {
+  it("shows sats credited since the first redemption per hash sent, in Accounting", async () => {
     withEarnings(100);
     addOcean();
-    wrapper = await mountApp(PoolAccountsSection, {
-      global: { mocks: { $router: { push } } },
-    });
+    wrapper = await mountApp(AccountingPage);
     await settle(6);
-    expect(
-      wrapper.find('[data-testid="pool-account-realized"]').text()
-    ).toContain("50 sats/PiH");
+    const row = wrapper.find('[data-testid="accounting-realized"]');
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "50 sats/PiH"
+    );
+    expect(row.text()).toContain("OCEAN");
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "100 sat since Dec 1 for 2 PiH, 60 sat paid out"
+    );
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "****"
+    );
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "**** since Dec 1 for 2 PiH, **** paid out"
+    );
     expect(
       (fetch as any).mock.calls.some((c: any[]) =>
         String(c[0]).includes(`/earnpay/${ADDR}/${from()}/`)
@@ -1230,34 +1243,28 @@ describe("realized hash price", () => {
     ).toBe(true);
   });
 
-  it("explains the window and payouts in the details view", async () => {
+  it("is not on the details view any more", async () => {
     withEarnings(100);
     const a = addOcean();
     const w = await mountDetails(a.id);
-    const row = w.find('[data-testid="pool-account-realized"]');
-    expect(row.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "50 sats/PiH"
+    expect(w.find('[data-testid="pool-details-stats"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
     );
-    expect(row.text()).toContain("100 sat OCEAN credited");
-    expect(row.text()).toContain("60 sat of it paid out");
-    expect(row.text()).toContain("Dec 1");
-    await w.find('[data-testid="pool-account-refresh"]').trigger("click");
-    await settle(4);
-    useUiStore().hideBalance = true;
-    await settle();
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "****"
+    expect(usePoolAccountsStore().byId[a.id].stats?.sinceSent?.earnedSats).toBe(
+      100
     );
   });
 
-  it("says nothing credited yet, and shows no chip", async () => {
+  it("says not yet with nothing credited, and the card shows no price", async () => {
     withEarnings(0);
-    const a = addOcean();
-    const w = await mountDetails(a.id);
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "Nothing credited yet"
-    );
-    wrapper?.unmount();
+    addOcean();
+    wrapper = await mountApp(AccountingPage);
+    await settle(6);
+    expect(
+      wrapper.find('[data-testid="accounting-realized-price"]').text()
+    ).toBe("Not yet");
+    wrapper.unmount();
     wrapper = await mountApp(PoolAccountsSection, {
       global: { mocks: { $router: { push } } },
     });

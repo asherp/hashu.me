@@ -129,6 +129,14 @@ describe("redeem form", () => {
     expect(wrapper!.vm.minTih).toBe(1024);
   });
 
+  it("keeps the how-it-works text behind the amount's help chip", async () => {
+    await open();
+    expect(text()).not.toContain("Only the hashes delivered");
+    const chip = wrapper!.findComponent({ name: "HelpChip" });
+    expect(chip.props("text")).toContain("Only the hashes delivered");
+    expect(text()).toContain("Amount (");
+  });
+
   it("checks the amount against the minimum and the balance", async () => {
     const w = await open();
     expect(w.vm.amountError).toBe("");
