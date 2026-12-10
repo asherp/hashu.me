@@ -34,8 +34,9 @@
       :error-message="$t('RedeemPoolDialog.inputs.pool_url.invalid')"
       data-testid="pool-url"
     />
-    <q-input
+    <WorkerNameField
       v-model="workerInput"
+      :options="workerOptions"
       outlined
       rounded
       autocapitalize="off"
@@ -117,6 +118,7 @@ import {
   workerInputFor,
   workerNameFor,
   workerNameValid,
+  workerOptionsFor,
 } from "src/js/hashu-redeem";
 import {
   poolChoiceFor,
@@ -127,6 +129,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
+import WorkerNameField from "src/components/WorkerNameField.vue";
 
 /** A Hashpool mine's stratum address as host:port (the miner's own
  * settings, else stratum.<domain> on the usual port). */
@@ -142,6 +145,7 @@ function hashpoolStratumAddress(mintUrl: string): string {
  */
 export default defineComponent({
   name: "PoolSettingsForm",
+  components: { WorkerNameField },
   props: {
     /** Mint whose pool guides to link; defaults to Hashu's own mint. */
     mintUrl: { type: String, default: "" },
@@ -204,7 +208,7 @@ export default defineComponent({
       "hashuWorkerPassword",
     ]),
     ...mapState(useMintsStore, ["mints"]),
-    ...mapState(usePoolAccountsStore, ["hashpoolStratums"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
     /** The picker's choice: a typed-in URL on a Hashpool mine's stratum
      * host is that mine. */
     selectedPool: {
@@ -267,6 +271,14 @@ export default defineComponent({
     },
     workerValid(): boolean {
       return workerNameValid(this.hashuPoolId, this.hashuWorkerName);
+    },
+    /** Worker names this wallet used at the chosen pool before, as the
+     * field shows them (a prefixed pool: only names it would take). */
+    workerOptions(): string[] {
+      return workerOptionsFor(
+        this.hashuPoolId,
+        this.workersAt(resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl))
+      );
     },
     shortPrefix(): string {
       return shortAddress(this.preset?.workerPrefix ?? "");

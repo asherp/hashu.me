@@ -144,6 +144,18 @@ export function workerNameFor(poolId: string, input: string): string {
 }
 
 /**
+ * Past worker names as a pool's worker field shows them: for a pool with
+ * a fixed prefix, the part after it, and only names that pool would take.
+ */
+export function workerOptionsFor(poolId: string, names: string[]): string[] {
+  const prefix = poolPreset(poolId)?.workerPrefix;
+  const ok = prefix
+    ? (names ?? []).filter((n) => workerNameValid(poolId, n))
+    : names ?? [];
+  return ok.map((n) => workerInputFor(poolId, n));
+}
+
+/**
  * Whether a worker name will do for this pool: non-empty, and for a pool
  * with a fixed prefix, exactly `prefix.<BTC address>` (Rigly reads the
  * part after the dot as the payout address, so a label would break it).

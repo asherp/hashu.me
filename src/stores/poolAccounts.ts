@@ -18,6 +18,8 @@ import {
   withCustomPools,
   withHashpoolCards,
   poolHost,
+  pastWorkers,
+  workerUses,
 } from "src/js/pool-accounts";
 import { type OrderCard, sortCards } from "src/js/pool-order";
 import { isStratumUrl, redemptionEntries } from "src/js/hashu-redeem";
@@ -73,6 +75,16 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       return tihSentByPool(
         redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
       );
+    },
+    /** Worker names used at a pool's host (redemptions and
+     * pool cards), most recent first: the worker field's suggestions. */
+    workersAt(): (poolUrl: string) => string[] {
+      const uses = workerUses(
+        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
+        this.accounts
+      );
+      const hashpools = this.hashpoolStratums;
+      return (poolUrl: string) => pastWorkers(poolUrl, uses, hashpools);
     },
     /** The wallet's Hashpool mines and their stratum hosts. */
     hashpoolStratums(): HashpoolStratum[] {
