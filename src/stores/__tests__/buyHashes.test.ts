@@ -211,10 +211,10 @@ describe("buy hashes store", () => {
     const s = useBuyHashesStore();
     s.open("https://pool", "msat", "https://hashu");
     s.budgetSats = 9;
-    // 6 + 4 > 9 on both tries: the quotes don't shrink in this mock
+    // 6 + 4 > 9 on every try: the quotes don't shrink in this mock
     expect(await s.quote()).toBe(false);
     expect(s.error).toMatch(/fee reserve/);
-    expect(wallet.requestMintBolt11).toHaveBeenCalledTimes(2);
+    expect(wallet.requestMintBolt11).toHaveBeenCalledTimes(5);
   });
 
   it("refuses when the mine can't pay from sat either", async () => {
@@ -434,5 +434,46 @@ describe("buy hashes store", () => {
     s.open("https://pool", "msat", "https://unpriced");
     expect(await s.quote()).toBe(false);
     expect(s.error).toMatch(/price isn't known/);
+  });
+
+  it("Max goes through: Spend drops to what fits beside the reserve", async () => {
+    // Asher 12-10: 57.819 sat at Hashpool, Max = 57. The mine's invoice
+    // can come a sat above the wallet's estimate (its price isn't a round
+    // 600), and the sat reserve is 4: two tries weren't enough.
+    hintFee = 1001;
+    held = [{ amount: 57819 }];
+    wallet.meltQuote.mockImplementation(async (w: any, req: string) => {
+      const tih = Number(req.split("-")[1]);
+      // The price moved between the first and second quote: +1 sat.
+      const invoice =
+        invoiceSats(tih, 600) +
+        (wallet.requestMintBolt11.mock.calls.length >= 2 ? 1 : 0);
+      return w.unit === "msat"
+        ? { quote: "m-msat", amount: invoice * 1000, fee_reserve: 120 }
+        : { quote: "m-sat", amount: invoice, fee_reserve: 4 };
+    });
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    expect(s.budgetSats).toBe(57);
+    expect(await s.quote(), s.error).toBe(true);
+    expect(s.quotedTotalSats).toBeLessThanOrEqual(57);
+    expect(s.budgetSats).toBeLessThan(57);
+    expect(s.convertSats).toBe(s.quotedTotalSats);
+    // 61 > 57, then 53 + 1 + 4 = 58 > 57 (where two tries gave up), then 57
+    expect(wallet.requestMintBolt11).toHaveBeenCalledTimes(3);
+    expect(s.budgetSats).toBe(52);
+  });
+
+  it("leaves Spend alone when the first quote fits", async () => {
+    wallet.meltQuote.mockResolvedValue({
+      quote: "melt1",
+      amount: 5000,
+      fee_reserve: 1000,
+    });
+    const s = useBuyHashesStore();
+    s.open("https://pool", "msat", "https://hashu");
+    s.budgetSats = 5;
+    expect(await s.quote()).toBe(true);
+    expect(s.budgetSats).toBe(5);
   });
 });
