@@ -4,9 +4,11 @@
        sent there. Grouped by the account the pool pays; the account line
        is left out when it is the card's own account (shown above).
        On the primary card or a backup, tapping a worker makes that slot
-       use it; the check marks the worker each slot uses. -->
+       use it; the check marks the worker each slot uses.
+       When editable, workers can be added (they lead the worker
+       suggestions when redeeming) and removed (their TiH stays). -->
   <div
-    v-if="groups.length"
+    v-if="groups.length || canAdd"
     class="q-pb-sm q-px-md"
     data-testid="pool-card-workers"
   >
@@ -59,7 +61,72 @@
         <div class="text-grey-5" data-testid="pool-card-worker-tih">
           {{ tih(w.tih) }}
         </div>
+        <q-btn
+          v-if="editable"
+          flat
+          round
+          dense
+          size="xs"
+          icon="close"
+          color="grey-6"
+          class="q-ml-xs"
+          :aria-label="
+            $t('PoolAccounts.workers_edit.remove', { worker: w.workerName })
+          "
+          data-testid="pool-card-worker-remove"
+          @click.stop="remove(w)"
+        />
       </div>
+    </div>
+    <div v-if="canAdd" class="q-px-sm q-pt-xs" @click.stop>
+      <q-input
+        v-if="adding"
+        ref="addInput"
+        v-model="newWorker"
+        dense
+        outlined
+        autofocus
+        :label="$t('PoolAccounts.workers_edit.label')"
+        :error="!!addError"
+        :error-message="addError"
+        data-testid="pool-card-worker-input"
+        @keyup.enter="add"
+        @keyup.esc="cancel"
+      >
+        <template #append>
+          <q-btn
+            flat
+            round
+            dense
+            icon="check"
+            color="primary"
+            :aria-label="$t('PoolAccounts.workers_edit.add')"
+            data-testid="pool-card-worker-save"
+            @click="add"
+          />
+          <q-btn
+            flat
+            round
+            dense
+            icon="close"
+            color="grey-6"
+            :aria-label="$t('PoolAccounts.workers_edit.cancel')"
+            data-testid="pool-card-worker-cancel"
+            @click="cancel"
+          />
+        </template>
+      </q-input>
+      <q-btn
+        v-else
+        flat
+        dense
+        no-caps
+        icon="add"
+        color="primary"
+        :label="$t('PoolAccounts.workers_edit.add')"
+        data-testid="pool-card-add-worker"
+        @click="startAdd"
+      />
     </div>
   </div>
 </template>
@@ -72,8 +139,11 @@ import {
   type CardWorker,
   type PoolSent,
   cardAccounts,
+  cardWorkerRows,
+  poolHost,
   shortAddress,
 } from "src/js/pool-accounts";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { formatTih } from "src/js/hashu";
 import { isSlotWorker } from "src/js/pool-order";
 import { useSettingsStore } from "src/stores/settings";
@@ -87,8 +157,21 @@ export default defineComponent({
     owner: { type: String, default: "" },
     /** The card is the primary pool or a backup: rows pick its worker. */
     pickable: { type: Boolean, default: false },
+    /** The pool's stratum URL: workers added here go to it. */
+    poolUrl: { type: String, default: "" },
+    /** Workers can be removed here (not at Hashpool: its worker is the
+     * mining key). */
+    editable: { type: Boolean, default: false },
+    /** Workers can be added here too (not at Rigly: one name per address). */
+    addable: { type: Boolean, default: false },
   },
   emits: ["pick"],
+  setup() {
+    return { store: usePoolAccountsStore() };
+  },
+  data() {
+    return { adding: false, newWorker: "", addError: "" };
+  },
   computed: {
     ...mapState(useSettingsStore, [
       "hashuUnit",
@@ -98,11 +181,52 @@ export default defineComponent({
       "hashuWorkerPassword",
       "hashuFallbackPools",
     ]),
+    host(): string {
+      return poolHost(this.poolUrl || this.rows[0]?.poolUrl || "");
+    },
+    canAdd(): boolean {
+      return this.editable && this.addable && !!this.host;
+    },
     groups(): CardAccount[] {
-      return cardAccounts(this.rows);
+      if (!this.editable) return cardAccounts(this.rows);
+      return cardAccounts(
+        cardWorkerRows(
+          this.rows,
+          this.host,
+          this.store.addedWorkers,
+          this.store.hiddenWorkers,
+        ),
+      );
+    },
+    /** What a new worker name starts with: the card's account and a dot. */
+    prefix(): string {
+      const account = this.owner || this.groups[0]?.account || "";
+      return account ? `${account}.` : "";
     },
   },
   methods: {
+    startAdd() {
+      this.newWorker = this.prefix;
+      this.addError = "";
+      this.adding = true;
+    },
+    cancel() {
+      this.adding = false;
+      this.addError = "";
+    },
+    add() {
+      const url = this.poolUrl || this.rows[0]?.poolUrl || "";
+      const err = this.store.addWorker(url, this.newWorker);
+      if (err) {
+        this.addError = this.$t(`PoolAccounts.workers_edit.errors.${err}`);
+        return;
+      }
+      this.adding = false;
+      this.newWorker = "";
+    },
+    remove(w: CardWorker) {
+      this.store.removeWorker(w.poolUrl, w.workerName);
+    },
     /** The primary pool or a backup uses this worker. */
     isDefault(w: CardWorker): boolean {
       return isSlotWorker(w, this as any);

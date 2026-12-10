@@ -21,6 +21,8 @@ import {
   pastWorkers,
   hiddenWorkerKey,
   workerUses,
+  workerNameError,
+  type WorkerUse,
 } from "src/js/pool-accounts";
 import { type OrderCard, sortCards } from "src/js/pool-order";
 import { isStratumUrl, redemptionEntries } from "src/js/hashu-redeem";
@@ -63,6 +65,9 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     /** Worker names the user removed from a pool's worker suggestions
      * (hiddenWorkerKey). History and pool cards keep them. */
     hiddenWorkers: useLocalStorage<string[]>("hashu.hiddenWorkers", []),
+    /** Workers the user added on a pool card, newest first. They lead
+     * the pool's worker suggestions; removing one hides it as well. */
+    addedWorkers: useLocalStorage<WorkerUse[]>("hashu.addedWorkers", []),
     /** Stratum URLs of pools the user added by hand (Add pool > Custom). */
     customPools: useLocalStorage<string[]>("hashu.customPools", []),
     /** Card keys in the order the user last dragged them to (see
@@ -77,7 +82,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     /** TiH the wallet's redemptions sent, per pool and worker. */
     sentRows(): PoolSent[] {
       return tihSentByPool(
-        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
+        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
       );
     },
     /** Worker names used at a pool's host (redemptions and
@@ -85,7 +90,8 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     workersAt(): (poolUrl: string) => string[] {
       const uses = workerUses(
         redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
-        this.accounts
+        this.accounts,
+        this.addedWorkers,
       );
       const hashpools = this.hashpoolStratums;
       const hidden = this.hiddenWorkers;
@@ -108,10 +114,10 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         withHashpoolCards(
           autoPoolCards(this.sentRows, this.accounts, this.hiddenAuto),
           this.hashpoolStratums,
-          this.hiddenAuto
+          this.hiddenAuto,
         ),
         this.customPools,
-        this.hiddenAuto
+        this.hiddenAuto,
       );
     },
     cards(): PoolListCard[] {
@@ -136,7 +142,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           ? poolChoiceFor(
               c.sent[0].poolUrl,
               c.sent[0].workerName,
-              this.hashpoolStratums
+              this.hashpoolStratums,
             )
           : null,
       }));
@@ -169,11 +175,38 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           x.provider === account.provider &&
           (account.address
             ? x.address === account.address
-            : x.token === account.token)
+            : x.token === account.token),
       );
       if (dup) return "duplicate";
       this.accounts = [...this.accounts, account];
       return account;
+    },
+    /** Adds a worker to a pool's list (pool card > Add worker): it shows
+     * on the card and leads the worker suggestions for that pool. Returns
+     * an error key, or "" when added. */
+    addWorker(poolUrl: string, workerName: string): string {
+      const name = (workerName ?? "").trim();
+      const err = workerNameError(name);
+      if (err) return err;
+      if (!poolHost(poolUrl)) return "pool";
+      const key = hiddenWorkerKey(poolUrl, name);
+      this.addedWorkers = [
+        { poolUrl, workerName: name },
+        ...this.addedWorkers.filter(
+          (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key,
+        ),
+      ];
+      this.unhideWorker(poolUrl, name);
+      return "";
+    },
+    /** Removes a worker from its pool card and from the pool's worker
+     * suggestions. Its redemptions and the TiH they sent stay. */
+    removeWorker(poolUrl: string, workerName: string) {
+      const key = hiddenWorkerKey(poolUrl, workerName);
+      this.addedWorkers = this.addedWorkers.filter(
+        (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key,
+      );
+      this.hideWorker(poolUrl, workerName);
     },
     /** Hides an auto pool card; it stays hidden. */
     /** Removes a worker name from a pool's worker suggestions, for good
@@ -258,10 +291,10 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     },
     async refreshAll(
       force = false,
-      sinceFor?: (a: PoolAccount) => number | undefined
+      sinceFor?: (a: PoolAccount) => number | undefined,
     ): Promise<void> {
       await Promise.all(
-        this.accounts.map((a) => this.refresh(a.id, force, sinceFor?.(a)))
+        this.accounts.map((a) => this.refresh(a.id, force, sinceFor?.(a))),
       );
     },
   },

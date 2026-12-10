@@ -1247,6 +1247,17 @@ export default {
       "Work it takes on average to find a share this hard (difficulty {d}). A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
+    workers_edit: {
+      add: "Add worker",
+      label: "Worker name",
+      cancel: "Cancel",
+      remove: "Remove worker {worker}",
+      errors: {
+        empty: "Enter a worker name",
+        spaces: "No spaces",
+        pool: "Unknown pool",
+      },
+    },
     default: {
       badge: "Primary",
       tooltip:

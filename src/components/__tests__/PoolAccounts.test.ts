@@ -1349,3 +1349,187 @@ describe("Hashpool's stratum card", () => {
     mints.mints = [];
   });
 });
+
+describe("adding and removing workers on a pool card", () => {
+  const VIA = "stratum+tcp://btc.viabtc.io:3333";
+  const reported = (quote: string, poolUrl: string, worker: string) => ({
+    quote,
+    type: "hashrate",
+    request: JSON.stringify({
+      amount_tih: 2048,
+      pool_url: poolUrl,
+      worker_name: worker,
+    }),
+    amount: -1500,
+    status: "paid",
+    date: "2026-12-02 10:00:00",
+    poolTih: [{ pool_url: poolUrl, worker_name: worker, tih: 1500 }],
+  });
+  const mountCards = async () => {
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    return wrapper;
+  };
+  beforeEach(() => {
+    const store = usePoolAccountsStore();
+    store.addedWorkers = [];
+    store.hiddenWorkers = [];
+  });
+
+  it("adds a worker that leads the pool's worker list, and removes one", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
+      }),
+    ];
+    addOcean();
+    const store = usePoolAccountsStore();
+    const w = await mountCards();
+    const card = () => w.find('[data-testid="pool-account-card"]');
+    await card().trigger("click");
+    await settle(2);
+    const sentChip = card().find('[data-testid="pool-account-sent"]').text();
+    // the add button opens a field starting with the card's account
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const input = () => card().find('[data-testid="pool-card-worker-input"]');
+    expect((input().element as HTMLInputElement).value).toBe(`${ADDR}.`);
+    // the card stays selected while typing
+    await card()
+      .find('[data-testid="pool-card-worker-input"]')
+      .trigger("click");
+    expect(card().attributes("data-selected")).toBe("true");
+    await card().find('[data-testid="pool-card-worker-save"]').trigger("click");
+    await settle();
+    expect(card().text()).toContain("Enter a worker name");
+    await input().setValue(`${ADDR}.rig 9`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle();
+    expect(card().text()).toContain("No spaces");
+    await input().setValue(`${ADDR}.rig9`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    const labels = () =>
+      card()
+        .findAll('[data-testid="pool-card-worker-label"]')
+        .map((r) => r.text());
+    expect(labels()).toEqual(["hashu", "rig9"]);
+    expect(store.workersAt(OCEAN)[0]).toBe(`${ADDR}.rig9`);
+
+    // removing a worker drops it from the card and the suggestions only
+    await card()
+      .findAll('[data-testid="pool-card-worker-remove"]')[0]
+      .trigger("click");
+    await settle(2);
+    expect(labels()).toEqual(["rig9"]);
+    expect(card().find('[data-testid="pool-account-sent"]').text()).toBe(
+      sentChip
+    );
+    expect(store.workersAt(OCEAN)).not.toContain(`${ADDR}.hashu`);
+    expect(wallet.invoiceHistory).toHaveLength(1);
+    // adding it again puts it back with its TiH
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await input().setValue(`${ADDR}.hashu`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(labels()).toEqual(["hashu", "rig9"]);
+    // cancel and Esc close the field without adding
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await card()
+      .find('[data-testid="pool-card-worker-cancel"]')
+      .trigger("click");
+    await settle();
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await input().trigger("keyup", { key: "Escape" });
+    await settle();
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    // a removed added worker leaves the added list too
+    await card()
+      .findAll('[data-testid="pool-card-worker-remove"]')[1]
+      .trigger("click");
+    await settle(2);
+    expect(store.addedWorkers.map((a) => a.workerName)).toEqual([
+      `${ADDR}.hashu`,
+    ]);
+  });
+
+  it("adds on an auto card; none at Hashpool or Rigly", async () => {
+    wallet.invoiceHistory = [
+      reported("q1", VIA, "alice.rig1"),
+      reported("q2", "stratum+tcp://stratum.hashpool.dev:34256", "02ab.hashu"),
+    ];
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    const { useMintsStore } = await import("src/stores/mints");
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const DAY = `hash_02${"ab".repeat(32)}_9`;
+    useMintsStore().mints = [
+      {
+        url: "https://mint.hashpool.dev",
+        keys: [],
+        keysets: [{ id: "hd", unit: DAY, active: true }],
+        info: { nuts: { 4: { methods: [{ method: "ehash", unit: DAY }] } } },
+      } as any,
+    ];
+    const w = await mountCards();
+    const card = (key: string) => w.find(`[data-key="${key}"]`);
+    await card("host:btc.viabtc.io").trigger("click");
+    await settle(2);
+    const via = card("host:btc.viabtc.io");
+    await via.find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const input = via.find('[data-testid="pool-card-worker-input"]');
+    expect((input.element as HTMLInputElement).value).toBe("alice.");
+    await input.setValue("alice.rig2");
+    await input.trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(usePoolAccountsStore().addedWorkers).toEqual([
+      { poolUrl: VIA, workerName: "alice.rig2" },
+    ]);
+    expect(
+      card("host:btc.viabtc.io").findAll('[data-testid="pool-card-worker"]')
+    ).toHaveLength(2);
+
+    const rigly = w.find('[data-testid="pool-account-card"]');
+    await rigly.trigger("click");
+    await settle(2);
+    expect(rigly.find('[data-testid="pool-card-add-worker"]').exists()).toBe(
+      false
+    );
+
+    const hp = card("host:stratum.hashpool.dev");
+    await hp.trigger("click");
+    await settle(2);
+    expect(
+      card("host:stratum.hashpool.dev")
+        .find('[data-testid="pool-card-add-worker"]')
+        .exists()
+    ).toBe(false);
+    expect(
+      card("host:stratum.hashpool.dev")
+        .find('[data-testid="pool-card-worker-remove"]')
+        .exists()
+    ).toBe(false);
+    useMintsStore().mints = [];
+  });
+
+  it("refuses a worker with no pool to go to", () => {
+    const store = usePoolAccountsStore();
+    expect(store.addWorker("", "alice.rig1")).toBe("pool");
+    expect(store.addWorker(VIA, " ")).toBe("empty");
+    expect(store.addedWorkers).toEqual([]);
+  });
+});

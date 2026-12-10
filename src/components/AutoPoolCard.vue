@@ -140,6 +140,9 @@
       v-if="selected"
       :rows="card.sent"
       :owner="card.owner"
+      :pool-url="card.poolUrl"
+      :editable="!card.mintUrl"
+      :addable="addable"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
@@ -151,7 +154,7 @@
       @click.stop
     />
     <div
-      v-if="card.sent.length || card.mintUrl"
+      v-if="card.sent.length || card.mintUrl || addable"
       class="row justify-center pool-card-expand"
       data-testid="auto-pool-expand"
     >
@@ -179,6 +182,7 @@ import {
   type AutoPoolCard,
   type PoolSent,
   autoCardWho,
+  RIGLY_POOL_HOST,
   isDefaultPool,
   poolChoiceFor,
 } from "src/js/pool-accounts";
@@ -221,7 +225,16 @@ export default defineComponent({
         hashuWorkerName: this.hashuWorkerName,
       };
       return this.card.sent.some((r) =>
-        isDefaultPool(s, r.poolUrl, r.workerName)
+        isDefaultPool(s, r.poolUrl, r.workerName),
+      );
+    },
+    /** Workers can be added here: not at Hashpool (the worker is the
+     * mining key) or Rigly (one worker per payout address). */
+    addable(): boolean {
+      return (
+        !this.card.mintUrl &&
+        this.card.provider !== "rigly" &&
+        this.card.host !== RIGLY_POOL_HOST
       );
     },
     /** Hashpool: unconverted ehash held for work here; "" when none. */
@@ -234,7 +247,7 @@ export default defineComponent({
     },
     who(): string {
       return autoCardWho(this.card, (worker, n) =>
-        this.$t("PoolAccounts.auto.workers_more", { worker, n })
+        this.$t("PoolAccounts.auto.workers_more", { worker, n }),
       );
     },
   },

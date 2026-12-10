@@ -139,11 +139,14 @@
       v-if="selected"
       :rows="sentRows"
       :owner="owner"
+      :pool-url="poolUrl"
+      editable
+      :addable="account.provider !== 'rigly'"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
     <div
-      v-if="sentRows.length"
+      v-if="sentRows.length || account.provider !== 'rigly'"
       class="row justify-center pool-card-expand"
       data-testid="pool-account-expand"
     >
@@ -170,6 +173,7 @@ import {
   type PoolSent,
   type PoolStats,
   accountPoolChoice,
+  accountPoolUrl,
   choiceUrl,
   isDefaultPool,
   poolChoiceFor,
@@ -253,8 +257,12 @@ export default defineComponent({
         msat,
         this.hashuUnit,
         this.$i18n.locale,
-        usePriceStore().money()
+        usePriceStore().money(),
       );
+    },
+    /** The stratum URL workers added on this card go to. */
+    poolUrl(): string {
+      return accountPoolUrl(this.account);
     },
     /** The account the pool pays, as the card shows it above. */
     owner(): string {
@@ -285,7 +293,7 @@ export default defineComponent({
         hs,
         this.hashuRateUnit,
         this.$i18n.locale,
-        this.hashuAutoScaleSpeed
+        this.hashuAutoScaleSpeed,
       );
     },
     tih(n: number): string {
