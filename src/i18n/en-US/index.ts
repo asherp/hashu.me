@@ -1181,7 +1181,7 @@ export default {
     swap: "Swap for {tih}",
     swap_title: "Swap for hashes?",
     swap_message:
-      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. The mine keeps the ehash.",
+      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. {mine} makes this ehash fungible with any other pool that accepts SHA-256 hashes.",
     swap_ok: "Swap",
     swapped: "Got {tih} at {mine}.",
     swap_below_min: "Needs at least {min} to swap at {mine}.",
