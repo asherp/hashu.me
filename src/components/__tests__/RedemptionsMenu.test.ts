@@ -69,6 +69,7 @@ beforeEach(async () => {
     routes: [
       { path: "/", component: { template: "<div />" } },
       { path: "/settings", component: { template: "<div />" } },
+      { path: "/accounting", component: { template: "<div />" } },
     ],
   });
   await router.push("/");
@@ -138,6 +139,16 @@ describe("RedemptionsMenu", () => {
     await w.find('[data-testid="menu-settings"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.path).toBe("/settings");
+    expect(ui.showMainMenu).toBe(false);
+  });
+
+  it("opens Accounting and closes the menu", async () => {
+    const ui = useUiStore();
+    ui.showMainMenu = true;
+    const w = await mount(RedemptionsMenu);
+    await w.find('[data-testid="menu-accounting"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/accounting");
     expect(ui.showMainMenu).toBe(false);
   });
 });
