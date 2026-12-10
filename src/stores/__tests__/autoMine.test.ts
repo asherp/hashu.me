@@ -15,6 +15,12 @@ vi.mock("src/js/notify", async (importOriginal) => ({
   notifyWarning: notify.warning,
 }));
 
+const http = vi.hoisted(() => ({ post: vi.fn() }));
+vi.mock("axios", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  return { ...actual, default: { ...actual.default, post: http.post } };
+});
+
 import {
   AUTO_MINE_RETRY_MS,
   AUTO_MINE_TICK_MS,
@@ -129,6 +135,7 @@ beforeEach(() => {
   const epochs = useEpochsStore();
   epochs.refresh = vi.fn(async () => undefined) as any;
   setPool();
+  http.post.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -310,5 +317,101 @@ describe("useAutoMineStore", () => {
     expect(s.started).toBe(false);
     await vi.advanceTimersByTimeAsync(AUTO_MINE_TICK_MS);
     expect(check).toHaveBeenCalledTimes(3);
+  });
+
+  describe("pool test", () => {
+    const plain = { ok: true, transport: "plain", encrypted: false };
+    beforeEach(() => {
+      hold([{ id: "k2", amount: 4096 }]);
+      const price = usePriceStore();
+      const fetch = price.fetchHashuInfo as any;
+      price.fetchHashuInfo = vi.fn(async (url: string) => {
+        await fetch(url);
+        price.hashuPoolCheck = { [url]: true };
+      }) as any;
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("tests the Primary pool and goes ahead when it's encrypted", async () => {
+      http.post.mockResolvedValueOnce({
+        data: { ok: true, transport: "tls", encrypted: true },
+      });
+      await useAutoMineStore().setOn(MINE, true);
+      expect(http.post).toHaveBeenCalledWith(
+        `${MINE}/checkout/api/pool-check`,
+        {
+          pool_url: "stratum+tcp://pool.example:3333",
+          worker_name: "me.rig",
+          worker_password: undefined,
+        },
+        { timeout: 25000 }
+      );
+      expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+      expect(notify.success).toHaveBeenCalled();
+    });
+
+    it("waits on a plain pool when blocked and says so once", async () => {
+      http.post.mockResolvedValue({ data: plain });
+      const s = useAutoMineStore();
+      await s.setOn(MINE, true);
+      expect(wallet.redeemToPool).not.toHaveBeenCalled();
+      expect(notify.warning).toHaveBeenCalledTimes(1);
+      expect(notify.warning.mock.calls[0][0]).toMatch(/isn't encrypted/);
+      vi.setSystemTime(NOW_S * 1000 + AUTO_MINE_RETRY_MS);
+      expect(await s.check(MINE)).toBe(false);
+      expect(notify.warning).toHaveBeenCalledTimes(1);
+      // Switching it on again shows the reason again.
+      await s.setOn(MINE, true);
+      expect(notify.warning).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes ahead on a plain pool with a warning under Warn", async () => {
+      useSettingsStore().hashuPlainPools = "warn";
+      http.post.mockResolvedValueOnce({ data: plain });
+      await useAutoMineStore().setOn(MINE, true);
+      expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+      expect(notify.warning.mock.calls[0][0]).toMatch(/unencrypted pool/);
+      expect(notify.success).not.toHaveBeenCalled();
+    });
+
+    it("goes ahead quietly on a plain pool under Allow", async () => {
+      useSettingsStore().hashuPlainPools = "allow";
+      http.post.mockResolvedValueOnce({ data: plain });
+      await useAutoMineStore().setOn(MINE, true);
+      expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+      expect(notify.success).toHaveBeenCalled();
+      expect(notify.warning).not.toHaveBeenCalled();
+    });
+
+    it("waits when the test fails or the mine refuses the pool", async () => {
+      useSettingsStore().hashuPlainPools = "allow";
+      const s = useAutoMineStore();
+      http.post.mockResolvedValueOnce({
+        data: { ...plain, ok: false, stage: "connect" },
+      });
+      await s.setOn(MINE, true);
+      expect(notify.warning.mock.calls[0][0]).toBe(
+        "Auto mine is waiting: pool test failed (connect)."
+      );
+      http.post.mockResolvedValueOnce({
+        data: { ...plain, ok: false },
+      });
+      await s.setOn(MINE, true);
+      expect(notify.warning.mock.calls[1][0]).toMatch(/pool test failed \(\)/);
+      http.post.mockRejectedValueOnce({
+        response: { status: 400, data: { error: "private address" } },
+      });
+      await s.setOn(MINE, true);
+      expect(notify.warning.mock.calls[2][0]).toBe(
+        "Auto mine is waiting: the mine refused your pool (private address)."
+      );
+      expect(wallet.redeemToPool).not.toHaveBeenCalled();
+    });
+
+    it("goes ahead when the test itself can't run", async () => {
+      http.post.mockRejectedValueOnce(new Error("timeout"));
+      await useAutoMineStore().setOn(MINE, true);
+      expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+    });
   });
 });

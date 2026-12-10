@@ -500,7 +500,8 @@ import {
   redemptionUrl,
   redemptionActionUrl,
   poolCheckUrl,
-  poolCheckClear,
+  poolCheckAllows,
+  type PlainPoolPolicy,
   poolCheckKey,
   type PoolCheckResult,
   redemptionEntries,
@@ -696,7 +697,10 @@ export default defineComponent({
     /** A test that needs the redeemer to tap again: failed or plain. */
     poolCheckNeedsAck(): boolean {
       const c = this.currentPoolCheck;
-      return !!c && !c.refused && !poolCheckClear(c);
+      return !!c && !c.refused && !poolCheckAllows(c, this.plainPolicy);
+    },
+    plainPolicy(): PlainPoolPolicy {
+      return useSettingsStore().hashuPlainPools;
     },
     poolCheckText(): string {
       const c = this.started ? this.poolCheck : this.currentPoolCheck;
@@ -707,8 +711,9 @@ export default defineComponent({
       const parts: string[] = [];
       if (!c.ok) parts.push(t("failed", { error: c.error || c.stage || "" }));
       else parts.push(t(`ok_${c.transport}`));
-      if (!c.encrypted) parts.push(t("plain"));
-      if (!this.started && !poolCheckClear(c)) parts.push(t("anyway"));
+      if (!c.encrypted && this.plainPolicy !== "allow") parts.push(t("plain"));
+      if (!this.started && !poolCheckAllows(c, this.plainPolicy))
+        parts.push(t("anyway"));
       return parts.join(" ");
     },
     /** One line for the pool test; poolCheckText is the detail. */
@@ -732,7 +737,8 @@ export default defineComponent({
       const c = this.started ? this.poolCheck : this.currentPoolCheck;
       if (!c) return "";
       if (!c.ok || c.refused) return "text-negative";
-      return c.encrypted ? "text-positive" : "text-warning";
+      if (c.encrypted) return "text-positive";
+      return this.plainPolicy === "allow" ? "text-grey-6" : "text-warning";
     },
     redeemLabel(): string {
       if (this.checkingPool)
@@ -1042,7 +1048,7 @@ export default defineComponent({
         );
         this.poolCheck = data;
         this.poolCheckFor = key;
-        return poolCheckClear(data);
+        return poolCheckAllows(data, this.plainPolicy);
       } catch (error: any) {
         // 400: the mint won't take this pool (bad URL, private address).
         const msg =

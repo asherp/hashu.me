@@ -18,8 +18,10 @@ import {
   poolTihOf,
   samePoolTih,
   poolCheckUrl,
+  poolCheckAllows,
   poolCheckClear,
   poolCheckKey,
+  PLAIN_POOL_POLICIES,
   RIGLY_BLOCK_PARTY_ID,
   RIGLY_BLOCK_PARTY_PREFIX,
   workerInputFor,
@@ -453,6 +455,17 @@ describe("pool check", () => {
     expect(poolCheckUrl("https://mint.hashu.io/")).toBe(
       "https://mint.hashu.io/checkout/api/pool-check"
     );
+  });
+  it("lets plain links through unless they are blocked", () => {
+    const plain = { ok: true, transport: "plain", encrypted: false } as const;
+    expect(poolCheckAllows(plain, "block")).toBe(false);
+    expect(poolCheckAllows(plain, "warn")).toBe(true);
+    expect(poolCheckAllows(plain, "allow")).toBe(true);
+    const tls = { ok: true, transport: "tls", encrypted: true } as const;
+    expect(poolCheckAllows(tls, "block")).toBe(true);
+    expect(poolCheckAllows({ ...plain, ok: false }, "allow")).toBe(false);
+    expect(poolCheckAllows({ ...tls, refused: true }, "allow")).toBe(false);
+    expect(PLAIN_POOL_POLICIES).toEqual(["allow", "warn", "block"]);
   });
   it("goes ahead only for an accepted worker on an encrypted link", () => {
     expect(

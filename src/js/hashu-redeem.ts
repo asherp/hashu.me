@@ -669,6 +669,24 @@ export function poolCheckClear(c: PoolCheckResult): boolean {
   return c.ok && c.encrypted && !c.refused;
 }
 
+/** Settings > Pool: what a plain (unencrypted) pool link gets. */
+export type PlainPoolPolicy = "allow" | "warn" | "block";
+export const PLAIN_POOL_POLICIES: PlainPoolPolicy[] = [
+  "allow",
+  "warn",
+  "block",
+];
+
+/** Whether a redemption may go ahead without a second tap under the
+ * redeemer's policy: the pool took the worker, and the link is encrypted
+ * or plain links aren't blocked. */
+export function poolCheckAllows(
+  c: PoolCheckResult,
+  policy: PlainPoolPolicy
+): boolean {
+  return c.ok && !c.refused && (c.encrypted || policy !== "block");
+}
+
 /** The pool, worker and password a check was for, to tell when the
  * redeemer changed them. */
 export function poolCheckKey(

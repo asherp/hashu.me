@@ -17,11 +17,15 @@ import { useSettingsStore } from "./settings";
 import { useWalletStore } from "./wallet";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
 import { PaymentMethod } from "src/stores/walletTypes";
+import axios from "axios";
 import {
   fallbackPoolsFor,
   isStratumUrl,
+  poolCheckAllows,
+  poolCheckUrl,
   resolvePoolUrl,
   workerNameValid,
+  type PoolCheckResult,
 } from "src/js/hashu-redeem";
 import { epochStatus } from "src/js/hashu-epochs";
 import { TIH_PER_PIH, UNIT_TIH } from "src/js/hashu";
@@ -79,6 +83,50 @@ export function currentEpochProofs(mintUrl: string): WalletProof[] {
   return proofs.filter((p) => epochStatus(index, p.id, now) === "current");
 }
 
+/** Why auto mine didn't start: shown once, then retried quietly. */
+class HeldError extends Error {}
+
+/**
+ * Ask the mine to test the pool, as Redeem to pool does, and apply the
+ * Unencrypted pools setting. Throws HeldError when auto mine must wait:
+ * the test failed, the mine refuses the pool, or the link is plain and
+ * plain links are blocked (the redeemer must redeem by hand). A test that
+ * can't run (network, busy mine) doesn't hold it, like the Redeem sheet.
+ */
+async function poolTestFor(
+  mintUrl: string,
+  pool: { poolUrl: string; workerName: string; workerPassword?: string }
+): Promise<"clear" | "plain"> {
+  let c: PoolCheckResult;
+  try {
+    const { data } = await axios.post<PoolCheckResult>(
+      poolCheckUrl(mintUrl),
+      {
+        pool_url: pool.poolUrl,
+        worker_name: pool.workerName,
+        worker_password: pool.workerPassword,
+      },
+      { timeout: 25000 }
+    );
+    c = data;
+  } catch (error: any) {
+    const msg = error?.response?.status === 400 && error?.response?.data?.error;
+    if (msg) throw new HeldError(t("AutoMine.held_refused", { error: msg }));
+    return "clear";
+  }
+  const policy = useSettingsStore().hashuPlainPools;
+  if (!poolCheckAllows(c, policy)) {
+    throw new HeldError(
+      c.ok && !c.refused
+        ? t("AutoMine.held_plain")
+        : t("AutoMine.held_failed", {
+            error: c.refusal || c.error || c.stage || "",
+          })
+    );
+  }
+  return c.encrypted || policy === "allow" ? "clear" : "plain";
+}
+
 const sum = (ps: { amount: number }[]) =>
   ps.reduce((a, p) => a + Number(p.amount), 0);
 
@@ -90,6 +138,8 @@ export const useAutoMineStore = defineStore("autoMine", {
     starting: {} as Record<string, boolean>,
     /** When a try at a mine last failed (ms). */
     failedAt: {} as Record<string, number>,
+    /** The last hold message shown per mine, so it shows once. */
+    heldNote: {} as Record<string, string>,
     started: false,
   }),
   getters: {
@@ -111,6 +161,7 @@ export const useAutoMineStore = defineStore("autoMine", {
       this.enabled = next;
       if (on) {
         delete this.failedAt[mintUrl];
+        delete this.heldNote[mintUrl];
         await this.check(mintUrl);
       }
       return true;
@@ -138,6 +189,9 @@ export const useAutoMineStore = defineStore("autoMine", {
         if (amountTih < floor) return false;
         const max = price.hashuMaxFallbackPools[mintUrl] ?? 0;
         const settings = useSettingsStore();
+        const link = price.hashuPoolCheck[mintUrl]
+          ? await poolTestFor(mintUrl, pool)
+          : "clear";
         await wallet.redeemToPool(
           {
             ...pool,
@@ -152,13 +206,19 @@ export const useAutoMineStore = defineStore("autoMine", {
           },
           "background"
         );
-        notifySuccess(
-          t("AutoMine.started", {
-            amount: useUiStore().formatCurrency(amountTih, UNIT_TIH),
-          })
-        );
+        const amount = useUiStore().formatCurrency(amountTih, UNIT_TIH);
+        if (link === "plain") {
+          notifyWarning(t("AutoMine.started_plain", { amount }));
+        } else {
+          notifySuccess(t("AutoMine.started", { amount }));
+        }
+        delete this.heldNote[mintUrl];
         return true;
       } catch (e) {
+        if (e instanceof HeldError && this.heldNote[mintUrl] !== e.message) {
+          this.heldNote = { ...this.heldNote, [mintUrl]: e.message };
+          notifyWarning(e.message);
+        }
         console.warn("auto mine: could not start", mintUrl, e);
         this.failedAt = { ...this.failedAt, [mintUrl]: Date.now() };
         return false;
