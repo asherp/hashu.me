@@ -16,6 +16,8 @@ import { useProofsStore } from "src/stores/proofs";
 import { usePriceStore } from "src/stores/price";
 import { useUiStore } from "src/stores/ui";
 import { useEpochsStore } from "src/stores/epochs";
+import { useAutoMineStore } from "src/stores/autoMine";
+import { useSettingsStore } from "src/stores/settings";
 import { useMintRecommendationsStore } from "src/stores/mintRecommendations";
 import { EventBus } from "src/js/eventBus";
 
@@ -283,6 +285,31 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(ui.showRedeemPoolDialog).toBe(true);
     expect(ui.redeemPoolQuote).toBe("");
     expect(useMintsStore().activeUnit).toBe("tih");
+  });
+
+  it("switches auto mine per mine card", async () => {
+    const w = await mountTab();
+    const toggles = w.findAll('[data-testid="mint-auto-mine"]');
+    expect(toggles).toHaveLength(1);
+    expect(w.vm.canAutoMine(mine)).toBe(true);
+    expect(w.vm.canAutoMine(cashu)).toBe(false);
+    expect(w.vm.autoMineOn(MINE)).toBe(false);
+    const auto = useAutoMineStore();
+    // No Primary pool yet: stays off.
+    await w.vm.setAutoMine(MINE, true);
+    expect(auto.isOn(MINE)).toBe(false);
+    const s = useSettingsStore();
+    s.hashuPoolId = "other";
+    s.hashuPoolUrl = "stratum+tcp://pool.example:3333";
+    s.hashuWorkerName = "me.rig";
+    await toggles[0].trigger("click");
+    await settle();
+    expect(auto.isOn(MINE)).toBe(true);
+    expect(w.vm.autoMineOn(MINE)).toBe(true);
+    // A tap on the switch doesn't open or select the card.
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
+    await w.vm.setAutoMine(MINE, false);
+    expect(auto.isOn(MINE)).toBe(false);
   });
 
   it("switches to another mine before redeeming there", async () => {

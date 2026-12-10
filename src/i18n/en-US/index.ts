@@ -1346,6 +1346,10 @@ export default {
       },
     },
   },
+  AutoMine: {
+    no_pool: "Set a Primary pool and worker first",
+    started: "Auto mining {amount}",
+  },
   MintSettings: {
     redeeming_now: "Redeeming now",
     groups: {
@@ -1407,6 +1411,11 @@ export default {
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
+    },
+    auto_mine: {
+      label: "Auto mine",
+      tooltip:
+        "Mine this epoch's hashes to your Primary pool as soon as they reach the floor",
     },
     message: {
       label: "Message",
