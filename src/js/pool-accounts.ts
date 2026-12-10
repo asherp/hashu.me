@@ -1130,7 +1130,7 @@ export function poolChoiceFor(poolUrl: string, workerName: string): PoolChoice {
 }
 
 /** The preset pool each card provider mines at. */
-const PROVIDER_POOL_ID: Record<PoolProvider, string> = {
+export const PROVIDER_POOL_ID: Record<PoolProvider, string> = {
   ocean: "ocean",
   "public-pool": "public-pool",
   braiins: "braiins",

@@ -95,6 +95,8 @@ export const useUiStore = defineStore("ui", {
     showReceiveEcashDrawer: false,
     // hashu.me: redeem TiH vouchers as hashrate to a pool
     showRedeemPoolDialog: false,
+    // hashu.me: Pools tab > Mine, for a pool that isn't a Hashpool mine.
+    showPoolMineDialog: false,
     // hashu.me: the burger menu (redemptions by pool, settings)
     showMainMenu: false,
     // Seconds left before the app reloads (header refresh button or pull
@@ -165,6 +167,7 @@ export const useUiStore = defineStore("ui", {
           this.showReceiveDialog ||
           this.showReceiveEcashDrawer ||
           this.showRedeemPoolDialog ||
+          this.showPoolMineDialog ||
           this.openLocalSheets > 0
       );
     },
@@ -175,6 +178,7 @@ export const useUiStore = defineStore("ui", {
       this.showReceiveDialog = false;
       this.showReceiveEcashDrawer = false;
       this.showRedeemPoolDialog = false;
+      this.showPoolMineDialog = false;
       this.closeLocalSheetsSignal = Date.now();
     },
     async lockMutex(priority: MutexPriority = "normal") {

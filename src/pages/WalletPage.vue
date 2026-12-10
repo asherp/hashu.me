@@ -13,10 +13,14 @@
             data-testid="wallet-receive"
             class="q-px-md q-mr-md wallet-action-btn"
             color="primary"
-            @click="showReceiveDialog = true"
+            @click="openReceive"
           >
             <div class="button-content">
-              <span>{{ $t("WalletPage.actions.receive.label") }}</span>
+              <span>{{
+                onPools
+                  ? $t("WalletPage.actions.mine.label")
+                  : $t("WalletPage.actions.receive.label")
+              }}</span>
             </div>
           </q-btn>
         </div>
@@ -40,7 +44,11 @@
             @click="openSend"
           >
             <div class="button-content">
-              <span>{{ $t("WalletPage.actions.send.label") }}</span>
+              <span>{{
+                onPools
+                  ? $t("WalletPage.actions.redeem.label")
+                  : $t("WalletPage.actions.send.label")
+              }}</span>
             </div>
           </q-btn>
         </div>
@@ -130,6 +138,7 @@
     <RedeemPoolDialog />
     <BuyHashesDialog />
     <HashpoolMinerDialog />
+    <PoolMineDialog />
 
     <!-- hashu.me: History and Redemptions, opened from the burger menu -->
     <q-dialog
@@ -267,6 +276,7 @@ import PayInvoiceDialog from "components/PayInvoiceDialog.vue";
 import RedeemPoolDialog from "components/RedeemPoolDialog.vue";
 import BuyHashesDialog from "components/BuyHashesDialog.vue";
 import HashpoolMinerDialog from "components/HashpoolMinerDialog.vue";
+import PoolMineDialog from "components/PoolMineDialog.vue";
 import InvoiceDetailDialog from "components/InvoiceDetailDialog.vue";
 import CreateInvoiceDialog from "components/CreateInvoiceDialog.vue";
 import SendDialog from "components/SendDialog.vue";
@@ -300,7 +310,14 @@ import { useStorageStore } from "src/stores/storage";
 import ReceiveTokenDialog from "src/components/ReceiveTokenDialog.vue";
 import { useWelcomeStore } from "../stores/welcome";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
-import { notifyError, notify } from "../js/notify";
+import { notifyError, notify, notifyWarning } from "../js/notify";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { useSettingsStore } from "src/stores/settings";
+import { hashpoolPoolId } from "src/js/hashpool-miner";
+import { setDefaultPool } from "src/js/pool-accounts";
+import { canRedeemTo, cardHashpoolMint } from "src/js/pool-actions";
+import { UNIT_TIH } from "src/js/hashu";
 
 import {
   X as XIcon,
@@ -337,6 +354,7 @@ export default {
     RedeemPoolDialog,
     BuyHashesDialog,
     HashpoolMinerDialog,
+    PoolMineDialog,
     InvoiceDetailDialog,
     CreateInvoiceDialog,
     QrcodeReader,
@@ -348,6 +366,8 @@ export default {
   },
   data: function () {
     return {
+      // Pools > Redeem picks a mine: keep the Pools tab open for it.
+      holdTab: false,
       name: "",
       mintId: "",
       mintName: "",
@@ -382,6 +402,11 @@ export default {
       "showReceiveDialog",
     ]),
     ...mapWritableState(useUiStore, ["expandHistory"]),
+    /** hashu.me: on Pools the buttons act on the pool the balance shows:
+     * Mine (point a miner there) and Redeem (send hashes there). */
+    onPools(): boolean {
+      return this.tab === "pools";
+    },
     /** hashu.me: Mines, Pools and Mints, one tab each. */
     walletTabs(): readonly string[] {
       return ACCOUNT_KINDS;
@@ -433,8 +458,83 @@ export default {
     },
   },
   methods: {
+    /** Receive, or on Pools: Mine to the pool the balance shows. */
+    openReceive() {
+      if (!this.onPools) {
+        this.showReceiveDialog = true;
+        return;
+      }
+      const card = usePoolAccountsStore().shownCard;
+      if (!card) {
+        notifyWarning(this.$t("PoolMineDialog.no_pool"));
+        return;
+      }
+      const hashpool = cardHashpoolMint(card);
+      if (hashpool) {
+        const miner = useHashpoolMinerStore();
+        miner.dialogMint = hashpool;
+        miner.showDialog = true;
+        return;
+      }
+      useUiStore().showPoolMineDialog = true;
+    },
+    /** Pools > Redeem: hashes from a Hashu mine to the pool the balance
+     * shows. That pool becomes where redemptions go (the top card), the
+     * same as dragging its card to the top. */
+    async openPoolRedeem() {
+      const pools = usePoolAccountsStore();
+      const card = pools.shownCard;
+      if (!card) {
+        notifyWarning(this.$t("PoolMineDialog.no_pool"));
+        return;
+      }
+      const mintUrl = this.mintForRedeem();
+      if (!mintUrl) {
+        notifyWarning(this.$t("PoolMineDialog.no_mine"));
+        return;
+      }
+      if (canRedeemTo(card)) {
+        const settings = useSettingsStore() as any;
+        const hashpool = cardHashpoolMint(card);
+        if (hashpool) {
+          try {
+            const { user } = await useHashpoolMinerStore().stratum(hashpool);
+            setDefaultPool(settings, {
+              poolId: hashpoolPoolId(hashpool),
+              poolUrl: "",
+              workerName: user,
+            });
+          } catch (e: any) {
+            notifyError(e?.message || String(e));
+            return;
+          }
+        } else if (card.choice) {
+          setDefaultPool(settings, card.choice);
+        }
+        pools.selectedCard = card.key;
+      }
+      // Stay on Pools while the redeem sheet uses a mine.
+      this.holdTab = this.activeKind !== "mines";
+      useMintsStore().selectMintUrl(mintUrl, UNIT_TIH);
+      useUiStore().showRedeemPoolDialog = true;
+    },
+    /** The Hashu mine Pools > Redeem spends from: the active one, else
+     * the one last picked on Mines, else the first. "" when none. */
+    mintForRedeem(): string {
+      if (this.activeKind === "mines") return this.activeMintUrl;
+      return mintForTab(
+        this.mints as any[],
+        "mines",
+        this.activeMintUrl,
+        useUiStore().selectedByKind
+      );
+    },
     /** Send: the picked future epoch's own Send, else the usual one. */
     openSend() {
+      if (this.onPools) {
+        void this.openPoolRedeem();
+        return;
+      }
       const epochs = useEpochsStore();
       if (epochs.selectedRow(useMintsStore().activeMintUrl)) {
         epochs.showSendDialog = true;
@@ -691,6 +791,10 @@ export default {
   },
   watch: {
     activeKind(kind: string) {
+      if (this.holdTab) {
+        this.holdTab = false;
+        return;
+      }
       if (kind) this.setTab(kind);
     },
     // hashu.me: the balance and Send/Receive follow the tab: Mines shows
