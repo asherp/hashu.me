@@ -6,9 +6,10 @@
         Miners can swap ehash from these pools for TiH. Each day's ehash buys
         the work it stands for, at the share scale the pool publishes that day
         (32 TiH per ehash at scale 13); days without a scale are refused. The
-        mine keeps the ehash: withdraw a day as a token, or convert a paid-out
-        day to msat at the pool and pay a Lightning invoice from it. Only add
-        pools you trust to pay it out.
+        mine makes their ehash fungible with any other pool that accepts
+        SHA-256 hashes. Ehash swapped in shows below: withdraw a day as a
+        token, or convert a paid-out day to msat at the pool and pay a
+        Lightning invoice from it. Only add pools you trust to pay it out.
       </div>
       <q-list v-if="mints.length" bordered separator class="rounded-borders">
         <div v-for="m in mints" :key="m.url" data-testid="ehash-mint">
