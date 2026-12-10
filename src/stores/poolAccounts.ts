@@ -23,6 +23,7 @@ import {
   workerUses,
   withAddedWorkers,
   workerNameError,
+  poolDisplayName,
   type WorkerUse,
 } from "src/js/pool-accounts";
 import { type OrderCard, sortCards } from "src/js/pool-order";
@@ -112,6 +113,12 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           const s = miner.minerSettings(m.url);
           return { mintUrl: m.url, host: s.stratumHost, port: s.stratumPort };
         });
+    },
+    /** The display name of a redemption's pool (see poolDisplayName). */
+    poolNameOf(): (poolUrl: string, workerName?: string) => string {
+      const hashpools = this.hashpoolStratums;
+      return (poolUrl, workerName = "") =>
+        poolDisplayName(poolUrl, workerName, hashpools);
     },
     /** Cards the wallet adds by itself: pools its redemptions sent to,
      * and each Hashpool mine's stratum. */

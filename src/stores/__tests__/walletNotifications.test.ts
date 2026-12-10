@@ -148,21 +148,16 @@ describe("showing", () => {
   it("shows a finished redemption that opens Redemptions", async () => {
     const store = await enabledStore();
     background();
-    vi.spyOn(useUiStore(), "formatCurrency").mockReturnValue("5.78 PiH");
-    await store.notifyRedemptionFinished(
-      5919,
-      "tih",
-      "stratum+tcp://stratum.braiins.com:3333",
-      "m1"
-    );
+    vi.spyOn(useUiStore(), "formatAmountFit").mockReturnValue("5.78 PiH");
+    await store.notifyRedemptionFinished(5919, "tih", "Braiins Pool", "m1");
     expect(shown[0][0]).toBe("Redemption finished");
     expect(shown[0][1]).toMatchObject({
-      body: "5.78 PiH redeemed to stratum.braiins.com.",
+      body: "Mined 5.78 PiH at Braiins Pool.",
       tag: "redemption:m1",
       data: { url: "/?list=redemptions" },
     });
-    await store.notifyRedemptionFinished(1, "tih", undefined, "m2");
-    expect(shown[1][1].body).toBe("5.78 PiH redeemed.");
+    await store.notifyRedemptionFinished(1, "tih", "", "m2");
+    expect(shown[1][1].body).toBe("Mined 5.78 PiH.");
   });
 
   it("respects each kind's toggle", async () => {

@@ -74,6 +74,8 @@ export default {
       paid_lightning: "Paid {amount} via Lightning",
       payment_pending_refresh: "Payment pending. Refresh invoice manually.",
       sent: "Sent {amount}",
+      mined: "Mined {amount}",
+      mined_at: "Mined {amount} at {pool}",
       token_still_pending: "Voucher still pending",
       received_lightning: "Received {amount} via Lightning",
       lightning_payment_failed: "Lightning payment failed",
