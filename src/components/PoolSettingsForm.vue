@@ -9,16 +9,21 @@
       rounded
       :label="$t('RedeemPoolDialog.inputs.pool.label')"
       data-testid="pool-select"
-    />
-    <div
-      v-if="hashpoolMintUrl"
-      class="text-grey-5 text-caption"
-      data-testid="pool-hashpool-note"
     >
-      {{ $t("RedeemPoolDialog.hashpool_note", { mine: hashpoolHost }) }}
-      <span v-if="hashpoolError" class="text-negative">{{
-        hashpoolError
-      }}</span>
+      <template v-if="hashpoolMintUrl" #label>
+        {{ $t("RedeemPoolDialog.inputs.pool.label")
+        }}<HelpChip
+          :text="$t('RedeemPoolDialog.hashpool_note', { mine: hashpoolHost })"
+          data-testid="pool-hashpool-note"
+        />
+      </template>
+    </q-select>
+    <div
+      v-if="hashpoolMintUrl && hashpoolError"
+      class="text-negative text-caption"
+      data-testid="pool-hashpool-error"
+    >
+      {{ hashpoolError }}
     </div>
     <q-input
       v-if="selectedPool === otherPoolId"
@@ -55,7 +60,19 @@
       :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
       hide-bottom-space
       data-testid="pool-worker"
-    />
+    >
+      <template v-if="preset?.workerPrefix" #label>
+        {{ $t("RedeemPoolDialog.inputs.worker.address_label")
+        }}<HelpChip
+          :text="
+            $t('RedeemPoolDialog.inputs.worker.prefix_note', {
+              prefix: shortPrefix,
+            })
+          "
+          data-testid="pool-worker-prefix"
+        />
+      </template>
+    </WorkerNameField>
     <div
       v-if="payoutIndex != null"
       class="text-grey-5 text-caption"
@@ -74,17 +91,6 @@
       data-testid="pool-worker-use-xpub"
       @click="autofillPayout(true)"
     />
-    <div
-      v-if="preset?.workerPrefix"
-      class="text-grey-5 text-caption"
-      data-testid="pool-worker-prefix"
-    >
-      {{
-        $t("RedeemPoolDialog.inputs.worker.prefix_note", {
-          prefix: shortPrefix,
-        })
-      }}
-    </div>
     <q-input
       v-model="hashuWorkerPassword"
       outlined
@@ -132,6 +138,7 @@ import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
 import WorkerNameField from "src/components/WorkerNameField.vue";
+import HelpChip from "src/components/HelpChip.vue";
 
 /** A Hashpool mine's stratum address as host:port (the miner's own
  * settings, else stratum.<domain> on the usual port). */
@@ -147,7 +154,7 @@ function hashpoolStratumAddress(mintUrl: string): string {
  */
 export default defineComponent({
   name: "PoolSettingsForm",
-  components: { WorkerNameField },
+  components: { WorkerNameField, HelpChip },
   props: {
     /** Mint whose pool guides to link; defaults to Hashu's own mint. */
     mintUrl: { type: String, default: "" },

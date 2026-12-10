@@ -60,6 +60,11 @@ async function mountIt(c: any, props: any = {}) {
   return wrapper;
 }
 
+/** The explainer behind a "?" help chip. */
+function helpText(w: VueWrapper<any>, testid: string): string {
+  return w.findComponent(`[data-testid="${testid}"]`).props("text");
+}
+
 describe("pool form", () => {
   it("offers Hashpool mines, presets and another pool", async () => {
     useMintsStore().mints = [hashpoolMint as any];
@@ -109,7 +114,9 @@ describe("pool form", () => {
     );
     expect(opt.label).toContain("stratum.pool.example:34256");
     expect(opt.label).not.toContain("https://");
-    expect(w.find('[data-testid="pool-hashpool-note"]').exists()).toBe(true);
+    expect(helpText(w, "pool-hashpool-note")).toContain(
+      "stratum.pool.example:34256 under this wallet's key"
+    );
     settings.hashuPoolId = "ocean";
     await settle();
     expect(settings.hashuPoolUrl).toBe("");
@@ -124,7 +131,9 @@ describe("pool form", () => {
     const w = await mountIt(PoolSettingsForm);
     await settle();
     expect(w.vm.hashpoolError).toBe("no wallet key");
-    expect(w.text()).toContain("no wallet key");
+    expect(w.find('[data-testid="pool-hashpool-error"]').text()).toBe(
+      "no wallet key"
+    );
   });
 });
 
@@ -237,7 +246,7 @@ describe("Rigly Block Party worker", () => {
     settings.hashuPoolId = "rigly-block-party";
     const w = await mountIt(PoolSettingsForm);
     expect(w.vm.shortPrefix).toBe("3Gk1GfP3…sqAenH");
-    expect(w.find('[data-testid="pool-worker-prefix"]').text()).toContain(
+    expect(helpText(w, "pool-worker-prefix")).toContain(
       "3Gk1GfP3…sqAenH.<your address>"
     );
     expect(w.text()).toContain("Your BTC payout address");
@@ -259,9 +268,10 @@ describe("Rigly Block Party worker", () => {
     w.vm.add();
     w.vm.update(0, { poolId: "rigly-block-party" });
     await settle();
-    expect(w.find('[data-testid="fallback-worker-prefix-0"]').text()).toContain(
+    expect(helpText(w, "fallback-worker-prefix-0")).toContain(
       "3Gk1GfP3…sqAenH."
     );
+    expect(helpText(w, "fallback-help")).toContain("next backup");
     await w.find('[data-testid="fallback-worker-0"]').setValue("nope");
     await settle();
     expect(settings.hashuFallbackPools[0].workerName).toBe(`${PRE}.nope`);

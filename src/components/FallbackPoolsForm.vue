@@ -1,8 +1,5 @@
 <template>
   <div class="fallback-pools-form q-gutter-y-md" data-testid="fallback-pools">
-    <div class="text-grey-5 text-body2">
-      {{ $t("FallbackPools.text") }}
-    </div>
     <div
       v-for="(pool, i) in hashuFallbackPools"
       :key="i"
@@ -11,7 +8,12 @@
     >
       <div class="row items-center no-wrap">
         <div class="col text-subtitle2">
-          {{ $t("FallbackPools.item", { n: i + 1 }) }}
+          {{ $t("FallbackPools.item", { n: i + 1 })
+          }}<HelpChip
+            v-if="i === 0"
+            :text="$t('FallbackPools.text')"
+            data-testid="fallback-help"
+          />
         </div>
         <q-btn
           flat
@@ -82,18 +84,19 @@
               workerName: workerNameFor(pool.poolId, String(v ?? '')),
             })
         "
-      />
-      <div
-        v-if="preset(pool)?.workerPrefix"
-        class="text-grey-5 text-caption"
-        :data-testid="`fallback-worker-prefix-${i}`"
       >
-        {{
-          $t("RedeemPoolDialog.inputs.worker.prefix_note", {
-            prefix: shortAddress(preset(pool)?.workerPrefix ?? ""),
-          })
-        }}
-      </div>
+        <template v-if="preset(pool)?.workerPrefix" #label>
+          {{ $t("RedeemPoolDialog.inputs.worker.address_label")
+          }}<HelpChip
+            :text="
+              $t('RedeemPoolDialog.inputs.worker.prefix_note', {
+                prefix: shortAddress(preset(pool)?.workerPrefix ?? ''),
+              })
+            "
+            :data-testid="`fallback-worker-prefix-${i}`"
+          />
+        </template>
+      </WorkerNameField>
       <q-input
         :model-value="pool.workerPassword"
         outlined
@@ -146,6 +149,7 @@ import {
 } from "src/js/hashu-redeem";
 import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
 import WorkerNameField from "src/components/WorkerNameField.vue";
+import HelpChip from "src/components/HelpChip.vue";
 
 /**
  * Backup pools, tried in order when the main pool can't be reached or
@@ -153,7 +157,7 @@ import WorkerNameField from "src/components/WorkerNameField.vue";
  */
 export default defineComponent({
   name: "FallbackPoolsForm",
-  components: { WorkerNameField },
+  components: { WorkerNameField, HelpChip },
   data() {
     return { otherPoolId: OTHER_POOL_ID, max: MAX_FALLBACK_POOLS };
   },
