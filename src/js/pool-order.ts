@@ -13,6 +13,7 @@ import {
   resolvePoolUrl,
 } from "src/js/hashu-redeem";
 import {
+  type HashpoolStratum,
   type PoolChoice,
   type PoolSetting,
   poolChoiceFor,
@@ -153,11 +154,12 @@ export function moveCard<T>(cards: T[], from: number, to: number): T[] {
 export function setCardWorker(
   card: OrderCard,
   w: CardWorker,
-  s: PoolSetting
+  s: PoolSetting,
+  hashpools: HashpoolStratum[] = []
 ): boolean {
   const rank = cardRank(card, s);
   if (rank < 0) return false;
-  const c = poolChoiceFor(w.poolUrl, w.workerName);
+  const c = poolChoiceFor(w.poolUrl, w.workerName, hashpools);
   const host = poolHost(resolvePoolUrl(c.poolId, c.poolUrl));
   if (rank === 0) {
     const same = poolHost(savedUrl(mainEntry(s))) === host;

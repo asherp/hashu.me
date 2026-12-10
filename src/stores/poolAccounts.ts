@@ -107,7 +107,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           account: a,
           workers: sent,
           choice: top
-            ? poolChoiceFor(top.poolUrl, top.workerName)
+            ? poolChoiceFor(top.poolUrl, top.workerName, this.hashpoolStratums)
             : accountPoolChoice(a, username),
         };
       });
@@ -116,7 +116,11 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         auto: c,
         workers: c.sent,
         choice: c.sent.length
-          ? poolChoiceFor(c.sent[0].poolUrl, c.sent[0].workerName)
+          ? poolChoiceFor(
+              c.sent[0].poolUrl,
+              c.sent[0].workerName,
+              this.hashpoolStratums
+            )
           : null,
       }));
       return [...accounts, ...autos];

@@ -28,6 +28,7 @@ import {
   resolvePoolUrl,
   MAX_FALLBACK_POOLS,
 } from "src/js/hashu-redeem";
+import { hashpoolPoolId } from "src/js/hashpool-miner";
 
 export { isBtcAddress };
 
@@ -1109,9 +1110,24 @@ export type PoolChoice = {
   workerName: string;
 };
 
-export function poolChoiceFor(poolUrl: string, workerName: string): PoolChoice {
+export function poolChoiceFor(
+  poolUrl: string,
+  workerName: string,
+  hashpools: HashpoolStratum[] = []
+): PoolChoice {
   const host = poolHost(poolUrl);
   const worker = (workerName ?? "").trim();
+  // A Hashpool mine's stratum is picked as that mine (shown as Hashpool
+  // in the pool picker, and its mining key follows key rotation), not as
+  // a typed-in "Other pool".
+  const hashpool = host && hashpools.find((h) => h.host === host);
+  if (hashpool) {
+    return {
+      poolId: hashpoolPoolId(hashpool.mintUrl),
+      poolUrl: (poolUrl ?? "").trim(),
+      workerName: worker,
+    };
+  }
   if (
     workerParts(poolUrl, worker).account !== splitWorkerName(worker).address
   ) {

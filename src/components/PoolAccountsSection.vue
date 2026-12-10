@@ -129,7 +129,7 @@ export default defineComponent({
     },
     /** A worker row on the primary or a backup card: that slot uses it. */
     pickWorker(c: ListCard, w: PoolSent) {
-      setCardWorker(c, w, this as any);
+      setCardWorker(c, w, this as any, this.store.hashpoolStratums);
     },
     /** Backup number of a card (1..), or 0 when it isn't one. */
     backupOf(c: ListCard): number {
