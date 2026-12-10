@@ -111,16 +111,6 @@
         <q-tooltip>{{ $t("PoolAccounts.sent_tooltip") }}</q-tooltip>
       </div>
       <div
-        v-if="realized"
-        class="currency-unit-badge"
-        data-testid="pool-account-realized"
-      >
-        <span class="currency-unit-text">
-          <BitcoinIcon :size="14" class="q-mr-xs hashrate-icon" />{{ realized }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.realized_tooltip") }}</q-tooltip>
-      </div>
-      <div
         v-if="stats && !stats.empty"
         class="currency-unit-badge"
         data-testid="pool-account-rate"
@@ -160,11 +150,7 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import { mapState } from "pinia";
-import {
-  Bitcoin as BitcoinIcon,
-  Gauge as GaugeIcon,
-  Pickaxe as PickaxeIcon,
-} from "lucide-vue-next";
+import { Gauge as GaugeIcon, Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import {
   type PoolAccount,
   type PoolSent,
@@ -174,16 +160,13 @@ import {
   isDefaultPool,
   poolChoiceFor,
   poolName,
-  realizedMsatPerPih,
   sentToAccount,
   shortAddress,
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
 import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { formatHashrate } from "src/js/hashu-redeem";
-import { formatHashprice, formatTih } from "src/js/hashu";
-import { usePriceStore } from "src/stores/price";
-import { useUiStore } from "src/stores/ui";
+import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import PoolLogo from "src/components/PoolLogo.vue";
 import { useSettingsStore } from "src/stores/settings";
@@ -192,7 +175,6 @@ export default defineComponent({
   name: "PoolAccountCard",
   emits: ["select", "pick-worker"],
   components: {
-    BitcoinIcon,
     GaugeIcon,
     PickaxeIcon,
     PoolCardRedemptions,
@@ -240,21 +222,6 @@ export default defineComponent({
     /** TiH this wallet sent to this account, as the mines counted it. */
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
-    },
-    /** Realized hash price (OCEAN): sats credited since the first
-     * redemption here per hash sent, in the wallet's hash unit; "" when
-     * nothing was credited or sent yet. */
-    realized(): string {
-      const since = this.stats?.sinceSent;
-      if (!since || useUiStore().hideBalance) return "";
-      const msat = realizedMsatPerPih(since.earnedSats, this.sentTih);
-      if (msat === null) return "";
-      return formatHashprice(
-        msat,
-        this.hashuUnit,
-        this.$i18n.locale,
-        usePriceStore().money()
-      );
     },
     /** The account the pool pays, as the card shows it above. */
     owner(): string {

@@ -22,6 +22,18 @@
           {{ $t(`WalletPage.tabs.${item.key}.label`) }}
         </q-item-section>
       </q-item>
+      <q-item
+        clickable
+        v-ripple
+        class="q-px-md q-py-md"
+        data-testid="menu-accounting"
+        @click="goTo('/accounting')"
+      >
+        <q-item-section avatar style="min-width: 40px">
+          <q-icon name="receipt_long" color="primary" />
+        </q-item-section>
+        <q-item-section>{{ $t("RedemptionsMenu.accounting") }}</q-item-section>
+      </q-item>
     </q-list>
     <q-separator />
     <q-list class="col text-left q-pt-sm">
@@ -154,7 +166,7 @@ import {
 
 /**
  * hashu.me: the burger menu. History and Redemptions (full screen over
- * the wallet), then TiH sent to each pool, totalled over the
+ * the wallet) and Accounting, then TiH sent to each pool, totalled over the
  * wallet's redemptions. Export (shares, wallet backup) and Settings sit
  * at the foot (Settings also has its own gear in the header).
  */
@@ -203,8 +215,11 @@ export default defineComponent({
       this.$router.push({ path: "/", query: { list: key } });
     },
     goToSettings() {
+      this.goTo("/settings");
+    },
+    goTo(path: string) {
       this.showMainMenu = false;
-      this.$router.push("/settings");
+      this.$router.push(path);
     },
   },
 });

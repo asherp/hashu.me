@@ -100,11 +100,13 @@ let PoolDetailsPage: any;
 let push: ReturnType<typeof vi.fn>;
 let wrapper: VueWrapper<any> | null = null;
 
+let AccountingPage: any;
 beforeAll(async () => {
   await bootApp();
   PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
   PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
   PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
+  AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
 });
 
 beforeEach(() => {
@@ -1213,16 +1215,19 @@ describe("realized hash price", () => {
     ];
   });
 
-  it("shows sats credited since the first redemption per hash sent", async () => {
+  it("shows sats credited since the first redemption per hash sent, in Accounting", async () => {
     withEarnings(100);
     addOcean();
-    wrapper = await mountApp(PoolAccountsSection, {
-      global: { mocks: { $router: { push } } },
-    });
+    wrapper = await mountApp(AccountingPage);
     await settle(6);
-    expect(
-      wrapper.find('[data-testid="pool-account-realized"]').text()
-    ).toContain("50 sats/PiH");
+    const row = wrapper.find('[data-testid="accounting-realized"]');
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "50 sats/PiH"
+    );
+    expect(row.text()).toContain("OCEAN");
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "100 sat since Dec 1 for 2 PiH"
+    );
     expect(
       (fetch as any).mock.calls.some((c: any[]) =>
         String(c[0]).includes(`/earnpay/${ADDR}/${from()}/`)
@@ -1250,7 +1255,7 @@ describe("realized hash price", () => {
     );
   });
 
-  it("says nothing credited yet, and shows no chip", async () => {
+  it("says nothing credited yet, and the card shows no price", async () => {
     withEarnings(0);
     const a = addOcean();
     const w = await mountDetails(a.id);
@@ -1258,6 +1263,12 @@ describe("realized hash price", () => {
       "Nothing credited yet"
     );
     wrapper?.unmount();
+    wrapper = await mountApp(AccountingPage);
+    await settle(6);
+    expect(
+      wrapper.find('[data-testid="accounting-realized-price"]').text()
+    ).toBe("Not yet");
+    wrapper.unmount();
     wrapper = await mountApp(PoolAccountsSection, {
       global: { mocks: { $router: { push } } },
     });

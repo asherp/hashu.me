@@ -1192,12 +1192,9 @@ export default {
       paid: "Paid",
       unknown: "Epoch not listed by the mine",
     },
-    realized: {
-      label: "Realized price",
-      none: "Not yet",
-      note: "{sats} from {n} converted epoch, for {tih} redeemed here while it ran. Other rigs on this wallet's key would mix in. | {sats} from {n} converted epochs, for {tih} redeemed here while they ran. Other rigs on this wallet's key would mix in.",
-      none_note:
-        "Sats per hash show once an epoch this wallet redeemed into is paid and converted.",
+    autoswap: {
+      label: "Autoswap to ecash",
+      caption: "Paid ehash becomes sats at the pool's mint",
     },
   },
   PoolAccounts: {
@@ -1212,8 +1209,6 @@ export default {
     pending_tooltip:
       "Ehash this wallet holds for work at this pool, not converted to sats yet. Paid days convert to sats on the Hashpool mint under Mints.",
     sent: "Accepted",
-    realized_tooltip:
-      "Realized hash price: sats the pool credited this address since this wallet's first redemption there, per hash sent",
     sent_tooltip:
       "TiH the pool accepted from your redemptions, as the mines reported it (older redemptions without that report count what they were charged), from this wallet's own records.",
     counted: "Pool counted",
@@ -2258,7 +2253,22 @@ export default {
     badge: "Update ready",
     ready: "New version ready.",
   },
+  Accounting: {
+    title: "Accounting",
+    realized: {
+      title: "Realized price",
+      caption: "Sats each pool paid per hash this wallet sent it.",
+      empty:
+        "Redeem to OCEAN or Hashpool and what they pay per hash shows here.",
+      none: "Not yet",
+      sent: "{tih} sent, nothing paid yet",
+      since: "{sats} since {date} for {tih}",
+      epochs:
+        "{sats} from {n} epoch for {tih} | {sats} from {n} epochs for {tih}",
+    },
+  },
   RedemptionsMenu: {
+    accounting: "Accounting",
     title: "Sent to pools",
     empty:
       "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
