@@ -2296,6 +2296,9 @@ export default {
     settings: "Settings",
     export: {
       title: "Backup",
+      never: "Never backed up",
+      today: "Last backup today",
+      days_ago: "Last backup {n} day ago | Last backup {n} days ago",
       shares: "Mined shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",
