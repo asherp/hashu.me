@@ -136,6 +136,8 @@ describe("worker history", () => {
     expect(field.findComponent({ name: "QSelect" }).exists()).toBe(false);
     await w.find('[data-testid="pool-worker"]').setValue("alice");
     expect(useSettingsStore().hashuWorkerName).toBe("alice");
+    field.findComponent({ name: "QInput" }).vm.$emit("blur");
+    expect(field.emitted("commit")?.[0]).toEqual(["alice"]);
   });
 
   it("suggests a backup pool's past workers", async () => {
@@ -175,6 +177,14 @@ describe("worker history", () => {
     await settle();
     expect(w.vm.workerOptions).toEqual(["asher.rig"]);
     expect(wallet.invoiceHistory).toContain(typo);
+    // Typed in again: back on the list when the field is left.
+    const field = w.findComponent({ name: "WorkerNameField" });
+    field.vm.$emit("commit", "ASHERR.rig");
+    await settle();
+    expect(w.vm.workerOptions).toEqual(["asherr.rig", "asher.rig"]);
+    field.vm.$emit("commit", "someone.new");
+    field.vm.$emit("remove", "asherr.rig");
+    await settle();
     expect(
       JSON.parse(localStorage.getItem("hashu.hiddenWorkers")!)
     ).toHaveLength(1);
@@ -200,6 +210,12 @@ describe("worker history", () => {
     expect(w.vm.workerOptions(settings.hashuFallbackPools[0])).toEqual([
       "bob.2",
     ]);
+    w.findComponent({ name: "WorkerNameField" }).vm.$emit("commit", "bob.1");
+    await settle();
+    expect(w.vm.workerOptions(settings.hashuFallbackPools[0])).toEqual([
+      "bob.1",
+      "bob.2",
+    ]);
   });
 
   it("has a remove button on each listed name", async () => {
@@ -215,5 +231,8 @@ describe("worker history", () => {
     await row.find('[data-testid="worker-history-remove"]').trigger("click");
     expect(w.emitted("remove")?.[0]).toEqual(["alice.rig"]);
     row.unmount();
+    await w.setProps({ modelValue: "alice.x" });
+    select.vm.$emit("blur");
+    expect(w.emitted("commit")?.[0]).toEqual(["alice.x"]);
   });
 });

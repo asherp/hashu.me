@@ -183,6 +183,14 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       if (!poolHost(poolUrl) || this.hiddenWorkers.includes(key)) return;
       this.hiddenWorkers = [...this.hiddenWorkers, key];
     },
+    /** Puts a removed worker name back on a pool's list: the user typed
+     * it in again, so it was wanted after all. */
+    unhideWorker(poolUrl: string, workerName: string) {
+      const key = hiddenWorkerKey(poolUrl, workerName);
+      if (this.hiddenWorkers.includes(key)) {
+        this.hiddenWorkers = this.hiddenWorkers.filter((k) => k !== key);
+      }
+    },
     hideAuto(key: string) {
       if (!this.hiddenAuto.includes(key)) {
         this.hiddenAuto = [...this.hiddenAuto, key];

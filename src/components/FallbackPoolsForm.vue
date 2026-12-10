@@ -55,6 +55,7 @@
         :model-value="workerInput(pool)"
         :options="workerOptions(pool)"
         @remove="(name) => removeWorker(pool, name)"
+        @commit="(name) => restoreWorker(pool, name)"
         outlined
         rounded
         dense
@@ -225,6 +226,13 @@ export default defineComponent({
       return workerOptionsFor(
         pool.poolId,
         this.workersAt(resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""))
+      );
+    },
+    /** A removed name typed in again goes back on the list. */
+    restoreWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().unhideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
       );
     },
     /** Takes a past worker name off this pool's suggestions. */

@@ -4,6 +4,7 @@
     v-bind="$attrs"
     :model-value="modelValue"
     @update:model-value="(v) => $emit('update:modelValue', String(v ?? ''))"
+    @blur="$emit('commit', modelValue)"
   />
   <q-select
     v-else
@@ -18,6 +19,7 @@
     @filter="filter"
     @input-value="(v) => $emit('update:modelValue', String(v ?? ''))"
     @popup-hide="opened = null"
+    @blur="$emit('commit', modelValue)"
     @update:model-value="(v) => $emit('update:modelValue', String(v ?? ''))"
   >
     <template #before-options>
@@ -76,8 +78,9 @@ export default defineComponent({
     /** Past worker names, as the field shows them, most recent first. */
     options: { type: Array as PropType<string[]>, default: () => [] },
   },
-  /** remove: the user took a past name off the list (the X beside it). */
-  emits: ["update:modelValue", "remove"],
+  /** remove: the user took a past name off the list (the X beside it).
+   * commit: the user left the field with this name in it. */
+  emits: ["update:modelValue", "remove", "commit"],
   data() {
     return {
       needle: "",

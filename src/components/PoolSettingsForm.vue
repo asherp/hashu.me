@@ -38,6 +38,7 @@
       v-model="workerInput"
       :options="workerOptions"
       @remove="removeWorker"
+      @commit="restoreWorker"
       outlined
       rounded
       autocapitalize="off"
@@ -313,6 +314,13 @@ export default defineComponent({
     },
   },
   methods: {
+    /** A removed name typed in again goes back on the list. */
+    restoreWorker(input: string) {
+      usePoolAccountsStore().unhideWorker(
+        resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl),
+        workerNameFor(this.hashuPoolId, input)
+      );
+    },
     /** Takes a past worker name off this pool's suggestions. */
     removeWorker(input: string) {
       usePoolAccountsStore().hideWorker(
