@@ -16,12 +16,12 @@ export const usePriceStore = defineStore("price", {
     bitcoinPrice: useLocalStorage("cashu.price.bitcoinPrice", 0 as number),
     bitcoinPriceLastUpdated: useLocalStorage(
       "cashu.price.bitcoinPriceLastUpdated",
-      0 as number
+      0 as number,
     ),
     bitcoinPriceMinRefreshInterval: 60_000,
     bitcoinPrices: useLocalStorage(
       "cashu.price.bitcoinPrices",
-      {} as Record<string, number>
+      {} as Record<string, number>,
     ),
     // hashu.me: msat per PiH by mint URL, from each Hashu mint's
     // /checkout/api/info. Missing for mints that don't publish a price.
@@ -35,7 +35,7 @@ export const usePriceStore = defineStore("price", {
           usdtPerPih?: number;
           updated: number;
         }
-      >
+      >,
     ),
     // hashu.me: msat per PiH by mint URL and epoch, from each mine's
     // /v1/hashu/hashprice: what that epoch's hashes sell for now. Not
@@ -69,6 +69,11 @@ export const usePriceStore = defineStore("price", {
     // Ehash pools each Hashu mine swaps for TiH (`ehash_mints` in
     // /checkout/api/info); missing or empty: none. Not persisted.
     hashuEhashMints: {} as Record<string, string[]>,
+    // Sat mints each Hashu mine takes ecash from (`sat_mints`), and
+    // whether it holds that ecash and melts it in batches (`sats_held`):
+    // then a purchase sends ecash with no Lightning fee. Not persisted.
+    hashuSatMints: {} as Record<string, string[]>,
+    hashuSatsHeld: {} as Record<string, boolean>,
     hashuStock: {} as Record<
       string,
       {
@@ -96,13 +101,13 @@ export const usePriceStore = defineStore("price", {
         console.log(
           `Not fetching bitcoin price, last updated ${
             Date.now() - this.bitcoinPriceLastUpdated
-          }ms ago: ${this.bitcoinPrice}`
+          }ms ago: ${this.bitcoinPrice}`,
         );
         return;
       }
       try {
         const { data } = await axios.get(
-          "https://api.coinbase.com/v2/exchange-rates?currency=BTC"
+          "https://api.coinbase.com/v2/exchange-rates?currency=BTC",
         );
         this.bitcoinPrices = data.data.rates;
         // Update the main bitcoinPrice to current selected currency for backward compatibility
@@ -132,7 +137,7 @@ export const usePriceStore = defineStore("price", {
       try {
         const { data } = await axios.get<HashuMintPrice>(
           hashuInfoUrl(mintUrl),
-          { timeout: 5000 }
+          { timeout: 5000 },
         );
         this.hashuRedeemerControls = {
           ...this.hashuRedeemerControls,
@@ -146,18 +151,31 @@ export const usePriceStore = defineStore("price", {
           ...this.hashuMaxFallbackPools,
           [mintUrl]: Math.max(
             0,
-            Math.floor(Number(data?.max_fallback_pools) || 0)
+            Math.floor(Number(data?.max_fallback_pools) || 0),
           ),
         };
         const pools = Array.isArray((data as any)?.ehash_mints)
           ? ((data as any).ehash_mints as unknown[]).filter(
-              (u): u is string => typeof u === "string"
+              (u): u is string => typeof u === "string",
             )
           : [];
         const ehash = { ...this.hashuEhashMints };
         if (pools.length) ehash[mintUrl] = pools;
         else delete ehash[mintUrl];
         this.hashuEhashMints = ehash;
+        const satMints = Array.isArray((data as any)?.sat_mints)
+          ? ((data as any).sat_mints as unknown[]).filter(
+              (u): u is string => typeof u === "string",
+            )
+          : [];
+        const sats = { ...this.hashuSatMints };
+        if (satMints.length) sats[mintUrl] = satMints;
+        else delete sats[mintUrl];
+        this.hashuSatMints = sats;
+        this.hashuSatsHeld = {
+          ...this.hashuSatsHeld,
+          [mintUrl]: (data as any)?.sats_held === true,
+        };
         const oc = data?.onchain;
         const onchain = { ...this.hashuOnchain };
         if (oc && typeof oc === "object") {
@@ -165,7 +183,7 @@ export const usePriceStore = defineStore("price", {
             network: String(oc.network || ""),
             confirmations: Math.max(
               1,
-              Math.floor(Number(oc.confirmations) || 1)
+              Math.floor(Number(oc.confirmations) || 1),
             ),
             minSats: Math.max(0, Math.floor(Number(oc.min_sats) || 0)),
           };

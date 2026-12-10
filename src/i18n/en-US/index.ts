@@ -1605,11 +1605,14 @@ export default {
     title: "Buy hashes",
     intro:
       "Spend sats held at this mine on hash vouchers from a Hashu mine. This mine pays the Hashu mine's Lightning invoice. Hashes can't be turned back into sats here.",
+    intro_ecash:
+      "Spend sats held at this mine on hash vouchers from a Hashu mine. The sats go to it as ecash, with no Lightning fee. Hashes can't be turned back into sats here.",
     from: "From",
     to: "Buy at",
     spend: "Spend",
     max: "Max",
     estimate: "About {amount} before the Lightning fee",
+    estimate_ecash: "About {amount}",
     you_get: "You get",
     you_pay: "You pay",
     at_most: "at most {sats} sat",
@@ -1617,6 +1620,9 @@ export default {
       "Includes this mine's Lightning fee reserve. Whatever it doesn't use comes back as change.",
     convert_note:
       "Paid from whole sats: this mine's msat payments reserve too little for the Lightning fee to the Hashu mine, so {sats} sat of your msat become whole sats first.",
+    exact: "{sats} sat",
+    ecash_note: "Sent as ecash: no Lightning fee.",
+    convert_note_ecash: "{sats} sat of your msat become whole sats first.",
     review: "Review",
     back: "Back",
     buy: "Buy",
