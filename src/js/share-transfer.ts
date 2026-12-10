@@ -16,7 +16,8 @@
  *    leaves, at a steady speed to the start of the delivered side.
  * 3. Add: the delivered side takes it in one digit at a time, lowest bit
  *    first (carries aren't drawn), growing a new top digit on the right
- *    when it needs one.
+ *    when it needs one. The first share onto an empty delivered side
+ *    shows whole the moment it lands.
  *
  * The step per digit is the crossing time over the digits that step
  * touches, so both sums take exactly as long as the crossing.
@@ -302,6 +303,12 @@ export class ShareTransfer {
       this.flights = this.flights.filter((f) => !landed(f));
       for (const f of down) {
         this.right += f.value;
+        // The first share onto an empty delivered side shows whole the
+        // moment it lands: there is nothing to add it to digit by digit.
+        if (this.rightBase === 0 && this.adds.length === 0) {
+          this.rightBase = f.value;
+          continue;
+        }
         this.adds.push({
           value: f.value,
           startMs: f.bornMs + f.durationMs,

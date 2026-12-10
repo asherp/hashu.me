@@ -80,11 +80,15 @@ Examples (`T` = 400 ms):
   left-aligned.
 - **Delivered expands:** the side is kept at least as wide as before the
   addition (a carry passing through leaves zeros on screen). When a new
-  top digit appears, the others slide one slot left and the new digit
-  fades in at the rightmost slot (300 ms).
+  top digit appears, it shows at once at the rightmost slot and the
+  others move one slot left at once: the delivered side never fades or
+  slides.
+- **First share:** when a share lands on an empty delivered side, the
+  whole share shows the moment it lands (no digit-by-digit addition).
+  Later shares add digit by digit as above.
 
-Give every square its place value as its identity (key), so a change in
-width moves the existing squares rather than redrawing them.
+Give every owed square its place value as its identity (key), so a
+change in width moves the existing squares rather than redrawing them.
 
 ### Crossing
 

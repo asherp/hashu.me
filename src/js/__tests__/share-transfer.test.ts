@@ -175,9 +175,29 @@ describe("ShareTransfer", () => {
     expect(m.frame(-5).flights[0].x).toBe(7);
     expect(m.step(2 * FLIGHT_MS - 1)).toBe(true);
     expect(m.right).toBe(0);
-    m.step(2 * FLIGHT_MS);
+    expect(m.frame(2 * FLIGHT_MS - 1).right).toBe("");
+    // The first share onto an empty delivered side shows whole the
+    // moment it lands, not digit by digit.
+    expect(m.step(2 * FLIGHT_MS)).toBe(false);
     expect(m.right).toBe(4);
-    expect(m.step(3 * FLIGHT_MS)).toBe(false);
+    expect([m.rightBase, m.adds.length]).toEqual([4, 0]);
+    expect(m.frame(2 * FLIGHT_MS).right).toBe("001");
+  });
+
+  it("adds later shares digit by digit after the first lands whole", () => {
+    const m = new ShareTransfer();
+    m.update(1024, 0);
+    m.arrive(1024, 7, 0);
+    m.step(2 * FLIGHT_MS);
+    expect(m.frame(2 * FLIGHT_MS).right).toBe("111");
+    m.arrive(1024, 8, 3 * FLIGHT_MS);
+    m.step(5 * FLIGHT_MS);
+    // 111 + 1 = 1000 touches 4 digits: the carry runs through first.
+    expect(m.adds).toHaveLength(1);
+    expect(m.frame(5 * FLIGHT_MS).right).toBe("111");
+    expect(m.frame(5 * FLIGHT_MS + FLIGHT_MS / 4).right).toBe("011");
+    expect(m.step(6 * FLIGHT_MS)).toBe(false);
+    expect(m.frame(6 * FLIGHT_MS).right).toBe("0001");
   });
 
   it("crosses in the assumed flight time without the mine's timing", () => {
