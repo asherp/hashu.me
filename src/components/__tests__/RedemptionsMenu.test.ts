@@ -27,7 +27,7 @@ function row(
   pool: string,
   status: "pending" | "paid",
   date: string,
-  extra: any = {},
+  extra: any = {}
 ) {
   return {
     type: "hashrate",
@@ -132,19 +132,19 @@ describe("Accounting sent to pools", () => {
         "a",
         "stratum+tcp://ocean.example:3334",
         "paid",
-        "2026-12-01 09:00:00",
+        "2026-12-01 09:00:00"
       ),
       row(
         "b",
         "stratum+ssl://public.example:4333",
         "paid",
-        "2026-12-01 12:00:00",
+        "2026-12-01 12:00:00"
       ),
       row(
         "c",
         "stratum+tcp://ocean.example:3334",
         "pending",
-        "2026-11-30 08:00:00",
+        "2026-11-30 08:00:00"
       ),
     ];
     const w = await mount(AccountingPage);
@@ -158,7 +158,7 @@ describe("Accounting sent to pools", () => {
     expect(pools[1].text()).toMatch(/1 redemption3,072/);
     const vm = w.vm as any;
     expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
-      "1 redemption · 1 active",
+      "1 redemption · 1 active"
     );
   });
 });

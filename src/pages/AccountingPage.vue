@@ -121,14 +121,14 @@ export default defineComponent({
     /** TiH sent to each pool, totalled over the wallet's redemptions. */
     pools(): PoolRedemptions[] {
       return redemptionsByPool(
-        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
+        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
       );
     },
     rows(): RealizedRow[] {
       const pools = usePoolAccountsStore();
       const miner = useHashpoolMinerStore();
       const entries = redemptionEntries(
-        (useWalletStore().invoiceHistory as any[]) ?? [],
+        (useWalletStore().invoiceHistory as any[]) ?? []
       );
       const hashpools = (useMintsStore().mints as any[])
         .filter((m) => isHashpoolMintInfo(m?.info))
@@ -147,7 +147,7 @@ export default defineComponent({
     // OCEAN's earnings since this wallet's first redemption there.
     const pools = usePoolAccountsStore();
     void pools.refreshAll(false, (a) =>
-      sentSince(sentToAccount(pools.sentRows, a)),
+      sentSince(sentToAccount(pools.sentRows, a))
     );
   },
   methods: {
@@ -157,7 +157,7 @@ export default defineComponent({
         ? this.$t(
             "Accounting.sent.caption_active",
             { active: pool.active, count },
-            count,
+            count
           )
         : this.$t("Accounting.sent.count", { count }, count);
     },
@@ -168,14 +168,14 @@ export default defineComponent({
         r.msatPerPih,
         this.hashuUnit,
         this.$i18n.locale,
-        usePriceStore().money(),
+        usePriceStore().money()
       );
     },
     note(r: RealizedRow): string {
       const tih = formatTih(
         Math.round(r.tih),
         this.$i18n.locale,
-        this.hashuUnit,
+        this.hashuUnit
       );
       if (r.msatPerPih === null) {
         return this.$t("Accounting.realized.sent", { tih });
@@ -189,7 +189,7 @@ export default defineComponent({
         return this.$t(
           "Accounting.realized.epochs",
           { sats, tih, n: r.epochs },
-          r.epochs,
+          r.epochs
         );
       }
       return this.$t("Accounting.realized.since", {
