@@ -56,6 +56,13 @@ describe("ShareTransferBar", () => {
     expect(count(w, "share-left-bit")).toBe(12);
     expect(count(w, "share-right-bit")).toBe(11);
     expect(w.findAll(".bit-on")).toHaveLength(3);
+    // Owed digits fade and slide; delivered ones change in place at once.
+    expect(w.findAll('[data-testid="share-left-bit"].share-bit')).toHaveLength(
+      12
+    );
+    expect(w.findAll('[data-testid="share-right-bit"].share-bit')).toHaveLength(
+      0
+    );
     expect(w.find('[data-testid="share-transfer-left"]').text()).toMatch(
       /remaining$/
     );

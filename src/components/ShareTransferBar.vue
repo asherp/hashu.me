@@ -36,9 +36,8 @@
             />
           </template>
         </g>
-        <!-- Each digit keeps its place value as its key, so when a
-             leading zero fades out (owed) or a new top digit comes in
-             (delivered) the others slide one slot over. -->
+        <!-- Each owed digit keeps its place value as its key, so when a
+             leading zero fades out the others slide one slot over. -->
         <TransitionGroup name="share-bit" tag="g">
           <rect
             v-for="(b, i) in frame.left"
@@ -52,9 +51,13 @@
             :class="['share-bit', b === '1' ? 'bit-on' : 'bit-off']"
             data-testid="share-left-bit"
           />
+        </TransitionGroup>
+        <!-- The delivered side changes in place, never fading or sliding:
+             it shows a landed share the moment it lands. -->
+        <g>
           <rect
             v-for="(b, i) in frame.right"
-            :key="`r${i}`"
+            :key="`r${frame.right.length - 1 - i}`"
             x="0"
             y="2"
             :width="BIT"
@@ -65,10 +68,10 @@
                 (frame.slots - frame.right.length + i) * SLOT
               }px)`,
             }"
-            :class="['share-bit', b === '1' ? 'bit-on' : 'bit-off']"
+            :class="b === '1' ? 'bit-on' : 'bit-off'"
             data-testid="share-right-bit"
           />
-        </TransitionGroup>
+        </g>
       </svg>
       <slot name="end" />
     </div>
@@ -266,8 +269,8 @@ export default defineComponent({
   fill: transparent;
   stroke: #777;
 }
-/* Digits slide one slot when the owed side drops a leading zero or the
-   delivered side grows a top digit; those fade out and in. */
+/* Owed digits slide one slot when that side drops a leading zero, which
+   fades out. The delivered side has no transition: it updates at once. */
 .share-bit {
   transition: transform 300ms linear, opacity 300ms linear;
 }
