@@ -257,7 +257,7 @@ export default defineComponent({
         msat,
         this.hashuUnit,
         this.$i18n.locale,
-        usePriceStore().money(),
+        usePriceStore().money()
       );
     },
     /** The stratum URL workers added on this card go to. */
@@ -293,7 +293,7 @@ export default defineComponent({
         hs,
         this.hashuRateUnit,
         this.$i18n.locale,
-        this.hashuAutoScaleSpeed,
+        this.hashuAutoScaleSpeed
       );
     },
     tih(n: number): string {

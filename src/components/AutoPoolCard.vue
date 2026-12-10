@@ -225,7 +225,7 @@ export default defineComponent({
         hashuWorkerName: this.hashuWorkerName,
       };
       return this.card.sent.some((r) =>
-        isDefaultPool(s, r.poolUrl, r.workerName),
+        isDefaultPool(s, r.poolUrl, r.workerName)
       );
     },
     /** Workers can be added here: not at Hashpool (the worker is the
@@ -247,7 +247,7 @@ export default defineComponent({
     },
     who(): string {
       return autoCardWho(this.card, (worker, n) =>
-        this.$t("PoolAccounts.auto.workers_more", { worker, n }),
+        this.$t("PoolAccounts.auto.workers_more", { worker, n })
       );
     },
   },

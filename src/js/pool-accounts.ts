@@ -190,7 +190,7 @@ export function splitWorkerName(worker: string): {
  */
 export function accountFromPoolSetting(
   poolId: string,
-  workerName: string,
+  workerName: string
 ): { provider: PoolProvider; address: string; worker: string } | null {
   if (poolId === RIGLY_BLOCK_PARTY_ID) {
     const { address, label } = splitWorkerName(workerName);
@@ -226,7 +226,7 @@ export function poolDashboardUrl(a: PoolAccount): string {
       return `https://ocean.xyz/stats/${encodeURIComponent(a.address ?? "")}`;
     case "public-pool":
       return `https://web.public-pool.io/#/app/${encodeURIComponent(
-        a.address ?? "",
+        a.address ?? ""
       )}`;
     case "rigly":
       return "https://blockparty.rigly.io/";
@@ -239,10 +239,10 @@ export function poolName(p: PoolProvider): string {
   return p === "ocean"
     ? "OCEAN"
     : p === "public-pool"
-      ? "public-pool.io"
-      : p === "rigly"
-        ? "Rigly Block Party"
-        : "Braiins Pool";
+    ? "public-pool.io"
+    : p === "rigly"
+    ? "Rigly Block Party"
+    : "Braiins Pool";
 }
 
 const num = (v: unknown): number => {
@@ -275,7 +275,7 @@ export function unitToHs(value: unknown, unit: string | undefined): number {
  */
 export function parseCkRate(v: unknown): number {
   const m = /^\s*([0-9.]+(?:e[+-]?\d+)?)\s*([kmgtpez])?\s*$/i.exec(
-    String(v ?? ""),
+    String(v ?? "")
   );
   if (!m) return 0;
   const scale: Record<string, number> = {
@@ -293,7 +293,7 @@ export function parseCkRate(v: unknown): number {
 export class PoolApiError extends Error {
   constructor(
     public code: "network" | "auth" | "http" | "format" | "blocked",
-    msg = "",
+    msg = ""
   ) {
     super(msg || code);
   }
@@ -302,7 +302,7 @@ export class PoolApiError extends Error {
 async function getJson(
   fetchFn: Fetch,
   url: string,
-  headers?: Record<string, string>,
+  headers?: Record<string, string>
 ): Promise<any> {
   let res: Response;
   try {
@@ -328,7 +328,7 @@ export async function fetchOcean(
   address: string,
   worker = "",
   fetchFn: Fetch = fetch,
-  since?: number,
+  since?: number
 ): Promise<PoolStats> {
   const a = encodeURIComponent(address);
   const w = worker ? `${a}.${encodeURIComponent(worker)}` : "";
@@ -355,18 +355,18 @@ export async function fetchOcean(
         window: "tides",
       }
     : snap?.result && num(snap.result.shares_in_tides) > 0
-      ? {
-          tih: sharesToTih(num(snap.result.shares_in_tides)),
-          scope: "account",
-          window: "tides",
-        }
-      : undefined;
+    ? {
+        tih: sharesToTih(num(snap.result.shares_in_tides)),
+        scope: "account",
+        window: "tides",
+      }
+    : undefined;
   const earnings: any[] = Array.isArray(earn?.result?.earnings)
     ? earn.result.earnings
     : [];
   const earnedSats = earnings.reduce(
     (s, e) => s + num(e?.satoshis_net_earned),
-    0,
+    0
   );
   const payouts = oceanPayouts(earn?.result?.payouts);
   // statsnap's "unpaid" (BTC): credited by OCEAN, not paid out yet.
@@ -392,7 +392,7 @@ export async function fetchOcean(
     ([name, v]: [string, any]) => {
       const w = Array.isArray(v) ? v[0] : v;
       return { name, hashrate: num(w?.hashrate_300s) };
-    },
+    }
   );
   workers.sort((x, y) => y.hashrate - x.hashrate);
   return {
@@ -456,7 +456,7 @@ export function oceanPayouts(raw: unknown): PoolPayout[] {
 export async function fetchPublicPool(
   address: string,
   worker = "",
-  fetchFn: Fetch = fetch,
+  fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
   const a = encodeURIComponent(address);
   const [body, group] = await Promise.all([
@@ -464,7 +464,7 @@ export async function fetchPublicPool(
     worker
       ? getJson(
           fetchFn,
-          `${PUBLIC_POOL_API}/client/${a}/${encodeURIComponent(worker)}`,
+          `${PUBLIC_POOL_API}/client/${a}/${encodeURIComponent(worker)}`
         ).catch(() => null)
       : null,
   ]);
@@ -505,7 +505,7 @@ export async function fetchPublicPool(
  */
 export async function fetchBraiins(
   token: string,
-  fetchFn: Fetch = fetch,
+  fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
   const headers = { "Pool-Auth-Token": token.trim() };
   const [profile, workersBody, daily] = await Promise.all([
@@ -514,7 +514,7 @@ export async function fetchBraiins(
     getJson(
       fetchFn,
       `${BRAIINS_API}/accounts/hash_rate_daily/json/btc`,
-      headers,
+      headers
     ).catch(() => null),
   ]).catch((e) => {
     // Braiins answers no CORS preflight, so a browser never sees its
@@ -540,7 +540,7 @@ export async function fetchBraiins(
       name: name.includes(".") ? name.slice(name.indexOf(".") + 1) : name,
       hashrate: unitToHs(w?.hash_rate_5m, w?.hash_rate_unit ?? unit),
       lastShare: num(w?.last_share) || undefined,
-    }),
+    })
   );
   workers.sort((x, y) => y.hashrate - x.hashrate);
   const lastShare = Math.max(0, ...workers.map((w) => w.lastShare ?? 0));
@@ -565,7 +565,7 @@ export async function fetchBraiins(
  */
 export async function fetchRigly(
   address: string,
-  fetchFn: Fetch = fetch,
+  fetchFn: Fetch = fetch
 ): Promise<PoolStats> {
   const body = await getJson(fetchFn, RIGLY_WORKERS_API);
   const data = body?.data;
@@ -573,7 +573,7 @@ export async function fetchRigly(
   const overview = data.overview ?? {};
   const want = riglyWorkerName(address).toLowerCase();
   const mine = data.workers.find(
-    (w: any) => String(w?.workername ?? "").toLowerCase() === want,
+    (w: any) => String(w?.workername ?? "").toLowerCase() === want
   );
   const party: PartyStats = {
     hashrate: parseCkRate(overview.hashrate5m),
@@ -602,7 +602,7 @@ export async function fetchRigly(
 export function fetchPoolStats(
   a: PoolAccount,
   fetchFn: Fetch = fetch,
-  since?: number,
+  since?: number
 ): Promise<PoolStats> {
   switch (a.provider) {
     case "ocean":
@@ -619,11 +619,11 @@ export function fetchPoolStats(
 /** The highlighted worker's hashrate, or null when it isn't mining. */
 export function workerHashrate(
   stats: PoolStats | undefined,
-  label: string | undefined,
+  label: string | undefined
 ): number | null {
   if (!stats || !label) return null;
   const w = stats.workers.find(
-    (x) => x.name.toLowerCase() === label.toLowerCase(),
+    (x) => x.name.toLowerCase() === label.toLowerCase()
   );
   return w ? w.hashrate : null;
 }
@@ -684,7 +684,7 @@ type SentEntry = {
  * 0 when it doesn't parse. */
 export function historySeconds(d: string | undefined): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):?(\d{2})?/.exec(
-    d ?? "",
+    d ?? ""
   );
   if (!m) return 0;
   const t = new Date(
@@ -693,7 +693,7 @@ export function historySeconds(d: string | undefined): number {
     +m[3],
     +m[4],
     +m[5],
-    +(m[6] ?? 0),
+    +(m[6] ?? 0)
   ).getTime();
   return Math.floor(t / 1000);
 }
@@ -712,7 +712,7 @@ export function tihSentByPool(entries: SentEntry[]): PoolSent[] {
     tih: number,
     active: boolean,
     seen: Set<string>,
-    at: number,
+    at: number
   ) => {
     const host = poolHost(poolUrl) || poolUrl;
     const key = `${host}\u0000${workerName}`;
@@ -765,7 +765,7 @@ export type SentSpan = { from: number; to: number; tih: number };
 export function sentSpans(
   entries: SentEntry[],
   host: string,
-  now = Date.now() / 1000,
+  now = Date.now() / 1000
 ): SentSpan[] {
   const want = host.toLowerCase();
   const out: SentSpan[] = [];
@@ -809,14 +809,14 @@ export function realizedMsatPerPih(sats: number, tih: number): number | null {
 export function sentToAccount(
   rows: PoolSent[],
   a: PoolAccount,
-  username?: string,
+  username?: string
 ): PoolSent[] {
   if (a.provider === "rigly") {
     const want = riglyWorkerName(a.address ?? "").toLowerCase();
     return rows.filter(
       (r) =>
         poolHost(r.poolUrl) === RIGLY_POOL_HOST &&
-        r.workerName.trim().toLowerCase() === want,
+        r.workerName.trim().toLowerCase() === want
     );
   }
   return rows.filter((r) => {
@@ -879,7 +879,7 @@ export const HASHPOOL_MINT_URL = "https://mint.hashpool.dev";
 export function withHashpoolCards(
   cards: AutoPoolCard[],
   stratums: HashpoolStratum[],
-  hidden: string[] = [],
+  hidden: string[] = []
 ): AutoPoolCard[] {
   const out = cards.map((c) => {
     const s = stratums.find((x) => x.host === c.host);
@@ -916,7 +916,7 @@ export function withHashpoolCards(
 export function withCustomPools(
   cards: AutoPoolCard[],
   poolUrls: string[],
-  hidden: string[] = [],
+  hidden: string[] = []
 ): AutoPoolCard[] {
   const out = [...cards];
   for (const poolUrl of poolUrls) {
@@ -983,7 +983,7 @@ export function autoKeyOf(r: PoolSent): {
 export function autoPoolCards(
   rows: PoolSent[],
   accounts: PoolAccount[],
-  hidden: string[] = [],
+  hidden: string[] = []
 ): AutoPoolCard[] {
   const claimed = new Set<PoolSent>();
   for (const a of accounts ?? []) {
@@ -1044,7 +1044,7 @@ export function autoPoolCards(
  * first worker (and how many more), else the pool host. */
 export function autoCardWho(
   card: AutoPoolCard,
-  more: (worker: string, n: number) => string,
+  more: (worker: string, n: number) => string
 ): string {
   if (card.owner) return shortAddress(card.owner);
   const base = shortAddress(card.workers[0] || card.host);
@@ -1061,7 +1061,7 @@ export function autoCardWho(
  */
 export function workerParts(
   poolUrl: string,
-  workerName: string,
+  workerName: string
 ): { account: string; label: string } {
   const { address, label } = splitWorkerName(workerName);
   if (
@@ -1115,7 +1115,7 @@ export type PoolChoice = {
 export function poolChoiceFor(
   poolUrl: string,
   workerName: string,
-  hashpools: HashpoolStratum[] = [],
+  hashpools: HashpoolStratum[] = []
 ): PoolChoice {
   const host = poolHost(poolUrl);
   const worker = (workerName ?? "").trim();
@@ -1136,7 +1136,7 @@ export function poolChoiceFor(
     return { poolId: RIGLY_BLOCK_PARTY_ID, poolUrl: "", workerName: worker };
   }
   const preset = POOL_PRESETS.find(
-    (p) => !p.workerPrefix && host && poolHost(p.url) === host,
+    (p) => !p.workerPrefix && host && poolHost(p.url) === host
   );
   return preset
     ? { poolId: preset.id, poolUrl: "", workerName: worker }
@@ -1163,7 +1163,7 @@ const PROVIDER_POOL_ID: Record<PoolProvider, string> = {
  */
 export function accountPoolChoice(
   a: PoolAccount,
-  username?: string,
+  username?: string
 ): PoolChoice | null {
   const poolId = PROVIDER_POOL_ID[a.provider];
   if (a.provider === "rigly") {
@@ -1195,7 +1195,7 @@ export const sameWorker = (a: string, b: string) =>
 export function isDefaultPool(
   s: Pick<PoolSetting, "hashuPoolId" | "hashuPoolUrl" | "hashuWorkerName">,
   poolUrl: string,
-  workerName: string,
+  workerName: string
 ): boolean {
   const host = poolHost(resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? ""));
   return (
@@ -1238,7 +1238,7 @@ export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
       !(
         poolHost(resolvePoolUrl(b.poolId, b.poolUrl ?? "")) === poolHost(url) &&
         sameWorker(b.workerName, c.workerName)
-      ),
+      )
   );
   const demoted =
     !sameEntry && poolHost(oldUrl) && (old.workerName ?? "").trim()
@@ -1281,7 +1281,7 @@ export function poolCardForRedemption(
   e: SentEntry,
   accounts: PoolAccount[],
   autoCards: AutoPoolCard[],
-  usernames: Record<string, string | undefined> = {},
+  usernames: Record<string, string | undefined> = {}
 ): { id: string } | { auto: string } | null {
   const row = redemptionPoolRow(e);
   for (const a of accounts ?? []) {
@@ -1306,7 +1306,7 @@ export type WorkerUse = { poolUrl: string; workerName: string };
 export function workerUses(
   entries: SentEntry[],
   accounts: PoolAccount[] = [],
-  added: WorkerUse[] = [],
+  added: WorkerUse[] = []
 ): WorkerUse[] {
   // Workers added on a pool card come first: the user named them to use.
   const out: WorkerUse[] = [...(added ?? [])];
@@ -1348,7 +1348,7 @@ export function pastWorkers(
   poolUrl: string,
   uses: WorkerUse[],
   hashpools: HashpoolStratum[] = [],
-  hidden: string[] = [],
+  hidden: string[] = []
 ): string[] {
   const host = poolHost(poolUrl);
   if (!host || hashpools.some((h) => h.host === host)) return [];
@@ -1388,7 +1388,7 @@ export function cardWorkerRows(
   rows: PoolSent[],
   host: string,
   added: WorkerUse[] = [],
-  hidden: string[] = [],
+  hidden: string[] = []
 ): PoolSent[] {
   const isHidden = (w: string) => hidden.includes(hiddenWorkerKey(host, w));
   const out = (rows ?? []).filter((r) => !isHidden(r.workerName));

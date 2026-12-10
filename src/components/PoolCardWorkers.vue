@@ -194,8 +194,8 @@ export default defineComponent({
           this.rows,
           this.host,
           this.store.addedWorkers,
-          this.store.hiddenWorkers,
-        ),
+          this.store.hiddenWorkers
+        )
       );
     },
     /** What a new worker name starts with: the card's account and a dot. */
