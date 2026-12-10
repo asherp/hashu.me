@@ -1698,6 +1698,9 @@ export default {
         "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
     },
   },
+  HelpChip: {
+    label: "What's this?",
+  },
   RedeemPoolDialog: {
     title: "Redeem to pool",
     held_by_mint:

@@ -5,7 +5,9 @@
     :model-value="modelValue"
     @update:model-value="(v) => $emit('update:modelValue', String(v ?? ''))"
     @blur="$emit('commit', modelValue)"
-  />
+  >
+    <template v-if="$slots.label" #label><slot name="label" /></template>
+  </q-input>
   <q-select
     v-else
     v-bind="$attrs"
@@ -22,6 +24,7 @@
     @blur="$emit('commit', modelValue)"
     @update:model-value="(v) => $emit('update:modelValue', String(v ?? ''))"
   >
+    <template v-if="$slots.label" #label><slot name="label" /></template>
     <template #before-options>
       <q-item-label header class="q-py-sm" data-testid="worker-history-header">
         {{ $t("RedeemPoolDialog.inputs.worker.history") }}
