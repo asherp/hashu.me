@@ -17,7 +17,6 @@
 import { defineStore } from "pinia";
 import { useLocalStorage } from "@vueuse/core";
 import { NOTIFICATION_BADGE } from "src/js/notification-badge";
-import { poolHost } from "src/js/hashu-redeem";
 import { useUiStore } from "src/stores/ui";
 
 export type WalletNotifyKind = "received" | "redemption";
@@ -133,12 +132,11 @@ export const useWalletNotificationsStore = defineStore("walletNotifications", {
     notifyRedemptionFinished(
       amount: number,
       unit: string,
-      poolUrl: string | undefined,
+      pool: string,
       quote: string
     ) {
-      const what = useUiStore().formatCurrency(amount, unit);
-      const pool = poolUrl ? poolHost(poolUrl) : "";
-      const body = pool ? `${what} redeemed to ${pool}.` : `${what} redeemed.`;
+      const what = useUiStore().formatAmountFit(amount, unit);
+      const body = pool ? `Mined ${what} at ${pool}.` : `Mined ${what}.`;
       return this.show(
         "redemption",
         "Redemption finished",

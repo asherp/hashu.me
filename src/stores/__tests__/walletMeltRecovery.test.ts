@@ -376,7 +376,7 @@ describe("checking an outgoing payment later", () => {
     );
   });
 
-  it("tells the notifier when a redemption finishes", async () => {
+  it("names the pool when a redemption finishes", async () => {
     const { useWalletNotificationsStore } = await import(
       "src/stores/walletNotifications"
     );
@@ -385,34 +385,47 @@ describe("checking an outgoing payment later", () => {
       .spyOn(notifier, "notifyRedemptionFinished")
       .mockResolvedValue(true);
     const self = walletThis(fakeWallet());
+    self.t = (k: string, p?: any) => (p ? `${k} ${JSON.stringify(p)}` : k);
+    vi.spyOn(useUiStore(), "formatAmountFit").mockReturnValue("5.78 PiH");
+    vi.spyOn(useUiStore(), "formatCurrency").mockReturnValue("5,919 TiH");
     self.finalizePaidMeltInvoice = vi.fn(async () => ({
       spentProofs: [],
       amountPaid: 5919,
     }));
+    const redemption = (pool_url: string) => ({
+      quote: "mq",
+      mint: MINT,
+      unit: "tih",
+      type: "hashrate",
+      request: JSON.stringify({ pool_url, worker_name: "w" }),
+    });
     self.invoiceHistory = [
-      {
-        quote: "mq",
-        mint: MINT,
-        unit: "tih",
-        type: "hashrate",
-        request: JSON.stringify({
-          pool_url: "stratum+tcp://pool.example:3333",
-          worker_name: "w",
-        }),
-      },
+      redemption("stratum+ssl://stratum.braiins.com:3443"),
     ];
     await check(self, MeltQuoteState.PAID);
-    expect(done).toHaveBeenCalledWith(
-      5919,
-      "tih",
-      "stratum+tcp://pool.example:3333",
-      "mq"
+    expect(done).toHaveBeenCalledWith(5919, "tih", "Braiins Pool", "mq");
+    expect(notes.notifySuccess).toHaveBeenLastCalledWith(
+      'wallet.notifications.mined_at {"amount":"5.78 PiH","pool":"Braiins Pool"}'
+    );
+    // An unknown pool goes by its host.
+    self.invoiceHistory = [redemption("stratum+tcp://pool.example:3333")];
+    await check(self, MeltQuoteState.PAID);
+    expect(done).toHaveBeenLastCalledWith(5919, "tih", "pool.example", "mq");
+    // No readable request: no pool to name.
+    self.invoiceHistory = [{ ...redemption(""), request: "" }];
+    await check(self, MeltQuoteState.PAID);
+    expect(done).toHaveBeenLastCalledWith(5919, "tih", "", "mq");
+    expect(notes.notifySuccess).toHaveBeenLastCalledWith(
+      'wallet.notifications.mined {"amount":"5.78 PiH"}'
     );
     // A Lightning payment isn't a redemption.
     done.mockClear();
-    self.invoiceHistory[0].type = "bolt11";
+    self.invoiceHistory = [{ ...redemption(""), type: "bolt11" }];
     await check(self, MeltQuoteState.PAID);
     expect(done).not.toHaveBeenCalled();
+    expect(notes.notifySuccess).toHaveBeenLastCalledWith(
+      'wallet.notifications.sent {"amount":"5,919 TiH"}'
+    );
   });
 
   it("can't rebuild change without the saved outputs", async () => {
