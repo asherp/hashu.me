@@ -141,8 +141,10 @@
       :rows="card.sent"
       :owner="card.owner"
       :pool-url="card.poolUrl"
-      :editable="!card.mintUrl"
-      :addable="addable"
+      editable
+      addable
+      :kind="kind"
+      :mint-url="card.mintUrl || ''"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
@@ -154,7 +156,7 @@
       @click.stop
     />
     <div
-      v-if="card.sent.length || card.mintUrl || addable"
+      v-if="card.sent.length || card.mintUrl || card.poolUrl"
       class="row justify-center pool-card-expand"
       data-testid="auto-pool-expand"
     >
@@ -228,14 +230,13 @@ export default defineComponent({
         isDefaultPool(s, r.poolUrl, r.workerName)
       );
     },
-    /** Workers can be added here: not at Hashpool (the worker is the
-     * mining key) or Rigly (one worker per payout address). */
-    addable(): boolean {
-      return (
-        !this.card.mintUrl &&
-        this.card.provider !== "rigly" &&
-        this.card.host !== RIGLY_POOL_HOST
-      );
+    /** What a worker is here: a mining key at Hashpool, a payout
+     * address at Rigly Block Party, else a name. */
+    kind(): string {
+      if (this.card.mintUrl) return "hashpool";
+      if (this.card.provider === "rigly" || this.card.host === RIGLY_POOL_HOST)
+        return "rigly";
+      return "";
     },
     /** Hashpool: unconverted ehash held for work here; "" when none. */
     pendingText(): string {

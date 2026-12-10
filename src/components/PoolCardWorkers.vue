@@ -62,7 +62,7 @@
           {{ tih(w.tih) }}
         </div>
         <q-btn
-          v-if="editable"
+          v-if="editable && removable(w)"
           flat
           round
           dense
@@ -86,7 +86,13 @@
         dense
         outlined
         autofocus
-        :label="$t('PoolAccounts.workers_edit.label')"
+        :label="
+          $t(
+            kind === 'rigly'
+              ? 'PoolAccounts.workers_edit.address_label'
+              : 'PoolAccounts.workers_edit.label'
+          )
+        "
         :error="!!addError"
         :error-message="addError"
         data-testid="pool-card-worker-input"
@@ -123,7 +129,14 @@
         no-caps
         icon="add"
         color="primary"
-        :label="$t('PoolAccounts.workers_edit.add')"
+        :loading="rotating"
+        :label="
+          $t(
+            kind === 'hashpool'
+              ? 'PoolAccounts.workers_edit.new_key'
+              : 'PoolAccounts.workers_edit.add'
+          )
+        "
         data-testid="pool-card-add-worker"
         @click="startAdd"
       />
@@ -140,9 +153,14 @@ import {
   type PoolSent,
   cardAccounts,
   cardWorkerRows,
+  isBtcAddress,
   poolHost,
+  riglyWorkerName,
+  sameWorker,
   shortAddress,
 } from "src/js/pool-accounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { notifyError, notifySuccess } from "src/js/notify";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { formatTih } from "src/js/hashu";
 import { isSlotWorker } from "src/js/pool-order";
@@ -162,15 +180,26 @@ export default defineComponent({
     /** Workers can be removed here (not at Hashpool: its worker is the
      * mining key). */
     editable: { type: Boolean, default: false },
-    /** Workers can be added here too (not at Rigly: one name per address). */
+    /** Workers can be added here too. */
     addable: { type: Boolean, default: false },
+    /** "rigly": a worker is a payout address. "hashpool": a worker is a
+     * mining key, so adding one switches to a new key (mintUrl's). */
+    kind: { type: String, default: "" },
+    mintUrl: { type: String, default: "" },
   },
   emits: ["pick"],
   setup() {
     return { store: usePoolAccountsStore() };
   },
   data() {
-    return { adding: false, newWorker: "", addError: "" };
+    return {
+      adding: false,
+      newWorker: "",
+      addError: "",
+      rotating: false,
+      /** Hashpool: the username of the key mined to now. */
+      currentKey: "",
+    };
   },
   computed: {
     ...mapState(useSettingsStore, [
@@ -189,23 +218,72 @@ export default defineComponent({
     },
     groups(): CardAccount[] {
       if (!this.editable) return cardAccounts(this.rows);
+      // Added workers are in the rows already (store.cardRows).
       return cardAccounts(
-        cardWorkerRows(
-          this.rows,
-          this.host,
-          this.store.addedWorkers,
-          this.store.hiddenWorkers
-        )
+        cardWorkerRows(this.rows, this.host, [], this.store.hiddenWorkers)
       );
     },
     /** What a new worker name starts with: the card's account and a dot. */
     prefix(): string {
+      if (this.kind === "rigly") return "";
       const account = this.owner || this.groups[0]?.account || "";
       return account ? `${account}.` : "";
     },
   },
+  mounted() {
+    this.loadCurrentKey();
+  },
   methods: {
+    async loadCurrentKey() {
+      if (this.kind !== "hashpool" || !this.mintUrl) return;
+      try {
+        this.currentKey = (
+          await useHashpoolMinerStore().stratum(this.mintUrl)
+        ).user;
+      } catch {
+        this.currentKey = "";
+      }
+    },
+    /** Every worker can go but the Hashpool key mined to now (or any
+     * Hashpool key while that one isn't known yet). */
+    removable(w: CardWorker): boolean {
+      if (this.kind !== "hashpool") return true;
+      return !!this.currentKey && !sameWorker(w.workerName, this.currentKey);
+    },
+    /** Hashpool: switch to a new mining key, after the user agrees. */
+    newKey() {
+      this.$q
+        .dialog({
+          title: this.$t("HashpoolMinerDialog.new_key"),
+          message: this.$t("HashpoolMinerDialog.new_key_confirm", {
+            mine: this.host,
+          }),
+          cancel: true,
+          persistent: true,
+          ok: { label: this.$t("HashpoolMinerDialog.new_key_ok") },
+        })
+        .onOk(() => this.rotate());
+    },
+    async rotate() {
+      this.rotating = true;
+      try {
+        const miner = useHashpoolMinerStore();
+        await miner.rotateKey(this.mintUrl);
+        await this.loadCurrentKey();
+        if (this.currentKey)
+          this.store.addWorker(this.poolUrl, this.currentKey);
+        notifySuccess(this.$t("HashpoolMinerDialog.new_key_done"));
+      } catch (e: any) {
+        notifyError(e?.message || String(e));
+      } finally {
+        this.rotating = false;
+      }
+    },
     startAdd() {
+      if (this.kind === "hashpool") {
+        this.newKey();
+        return;
+      }
       this.newWorker = this.prefix;
       this.addError = "";
       this.adding = true;
@@ -216,7 +294,15 @@ export default defineComponent({
     },
     add() {
       const url = this.poolUrl || this.rows[0]?.poolUrl || "";
-      const err = this.store.addWorker(url, this.newWorker);
+      let name = this.newWorker;
+      if (this.kind === "rigly") {
+        if (!isBtcAddress(name.trim())) {
+          this.addError = this.$t("PoolAccounts.workers_edit.errors.address");
+          return;
+        }
+        name = riglyWorkerName(name.trim());
+      }
+      const err = this.store.addWorker(url, name);
       if (err) {
         this.addError = this.$t(`PoolAccounts.workers_edit.errors.${err}`);
         return;

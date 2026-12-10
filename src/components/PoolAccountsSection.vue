@@ -19,7 +19,7 @@
       <PoolAccountCard
         v-if="c.account"
         :account="c.account"
-        :sent="sentRows"
+        :sent="store.cardRows"
         :backup="backupOf(c)"
         :selected="store.selectedCard === c.key"
         @select="select(c)"

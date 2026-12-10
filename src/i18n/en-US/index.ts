@@ -1249,13 +1249,16 @@ export default {
     more_workers: "and {n} more",
     workers_edit: {
       add: "Add worker",
+      new_key: "New mining key",
       label: "Worker name",
+      address_label: "Payout address",
       cancel: "Cancel",
       remove: "Remove worker {worker}",
       errors: {
         empty: "Enter a worker name",
         spaces: "No spaces",
         pool: "Unknown pool",
+        address: "Not a Bitcoin address",
       },
     },
     default: {

@@ -993,7 +993,7 @@ export function autoPoolCards(
   const byKey = new Map<string, AutoPoolCard>();
   const workerTih = new Map<string, Map<string, number>>();
   for (const r of rows ?? []) {
-    if (claimed.has(r) || r.tih <= 0) continue;
+    if (claimed.has(r) || (r.tih <= 0 && !r.added)) continue;
     const { key, provider, owner } = autoKeyOf(r);
     if (hide.has(key)) continue;
     const host = poolHost(r.poolUrl) || r.host;
@@ -1358,6 +1358,37 @@ export function pastWorkers(
     if (!w || poolHost(u.poolUrl) !== host) continue;
     if (hidden.includes(hiddenWorkerKey(host, w))) continue;
     if (!out.some((o) => sameWorker(o, w))) out.push(w);
+  }
+  return out;
+}
+
+/**
+ * The rows pool cards are built from: what was sent, then a 0 TiH row for
+ * each worker the user added that nothing was sent to yet. An added worker
+ * with a new payout address (OCEAN, Rigly) gets a card of its own.
+ */
+export function withAddedWorkers(
+  rows: PoolSent[],
+  added: WorkerUse[] = []
+): PoolSent[] {
+  const out = [...(rows ?? [])];
+  for (const a of added ?? []) {
+    const host = poolHost(a.poolUrl);
+    if (!host) continue;
+    const have = out.some(
+      (r) =>
+        poolHost(r.poolUrl) === host && sameWorker(r.workerName, a.workerName)
+    );
+    if (have) continue;
+    out.push({
+      host,
+      poolUrl: a.poolUrl,
+      workerName: a.workerName,
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      added: true,
+    });
   }
   return out;
 }

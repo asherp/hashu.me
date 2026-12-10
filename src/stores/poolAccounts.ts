@@ -21,6 +21,7 @@ import {
   pastWorkers,
   hiddenWorkerKey,
   workerUses,
+  withAddedWorkers,
   workerNameError,
   type WorkerUse,
 } from "src/js/pool-accounts";
@@ -85,6 +86,11 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
       );
     },
+    /** The rows pool cards show: what was sent, and the workers the
+     * user added on the cards (0 TiH until something is sent). */
+    cardRows(): PoolSent[] {
+      return withAddedWorkers(this.sentRows, this.addedWorkers);
+    },
     /** Worker names used at a pool's host (redemptions and
      * pool cards), most recent first: the worker field's suggestions. */
     workersAt(): (poolUrl: string) => string[] {
@@ -112,7 +118,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     autoCards(): AutoPoolCard[] {
       return withCustomPools(
         withHashpoolCards(
-          autoPoolCards(this.sentRows, this.accounts, this.hiddenAuto),
+          autoPoolCards(this.cardRows, this.accounts, this.hiddenAuto),
           this.hashpoolStratums,
           this.hiddenAuto
         ),
@@ -123,7 +129,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     cards(): PoolListCard[] {
       const accounts: PoolListCard[] = this.accounts.map((a) => {
         const username = this.byId[a.id]?.stats?.username;
-        const sent = sentToAccount(this.sentRows, a, username);
+        const sent = sentToAccount(this.cardRows, a, username);
         const top = sent[0];
         return {
           key: `account:${a.id}`,

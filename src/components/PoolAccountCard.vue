@@ -141,12 +141,13 @@
       :owner="owner"
       :pool-url="poolUrl"
       editable
-      :addable="account.provider !== 'rigly'"
+      addable
+      :kind="account.provider === 'rigly' ? 'rigly' : ''"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
     <div
-      v-if="sentRows.length || account.provider !== 'rigly'"
+      v-if="sentRows.length || poolUrl"
       class="row justify-center pool-card-expand"
       data-testid="pool-account-expand"
     >

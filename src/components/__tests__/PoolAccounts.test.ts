@@ -1466,15 +1466,27 @@ describe("adding and removing workers on a pool card", () => {
     ]);
   });
 
-  it("adds on an auto card; none at Hashpool or Rigly", async () => {
+  it("adds on an auto card, a payout address at Rigly, a new key at Hashpool", async () => {
+    const HP = "stratum+tcp://stratum.hashpool.dev:34256";
+    const ADDR2 = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
     wallet.invoiceHistory = [
       reported("q1", VIA, "alice.rig1"),
-      reported("q2", "stratum+tcp://stratum.hashpool.dev:34256", "02ab.hashu"),
+      reported("q2", HP, "02old.hashu"),
     ];
     usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
     const { useMintsStore } = await import("src/stores/mints");
     const { useHashpoolStore } = await import("src/stores/hashpool");
+    const { useHashpoolMinerStore } = await import("src/stores/hashpoolMiner");
     useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const miner = useHashpoolMinerStore();
+    let user = "02cur.hashu";
+    const stratum = vi
+      .spyOn(miner, "stratum")
+      .mockImplementation(async () => ({ user } as any));
+    const rotate = vi.spyOn(miner, "rotateKey").mockImplementation(async () => {
+      user = "02new.hashu";
+      return 2;
+    });
     const DAY = `hash_02${"ab".repeat(32)}_9`;
     useMintsStore().mints = [
       {
@@ -1484,45 +1496,111 @@ describe("adding and removing workers on a pool card", () => {
         info: { nuts: { 4: { methods: [{ method: "ehash", unit: DAY }] } } },
       } as any,
     ];
+    const store = usePoolAccountsStore();
+    store.addedWorkers = [{ poolUrl: HP, workerName: "02cur.hashu" }];
     const w = await mountCards();
     const card = (key: string) => w.find(`[data-key="${key}"]`);
-    await card("host:btc.viabtc.io").trigger("click");
-    await settle(2);
-    const via = card("host:btc.viabtc.io");
-    await via.find('[data-testid="pool-card-add-worker"]').trigger("click");
+    const open = async (c: any) => {
+      await c.trigger("click");
+      await settle(3);
+    };
+
+    await open(card("host:btc.viabtc.io"));
+    const via = () => card("host:btc.viabtc.io");
+    await via().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
-    const input = via.find('[data-testid="pool-card-worker-input"]');
-    expect((input.element as HTMLInputElement).value).toBe("alice.");
-    await input.setValue("alice.rig2");
-    await input.trigger("keyup", { key: "Enter" });
+    const viaInput = via().find('[data-testid="pool-card-worker-input"]');
+    expect((viaInput.element as HTMLInputElement).value).toBe("alice.");
+    await viaInput.setValue("alice.rig2");
+    await viaInput.trigger("keyup", { key: "Enter" });
     await settle(2);
-    expect(usePoolAccountsStore().addedWorkers).toEqual([
-      { poolUrl: VIA, workerName: "alice.rig2" },
-    ]);
-    expect(
-      card("host:btc.viabtc.io").findAll('[data-testid="pool-card-worker"]')
-    ).toHaveLength(2);
+    expect(store.addedWorkers[0]).toEqual({
+      poolUrl: VIA,
+      workerName: "alice.rig2",
+    });
+    expect(via().findAll('[data-testid="pool-card-worker"]')).toHaveLength(2);
 
-    const rigly = w.find('[data-testid="pool-account-card"]');
-    await rigly.trigger("click");
-    await settle(2);
-    expect(rigly.find('[data-testid="pool-card-add-worker"]').exists()).toBe(
-      false
-    );
+    // Rigly: a worker is a payout address; a new one gets its own card
+    const rigly = () => w.find('[data-testid="pool-account-card"]');
+    await open(rigly());
+    await rigly().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const rInput = () => rigly().find('[data-testid="pool-card-worker-input"]');
+    expect((rInput().element as HTMLInputElement).value).toBe("");
+    expect(rigly().text()).toContain("Payout address");
+    await rInput().setValue("not-an-address");
+    await rInput().trigger("keyup", { key: "Enter" });
+    await settle();
+    expect(rigly().text()).toContain("Not a Bitcoin address");
+    await rInput().setValue(ADDR2);
+    await rInput().trigger("keyup", { key: "Enter" });
+    await settle(3);
+    expect(store.addedWorkers[0].workerName).toBe(`${RIGLY_PRE}.${ADDR2}`);
+    expect(card(`rigly:${ADDR2}`).exists()).toBe(true);
 
-    const hp = card("host:stratum.hashpool.dev");
-    await hp.trigger("click");
+    // Hashpool: adding switches to a new mining key; the current key stays
+    await open(card("host:stratum.hashpool.dev"));
+    const hp = () => card("host:stratum.hashpool.dev");
+    const removeFor = (name: string) =>
+      hp().find(
+        `[data-worker="${name}"] [data-testid="pool-card-worker-remove"]`
+      );
+    expect(removeFor("02old.hashu").exists()).toBe(true);
+    expect(removeFor("02cur.hashu").exists()).toBe(false);
+    const add = hp().find('[data-testid="pool-card-add-worker"]');
+    expect(add.text()).toContain("New mining key");
+    await add.trigger("click");
+    await settle(3);
+    const ok = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Switch key")
+    ) as HTMLButtonElement;
+    ok.click();
+    await settle(6);
+    expect(rotate).toHaveBeenCalledWith("https://mint.hashpool.dev");
+    expect(store.addedWorkers[0]).toEqual({
+      poolUrl: HP,
+      workerName: "02new.hashu",
+    });
+    expect(removeFor("02cur.hashu").exists()).toBe(true);
+    expect(removeFor("02new.hashu").exists()).toBe(false);
+    // removing an old key keeps its TiH on the card
+    const chip = hp().find('[data-testid="auto-pool-sent"]').text();
+    await removeFor("02old.hashu").trigger("click");
     await settle(2);
+    expect(hp().find('[data-worker="02old.hashu"]').exists()).toBe(false);
+    expect(hp().find('[data-testid="auto-pool-sent"]').text()).toBe(chip);
+
+    // a failed switch says why
+    rotate.mockRejectedValueOnce(new Error("wallet has no seed words yet"));
+    await hp().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle(3);
+    (
+      [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Switch key")
+      ) as HTMLButtonElement
+    ).click();
+    await settle(6);
+    expect(store.addedWorkers[0].workerName).toBe("02new.hashu");
+    // a key that can't be read leaves every key in place
+    stratum.mockRejectedValue(new Error("no seed"));
+    w.unmount();
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    await wrapper
+      .find('[data-key="host:stratum.hashpool.dev"]')
+      .trigger("click");
+    await settle(3);
     expect(
-      card("host:stratum.hashpool.dev")
-        .find('[data-testid="pool-card-add-worker"]')
+      wrapper
+        .find(
+          '[data-key="host:stratum.hashpool.dev"] [data-testid="pool-card-worker-remove"]'
+        )
         .exists()
     ).toBe(false);
-    expect(
-      card("host:stratum.hashpool.dev")
-        .find('[data-testid="pool-card-worker-remove"]')
-        .exists()
-    ).toBe(false);
+    stratum.mockRestore();
+    rotate.mockRestore();
     useMintsStore().mints = [];
   });
 
