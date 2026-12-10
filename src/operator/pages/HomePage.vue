@@ -22,7 +22,7 @@
     </div>
 
     <template v-else>
-      <div class="column q-gutter-y-md q-mt-sm">
+      <div class="op-mine-list q-mt-md" data-testid="mint-list">
         <q-card
           v-for="m in store.mints"
           :key="m.id"
@@ -172,6 +172,14 @@ export default defineComponent({
 </script>
 
 <style lang="scss">
+/* Grid, not a flex column: in a flex column the cards were sized from the
+   tiles' one-column (narrowest) layout, which left a tall empty gap below the
+   tiles once they wrapped two to a row. */
+.op-mine-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
 .mint-avatar {
   background: rgba(128, 128, 128, 0.15);
 }
