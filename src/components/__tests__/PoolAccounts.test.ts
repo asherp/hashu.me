@@ -1611,6 +1611,56 @@ describe("adding and removing workers on a pool card", () => {
     useMintsStore().mints = [];
   });
 
+  it("starts a new worker with a fresh address from the payout xpub", async () => {
+    const xpub = usePayoutXpubStore();
+    xpub.setXpub(ZPUB);
+    xpub.indexes = {};
+    xpub.extra = {};
+    const own = xpub.addressFor("ocean") as string;
+    addOcean({ address: own });
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    const w = await mountCards();
+    const cards = () => w.findAll('[data-testid="pool-account-card"]');
+    const ocean = () => cards()[0];
+    await ocean().trigger("click");
+    await settle(2);
+    await ocean().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const input = () => ocean().find('[data-testid="pool-card-worker-input"]');
+    const fresh = (input().element as HTMLInputElement).value;
+    expect(fresh).toMatch(/^bc1q/);
+    expect(fresh).not.toBe(own);
+    // cancelled: nothing handed out
+    await input().trigger("keyup", { key: "Escape" });
+    await settle();
+    expect(xpub.nextIndex()).toBe(1);
+    await ocean().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    expect((input().element as HTMLInputElement).value).toBe(fresh);
+    await input().setValue(`${fresh}.rig2`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(xpub.ownsAddress(fresh)).toBe(true);
+    expect(xpub.nextIndex()).toBe(2);
+
+    const rigly = () => cards()[1];
+    await rigly().trigger("click");
+    await settle(2);
+    await rigly().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const rInput = rigly().find('[data-testid="pool-card-worker-input"]');
+    const next = (rInput.element as HTMLInputElement).value;
+    expect(next).toMatch(/^bc1q/);
+    await rInput.trigger("keyup", { key: "Enter" });
+    await settle(2);
+    // Rigly had no xpub address yet: this one is now its own
+    expect(xpub.addressFor("rigly")).toBe(next);
+    expect(usePoolAccountsStore().addedWorkers[0].workerName).toBe(
+      `${RIGLY_PRE}.${next}`
+    );
+    xpub.setXpub("");
+  });
+
   it("refuses a worker with no pool to go to", () => {
     const store = usePoolAccountsStore();
     expect(store.addWorker("", "alice.rig1")).toBe("pool");

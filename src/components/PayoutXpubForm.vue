@@ -67,7 +67,7 @@
       <q-list v-else dense>
         <q-item
           v-for="a in addresses"
-          :key="a.pool"
+          :key="a.index"
           class="q-px-none"
           clickable
           data-testid="payout-xpub-row"

@@ -41,6 +41,7 @@ beforeEach(() => {
   s.xpub = "";
   s.addressType = "p2wpkh";
   s.indexes = {};
+  s.extra = {};
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -84,6 +85,35 @@ describe("payout xpub store", () => {
     expect(s.ownsAddress(A1)).toBe(true);
     expect(s.ownsAddress(OWN)).toBe(false);
     expect(s.ownsAddress("")).toBe(false);
+  });
+
+  it("offers a fresh address for a new worker, handed out once claimed", () => {
+    const s = usePayoutXpubStore();
+    expect(s.nextIndex()).toBe(-1);
+    expect(s.peekNewAddress("ocean")).toBeNull();
+    expect(s.claimNewAddress("ocean", A0)).toBe(false);
+    s.setXpub(ZPUB);
+    expect(s.peekNewAddress("braiins")).toBeNull();
+    expect(s.claimNewAddress("braiins", A0)).toBe(false);
+    // a pool with no address yet gets the new one as its own
+    expect(s.peekNewAddress("rigly")).toBe(A0);
+    expect(s.peekNewAddress("rigly")).toBe(A0);
+    expect(s.claimNewAddress("rigly", OWN)).toBe(false);
+    expect(s.claimNewAddress("rigly", A0)).toBe(true);
+    expect(s.addressFor("rigly")).toBe(A0);
+    // a second one is kept as an extra, still known as the user's
+    expect(s.peekNewAddress("rigly")).toBe(A1);
+    expect(s.claimNewAddress("rigly", A1)).toBe(true);
+    expect(s.addressFor("rigly")).toBe(A0);
+    expect(s.ownsAddress(A1)).toBe(true);
+    expect(s.nextIndex()).toBe(2);
+    expect(s.addressFor("ocean")).not.toBe(A1);
+    // Settings lists every address handed out, extras included
+    expect(s.addresses.map((a) => [a.pool, a.index])).toEqual([
+      ["rigly-block-party", 0],
+      ["rigly-block-party", 1],
+      ["ocean", 2],
+    ]);
   });
 
   it("keeps indexes per key and clears", () => {

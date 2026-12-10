@@ -144,6 +144,7 @@
       editable
       addable
       :kind="kind"
+      :payout-pool="card.provider || ''"
       :mint-url="card.mintUrl || ''"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
