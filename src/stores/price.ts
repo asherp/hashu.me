@@ -66,6 +66,9 @@ export const usePriceStore = defineStore("price", {
     // What each Hashu mint can sell now, for the buy amount slider. Not
     // persisted: stock moves with every sale. availableTih null = the mint
     // does not cap sales by capacity.
+    // Ehash pools each Hashu mine swaps for TiH (`ehash_mints` in
+    // /checkout/api/info); missing or empty: none. Not persisted.
+    hashuEhashMints: {} as Record<string, string[]>,
     hashuStock: {} as Record<
       string,
       {
@@ -146,6 +149,15 @@ export const usePriceStore = defineStore("price", {
             Math.floor(Number(data?.max_fallback_pools) || 0)
           ),
         };
+        const pools = Array.isArray((data as any)?.ehash_mints)
+          ? ((data as any).ehash_mints as unknown[]).filter(
+              (u): u is string => typeof u === "string"
+            )
+          : [];
+        const ehash = { ...this.hashuEhashMints };
+        if (pools.length) ehash[mintUrl] = pools;
+        else delete ehash[mintUrl];
+        this.hashuEhashMints = ehash;
         const oc = data?.onchain;
         const onchain = { ...this.hashuOnchain };
         if (oc && typeof oc === "object") {

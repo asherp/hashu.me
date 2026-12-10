@@ -142,6 +142,7 @@ describe("a Hashu mine's info", () => {
     price.hashuOnchain = {
       [MINT]: { network: "x", confirmations: 1, minSats: 0 },
     };
+    price.hashuEhashMints = { [MINT]: ["https://pool.example"] };
     http.get.mockResolvedValueOnce({
       data: {
         available_tih: null,
@@ -150,6 +151,7 @@ describe("a Hashu mine's info", () => {
     });
     await price.fetchHashuInfo(MINT);
     expect(price.hashuOnchain[MINT]).toBeUndefined();
+    expect(price.hashuEhashMints[MINT]).toBeUndefined();
     expect(price.hashuStock[MINT].availableTih).toBe(null);
     expect(price.hashuDelivery[MINT]).toMatchObject({
       rigs: null,
@@ -163,5 +165,14 @@ describe("a Hashu mine's info", () => {
     await price.fetchHashuInfo("");
     await price.fetchHashuPrice("");
     expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the ehash pools a mine swaps for TiH", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({
+      data: { ehash_mints: ["https://pool.example", 7, null] },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuEhashMints[MINT]).toEqual(["https://pool.example"]);
   });
 });
