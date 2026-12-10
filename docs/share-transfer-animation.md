@@ -29,8 +29,10 @@ One row of equal squares on a single baseline:
   sides.
 - **Owed (left side):** left-aligned, highest bit first. Only significant
   digits; nothing is drawn for zero.
-- **Delivered (right side):** right-aligned, lowest bit first, so the
-  highest bit is the rightmost square.
+- **Delivered (right side):** right-aligned, highest bit first like the
+  owed side, so the lowest bit is the rightmost square. A finished
+  redemption's delivered side reads exactly like the owed side did at
+  the start.
 - The row is `max(47, 2 × bits(total) + 3)` slots wide, so both sides fit
   with a gap between them.
 - No carry, borrow or operand rows are ever drawn.
@@ -80,9 +82,9 @@ Examples (`T` = 400 ms):
   left-aligned.
 - **Delivered expands:** the side is kept at least as wide as before the
   addition (a carry passing through leaves zeros on screen). When a new
-  top digit appears, it shows at once at the rightmost slot and the
-  others move one slot left at once: the delivered side never fades or
-  slides.
+  top digit appears, it shows at once on the left end of the side; the
+  others stay put (the lowest bit is pinned to the last slot). The
+  delivered side never fades or slides.
 - **First share:** when a share lands on an empty delivered side, the
   whole share shows the moment it lands (no digit-by-digit addition).
   Later shares add digit by digit as above.
@@ -96,7 +98,8 @@ change in width moves the existing squares rather than redrawing them.
   right, like the owed side it leaves. It is not reversed in flight.
 - It leaves with its lowest bit under the owed side's last digit, and
   moves at a steady speed (linear, no easing) until its first square
-  reaches the slot where the delivered side's lowest bit will be.
+  reaches the slot where the delivered side's highest bit will be, so it
+  has slid fully under the delivered digits as it lands.
 - It is only visible in the gap between the two sides (clip it), so it
   slides out from under the owed digits and into the delivered ones.
 - Several shares can be in the air; draw the fastest first so slower ones

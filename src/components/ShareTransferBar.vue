@@ -57,7 +57,7 @@
         <g>
           <rect
             v-for="(b, i) in frame.right"
-            :key="`r${i}`"
+            :key="`r${frame.right.length - 1 - i}`"
             x="0"
             y="2"
             :width="BIT"
