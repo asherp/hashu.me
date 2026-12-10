@@ -27,7 +27,7 @@ function row(
   pool: string,
   status: "pending" | "paid",
   date: string,
-  extra: any = {}
+  extra: any = {},
 ) {
   return {
     type: "hashrate",
@@ -47,6 +47,7 @@ function row(
 }
 
 let RedemptionsMenu: any;
+let AccountingPage: any;
 let MainLayout: any;
 let router: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -55,6 +56,7 @@ beforeAll(async () => {
   await bootApp();
   RedemptionsMenu = (await import("../RedemptionsMenu.vue")).default;
   MainLayout = (await import("src/layouts/MainLayout.vue")).default;
+  AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
 });
 beforeEach(async () => {
   localStorage.clear();
@@ -86,50 +88,14 @@ async function mount(c: any) {
 }
 
 describe("RedemptionsMenu", () => {
-  it("says when there are no redemptions yet", async () => {
-    const w = await mount(RedemptionsMenu);
-    expect(w.find('[data-testid="menu-redemptions-empty"]').exists()).toBe(
-      true
-    );
-    expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
-  });
-
-  it("shows TiH sent to each pool, open pools first", async () => {
+  it("has no Sent to pools section any more", async () => {
     wallet.store.invoiceHistory = [
-      row(
-        "a",
-        "stratum+tcp://ocean.example:3334",
-        "paid",
-        "2026-12-01 09:00:00"
-      ),
-      row(
-        "b",
-        "stratum+ssl://public.example:4333",
-        "paid",
-        "2026-12-01 12:00:00"
-      ),
-      row(
-        "c",
-        "stratum+tcp://ocean.example:3334",
-        "pending",
-        "2026-11-30 08:00:00"
-      ),
+      row("a", "stratum+tcp://ocean.example:3334", "paid", "2026-12-01"),
     ];
     const w = await mount(RedemptionsMenu);
-    const pools = w.findAll('[data-testid="menu-pool"]');
-    expect(pools.map((p) => p.text())).toEqual([
-      expect.stringContaining("ocean.example"),
-      expect.stringContaining("public.example"),
-    ]);
-    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
-    expect(pools[0].text()).toMatch(/3,072 TiH/);
-    expect(pools[1].text()).toMatch(/1 redemption3,072/);
-    // Totals only: no per-redemption rows in the menu.
-    expect(w.find('[data-testid="menu-redemption"]').exists()).toBe(false);
-    const vm = w.vm as any;
-    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
-      "1 redemption · 1 active"
-    );
+    expect(w.text()).not.toContain("Sent to pools");
+    expect(w.find('[data-testid="accounting-pool"]').exists()).toBe(false);
+    expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
   });
 
   it("opens settings and closes the menu", async () => {
@@ -150,6 +116,50 @@ describe("RedemptionsMenu", () => {
     await settle();
     expect(router.currentRoute.value.path).toBe("/accounting");
     expect(ui.showMainMenu).toBe(false);
+  });
+});
+
+describe("Accounting sent to pools", () => {
+  it("says when there are no redemptions yet", async () => {
+    const w = await mount(AccountingPage);
+    expect(w.text()).toContain("Sent to pools");
+    expect(w.find('[data-testid="accounting-sent-empty"]').exists()).toBe(true);
+  });
+
+  it("shows TiH sent to each pool, open pools first", async () => {
+    wallet.store.invoiceHistory = [
+      row(
+        "a",
+        "stratum+tcp://ocean.example:3334",
+        "paid",
+        "2026-12-01 09:00:00",
+      ),
+      row(
+        "b",
+        "stratum+ssl://public.example:4333",
+        "paid",
+        "2026-12-01 12:00:00",
+      ),
+      row(
+        "c",
+        "stratum+tcp://ocean.example:3334",
+        "pending",
+        "2026-11-30 08:00:00",
+      ),
+    ];
+    const w = await mount(AccountingPage);
+    const pools = w.findAll('[data-testid="accounting-pool"]');
+    expect(pools.map((p) => p.text())).toEqual([
+      expect.stringContaining("ocean.example"),
+      expect.stringContaining("public.example"),
+    ]);
+    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
+    expect(pools[0].text()).toMatch(/3,072 TiH/);
+    expect(pools[1].text()).toMatch(/1 redemption3,072/);
+    const vm = w.vm as any;
+    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
+      "1 redemption · 1 active",
+    );
   });
 });
 

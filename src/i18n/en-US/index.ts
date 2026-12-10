@@ -2281,15 +2281,18 @@ export default {
       epochs:
         "{sats} from {n} epoch for {tih} | {sats} from {n} epochs for {tih}",
     },
+    sent: {
+      title: "Sent to pools",
+      caption: "TiH this wallet redeemed to each pool.",
+      empty:
+        "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
+      caption_active:
+        "{ count } redemption · { active } active | { count } redemptions · { active } active",
+      count: "{ count } redemption | { count } redemptions",
+    },
   },
   RedemptionsMenu: {
     accounting: "Accounting",
-    title: "Sent to pools",
-    empty:
-      "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
-    caption_active:
-      "{ count } redemption · { active } active | { count } redemptions · { active } active",
-    caption: "{ count } redemption | { count } redemptions",
     settings: "Settings",
     export: {
       title: "Export",
