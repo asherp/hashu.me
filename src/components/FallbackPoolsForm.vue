@@ -24,7 +24,7 @@
         />
       </div>
       <q-select
-        :model-value="pool.poolId"
+        :model-value="shownId(pool)"
         :options="poolOptions"
         emit-value
         map-options
@@ -33,10 +33,10 @@
         dense
         :label="$t('RedeemPoolDialog.inputs.pool.label')"
         :data-testid="`fallback-select-${i}`"
-        @update:model-value="(v) => update(i, { poolId: v })"
+        @update:model-value="(v) => pick(i, v)"
       />
       <q-input
-        v-if="pool.poolId === otherPoolId"
+        v-if="shownId(pool) === otherPoolId"
         :model-value="pool.poolUrl"
         outlined
         rounded
@@ -122,8 +122,11 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
+import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
 import {
   MAX_FALLBACK_POOLS,
   OTHER_POOL_ID,
@@ -137,7 +140,7 @@ import {
   workerNameValid,
   type SavedPool,
 } from "src/js/hashu-redeem";
-import { shortAddress } from "src/js/pool-accounts";
+import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
 
 /**
  * Backup pools, tried in order when the main pool can't be reached or
@@ -150,8 +153,15 @@ export default defineComponent({
   },
   computed: {
     ...mapWritableState(useSettingsStore, ["hashuFallbackPools"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums"]),
     poolOptions() {
       return [
+        ...this.hashpoolStratums.map((h) => ({
+          label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
+            stratum: `${h.host}:${h.port}`,
+          }),
+          value: hashpoolPoolId(h.mintUrl),
+        })),
         ...POOL_PRESETS.map((p) => ({ label: p.name, value: p.id })),
         {
           label: this.$t("RedeemPoolDialog.inputs.other_pool"),
@@ -161,6 +171,42 @@ export default defineComponent({
     },
   },
   methods: {
+    /** The picker's choice: a typed-in URL on a Hashpool mine's
+     * stratum host shows as that mine. */
+    shownId(pool: SavedPool): string {
+      if (pool.poolId !== OTHER_POOL_ID) return pool.poolId;
+      const { poolId } = poolChoiceFor(
+        pool.poolUrl,
+        pool.workerName,
+        this.hashpoolStratums
+      );
+      return hashpoolMintFromPoolId(poolId) ? poolId : OTHER_POOL_ID;
+    },
+    /** A pool picked for backup `i`. A Hashpool mine fills in its stratum
+     * and this wallet's mining login, like the main pool's picker. */
+    async pick(i: number, poolId: string) {
+      const mintUrl = hashpoolMintFromPoolId(poolId);
+      const leaving = hashpoolMintFromPoolId(
+        this.shownId(this.hashuFallbackPools[i])
+      );
+      if (!mintUrl) {
+        this.update(
+          i,
+          leaving
+            ? { poolId, poolUrl: "", workerName: "", workerPassword: "" }
+            : { poolId }
+        );
+        return;
+      }
+      this.update(i, { poolId });
+      const s = await useHashpoolMinerStore().stratum(mintUrl);
+      if (this.hashuFallbackPools[i]?.poolId !== poolId) return;
+      this.update(i, {
+        poolUrl: `stratum+tcp://${s.host}:${s.port}`,
+        workerName: s.user,
+        workerPassword: s.password,
+      });
+    },
     preset(pool: SavedPool) {
       return poolPreset(pool.poolId);
     },

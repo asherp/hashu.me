@@ -946,6 +946,20 @@ describe("default pool from pool cards", () => {
     expect(
       poolChoiceFor("stratum+tcp://public-pool.io:21496", ADDR).poolId
     ).toBe("public-pool");
+    // a Hashpool mine's stratum is that mine, not a typed-in URL
+    const HPS = [
+      { mintUrl: "https://mint.hp", host: "stratum.hp", port: 34256 },
+    ];
+    expect(
+      poolChoiceFor("stratum+tcp://stratum.hp:34256 ", "02ab.hashu", HPS)
+    ).toEqual({
+      poolId: "hashpool:https://mint.hp",
+      poolUrl: "stratum+tcp://stratum.hp:34256",
+      workerName: "02ab.hashu",
+    });
+    expect(poolChoiceFor("stratum+tcp://stratum.hp:34256", "w").poolId).toBe(
+      OTHER_POOL_ID
+    );
     expect(
       poolChoiceFor("stratum+tcp://pool.example.com:3333 ", "me.x")
     ).toEqual({

@@ -1,7 +1,7 @@
 <template>
   <div class="pool-settings-form q-gutter-y-md">
     <q-select
-      v-model="hashuPoolId"
+      v-model="selectedPool"
       :options="poolOptions"
       emit-value
       map-options
@@ -21,7 +21,7 @@
       }}</span>
     </div>
     <q-input
-      v-if="hashuPoolId === otherPoolId"
+      v-if="selectedPool === otherPoolId"
       v-model="hashuPoolUrl"
       outlined
       rounded
@@ -118,7 +118,12 @@ import {
   workerNameFor,
   workerNameValid,
 } from "src/js/hashu-redeem";
-import { shortAddress, splitWorkerName } from "src/js/pool-accounts";
+import {
+  poolChoiceFor,
+  shortAddress,
+  splitWorkerName,
+} from "src/js/pool-accounts";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
@@ -147,10 +152,13 @@ export default defineComponent({
   watch: {
     // A Hashpool mine fills in its stratum address and this wallet's
     // mining login, so the redeemed hashrate earns shares for this wallet.
-    hashuPoolId: {
+    selectedPool: {
       immediate: true,
       async handler(id: string, oldId?: string) {
         const mintUrl = hashpoolMintFromPoolId(id);
+        // A Hashpool stratum saved as a typed-in URL (older wallets, or a
+        // pool card made the main pool) is saved as that mine from now on.
+        if (mintUrl && this.hashuPoolId !== id) this.hashuPoolId = id;
         if (!mintUrl) {
           // Leaving Hashpool: don't send this wallet's mining key elsewhere.
           if (hashpoolMintFromPoolId(oldId)) {
@@ -196,6 +204,23 @@ export default defineComponent({
       "hashuWorkerPassword",
     ]),
     ...mapState(useMintsStore, ["mints"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums"]),
+    /** The picker's choice: a typed-in URL on a Hashpool mine's stratum
+     * host is that mine. */
+    selectedPool: {
+      get(): string {
+        if (this.hashuPoolId !== OTHER_POOL_ID) return this.hashuPoolId;
+        const { poolId } = poolChoiceFor(
+          this.hashuPoolUrl,
+          this.hashuWorkerName,
+          this.hashpoolStratums
+        );
+        return hashpoolMintFromPoolId(poolId) ? poolId : OTHER_POOL_ID;
+      },
+      set(v: string) {
+        this.hashuPoolId = v;
+      },
+    },
     /** Hashpool mines in this wallet: redeem there, shares come back here. */
     hashpoolOptions(): { label: string; value: string }[] {
       return (this.mints as any[])
@@ -209,7 +234,7 @@ export default defineComponent({
     },
     /** The Hashpool mine the chosen pool belongs to, if it is one. */
     hashpoolMintUrl(): string {
-      return hashpoolMintFromPoolId(this.hashuPoolId);
+      return hashpoolMintFromPoolId(this.selectedPool);
     },
     /** Where the hashes go: the pool's stratum host:port, not its mint. */
     hashpoolHost(): string {
