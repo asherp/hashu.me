@@ -128,6 +128,11 @@ describe("HomePage", () => {
     const w = await mountAt(P.HomePage, "/");
     const cards = w.findAll('[data-testid="mint-card"]');
     expect(cards.length).toBe(2);
+    // Cards sit in a grid, not a flex column: a flex column sized each card
+    // from its tiles stacked one per row, leaving empty space below them.
+    const list = w.get('[data-testid="mint-list"]');
+    expect(list.classes()).toContain("op-mine-list");
+    expect(list.classes()).not.toContain("column");
     expect(w.text()).toContain("90 sats/EiH");
     expect(w.vm.host("https://mint.example/x")).toBe("mint.example");
     expect(w.vm.host("not a url")).toBe("not a url");
