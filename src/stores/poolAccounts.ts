@@ -19,6 +19,7 @@ import {
   withHashpoolCards,
   poolHost,
   pastWorkers,
+  hiddenWorkerKey,
   workerUses,
 } from "src/js/pool-accounts";
 import { type OrderCard, sortCards } from "src/js/pool-order";
@@ -59,6 +60,9 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     accounts: useLocalStorage<PoolAccount[]>("hashu.poolAccounts", []),
     /** Keys of auto pool cards the user hid (see autoPoolCards). */
     hiddenAuto: useLocalStorage<string[]>("hashu.poolAccountsHidden", []),
+    /** Worker names the user removed from a pool's worker suggestions
+     * (hiddenWorkerKey). History and pool cards keep them. */
+    hiddenWorkers: useLocalStorage<string[]>("hashu.hiddenWorkers", []),
     /** Stratum URLs of pools the user added by hand (Add pool > Custom). */
     customPools: useLocalStorage<string[]>("hashu.customPools", []),
     /** Card keys in the order the user last dragged them to (see
@@ -84,7 +88,8 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         this.accounts
       );
       const hashpools = this.hashpoolStratums;
-      return (poolUrl: string) => pastWorkers(poolUrl, uses, hashpools);
+      const hidden = this.hiddenWorkers;
+      return (poolUrl: string) => pastWorkers(poolUrl, uses, hashpools, hidden);
     },
     /** The wallet's Hashpool mines and their stratum hosts. */
     hashpoolStratums(): HashpoolStratum[] {
@@ -171,6 +176,13 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       return account;
     },
     /** Hides an auto pool card; it stays hidden. */
+    /** Removes a worker name from a pool's worker suggestions, for good
+     * (a mistyped name, say). The redemptions that used it stay. */
+    hideWorker(poolUrl: string, workerName: string) {
+      const key = hiddenWorkerKey(poolUrl, workerName);
+      if (!poolHost(poolUrl) || this.hiddenWorkers.includes(key)) return;
+      this.hiddenWorkers = [...this.hiddenWorkers, key];
+    },
     hideAuto(key: string) {
       if (!this.hiddenAuto.includes(key)) {
         this.hiddenAuto = [...this.hiddenAuto, key];

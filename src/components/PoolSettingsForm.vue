@@ -37,6 +37,7 @@
     <WorkerNameField
       v-model="workerInput"
       :options="workerOptions"
+      @remove="removeWorker"
       outlined
       rounded
       autocapitalize="off"
@@ -312,6 +313,13 @@ export default defineComponent({
     },
   },
   methods: {
+    /** Takes a past worker name off this pool's suggestions. */
+    removeWorker(input: string) {
+      usePoolAccountsStore().hideWorker(
+        resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl),
+        workerNameFor(this.hashuPoolId, input)
+      );
+    },
     /**
      * Fills in the pool's payout address from the user's xpub. Without
      * `force` only when the field is empty or holds another of the key's

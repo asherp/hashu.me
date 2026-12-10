@@ -37,6 +37,19 @@
             >
           </q-item-label>
         </q-item-section>
+        <q-item-section side>
+          <q-btn
+            flat
+            round
+            dense
+            size="sm"
+            icon="close"
+            color="grey-5"
+            :aria-label="$t('RedeemPoolDialog.inputs.worker.remove')"
+            data-testid="worker-history-remove"
+            @click.stop.prevent="$emit('remove', scope.opt)"
+          />
+        </q-item-section>
       </q-item>
     </template>
   </q-select>
@@ -63,7 +76,8 @@ export default defineComponent({
     /** Past worker names, as the field shows them, most recent first. */
     options: { type: Array as PropType<string[]>, default: () => [] },
   },
-  emits: ["update:modelValue"],
+  /** remove: the user took a past name off the list (the X beside it). */
+  emits: ["update:modelValue", "remove"],
   data() {
     return {
       needle: "",

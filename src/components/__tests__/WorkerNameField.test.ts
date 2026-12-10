@@ -153,4 +153,67 @@ describe("worker history", () => {
     await settle();
     expect(settings.hashuFallbackPools[0].workerName).toBe("bob.1");
   });
+
+  it("removes a mistyped name from the list for good, keeping history", async () => {
+    const { usePoolAccountsStore } = await import("src/stores/poolAccounts");
+    const typo = redemption(
+      "stratum+tcp://stratum.braiins.com:3333",
+      "asherr.rig"
+    );
+    await withHistory([
+      typo,
+      redemption("stratum+tcp://stratum.braiins.com:3333", "asher.rig"),
+    ]);
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    const w = await mountIt(PoolSettingsForm);
+    expect(w.vm.workerOptions).toEqual(["asherr.rig", "asher.rig"]);
+    w.findComponent({ name: "WorkerNameField" }).vm.$emit(
+      "remove",
+      "asherr.rig"
+    );
+    await settle();
+    expect(w.vm.workerOptions).toEqual(["asher.rig"]);
+    expect(wallet.invoiceHistory).toContain(typo);
+    expect(
+      JSON.parse(localStorage.getItem("hashu.hiddenWorkers")!)
+    ).toHaveLength(1);
+    // Removing it again, or at no pool, changes nothing.
+    const store = usePoolAccountsStore();
+    store.hideWorker("stratum+tcp://stratum.braiins.com:1", "ASHERR.rig");
+    store.hideWorker("", "x");
+    expect(store.hiddenWorkers).toHaveLength(1);
+  });
+
+  it("removes a backup pool's past name", async () => {
+    await withHistory([
+      redemption("stratum+tcp://b.example:1", "bob.1"),
+      redemption("stratum+tcp://b.example:1", "bob.2"),
+    ]);
+    const settings = useSettingsStore();
+    const w = await mountIt(FallbackPoolsForm);
+    w.vm.add();
+    w.vm.update(0, { poolId: "other", poolUrl: "stratum+tcp://b.example:2" });
+    await settle();
+    w.findComponent({ name: "WorkerNameField" }).vm.$emit("remove", "bob.1");
+    await settle();
+    expect(w.vm.workerOptions(settings.hashuFallbackPools[0])).toEqual([
+      "bob.2",
+    ]);
+  });
+
+  it("has a remove button on each listed name", async () => {
+    const Field = (await import("../WorkerNameField.vue")).default;
+    const w = await mountIt(Field, { options: ["alice.rig"] });
+    const select = w.findComponent({ name: "QSelect" });
+    const slot = (select.vm as any).$slots.option;
+    expect(slot).toBeTruthy();
+    const row = await mountApp({
+      render: () => slot({ opt: "alice.rig", itemProps: {} }),
+    });
+    expect(row.text()).toContain("alice");
+    await row.find('[data-testid="worker-history-remove"]').trigger("click");
+    expect(w.emitted("remove")?.[0]).toEqual(["alice.rig"]);
+    row.unmount();
+  });
 });

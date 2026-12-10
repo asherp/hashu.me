@@ -54,6 +54,7 @@
       <WorkerNameField
         :model-value="workerInput(pool)"
         :options="workerOptions(pool)"
+        @remove="(name) => removeWorker(pool, name)"
         outlined
         rounded
         dense
@@ -224,6 +225,13 @@ export default defineComponent({
       return workerOptionsFor(
         pool.poolId,
         this.workersAt(resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""))
+      );
+    },
+    /** Takes a past worker name off this pool's suggestions. */
+    removeWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().hideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
       );
     },
     workerValid(pool: SavedPool): boolean {

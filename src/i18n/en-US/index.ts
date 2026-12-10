@@ -1732,6 +1732,7 @@ export default {
         invalid_address:
           "Type only your BTC payout address here, with no .label.",
         history: "Used at this pool before",
+        remove: "Remove from this list",
       },
       password: { label: "Worker password (optional)" },
       amount: {

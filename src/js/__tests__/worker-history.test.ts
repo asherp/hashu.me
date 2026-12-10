@@ -4,7 +4,7 @@ import {
   RIGLY_BLOCK_PARTY_PREFIX,
   workerOptionsFor,
 } from "src/js/hashu-redeem";
-import { pastWorkers, workerUses } from "src/js/pool-accounts";
+import { hiddenWorkerKey, pastWorkers, workerUses } from "src/js/pool-accounts";
 
 const OCEAN = "stratum+tcp://mine.ocean.xyz:3334";
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
@@ -79,5 +79,21 @@ describe("worker history", () => {
     expect(workerOptionsFor(RIGLY_BLOCK_PARTY_ID, names)).toEqual([ADDR]);
     expect(workerOptionsFor("ocean", names)).toEqual(names);
     expect(workerOptionsFor("ocean", undefined as any)).toEqual([]);
+  });
+
+  it("leaves out names the user removed, at that pool only", () => {
+    const uses = workerUses([
+      entry(OCEAN, "Alice.typo"),
+      entry(OCEAN, "alice.rig"),
+      entry("stratum+tcp://b.example:1", "alice.typo"),
+    ]);
+    const hidden = [hiddenWorkerKey(OCEAN, " ALICE.TYPO ")];
+    expect(pastWorkers(OCEAN, uses, [], hidden)).toEqual(["alice.rig"]);
+    expect(pastWorkers("stratum+tcp://b.example:1", uses, [], hidden)).toEqual([
+      "alice.typo",
+    ]);
+    expect(hiddenWorkerKey("mine.ocean.xyz", "x")).toBe(
+      "mine.ocean.xyz\u0000x"
+    );
   });
 });

@@ -1324,9 +1324,17 @@ export function workerUses(
   return out;
 }
 
+/** The key a worker name the user removed from a pool's suggestions is
+ * kept under: pool host and name, case ignored. */
+export function hiddenWorkerKey(poolUrlOrHost: string, workerName: string) {
+  const host = poolHost(poolUrlOrHost) || (poolUrlOrHost ?? "").toLowerCase();
+  return `${host}\u0000${(workerName ?? "").trim().toLowerCase()}`;
+}
+
 /**
  * The worker names this wallet has used at a pool's host, most recent
- * first, each once (case ignored). None for a Hashpool mine's stratum:
+ * first, each once (case ignored), leaving out names the user removed
+ * from the list (`hidden`, keys of hiddenWorkerKey). None for a Hashpool mine's stratum:
  * there the worker is the wallet's current mining key, which the pool
  * picker fills in, and an older key would mine for a key it no longer
  * uses.
@@ -1334,7 +1342,8 @@ export function workerUses(
 export function pastWorkers(
   poolUrl: string,
   uses: WorkerUse[],
-  hashpools: HashpoolStratum[] = []
+  hashpools: HashpoolStratum[] = [],
+  hidden: string[] = []
 ): string[] {
   const host = poolHost(poolUrl);
   if (!host || hashpools.some((h) => h.host === host)) return [];
@@ -1342,6 +1351,7 @@ export function pastWorkers(
   for (const u of uses ?? []) {
     const w = (u.workerName ?? "").trim();
     if (!w || poolHost(u.poolUrl) !== host) continue;
+    if (hidden.includes(hiddenWorkerKey(host, w))) continue;
     if (!out.some((o) => sameWorker(o, w))) out.push(w);
   }
   return out;
