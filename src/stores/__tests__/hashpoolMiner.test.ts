@@ -26,6 +26,10 @@ const shareWallet = {
 };
 const wallet = {
   mnemonic: WORDS,
+  send: vi.fn(async (_p: any[], _w: any, amount: number) => ({
+    keepProofs: [],
+    sendProofs: [{ unit: OPEN, id: "ks-open", amount, secret: "s", C: "c" }],
+  })),
   mintWallet: vi.fn(async (_u: string, unit: string) =>
     unit === "msat" ? msatWallet : shareWallet
   ),
@@ -59,6 +63,11 @@ const epochs = [
 ];
 
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+const price = vi.hoisted(() => ({
+  hashuStock: {} as Record<string, any>,
+  fetchHashuInfo: vi.fn(async (_u: string) => {}),
+}));
+vi.mock("src/stores/price", () => ({ usePriceStore: () => price }));
 const receive = vi.hoisted(() => ({
   receiveData: { tokensBase64: "" },
   showReceiveTokens: false,
@@ -467,6 +476,40 @@ describe("hashpool miner store", () => {
       ).rejects.toThrow("mint down");
       expect(receive.showReceiveTokens).toBe(true);
       expect(receive.receiveData.tokensBase64).toBe("cashuBtih");
+      vi.unstubAllGlobals();
+    });
+
+    it("swaps no more than the mine has for sale", async () => {
+      const s = useHashpoolMinerStore();
+      // 1024 TiH in stock: 32 of the 64 ehash, split off at the pool.
+      price.hashuStock[MINE] = { availableTih: 1050, minBuyTih: 1024 };
+      const f = answer(200, { token: "cashuBtih", amount_tih: 1024 });
+      vi.stubGlobal("fetch", f);
+      expect(await s.swapForTih(MINT, OPEN, MINE)).toBe(1024);
+      expect(price.fetchHashuInfo).toHaveBeenCalledWith(MINE);
+      expect(wallet.send).toHaveBeenCalledWith(held, shareWallet, 32);
+      const sent = JSON.parse(f.mock.calls[0][1].body);
+      expect(sent.expect_tih).toBe(1024);
+      expect(sent.proofs).toEqual([
+        { id: "ks-open", amount: 32, secret: "s", C: "c" },
+      ]);
+      // Too little in stock for the smallest swap: nothing is sent.
+      f.mockClear();
+      price.hashuStock[MINE] = { availableTih: 500, minBuyTih: 1024 };
+      await expect(s.swapForTih(MINT, OPEN, MINE)).rejects.toThrow(
+        /has only 500 TiH for sale now.*Nothing was spent/
+      );
+      price.hashuStock[MINE] = { availableTih: 0 };
+      await expect(s.swapForTih(MINT, OPEN, MINE)).rejects.toThrow(
+        /has only 0 TiH/
+      );
+      // Enough stock, but the day's ehash is under the smallest swap.
+      price.hashuStock[MINE] = { availableTih: null, minBuyTih: 4096 };
+      await expect(s.swapForTih(MINT, OPEN, MINE)).rejects.toThrow(
+        /swaps at least 4,096 TiH/
+      );
+      expect(f).not.toHaveBeenCalled();
+      price.hashuStock = {};
       vi.unstubAllGlobals();
     });
 

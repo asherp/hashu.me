@@ -21,6 +21,23 @@ export function tihForEhash(
   return ehash * 2 ** ((scale as number) - 8);
 }
 
+/** How much of `ehash` (worth `tihPerEhash` TiH each) a mine can take:
+ * no more than it has for sale (`availableTih`, null: uncapped) and no
+ * more than its largest order (`maxTih`). Whole ehash only. */
+export function swappableEhash(
+  ehash: number,
+  tihPerEhash: number,
+  availableTih: number | null | undefined,
+  maxTih?: number
+): number {
+  if (!(ehash > 0) || !(tihPerEhash > 0)) return 0;
+  let cap = Infinity;
+  if (availableTih != null) cap = Math.min(cap, availableTih);
+  if (maxTih && maxTih > 0) cap = Math.min(cap, maxTih);
+  if (cap === Infinity) return ehash;
+  return Math.max(0, Math.min(ehash, Math.floor(cap / tihPerEhash)));
+}
+
 /** Same mint URL, however it is spelled. */
 export function sameMint(a: string, b: string): boolean {
   try {

@@ -1182,6 +1182,7 @@ export default {
     swap_ok: "Swap",
     swapped: "Got {tih} at {mine}.",
     swap_below_min: "Needs at least {min} to swap at {mine}.",
+    swap_stock: "Only {tih} for sale at {mine} now.",
     stage: {
       mining: "Mining now",
       waiting: "Waiting for payout",

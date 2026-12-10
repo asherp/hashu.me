@@ -29,6 +29,7 @@ import { sumProofAmounts } from "src/js/proofs";
 import {
   ehashSwapUrl,
   nothingSpent,
+  swappableEhash,
   tihForEhash,
   type EhashSwapResult,
 } from "src/js/ehash-swap";
@@ -256,16 +257,46 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       const mint = mints.mints.find((m) => m.url === poolUrl);
       if (!mint) throw new Error("pool not found");
       const scale = hashpool.epoch(poolUrl, unit)?.share_scale;
-      const proofs = mints
+      const held = mints
         .mintUnitProofs(mint, unit)
         .filter((p: any) => !p.reserved);
-      if (!proofs.length) throw new Error("no ehash to swap");
-      const ehash = sumProofAmounts(proofs);
-      const tih = tihForEhash(ehash, scale);
-      if (tih === null) {
+      if (!held.length) throw new Error("no ehash to swap");
+      const ehashHeld = sumProofAmounts(held);
+      const per = tihForEhash(1, scale);
+      if (per === null) {
         throw new Error(
           "this day has no share scale, so its ehash stands for no fixed work"
         );
+      }
+      // The mine sells only what it has in stock: swap no more than that.
+      const { usePriceStore } = await import("./price");
+      const price = usePriceStore();
+      await price.fetchHashuInfo(mineUrl);
+      const stock = price.hashuStock[mineUrl];
+      const ehash = swappableEhash(
+        ehashHeld,
+        per,
+        stock?.availableTih,
+        stock?.maxTih
+      );
+      const tih = ehash * per;
+      const host = mineUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      if (!ehash || (stock?.minBuyTih && tih < stock.minBuyTih)) {
+        throw new Error(
+          ehash < ehashHeld
+            ? `${host} has only ${(
+                stock?.availableTih ?? 0
+              ).toLocaleString()} TiH for sale now, under its smallest swap. Nothing was spent.`
+            : `${host} swaps at least ${stock?.minBuyTih?.toLocaleString()} TiH. Nothing was spent.`
+        );
+      }
+      let proofs = held;
+      if (ehash < ehashHeld) {
+        // Split off just that much at the pool; the rest stays here.
+        const { useWalletStore } = await import("./wallet");
+        const wallet = useWalletStore();
+        const mw = await wallet.mintWallet(poolUrl, unit, true);
+        proofs = (await wallet.send(held as any, mw, ehash)).sendProofs;
       }
       await proofsStore.setReserved(proofs, true);
       let res: Response;

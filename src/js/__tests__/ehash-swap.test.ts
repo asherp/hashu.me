@@ -4,10 +4,22 @@ import {
   minesTaking,
   nothingSpent,
   sameMint,
+  swappableEhash,
   tihForEhash,
 } from "src/js/ehash-swap";
 
 describe("ehash swap helpers", () => {
+  it("swaps no more than the mine's stock and largest order", () => {
+    expect(swappableEhash(64, 32, null)).toBe(64);
+    expect(swappableEhash(64, 32, undefined, 0)).toBe(64);
+    expect(swappableEhash(64, 32, 1050)).toBe(32);
+    expect(swappableEhash(64, 32, 1e9, 1024)).toBe(32);
+    expect(swappableEhash(64, 32, 10)).toBe(0);
+    expect(swappableEhash(64, 32, -5)).toBe(0);
+    expect(swappableEhash(0, 32, 1e9)).toBe(0);
+    expect(swappableEhash(64, 0, 1e9)).toBe(0);
+  });
+
   it("prices ehash 1:1 by work at the day's share scale", () => {
     expect(tihForEhash(64, 13)).toBe(2048);
     expect(tihForEhash(3, 8)).toBe(3);

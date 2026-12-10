@@ -292,6 +292,36 @@ describe("HashpoolEpochShares swap for TiH", () => {
     );
   });
 
+  it("caps the swap at what the mine has for sale, and says so", async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    // 5 ehash = 160 TiH held; 100 TiH in stock: 3 ehash = 96 TiH.
+    usePriceStore().hashuStock = {
+      [MINE]: { availableTih: 100, minBuyTih: 64, updated: Date.now() },
+    };
+    const w = await mountShares();
+    const btn = w.find('[data-testid="hashpool-swap"]');
+    expect(btn.text()).toContain("96");
+    expect(w.find('[data-testid="hashpool-swap-stock"]').text()).toContain(
+      "Only 100"
+    );
+    let msg = "";
+    vi.spyOn(w.vm.$q, "dialog").mockImplementation((o: any) => {
+      msg = o.message;
+      return { onOk: () => {} } as any;
+    });
+    w.vm.confirmSwap(w.vm.rows[0]);
+    expect(msg).toContain("3 ehash");
+    // Sold out: no swap.
+    usePriceStore().hashuStock = {
+      [MINE]: { availableTih: 0, minBuyTih: 64, updated: Date.now() },
+    };
+    await w.vm.$nextTick();
+    expect(w.vm.swapTih(w.vm.rows[0])).toBe(0);
+    expect(btn.attributes("disabled")).toBeDefined();
+    expect(w.vm.swapTih({ swapTih: null })).toBe(0);
+    expect(w.vm.swapEhash({ swapTih: null })).toBe(0);
+  });
+
   it("offers nothing when no mine takes the pool", async () => {
     const { usePriceStore } = await import("src/stores/price");
     usePriceStore().hashuEhashMints = {};

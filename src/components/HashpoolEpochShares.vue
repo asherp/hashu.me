@@ -51,14 +51,33 @@
           size="sm"
           color="primary"
           :loading="swapping === row.unit"
-          :disable="!!swapping || !!converting || row.swapTih < swapMin"
-          :label="$t('HashpoolShares.swap', { tih: tihLabel(row.swapTih) })"
+          :disable="
+            !!swapping ||
+            !!converting ||
+            !swapTih(row) ||
+            swapTih(row) < swapMin
+          "
+          :label="$t('HashpoolShares.swap', { tih: tihLabel(swapTih(row)) })"
           data-testid="hashpool-swap"
           @click="confirmSwap(row)"
         />
         <div
-          v-if="row.swapTih && swapMine && row.swapTih < swapMin"
-          class="text-caption text-grey-6"
+          v-if="row.swapTih && swapMine && swapTih(row) < row.swapTih"
+          class="text-caption text-grey-6 q-ml-auto"
+          style="max-width: 180px"
+          data-testid="hashpool-swap-stock"
+        >
+          {{
+            $t("HashpoolShares.swap_stock", {
+              tih: tihLabel(swapStock?.availableTih || 0),
+              mine: host(swapMine),
+            })
+          }}
+        </div>
+        <div
+          v-else-if="row.swapTih && swapMine && row.swapTih < swapMin"
+          class="text-caption text-grey-6 q-ml-auto"
+          style="max-width: 180px"
           data-testid="hashpool-swap-min"
         >
           {{
@@ -125,7 +144,7 @@ import {
   type SentSpan,
 } from "src/js/pool-accounts";
 import { formatHashprice, formatTih, UNIT_TIH } from "src/js/hashu";
-import { minesTaking, tihForEhash } from "src/js/ehash-swap";
+import { minesTaking, swappableEhash, tihForEhash } from "src/js/ehash-swap";
 import { useSettingsStore } from "src/stores/settings";
 import { useWalletStore } from "src/stores/wallet";
 import { notifyError, notifySuccess } from "src/js/notify";
@@ -202,7 +221,15 @@ export default defineComponent({
     },
     /** That mine's smallest purchase, which a swap must reach. */
     swapMin(): number {
-      return usePriceStore().hashuStock[this.swapMine]?.minBuyTih || 0;
+      return this.swapStock?.minBuyTih || 0;
+    },
+    /** What that mine has for sale now (its published stock). */
+    swapStock(): {
+      availableTih: number | null;
+      maxTih?: number;
+      minBuyTih?: number;
+    } | null {
+      return usePriceStore().hashuStock[this.swapMine] || null;
     },
     sentHere(): boolean {
       return this.spans.length > 0;
@@ -274,19 +301,36 @@ export default defineComponent({
     host(url: string): string {
       return url.replace(/^https?:\/\//, "").replace(/\/+$/, "");
     },
+    /** Ehash of `row` the mine can take now: no more than its stock. */
+    swapEhash(row: Row): number {
+      if (!row.swapTih) return 0;
+      const s = this.swapStock;
+      return swappableEhash(
+        row.amount,
+        row.swapTih / row.amount,
+        s?.availableTih,
+        s?.maxTih
+      );
+    },
+    /** The TiH that swap buys. */
+    swapTih(row: Row): number {
+      if (!row.swapTih) return 0;
+      return this.swapEhash(row) * (row.swapTih / row.amount);
+    },
     tihLabel(tih: number): string {
       return formatTih(tih, this.$i18n.locale, useSettingsStore().hashuUnit);
     },
     confirmSwap(row: Row) {
       const mine = this.swapMine;
-      if (!mine || !row.swapTih) return;
+      const tih = this.swapTih(row);
+      if (!mine || !tih) return;
       this.$q
         .dialog({
           title: this.$t("HashpoolShares.swap_title"),
           message: this.$t("HashpoolShares.swap_message", {
-            ehash: row.amount.toLocaleString(this.$i18n.locale),
+            ehash: this.swapEhash(row).toLocaleString(this.$i18n.locale),
             day: row.label,
-            tih: this.tihLabel(row.swapTih),
+            tih: this.tihLabel(tih),
             mine: this.host(mine),
             pool: this.host(this.mintUrl),
           }),
