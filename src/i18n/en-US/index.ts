@@ -1285,10 +1285,6 @@ export default {
       paid: "Paid out",
       paid_note:
         "{n} payout to this address, as {pool} reports it. Not checked on chain. | {n} payouts to this address, as {pool} reports them. Not checked on chain.",
-      realized: "Realized price",
-      realized_none: "Nothing credited yet",
-      realized_note:
-        "{earned} {pool} credited this address since {date}, for {tih} this wallet sent; {paid} of it paid out. Only right if no other rig mines to this address. {pool} keeps crediting for a while after hashes stop, so this settles over weeks.",
       party: "Party",
       party_value: "{rate} · {n} miners",
       party_share: "Your share",
@@ -2262,7 +2258,7 @@ export default {
         "Redeem to OCEAN or Hashpool and what they pay per hash shows here.",
       none: "Not yet",
       sent: "{tih} sent, nothing paid yet",
-      since: "{sats} since {date} for {tih}",
+      since: "{sats} since {date} for {tih}, {paid} paid out",
       epochs:
         "{sats} from {n} epoch for {tih} | {sats} from {n} epochs for {tih}",
     },

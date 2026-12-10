@@ -1226,7 +1226,15 @@ describe("realized hash price", () => {
     );
     expect(row.text()).toContain("OCEAN");
     expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
-      "100 sat since Dec 1 for 2 PiH"
+      "100 sat since Dec 1 for 2 PiH, 60 sat paid out"
+    );
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "****"
+    );
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "**** since Dec 1 for 2 PiH, **** paid out"
     );
     expect(
       (fetch as any).mock.calls.some((c: any[]) =>
@@ -1235,34 +1243,22 @@ describe("realized hash price", () => {
     ).toBe(true);
   });
 
-  it("explains the window and payouts in the details view", async () => {
+  it("is not on the details view any more", async () => {
     withEarnings(100);
     const a = addOcean();
     const w = await mountDetails(a.id);
-    const row = w.find('[data-testid="pool-account-realized"]');
-    expect(row.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "50 sats/PiH"
+    expect(w.find('[data-testid="pool-details-stats"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
     );
-    expect(row.text()).toContain("100 sat OCEAN credited");
-    expect(row.text()).toContain("60 sat of it paid out");
-    expect(row.text()).toContain("Dec 1");
-    await w.find('[data-testid="pool-account-refresh"]').trigger("click");
-    await settle(4);
-    useUiStore().hideBalance = true;
-    await settle();
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "****"
+    expect(usePoolAccountsStore().byId[a.id].stats?.sinceSent?.earnedSats).toBe(
+      100
     );
   });
 
-  it("says nothing credited yet, and the card shows no price", async () => {
+  it("says not yet with nothing credited, and the card shows no price", async () => {
     withEarnings(0);
-    const a = addOcean();
-    const w = await mountDetails(a.id);
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "Nothing credited yet"
-    );
-    wrapper?.unmount();
+    addOcean();
     wrapper = await mountApp(AccountingPage);
     await settle(6);
     expect(

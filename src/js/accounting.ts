@@ -27,6 +27,8 @@ export type RealizedRow = {
   msatPerPih: number | null;
   /** msat the pool credited or paid for them. */
   msat: number;
+  /** msat the pool reports paying out of it (OCEAN; 0 otherwise). */
+  paidMsat: number;
   /** TiH counted against that. */
   tih: number;
   /** Converted Hashpool epochs (0 for OCEAN). */
@@ -61,6 +63,7 @@ export function oceanRealizedRows(
       who: shortAddress(a.address ?? ""),
       msatPerPih: realizedMsatPerPih(sats, tih),
       msat: sats * 1000,
+      paidMsat: (since?.paidSats ?? 0) * 1000,
       tih,
       epochs: 0,
       since: since?.from ?? 0,
@@ -90,6 +93,7 @@ export function hashpoolRealizedRows(sources: HashpoolSource[]): RealizedRow[] {
       who: src.mintUrl.replace(/^https?:\/\//, "").replace(/\/+$/, ""),
       msatPerPih,
       msat: msatPerPih === null ? 0 : r!.msat,
+      paidMsat: 0,
       tih: msatPerPih === null ? sentTih : r!.tih,
       epochs: msatPerPih === null ? 0 : r!.epochs,
       since: msatPerPih === null ? 0 : r!.from,

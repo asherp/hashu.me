@@ -103,34 +103,6 @@
             <div class="divider-line"></div>
           </div>
           <div class="detail-section q-mb-lg" data-testid="pool-details-stats">
-            <div
-              v-if="stats.sinceSent && sentTih > 0"
-              class="detail-item q-mb-md"
-              data-testid="pool-account-realized"
-            >
-              <div class="detail-label">
-                <BitcoinIcon :size="20" color="#9E9E9E" class="detail-icon" />
-                <div class="detail-name">
-                  {{ $t("PoolAccounts.details.realized") }}
-                </div>
-              </div>
-              <div class="detail-value text-right">
-                <span data-testid="pool-account-realized-price">{{
-                  realizedPrice || $t("PoolAccounts.details.realized_none")
-                }}</span>
-                <div class="text-caption text-grey-6 wrap">
-                  {{
-                    $t("PoolAccounts.details.realized_note", {
-                      earned: sats(stats.sinceSent.earnedSats),
-                      paid: sats(stats.sinceSent.paidSats),
-                      pool: name,
-                      date: day(stats.sinceSent.from),
-                      tih: tih(sentTih),
-                    })
-                  }}
-                </div>
-              </div>
-            </div>
             <div class="detail-item q-mb-md" data-testid="pool-account-rate">
               <div class="detail-label">
                 <GaugeIcon :size="20" color="#9E9E9E" class="detail-icon" />
@@ -612,7 +584,6 @@ import {
   hasWorkerLabel,
   poolDashboardUrl,
   poolName,
-  realizedMsatPerPih,
   sentSince,
   sentToAccount,
   shortAddress,
@@ -628,13 +599,11 @@ import {
 import { formatSats } from "src/js/money";
 import {
   DEFAULT_DISPLAY_UNIT,
-  formatHashprice,
   formatTih,
   formatTihApprox,
   isDisplayUnit,
 } from "src/js/hashu";
 import { difficultyTih } from "src/js/share-proofs";
-import { usePriceStore } from "src/stores/price";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
@@ -785,20 +754,6 @@ export default defineComponent({
     },
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
-    },
-    /** Realized hash price in the wallet's hash unit, "" with nothing
-     * credited yet. */
-    realizedPrice(): string {
-      const since = this.stats?.sinceSent;
-      if (!since || this.hideBalance) return since ? "****" : "";
-      const msat = realizedMsatPerPih(since.earnedSats, this.sentTih);
-      if (msat === null) return "";
-      return formatHashprice(
-        msat,
-        this.hashuUnit,
-        this.$i18n.locale,
-        usePriceStore().money()
-      );
     },
     sentRedemptions(): number {
       return this.sentRows.reduce((s, r) => s + r.redemptions, 0);

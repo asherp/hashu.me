@@ -122,9 +122,11 @@ export default defineComponent({
       if (r.msatPerPih === null) {
         return this.$t("Accounting.realized.sent", { tih });
       }
-      const sats = this.hideBalance
-        ? "****"
-        : formatMsatAmount(r.msat, usePriceStore().money(), navigator.language);
+      const money = (msat: number) =>
+        this.hideBalance
+          ? "****"
+          : formatMsatAmount(msat, usePriceStore().money(), navigator.language);
+      const sats = money(r.msat);
       if (r.epochs > 0) {
         return this.$t(
           "Accounting.realized.epochs",
@@ -135,6 +137,7 @@ export default defineComponent({
       return this.$t("Accounting.realized.since", {
         sats,
         tih,
+        paid: money(r.paidMsat),
         date: date.formatDate(new Date(r.since * 1000), "MMM D"),
       });
     },
