@@ -665,6 +665,8 @@ export type PoolSent = {
   active: boolean;
   /** Unix seconds the first of those redemptions began, when known. */
   since?: number;
+  /** A worker the user added on the pool card; nothing sent to it yet. */
+  added?: boolean;
 };
 
 type SentEntry = {
@@ -991,7 +993,7 @@ export function autoPoolCards(
   const byKey = new Map<string, AutoPoolCard>();
   const workerTih = new Map<string, Map<string, number>>();
   for (const r of rows ?? []) {
-    if (claimed.has(r) || r.tih <= 0) continue;
+    if (claimed.has(r) || (r.tih <= 0 && !r.added)) continue;
     const { key, provider, owner } = autoKeyOf(r);
     if (hide.has(key)) continue;
     const host = poolHost(r.poolUrl) || r.host;
@@ -1089,7 +1091,7 @@ export type CardAccount = {
 export function cardAccounts(rows: PoolSent[]): CardAccount[] {
   const byAccount = new Map<string, CardAccount>();
   for (const r of rows ?? []) {
-    if (r.tih <= 0) continue;
+    if (r.tih <= 0 && !r.added) continue;
     const { account, label } = workerParts(r.poolUrl, r.workerName);
     const g = byAccount.get(account) ?? { account, tih: 0, workers: [] };
     g.tih += r.tih;
@@ -1297,14 +1299,17 @@ export type WorkerUse = { poolUrl: string; workerName: string };
  * The places this wallet has named a worker, most recent first: its
  * redemptions (the worker each asked for, then the workers the mine
  * reported sending to, which cover backup pools), then the pool cards
- * the user added. Not the pool settings: those are the fields being
+ * the user added. Workers added on a pool card come before all of them.
+ * Not the pool settings: those are the fields being
  * edited, so a half-typed name would suggest itself.
  */
 export function workerUses(
   entries: SentEntry[],
-  accounts: PoolAccount[] = []
+  accounts: PoolAccount[] = [],
+  added: WorkerUse[] = []
 ): WorkerUse[] {
-  const out: WorkerUse[] = [];
+  // Workers added on a pool card come first: the user named them to use.
+  const out: WorkerUse[] = [...(added ?? [])];
   for (const e of entries ?? []) {
     out.push({ poolUrl: e.poolUrl, workerName: e.workerName });
     for (const p of e.poolTih ?? []) {
@@ -1353,6 +1358,86 @@ export function pastWorkers(
     if (!w || poolHost(u.poolUrl) !== host) continue;
     if (hidden.includes(hiddenWorkerKey(host, w))) continue;
     if (!out.some((o) => sameWorker(o, w))) out.push(w);
+  }
+  return out;
+}
+
+/**
+ * The rows pool cards are built from: what was sent, then a 0 TiH row for
+ * each worker the user added that nothing was sent to yet. An added worker
+ * with a new payout address (OCEAN, Rigly) gets a card of its own.
+ */
+export function withAddedWorkers(
+  rows: PoolSent[],
+  added: WorkerUse[] = []
+): PoolSent[] {
+  const out = [...(rows ?? [])];
+  for (const a of added ?? []) {
+    const host = poolHost(a.poolUrl);
+    if (!host) continue;
+    const have = out.some(
+      (r) =>
+        poolHost(r.poolUrl) === host && sameWorker(r.workerName, a.workerName)
+    );
+    if (have) continue;
+    out.push({
+      host,
+      poolUrl: a.poolUrl,
+      workerName: a.workerName,
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      added: true,
+    });
+  }
+  return out;
+}
+
+/** The stratum URL a pool card the user added sends to. */
+export function accountPoolUrl(a: PoolAccount): string {
+  return choiceUrl({
+    poolId: PROVIDER_POOL_ID[a.provider],
+    poolUrl: "",
+    workerName: "",
+  });
+}
+
+/** Why a worker name can't be added: "" when it can. */
+export function workerNameError(workerName: string): string {
+  const w = (workerName ?? "").trim();
+  if (!w || w.endsWith(".")) return "empty";
+  if (/\s/.test(w)) return "spaces";
+  return "";
+}
+
+/**
+ * The worker rows a pool card lists: its sent rows, less the workers the
+ * user removed (their TiH stays on the card and in the history), then the
+ * workers the user added at the card's host that nothing was sent to yet.
+ */
+export function cardWorkerRows(
+  rows: PoolSent[],
+  host: string,
+  added: WorkerUse[] = [],
+  hidden: string[] = []
+): PoolSent[] {
+  const isHidden = (w: string) => hidden.includes(hiddenWorkerKey(host, w));
+  const out = (rows ?? []).filter((r) => !isHidden(r.workerName));
+  for (const a of added ?? []) {
+    if (!host || poolHost(a.poolUrl) !== host || isHidden(a.workerName))
+      continue;
+    if ((rows ?? []).some((r) => sameWorker(r.workerName, a.workerName)))
+      continue;
+    if (out.some((r) => sameWorker(r.workerName, a.workerName))) continue;
+    out.push({
+      host,
+      poolUrl: a.poolUrl,
+      workerName: a.workerName,
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      added: true,
+    });
   }
   return out;
 }

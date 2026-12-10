@@ -129,11 +129,15 @@
       v-if="selected"
       :rows="sentRows"
       :owner="owner"
+      :pool-url="poolUrl"
+      editable
+      addable
+      :kind="account.provider === 'rigly' ? 'rigly' : ''"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
     <div
-      v-if="sentRows.length"
+      v-if="sentRows.length || poolUrl"
       class="row justify-center pool-card-expand"
       data-testid="pool-account-expand"
     >
@@ -156,6 +160,7 @@ import {
   type PoolSent,
   type PoolStats,
   accountPoolChoice,
+  accountPoolUrl,
   choiceUrl,
   isDefaultPool,
   poolChoiceFor,
@@ -222,6 +227,10 @@ export default defineComponent({
     /** TiH this wallet sent to this account, as the mines counted it. */
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
+    },
+    /** The stratum URL workers added on this card go to. */
+    poolUrl(): string {
+      return accountPoolUrl(this.account);
     },
     /** The account the pool pays, as the card shows it above. */
     owner(): string {

@@ -140,6 +140,11 @@
       v-if="selected"
       :rows="card.sent"
       :owner="card.owner"
+      :pool-url="card.poolUrl"
+      editable
+      addable
+      :kind="kind"
+      :mint-url="card.mintUrl || ''"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />
@@ -151,7 +156,7 @@
       @click.stop
     />
     <div
-      v-if="card.sent.length || card.mintUrl"
+      v-if="card.sent.length || card.mintUrl || card.poolUrl"
       class="row justify-center pool-card-expand"
       data-testid="auto-pool-expand"
     >
@@ -179,6 +184,7 @@ import {
   type AutoPoolCard,
   type PoolSent,
   autoCardWho,
+  RIGLY_POOL_HOST,
   isDefaultPool,
   poolChoiceFor,
 } from "src/js/pool-accounts";
@@ -223,6 +229,14 @@ export default defineComponent({
       return this.card.sent.some((r) =>
         isDefaultPool(s, r.poolUrl, r.workerName)
       );
+    },
+    /** What a worker is here: a mining key at Hashpool, a payout
+     * address at Rigly Block Party, else a name. */
+    kind(): string {
+      if (this.card.mintUrl) return "hashpool";
+      if (this.card.provider === "rigly" || this.card.host === RIGLY_POOL_HOST)
+        return "rigly";
+      return "";
     },
     /** Hashpool: unconverted ehash held for work here; "" when none. */
     pendingText(): string {
