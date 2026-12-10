@@ -1035,12 +1035,11 @@ describe("EhashMintsCard", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].text()).toContain("mint.hashpool.dev");
     expect(rows[0].text()).toContain("No swaps yet");
-    expect(rows[1].text()).toContain("128 ehash held (2 days)");
-    expect(rows[1].text()).toContain("3 swaps");
-    expect(rows[1].text()).toContain("not issued yet");
-    expect(rows[1].text()).toContain("1 waiting on the pool");
-    expect(rows[2].text()).toContain("(1 day)");
-    expect(rows[2].text()).toContain("1 swap");
+    expect(rows[1].text()).toContain("128 ehash · 3 PiH issued");
+    expect(rows[1].text()).toContain("1 PiH unissued");
+    expect(rows[1].text()).toContain("1 pending");
+    expect(rows[2].text()).toContain("32 ehash · 1 PiH issued");
+    expect(rows[2].text()).not.toContain("Swaps off");
   });
 
   it("shows none on a mine without the list", async () => {
@@ -1073,19 +1072,37 @@ describe("EhashMintsCard", () => {
     expect(w.vm.mints).toHaveLength(3);
   });
 
-  it("removes a pool after asking", async () => {
+  it("switches a pool's swaps off and on; it stays listed", async () => {
     call.mockResolvedValue(list);
     const w = await mountIt(C.EhashMintsCard, { mint });
-    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
-      onOk: (f: () => void) => f(),
-    } as any);
-    call.mockResolvedValueOnce({ mints: [list.mints[1]], max: 20 });
-    await w.find('[data-testid="ehash-mint-remove"]').trigger("click");
+    const off = {
+      mints: [{ ...list.mints[0], accepting: false }, ...list.mints.slice(1)],
+      max: 20,
+    };
+    call.mockResolvedValueOnce(off);
+    await w.find('[data-testid="ehash-mint-toggle"]').trigger("click");
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/ehash-mints", {
       body: { remove: "https://mint.hashpool.dev" },
     });
-    expect(w.vm.mints).toHaveLength(1);
+    expect(w.vm.mints).toHaveLength(3);
+    expect(w.findAll('[data-testid="ehash-mint"]')[0].text()).toContain(
+      "Swaps off"
+    );
+    call.mockResolvedValueOnce(list);
+    await w.vm.setAccepting("https://mint.hashpool.dev", true);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/ehash-mints", {
+      body: { add: "https://mint.hashpool.dev" },
+    });
+    // One change at a time.
+    w.vm.busy = "x";
+    const n = call.mock.calls.length;
+    await w.vm.setAccepting("https://mint.hashpool.dev", false);
+    expect(call.mock.calls.length).toBe(n);
+    // Off with ehash held: the caption says so too.
+    expect(
+      w.vm.caption({ url: "u", accepting: false, held: list.mints[1].held })
+    ).toMatch(/^Swaps off · 128 ehash/);
   });
 
   const held = {
@@ -1137,20 +1154,22 @@ describe("EhashMintsCard", () => {
     const days = w.findAll('[data-testid="ehash-day"]');
     expect(days).toHaveLength(6);
     expect(days[0].text()).toContain("Day 21 · 64 ehash");
-    expect(days[0].text()).toContain("Still mining");
+    expect(days[0].text()).toContain("Mining");
     expect(days[0].find('[data-testid="ehash-day-convert"]').exists()).toBe(
       false
     );
-    expect(days[1].text()).toContain("Paid out: converts to 329 msat");
-    expect(days[2].text()).toContain("waiting for the pool's payout");
+    expect(days[1].text()).toContain("Paid out · 329 msat");
+    expect(days[2].text()).toContain("Awaiting payout");
     expect(days[3].text()).toContain("hash_x_4");
-    expect(days[3].text()).toContain("didn't say");
+    expect(days[3].text()).toContain("Unknown");
     expect(days[4].text()).toContain("convert again");
     expect(days[4].find('[data-testid="ehash-day-convert"]').exists()).toBe(
       true
     );
     expect(days[5].text()).toContain("Paid out");
-    expect(w.find('[data-testid="ehash-msat"]').text()).toContain("990 msat");
+    expect(w.find('[data-testid="ehash-msat"]').text()).toContain(
+      "990 msat at pool"
+    );
 
     const notify = vi.spyOn(w.vm.$q, "notify");
     call.mockResolvedValueOnce({ ...held, done: { ehash: 32, msat: 329 } });
@@ -1194,7 +1213,7 @@ describe("EhashMintsCard", () => {
     });
     expect(w.vm.token).toBe("cashuBxyz");
     expect(w.find('[data-testid="ehash-token"]').text()).toContain(
-      "no longer holds"
+      "Copy the token"
     );
     const writeText = vi.fn();
     vi.stubGlobal("navigator", { clipboard: { writeText } });
