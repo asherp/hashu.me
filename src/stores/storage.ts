@@ -37,6 +37,8 @@ export const useStorageStore = defineStore("storage", {
       "cashu.lastLocalStorageCleanUp",
       new Date()
     ),
+    /** hashu.me: when this wallet last downloaded a wallet backup (ms), 0 = never. */
+    lastWalletBackup: useLocalStorage<number>("hashu.lastWalletBackup", 0),
   }),
   actions: {
     restoreFromBackup: async function (backup: any) {
@@ -144,6 +146,7 @@ export const useStorageStore = defineStore("storage", {
       downloadLink.style.display = "none";
       document.body.appendChild(downloadLink);
       downloadLink.click();
+      this.lastWalletBackup = Date.now();
       notifySuccess("Wallet backup exported");
     },
     checkLocalStorage: async function () {

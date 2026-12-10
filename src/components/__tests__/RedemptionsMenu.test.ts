@@ -47,6 +47,7 @@ function row(
 }
 
 let RedemptionsMenu: any;
+let AccountingPage: any;
 let MainLayout: any;
 let router: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -55,6 +56,7 @@ beforeAll(async () => {
   await bootApp();
   RedemptionsMenu = (await import("../RedemptionsMenu.vue")).default;
   MainLayout = (await import("src/layouts/MainLayout.vue")).default;
+  AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
 });
 beforeEach(async () => {
   localStorage.clear();
@@ -86,50 +88,15 @@ async function mount(c: any) {
 }
 
 describe("RedemptionsMenu", () => {
-  it("says when there are no redemptions yet", async () => {
-    const w = await mount(RedemptionsMenu);
-    expect(w.find('[data-testid="menu-redemptions-empty"]').exists()).toBe(
-      true
-    );
-    expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
-  });
-
-  it("shows TiH sent to each pool, open pools first", async () => {
+  it("has no Sent to pools section any more", async () => {
     wallet.store.invoiceHistory = [
-      row(
-        "a",
-        "stratum+tcp://ocean.example:3334",
-        "paid",
-        "2026-12-01 09:00:00"
-      ),
-      row(
-        "b",
-        "stratum+ssl://public.example:4333",
-        "paid",
-        "2026-12-01 12:00:00"
-      ),
-      row(
-        "c",
-        "stratum+tcp://ocean.example:3334",
-        "pending",
-        "2026-11-30 08:00:00"
-      ),
+      row("a", "stratum+tcp://ocean.example:3334", "paid", "2026-12-01"),
     ];
     const w = await mount(RedemptionsMenu);
-    const pools = w.findAll('[data-testid="menu-pool"]');
-    expect(pools.map((p) => p.text())).toEqual([
-      expect.stringContaining("ocean.example"),
-      expect.stringContaining("public.example"),
-    ]);
-    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
-    expect(pools[0].text()).toMatch(/3,072 TiH/);
-    expect(pools[1].text()).toMatch(/1 redemption3,072/);
-    // Totals only: no per-redemption rows in the menu.
-    expect(w.find('[data-testid="menu-redemption"]').exists()).toBe(false);
-    const vm = w.vm as any;
-    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
-      "1 redemption · 1 active"
-    );
+    expect(w.text()).not.toContain("Sent to pools");
+    expect(w.find('[data-testid="menu-export"]').text()).toContain("Backup");
+    expect(w.find('[data-testid="accounting-pool"]').exists()).toBe(false);
+    expect(w.find('[data-testid="menu-settings"]').exists()).toBe(true);
   });
 
   it("opens settings and closes the menu", async () => {
@@ -153,7 +120,94 @@ describe("RedemptionsMenu", () => {
   });
 });
 
+describe("Accounting sent to pools", () => {
+  it("says when there are no redemptions yet", async () => {
+    const w = await mount(AccountingPage);
+    expect(w.text()).toContain("Sent to pools");
+    expect(w.find('[data-testid="accounting-sent-empty"]').exists()).toBe(true);
+  });
+
+  it("shows TiH sent to each pool, open pools first", async () => {
+    wallet.store.invoiceHistory = [
+      row(
+        "a",
+        "stratum+tcp://ocean.example:3334",
+        "paid",
+        "2026-12-01 09:00:00"
+      ),
+      row(
+        "b",
+        "stratum+ssl://public.example:4333",
+        "paid",
+        "2026-12-01 12:00:00"
+      ),
+      row(
+        "c",
+        "stratum+tcp://ocean.example:3334",
+        "pending",
+        "2026-11-30 08:00:00"
+      ),
+    ];
+    const w = await mount(AccountingPage);
+    const pools = w.findAll('[data-testid="accounting-pool"]');
+    expect(pools.map((p) => p.text())).toEqual([
+      expect.stringContaining("ocean.example"),
+      expect.stringContaining("public.example"),
+    ]);
+    expect(pools[0].text()).toMatch(/2 redemptions · 1 active/);
+    expect(pools[0].text()).toMatch(/3,072 TiH/);
+    expect(pools[1].text()).toMatch(/1 redemption3,072/);
+    const vm = w.vm as any;
+    expect(vm.poolCaption({ ...vm.pools[0], entries: [{}], active: 1 })).toBe(
+      "1 redemption · 1 active"
+    );
+  });
+});
+
+describe("RedemptionsMenu backup age", () => {
+  it("says never backed up with a red dot, then counts days since the last backup", async () => {
+    const storage = (await import("src/stores/storage")).useStorageStore();
+    storage.lastWalletBackup = 0;
+    const w = await mount(RedemptionsMenu);
+    const age = () => w.find('[data-testid="menu-backup-age"]').text();
+    const dot = () => w.find('[data-testid="menu-backup-stale"]').exists();
+    expect(age()).toBe("Never backed up");
+    expect(dot()).toBe(true);
+    const day = 86_400_000;
+    storage.lastWalletBackup = Date.now() - 1000;
+    await settle();
+    expect(age()).toBe("Last backup today");
+    expect(dot()).toBe(false);
+    storage.lastWalletBackup = Date.now() - 1 * day - 1000;
+    await settle();
+    expect(age()).toBe("Last backup 1 day ago");
+    storage.lastWalletBackup = Date.now() - 6 * day - 1000;
+    await settle();
+    expect(age()).toBe("Last backup 6 days ago");
+    expect(dot()).toBe(false);
+    storage.lastWalletBackup = Date.now() - 7 * day - 1000;
+    await settle();
+    expect(age()).toBe("Last backup 7 days ago");
+    expect(dot()).toBe(true);
+    // Opening the menu re-reads the clock.
+    const ui = useUiStore();
+    ui.showMainMenu = true;
+    await settle();
+    expect((w.vm as any).now).toBeGreaterThan(0);
+    storage.lastWalletBackup = 0;
+  });
+});
+
 describe("RedemptionsMenu lists", () => {
+  it("lists Redemptions above History", async () => {
+    const w = await mount(RedemptionsMenu);
+    const keys = w
+      .findAll('[data-testid^="menu-"]')
+      .map((e) => e.attributes("data-testid"))
+      .filter((k) => k === "menu-history" || k === "menu-redemptions");
+    expect(keys).toEqual(["menu-redemptions", "menu-history"]);
+  });
+
   it("opens History and Redemptions over the wallet, from any page", async () => {
     const ui = useUiStore();
     ui.listSheet = "";

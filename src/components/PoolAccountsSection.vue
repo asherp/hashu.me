@@ -1,7 +1,7 @@
 <template>
   <!-- hashu.me: under Accounts > Pools, after the Hashpool mines: the
        mining pools the user watches. Per-pool totals of what redemptions
-       sent live in the burger menu (RedemptionsMenu). -->
+       sent live on the Accounting page (burger menu). -->
   <!-- The cards' order is where redemptions go: the top card is the
        primary pool Redeem to pool sends to, the next ones its backups, in
        order (src/js/pool-order.ts). Drag a card by its handle to move it;
