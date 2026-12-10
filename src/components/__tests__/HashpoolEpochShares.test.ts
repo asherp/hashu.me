@@ -243,3 +243,141 @@ describe("HashpoolEpochShares realized price", () => {
     );
   });
 });
+
+describe("HashpoolEpochShares swap for TiH", () => {
+  const MINE = "https://mine.example";
+  beforeEach(async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    const price = usePriceStore();
+    price.hashuEhashMints = { [MINE]: [`${POOL}/`] };
+    price.hashuStock = {
+      [MINE]: { availableTih: null, minBuyTih: 128, updated: Date.now() },
+    };
+    useHashpoolStore().byMint = {
+      [POOL]: {
+        epochs: epochs.map((e) =>
+          e.unit === OPEN ? { ...e, share_scale: 13 } : e
+        ) as any,
+        fetchedAt: Date.now(),
+      },
+    };
+    const s = useSettingsStore();
+    s.hashuDisplayUnit = "TiH";
+    s.hashuAutoScaleUnit = false;
+  });
+
+  it("offers a swap only for days with a share scale, at a mine that takes the pool", async () => {
+    const w = await mountShares();
+    expect(w.vm.swapMine).toBe(MINE);
+    expect(w.vm.rows.map((r: any) => r.swapTih)).toEqual([
+      160,
+      null,
+      null,
+      null,
+    ]);
+    const btn = w.findAll('[data-testid="hashpool-swap"]');
+    expect(btn).toHaveLength(1);
+    expect(btn[0].text()).toContain("160");
+    expect(w.find('[data-testid="hashpool-swap-min"]').exists()).toBe(false);
+  });
+
+  it("says when the day's ehash is under the mine's smallest purchase", async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    usePriceStore().hashuStock = {
+      [MINE]: { availableTih: null, minBuyTih: 1024, updated: Date.now() },
+    };
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-swap-min"]').text()).toContain(
+      "mine.example"
+    );
+  });
+
+  it("caps the swap at what the mine has for sale, and says so", async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    // 5 ehash = 160 TiH held; 100 TiH in stock: 3 ehash = 96 TiH.
+    usePriceStore().hashuStock = {
+      [MINE]: { availableTih: 100, minBuyTih: 64, updated: Date.now() },
+    };
+    const w = await mountShares();
+    const btn = w.find('[data-testid="hashpool-swap"]');
+    expect(btn.text()).toContain("96");
+    expect(w.find('[data-testid="hashpool-swap-stock"]').text()).toContain(
+      "Only 100"
+    );
+    let msg = "";
+    vi.spyOn(w.vm.$q, "dialog").mockImplementation((o: any) => {
+      msg = o.message;
+      return { onOk: () => {} } as any;
+    });
+    w.vm.confirmSwap(w.vm.rows[0]);
+    expect(msg).toContain("3 ehash");
+    // Sold out: no swap.
+    usePriceStore().hashuStock = {
+      [MINE]: { availableTih: 0, minBuyTih: 64, updated: Date.now() },
+    };
+    await w.vm.$nextTick();
+    expect(w.vm.swapTih(w.vm.rows[0])).toBe(0);
+    expect(btn.attributes("disabled")).toBeDefined();
+    expect(w.vm.swapTih({ swapTih: null })).toBe(0);
+    expect(w.vm.swapEhash({ swapTih: null })).toBe(0);
+  });
+
+  it("offers nothing when no mine takes the pool", async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    usePriceStore().hashuEhashMints = {};
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-swap"]').exists()).toBe(false);
+    w.vm.confirmSwap(w.vm.rows[0]);
+  });
+
+  it("asks, then swaps and says what came back", async () => {
+    const w = await mountShares();
+    const miner = useHashpoolMinerStore();
+    miner.swapForTih = vi.fn(async () => 160) as any;
+    let ok: any;
+    const dialog = vi
+      .spyOn(w.vm.$q, "dialog")
+      .mockReturnValue({ onOk: (f: any) => (ok = f) } as any);
+    await w.find('[data-testid="hashpool-swap"]').trigger("click");
+    expect(dialog.mock.calls[0][0].message).toContain("5 ehash");
+    expect(dialog.mock.calls[0][0].message).toContain("mine.example");
+    await ok();
+    await settle();
+    expect(miner.swapForTih).toHaveBeenCalledWith(POOL, OPEN, MINE);
+    expect(notify.success).toHaveBeenCalled();
+    expect(w.vm.swapping).toBe("");
+  });
+
+  it("shows why a swap failed", async () => {
+    const w = await mountShares();
+    const miner = useHashpoolMinerStore();
+    miner.swapForTih = vi.fn(async () => {
+      throw new Error("sold out. Nothing was spent");
+    }) as any;
+    await w.vm.swap(OPEN, MINE);
+    expect(notify.error).toHaveBeenCalledWith("sold out. Nothing was spent");
+  });
+
+  it("asks Hashu mines in the wallet what they take", async () => {
+    const { usePriceStore } = await import("src/stores/price");
+    const price = usePriceStore();
+    const fetchInfo = vi.spyOn(price, "fetchHashuInfo").mockResolvedValue();
+    const mints = useMintsStore();
+    mints.mints = [
+      ...mints.mints,
+      {
+        url: MINE,
+        keys: [],
+        keysets: [{ id: "t", unit: "tih", active: true }],
+      } as any,
+      {
+        url: "https://sats.example",
+        keys: [],
+        keysets: [{ id: "s", unit: "sat", active: true }],
+      } as any,
+    ];
+    await mountShares();
+    expect(fetchInfo).toHaveBeenCalledWith(MINE);
+    expect(fetchInfo).toHaveBeenCalledTimes(1);
+  });
+});
