@@ -27,7 +27,7 @@
             $t(
               store.sendsEcash
                 ? "BuyHashesDialog.intro_ecash"
-                : "BuyHashesDialog.intro",
+                : "BuyHashesDialog.intro"
             )
           }}
         </div>
@@ -101,7 +101,7 @@
                 : "BuyHashesDialog.estimate",
               {
                 amount: formatCurrency(estimateTih, "tih", true),
-              },
+              }
             )
           }}
         </div>
@@ -122,7 +122,7 @@
                 store.ecash
                   ? "BuyHashesDialog.exact"
                   : "BuyHashesDialog.at_most",
-                { sats: store.quotedTotalSats },
+                { sats: store.quotedTotalSats }
               )
             }}</b>
           </div>
@@ -134,7 +134,7 @@
               $t(
                 store.ecash
                   ? "BuyHashesDialog.ecash_note"
-                  : "BuyHashesDialog.fee_note",
+                  : "BuyHashesDialog.fee_note"
               )
             }}
           </div>
@@ -148,7 +148,7 @@
                 store.ecash
                   ? "BuyHashesDialog.convert_note_ecash"
                   : "BuyHashesDialog.convert_note",
-                { sats: store.convertSats },
+                { sats: store.convertSats }
               )
             }}
           </div>

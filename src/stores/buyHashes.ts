@@ -110,7 +110,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
       const price = usePriceStore();
       if (!price.hashuSatsHeld[this.toUrl]) return false;
       return (price.hashuSatMints[this.toUrl] ?? []).some((m) =>
-        sameMint(m, this.fromUrl),
+        sameMint(m, this.fromUrl)
       );
     },
     /** Sats the source mine will take at most: invoice + fee reserve. */
@@ -162,7 +162,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
         const fromWallet = await wallet.mintWallet(
           this.fromUrl,
           this.fromUnit,
-          true,
+          true
         );
         for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
           const tih = tihForBudget(budget, this.msatPerPih);
@@ -173,7 +173,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           const mq = await wallet.requestMintBolt11(tih, toWallet);
           let melt: AppMeltQuote = await wallet.meltQuote(
             fromWallet,
-            mq.request,
+            mq.request
           );
           let meltUnit = this.fromUnit;
           const hintFee = routeHintFeeMsat(mq.request);
@@ -186,7 +186,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
             // payment (mint.hashpool.dev: 2%, from 4 msat). Pay from whole
             // sats instead, whose reserve is larger.
             const mint = useMintsStore().mints.find(
-              (m) => m.url === this.fromUrl,
+              (m) => m.url === this.fromUrl
             );
             if (!mint || !paysLightningFrom(mint, "sat")) {
               this.error = `${this.fromHost} reserves too little for the Lightning fee to the Hashu mine (${hintFee} msat), so it can't pay this invoice.`;
@@ -195,7 +195,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
             const satWallet = await wallet.mintWallet(
               this.fromUrl,
               "sat",
-              true,
+              true
             );
             melt = await wallet.meltQuote(satWallet, mq.request);
             meltUnit = "sat";
@@ -234,7 +234,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           }
           // Leave room for the reserve and try again with less.
           const over = Math.ceil(
-            (total - have) / (this.fromUnit === "msat" ? 1000 : 1),
+            (total - have) / (this.fromUnit === "msat" ? 1000 : 1)
           );
           budget -= over;
         }
@@ -321,7 +321,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           await wallet.send(
             mints.mintUnitProofs(mint, "sat"),
             satWallet,
-            q.amount_sats,
+            q.amount_sats
           )
         ).sendProofs;
       } catch (e: any) {
@@ -362,7 +362,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
       if (!token) {
         const msg = String(
           body?.error ||
-            (res ? `payment failed: HTTP ${res.status}` : "no answer"),
+            (res ? `payment failed: HTTP ${res.status}` : "no answer")
         );
         // Left reserved when the mine may have taken them; a later sync
         // with the source mine sorts that out.
@@ -414,19 +414,19 @@ export const useBuyHashesStore = defineStore("buyHashes", {
         const fromWallet = await wallet.mintWallet(
           this.fromUrl,
           this.meltUnit,
-          true,
+          true
         );
         await wallet.melt(
           mints.mintUnitProofs(mint, this.meltUnit),
           quote,
           fromWallet,
-          true,
+          true
         );
       } catch (e: any) {
         const detail = e?.message || String(e);
         if (
           (wallet as any).invoiceHistory?.some(
-            (i: any) => i.quote === quote.quote,
+            (i: any) => i.quote === quote.quote
           )
         ) {
           // The mine took the payment and hasn't finished it: never offer
@@ -473,7 +473,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
       const { sendProofs } = await wallet.send(
         mints.mintUnitProofs(mint, "msat"),
         msatWallet,
-        sats * 1000,
+        sats * 1000
       );
       const satWallet = await wallet.mintWallet(this.fromUrl, "sat", true);
       const keys = satWallet.keyChain
