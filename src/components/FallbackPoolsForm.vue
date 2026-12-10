@@ -51,8 +51,11 @@
         :data-testid="`fallback-url-${i}`"
         @update:model-value="(v) => update(i, { poolUrl: String(v ?? '') })"
       />
-      <q-input
+      <WorkerNameField
         :model-value="workerInput(pool)"
+        :options="workerOptions(pool)"
+        @remove="(name) => removeWorker(pool, name)"
+        @commit="(name) => restoreWorker(pool, name)"
         outlined
         rounded
         dense
@@ -138,9 +141,11 @@ import {
   workerInputFor,
   workerNameFor,
   workerNameValid,
+  workerOptionsFor,
   type SavedPool,
 } from "src/js/hashu-redeem";
 import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
+import WorkerNameField from "src/components/WorkerNameField.vue";
 
 /**
  * Backup pools, tried in order when the main pool can't be reached or
@@ -148,12 +153,13 @@ import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
  */
 export default defineComponent({
   name: "FallbackPoolsForm",
+  components: { WorkerNameField },
   data() {
     return { otherPoolId: OTHER_POOL_ID, max: MAX_FALLBACK_POOLS };
   },
   computed: {
     ...mapWritableState(useSettingsStore, ["hashuFallbackPools"]),
-    ...mapState(usePoolAccountsStore, ["hashpoolStratums"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
     poolOptions() {
       return [
         ...this.hashpoolStratums.map((h) => ({
@@ -214,6 +220,27 @@ export default defineComponent({
     workerNameFor,
     workerInput(pool: SavedPool): string {
       return workerInputFor(pool.poolId, pool.workerName ?? "");
+    },
+    /** Worker names this wallet used at this backup's pool before. */
+    workerOptions(pool: SavedPool): string[] {
+      return workerOptionsFor(
+        pool.poolId,
+        this.workersAt(resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""))
+      );
+    },
+    /** A removed name typed in again goes back on the list. */
+    restoreWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().unhideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
+      );
+    },
+    /** Takes a past worker name off this pool's suggestions. */
+    removeWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().hideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
+      );
     },
     workerValid(pool: SavedPool): boolean {
       return workerNameValid(pool.poolId, pool.workerName ?? "");

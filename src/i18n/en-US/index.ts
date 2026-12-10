@@ -1731,6 +1731,8 @@ export default {
           "Sent to the pool as {prefix}.<your address>. Rigly shares a block the party finds by each worker's work.",
         invalid_address:
           "Type only your BTC payout address here, with no .label.",
+        history: "Used at this pool before",
+        remove: "Remove from this list",
       },
       password: { label: "Worker password (optional)" },
       amount: {

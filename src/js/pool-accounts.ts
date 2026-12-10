@@ -1288,3 +1288,71 @@ export function poolCardForRedemption(
   const { key } = autoKeyOf(row);
   return autoCards.some((c) => c.key === key) ? { auto: key } : null;
 }
+
+/** A pool and worker name the wallet has used: a redemption or a pool
+ * card. */
+export type WorkerUse = { poolUrl: string; workerName: string };
+
+/**
+ * The places this wallet has named a worker, most recent first: its
+ * redemptions (the worker each asked for, then the workers the mine
+ * reported sending to, which cover backup pools), then the pool cards
+ * the user added. Not the pool settings: those are the fields being
+ * edited, so a half-typed name would suggest itself.
+ */
+export function workerUses(
+  entries: SentEntry[],
+  accounts: PoolAccount[] = []
+): WorkerUse[] {
+  const out: WorkerUse[] = [];
+  for (const e of entries ?? []) {
+    out.push({ poolUrl: e.poolUrl, workerName: e.workerName });
+    for (const p of e.poolTih ?? []) {
+      out.push({ poolUrl: p.pool_url, workerName: p.worker_name });
+    }
+  }
+  for (const a of accounts ?? []) {
+    const c = accountPoolChoice(a);
+    if (!c) continue;
+    const label = a.worker?.trim();
+    const workerName =
+      label && a.provider !== "rigly"
+        ? `${c.workerName}.${label}`
+        : c.workerName;
+    out.push({ poolUrl: choiceUrl(c), workerName });
+  }
+  return out;
+}
+
+/** The key a worker name the user removed from a pool's suggestions is
+ * kept under: pool host and name, case ignored. */
+export function hiddenWorkerKey(poolUrlOrHost: string, workerName: string) {
+  const host = poolHost(poolUrlOrHost) || (poolUrlOrHost ?? "").toLowerCase();
+  return `${host}\u0000${(workerName ?? "").trim().toLowerCase()}`;
+}
+
+/**
+ * The worker names this wallet has used at a pool's host, most recent
+ * first, each once (case ignored), leaving out names the user removed
+ * from the list (`hidden`, keys of hiddenWorkerKey). None for a Hashpool mine's stratum:
+ * there the worker is the wallet's current mining key, which the pool
+ * picker fills in, and an older key would mine for a key it no longer
+ * uses.
+ */
+export function pastWorkers(
+  poolUrl: string,
+  uses: WorkerUse[],
+  hashpools: HashpoolStratum[] = [],
+  hidden: string[] = []
+): string[] {
+  const host = poolHost(poolUrl);
+  if (!host || hashpools.some((h) => h.host === host)) return [];
+  const out: string[] = [];
+  for (const u of uses ?? []) {
+    const w = (u.workerName ?? "").trim();
+    if (!w || poolHost(u.poolUrl) !== host) continue;
+    if (hidden.includes(hiddenWorkerKey(host, w))) continue;
+    if (!out.some((o) => sameWorker(o, w))) out.push(w);
+  }
+  return out;
+}
