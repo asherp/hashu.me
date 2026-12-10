@@ -23,6 +23,13 @@ export type BuyStage = "form" | "quoted" | "paying" | "done";
 const MINT_CHECKS = 10;
 const MINT_CHECK_MS = 2000;
 
+/**
+ * Quotes to try when the fee reserve pushes the total over the balance.
+ * Each retry spends less by what didn't fit; a Hashu mine's invoice can
+ * also round a sat above the wallet's estimate, so two weren't enough.
+ */
+const QUOTE_TRIES = 5;
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Outputs a mine takes in one swap (Hashpool advertises 1000). */
@@ -114,7 +121,8 @@ export const useBuyHashesStore = defineStore("buyHashes", {
     /**
      * Ask the Hashu mine for a TiH invoice that fits the budget, and the
      * source mine for what paying it costs. If the source mine's fee
-     * reserve pushes the total over the balance, retry once with less.
+     * reserve pushes the total over the balance, retry with less, and
+     * leave Spend at what fit (so Max ends up balance minus the fee).
      */
     async quote(): Promise<boolean> {
       const wallet = useWalletStore();
@@ -131,7 +139,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           this.fromUnit,
           true
         );
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
           const tih = tihForBudget(budget, this.msatPerPih);
           if (!tih) {
             this.error = "That's below the 1 PiH minimum after fees.";
@@ -182,6 +190,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
               this.meltQuote = melt;
               this.meltUnit = "sat";
               this.convertSats = Math.max(0, total - this.satHeld);
+              this.budgetSats = Math.min(this.budgetSats, budget);
               this.stage = "quoted";
               return true;
             }
@@ -194,10 +203,11 @@ export const useBuyHashesStore = defineStore("buyHashes", {
             this.mintQuote = mq.quote;
             this.meltQuote = melt;
             this.meltUnit = meltUnit;
+            this.budgetSats = Math.min(this.budgetSats, budget);
             this.stage = "quoted";
             return true;
           }
-          // Leave room for the reserve and try once more.
+          // Leave room for the reserve and try again with less.
           const over = Math.ceil(
             (total - have) / (this.fromUnit === "msat" ? 1000 : 1)
           );
