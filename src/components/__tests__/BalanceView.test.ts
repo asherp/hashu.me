@@ -417,7 +417,9 @@ describe("BalanceView on the Pools and empty tabs", () => {
     expect(w.vm.shownPoolPage).toBe("accepted");
     expect(w.find('[data-kind="accepted"]').exists()).toBe(true);
     expect(w.vm.poolAmount(w.vm.poolPages[1])).toMatch(/2,048|2 PiH/);
-    expect(w.vm.poolLabel(w.vm.poolPages[1])).toBe("Accepted by OCEAN");
+    expect(w.vm.poolLabel(w.vm.poolPages[1])).toBe(
+      "Lifetime work accepted by OCEAN"
+    );
     // a page the next card lacks falls back to its first
     w.vm.shownPoolPage = "unknown";
     expect(w.vm.shownPoolPage).toBe("pending-sats");
@@ -470,7 +472,29 @@ describe("BalanceView on the Pools and empty tabs", () => {
     expect(label(wrapper)).toBe("Pending at Hashpool · ≈ ****");
   });
 
-  it("labels accepted hashes as accepted, not as a balance", async () => {
+  it("shows 0 ehash, not lifetime work, when nothing is held", async () => {
+    const store = usePoolAccountsStore();
+    const card = {
+      key: "auto:host:stratum.hashpool.example",
+      auto: {
+        name: "Hashpool",
+        mintUrl: "https://mint.hashpool.example",
+        provider: null,
+      },
+      workers: [{ tih: 77600 }],
+    };
+    vi.spyOn(store, "shownCard", "get").mockReturnValue(card as any);
+    useUiStore().hideBalance = false;
+    const w = await mountAt(MINE, "tih", "pools");
+    expect(w.vm.poolPages.map((b: any) => b.kind)).toEqual([
+      "pending-ehash",
+      "accepted",
+    ]);
+    expect(amount(w)).toBe("0 ehash");
+    expect(label(w)).toBe("Pending at Hashpool");
+  });
+
+  it("labels accepted hashes as lifetime work, not as a balance", async () => {
     const store = usePoolAccountsStore();
     const card = {
       key: "auto:host:pool.example",
@@ -481,12 +505,27 @@ describe("BalanceView on the Pools and empty tabs", () => {
     useUiStore().hideBalance = false;
     const w = await mountAt(MINE, "tih", "pools");
     expect(w.vm.poolPages).toEqual([
+      { kind: "unreported", name: "pool.example", reading: false },
       { kind: "accepted", name: "pool.example", tih: 2048 },
     ]);
-    expect(amount(w)).toMatch(/2,048|2 PiH/);
-    expect(label(w)).toBe("Accepted by pool.example");
-    expect(w.find('[data-testid="pool-balance-amount"]').classes()).toContain(
-      "text-grey-6"
+    // on top: no number, since the pool reports none
+    expect(amount(w)).toBe("—");
+    expect(label(w)).toBe("Pending at pool.example · not reported");
+    const lifetime = w.vm.poolPages[1];
+    expect(w.vm.poolAmount(lifetime)).toMatch(/2,048|2 PiH/);
+    expect(w.vm.poolLabel(lifetime)).toBe(
+      "Lifetime work accepted by pool.example"
     );
+    await w.findAll('[data-testid="pool-balance-dot"]')[1].trigger("click");
+    await settle(2);
+    expect(
+      w
+        .find('[data-kind="accepted"] [data-testid="pool-balance-amount"]')
+        .classes()
+    ).toContain("text-grey-6");
+    // an account not read yet: plain "Pending at" while it loads
+    expect(
+      w.vm.poolLabel({ kind: "unreported", name: "OCEAN", reading: true })
+    ).toBe("Pending at OCEAN");
   });
 });

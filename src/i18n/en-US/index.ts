@@ -920,8 +920,9 @@ export default {
     pool: {
       none: "No pool cards yet",
       pending: "Pending at {pool}",
-      accepted: "Accepted by {pool}",
+      accepted: "Lifetime work accepted by {pool}",
       unreadable: "Pending at {pool} · can't be read here",
+      unreported: "Pending at {pool} · not reported",
       tooltip: {
         "pending-sats":
           "What the pool credited you and hasn't paid out yet, as the pool reports it. Not spendable until it pays.",
@@ -929,8 +930,10 @@ export default {
           "Ehash this wallet holds for work at this pool that hasn't converted to sats yet. It converts once the pool's payout for that day lands; the sats then show on its mint under Mints.",
         unreadable:
           "This pool doesn't let a browser read your account, so the wallet can't show what it owes you.",
+        unreported:
+          "This pool doesn't report a pending balance the wallet can read, so there's nothing to show here.",
         accepted:
-          "Hashes the pool accepted from this wallet's redemptions (older redemptions without the mine's report count what they were charged). Already mined, so not a balance you can spend.",
+          "All the hashes the pool has accepted from this wallet's redemptions, ever (older redemptions without the mine's report count what they were charged). Work already done, not a balance held at the pool.",
       },
     },
     mintError: {

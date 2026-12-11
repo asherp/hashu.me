@@ -5,9 +5,13 @@
  *
  * 1. Pending: what the pool owes and hasn't paid yet ("Pending at
  *    OCEAN"), when the wallet can read it, or "—" when it can't
- *    (Braiins answers no browser). Hashpool: the ehash not converted yet.
- * 2. Accepted: the hashes the pool accepted from this wallet's
- *    redemptions ("Accepted by OCEAN"), in TiH.
+ *    (Braiins answers no browser; other pools report nothing).
+ *    Hashpool: the ehash this wallet holds, 0 included.
+ * 2. Lifetime: the hashes the pool accepted from this wallet's
+ *    redemptions ("Lifetime work accepted by OCEAN"), in TiH.
+ *
+ * The first page is always a balance (or "—"), never the lifetime
+ * total: a big number on top reads as what you hold there.
  *
  * Neither is spendable. Only real numbers: the pool's own report, the
  * wallet's ehash, or the wallet's redemption records (pool-accepted work
@@ -37,6 +41,9 @@ export type PoolBalance =
     }
   /** The pool can't be read from a browser (Braiins). */
   | { kind: "unreadable"; name: string }
+  /** No pending number: the pool reports none, or (reading) the wallet
+   * hasn't read the pool account yet. */
+  | { kind: "unreported"; name: string; reading: boolean }
   /** Hashes the pool accepted from this wallet's redemptions. */
   | { kind: "accepted"; name: string; tih: number };
 
@@ -47,7 +54,7 @@ export type BalanceCard = {
   workers: { tih: number }[];
 };
 
-/** A pool's balance pages: pending first, then accepted. */
+/** A pool's balance pages: pending first, then lifetime accepted. */
 export function poolBalances(
   card: BalanceCard | undefined,
   stats?: PoolStats,
@@ -62,14 +69,17 @@ export function poolBalances(
   const pages: PoolBalance[] = [];
   const mintUrl = card.auto?.mintUrl;
   const owed = stats?.balanceSats;
-  if (mintUrl && shares.some((s) => s.amount > 0)) {
+  if (mintUrl) {
+    // Hashpool: the wallet's own ehash, so 0 is a real 0.
     pages.push({ kind: "pending-ehash", name, mintUrl, shares });
   } else if (typeof owed === "number") {
     pages.push({ kind: "pending-sats", name, sats: owed });
   } else if (provider === "braiins") {
     // The wallet can't read what Braiins owes (no CORS).
     pages.push({ kind: "unreadable", name });
+  } else {
+    pages.push({ kind: "unreported", name, reading: !!card.account });
   }
-  if (tih > 0 || !pages.length) pages.push({ kind: "accepted", name, tih });
+  if (tih > 0) pages.push({ kind: "accepted", name, tih });
   return pages;
 }
