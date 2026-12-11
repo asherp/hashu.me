@@ -230,9 +230,10 @@
                     "
                     class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
                   >
+                    <!-- Auto mine sits at the left; the buttons stay right -->
                     <div
                       v-if="canAutoMine(mint)"
-                      class="q-mr-sm"
+                      class="q-mr-auto q-pr-sm"
                       @click.stop
                       @mousedown.stop
                       @touchstart.stop

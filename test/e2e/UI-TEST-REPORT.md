@@ -119,6 +119,8 @@ function`, followed by `Successfully restored 1 mint(s)`. The balance remains
   `restoreMint` catches errors without propagating them, so `restoreSelectedMints`
   can incorrectly report success.
 - Regression: `reveals and copies a seed and restores spendable funds in a fresh wallet`.
+- Status: fixed in the Hashu wallet by the seed-restore rework in #178; the
+  regression now runs as a normal (expected to pass) test.
 
 ### UI-007 — QR decoding still depends on a public CDN
 
