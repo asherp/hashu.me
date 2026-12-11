@@ -177,6 +177,7 @@ beforeAll(async () => {
     "StockTab",
     "ControlsTab",
     "SatMintsCard",
+    "NiceHashCard",
     "EhashMintsCard",
     "MessagesTab",
     "PlannerTab",
@@ -936,6 +937,113 @@ describe("HashrateChart", () => {
     expect(w.vm.area).toBe("");
     expect(w.vm.bands).toEqual([]);
     expect(w.vm.max).toBe(1);
+  });
+});
+
+describe("NiceHashCard", () => {
+  const set = {
+    connected: true,
+    source: "gui",
+    key_hint: "…7f3e",
+    org_id: "org-1",
+    last_check: {
+      at_ms: NOW,
+      balance: { currency: "BTC", available: 0.00125, total: 0.00131 },
+    },
+  };
+
+  it("shows the key masked, the org and the last balance check", async () => {
+    call.mockResolvedValue(set);
+    const w = await mountIt(C.NiceHashCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/nicehash");
+    const text = w.find('[data-testid="nicehash-set"]').text();
+    expect(text).toContain("Key …7f3e");
+    expect(text).toContain("set here");
+    expect(text).toContain("org-1");
+    expect(text).toContain("0.00125 BTC available (0.00131 total)");
+    expect(w.find('[data-testid="nicehash-clear"]').exists()).toBe(true);
+    w.vm.st = { ...set, source: "env", last_check: null };
+    await w.vm.$nextTick();
+    expect(w.text()).toContain("from NICEHASH_API_KEY");
+    expect(w.text()).toContain("not checked yet");
+    w.vm.st = {
+      ...set,
+      last_check: { at_ms: NOW, error: "Invalid organization" },
+    };
+    await w.vm.$nextTick();
+    const check = w.find('[data-testid="nicehash-check"]');
+    expect(check.text()).toContain("Check failed");
+    expect(check.classes()).toContain("text-negative");
+  });
+
+  it("asks for all three parts and says when nothing is set", async () => {
+    call.mockResolvedValue({ connected: false });
+    const w = await mountIt(C.NiceHashCard, { mint });
+    expect(w.find('[data-testid="nicehash-unset"]').exists()).toBe(true);
+    expect(w.find('[data-testid="nicehash-clear"]').exists()).toBe(false);
+    expect(w.find('[data-testid="nicehash-secret"]').attributes("type")).toBe(
+      "password"
+    );
+    w.vm.key = "k";
+    w.vm.secret = "s";
+    expect(w.vm.complete).toBe(false);
+    await w.vm.save(); // no org: nothing sent
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an older mine can't take a key", async () => {
+    call.mockRejectedValue(new Error("404"));
+    const w = await mountIt(C.NiceHashCard, { mint });
+    expect(w.find('[data-testid="nicehash-older"]').exists()).toBe(true);
+  });
+
+  it("saves the key, drops the secret even when refused", async () => {
+    call.mockResolvedValue({ connected: false });
+    const w = await mountIt(C.NiceHashCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValueOnce(new Error("NiceHash refused the key"));
+    Object.assign(w.vm, { key: "k ", secret: " s", orgId: "bad" });
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/nicehash", {
+      body: { key: "k", secret: "s", org_id: "bad" },
+    });
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+    expect(w.vm.secret).toBe("");
+    expect(w.vm.key).toBe("k ");
+    call.mockResolvedValueOnce(set);
+    Object.assign(w.vm, { secret: "s", orgId: "org-1" });
+    await w.vm.save();
+    expect(w.vm.st.connected).toBe(true);
+    expect([w.vm.key, w.vm.secret, w.vm.orgId]).toEqual(["", "", ""]);
+    // Busy: a second save waits.
+    Object.assign(w.vm, { key: "a", secret: "b", orgId: "c", busy: "x" });
+    await w.vm.save();
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it("rechecks the balance and clears after asking", async () => {
+    call.mockResolvedValue(set);
+    const w = await mountIt(C.NiceHashCard, { mint });
+    await w.find('[data-testid="nicehash-check-btn"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/nicehash", {
+      body: { check: true },
+    });
+    w.vm.busy = "x";
+    expect(w.vm.check()).toBeUndefined();
+    w.vm.busy = "";
+    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: () => void) => f(),
+    } as any);
+    call.mockResolvedValueOnce({ connected: false });
+    await w.find('[data-testid="nicehash-clear"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/nicehash", {
+      body: { clear: true },
+    });
+    expect(w.vm.st.connected).toBe(false);
   });
 });
 

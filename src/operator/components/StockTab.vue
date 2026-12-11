@@ -166,19 +166,22 @@
         >full dashboard</a
       >.
     </div>
+
+    <NiceHashCard v-if="mint.kind === 'operator'" :mint="mint" />
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
+import NiceHashCard from "./NiceHashCard.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtAgo, fmtDuration, fmtHashes, fmtThs, fmtTime } from "../format";
 
 export default defineComponent({
   name: "StockTab",
-  components: { HashuLogoIcon },
+  components: { HashuLogoIcon, NiceHashCard },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
