@@ -298,23 +298,30 @@
                     </q-btn>
                   </div>
                 </div>
-                <!-- hashu.me: the mine's open redemptions (live share bars;
-                   a tap opens the Redeem to pool sheet) and its vouchers by
-                   difficulty epoch; a click on the card opens and closes
-                   them -->
+                <!-- hashu.me: the mine's open redemptions (live share bars
+                   from real shares; a tap opens the Redeem to pool sheet)
+                   show whether or not the card is open, as on pool cards,
+                   so Auto mine is never invisible -->
+                <div
+                  v-if="activeAt(mint).length"
+                  class="q-px-sm q-pb-sm"
+                  data-testid="mint-active-redemptions"
+                  @click.stop
+                >
+                  <ActiveRedemptions
+                    :entries="activeAt(mint)"
+                    dense
+                    omit="mine"
+                  />
+                </div>
+                <!-- hashu.me: the mine's vouchers by difficulty epoch; a
+                   click on the card opens and closes them -->
                 <template v-if="expandable(mint)">
                   <div
                     v-if="mint.url === expandedMintUrl"
                     class="q-px-sm q-pb-sm"
                     @click.stop
                   >
-                    <ActiveRedemptions
-                      :entries="activeAt(mint)"
-                      :header="$t('MintSettings.redeeming_now')"
-                      dense
-                      omit="mine"
-                      data-testid="mint-active-redemptions"
-                    />
                     <!-- A Hashpool mine's unconverted ehash is on its
                          stratum's card under Pools: here only sats -->
                     <EpochBalances
@@ -1089,9 +1096,9 @@ export default defineComponent({
         (e) => e.active && sameMintUrl(e.mint) === url
       );
     },
-    /** The card opens to show epochs or open redemptions. */
+    /** The card opens to show epochs (open redemptions always show). */
     expandable(mint): boolean {
-      return this.hasEpochs(mint) || this.activeAt(mint).length > 0;
+      return this.hasEpochs(mint);
     },
     /** A click on a card makes it the active mint, and opens or closes
      * its epoch breakdown (switching mints opens the new one's). */

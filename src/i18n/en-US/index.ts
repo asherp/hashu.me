@@ -894,6 +894,10 @@ export default {
     },
   },
   BalanceView: {
+    redeeming: {
+      one: "Redeeming {amount} at {pool}",
+      many: "Redeeming {amount} at {count} pools",
+    },
     epoch: "Epoch {epoch}, spendable from about {date}",
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
@@ -1392,7 +1396,6 @@ export default {
     onion_chip: ".onion",
     onion_tooltip:
       "Connected over this mine's Tor .onion address, not clearnet",
-    redeeming_now: "Redeeming now",
     groups: {
       mines: "Mines",
       pools: "Pools",

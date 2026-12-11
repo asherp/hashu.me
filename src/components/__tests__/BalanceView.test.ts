@@ -13,6 +13,7 @@ import { useMintsStore } from "src/stores/mints";
 import { useProofsStore } from "src/stores/proofs";
 import { usePriceStore } from "src/stores/price";
 import { useUiStore } from "src/stores/ui";
+import { useSettingsStore } from "src/stores/settings";
 import { useEpochsStore } from "src/stores/epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
@@ -20,8 +21,12 @@ import { useTokensStore } from "src/stores/tokens";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { mintAccountKind } from "src/js/account-kind";
 
+const walletState = vi.hoisted(() => ({ invoiceHistory: [] as any[] }));
 vi.mock("src/stores/wallet", () => ({
-  useWalletStore: () => ({ checkPendingTokens: vi.fn() }),
+  useWalletStore: () => ({
+    checkPendingTokens: vi.fn(),
+    invoiceHistory: walletState.invoiceHistory,
+  }),
 }));
 
 const KEY = "02" + "ab".repeat(32);
@@ -81,6 +86,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   localStorage.clear();
+  walletState.invoiceHistory = [];
   setTab.mockReset();
   const price = usePriceStore();
   price.fetchBitcoinPrice = vi.fn(async () => {}) as any;
@@ -201,6 +207,65 @@ describe("BalanceView", () => {
     expect(w.vm.formatSecondary(2400, "tih")).toBe("≈ ****");
     await w.find('[data-testid="wallet-balance"]').trigger("click");
     expect(useUiStore().hideBalance).toBe(false);
+  });
+
+  it("says when the mine is redeeming, and opens the redemption", async () => {
+    const melt = (
+      quote: string,
+      mint: string,
+      pool: string,
+      status = "pending"
+    ) => ({
+      type: "hashrate",
+      quote,
+      mint,
+      request: JSON.stringify({
+        pool_url: pool,
+        worker_name: "me.wallet",
+        amount_tih: 4096,
+        nonce: quote,
+      }),
+      amount: -4096,
+      status,
+      date: "2026-12-11T10:00:00Z",
+    });
+    const BRAIINS = "stratum+ssl://stratum.braiins.com:3443";
+    walletState.invoiceHistory = [
+      melt("a", `${MINE}/`, BRAIINS),
+      melt("done", MINE, BRAIINS, "paid"),
+      melt("other", CASHU, BRAIINS),
+    ];
+    useSettingsStore().hashuAutoScaleUnit = true;
+    useUiStore().hideBalance = false;
+    const w = await mountAt(MINE, "tih");
+    expect(w.vm.activeRedemptions.map((r: any) => r.quote)).toEqual(["a"]);
+    const chip = w.find('[data-testid="balance-redeeming-chip"]');
+    expect(chip.text()).toBe("Redeeming 4 PiH at Braiins Pool");
+    await chip.trigger("click");
+    expect(useUiStore().redeemPoolQuote).toBe("a");
+    expect(useUiStore().showRedeemPoolDialog).toBe(true);
+
+    // Two pools: summed, counted.
+    walletState.invoiceHistory.push(
+      melt("b", MINE, "stratum+tcp://mine.ocean.xyz:3334")
+    );
+    wrapper!.unmount();
+    const w2 = await mountAt(MINE, "tih");
+    expect(w2.vm.redeemingLabel).toBe("Redeeming 8 PiH at 2 pools");
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(w2.vm.redeemingLabel).toBe("Redeeming **** at 2 pools");
+    useUiStore().hideBalance = false;
+
+    w2.unmount();
+
+    // Not on another account.
+    const w3 = await mountAt(POOL, "sat");
+    expect(w3.vm.activeRedemptions).toEqual([]);
+    expect(w3.find('[data-testid="balance-redeeming"]').exists()).toBe(false);
+    useUiStore().showRedeemPoolDialog = false;
+    w3.vm.openRedemption();
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
   });
 
   it("leaves Hashpool ehash out of a mint's balance pages", async () => {
