@@ -133,6 +133,7 @@
       editable
       addable
       :kind="account.provider === 'rigly' ? 'rigly' : ''"
+      :payout-pool="account.provider"
       :pickable="isDefault || backup > 0"
       @pick="$emit('pick-worker', $event)"
     />

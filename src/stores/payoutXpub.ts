@@ -33,6 +33,12 @@ export const usePayoutXpubStore = defineStore("payoutXpub", {
       "hashu.payoutXpubIndexes",
       {}
     ),
+    /** key id -> more receive indexes handed out for new payout
+     * addresses (pool card > Add worker), beyond each pool's own. */
+    extra: useLocalStorage<Record<string, { pool: string; index: number }[]>>(
+      "hashu.payoutXpubExtra",
+      {}
+    ),
   }),
   getters: {
     parsed(): ParsedXpub | null {
@@ -56,7 +62,10 @@ export const usePayoutXpubStore = defineStore("payoutXpub", {
       const p = this.parsed;
       if (!p) return [];
       const map = this.indexes[p.id] ?? {};
-      return Object.entries(map)
+      return [
+        ...Object.entries(map),
+        ...(this.extra[p.id] ?? []).map((e) => [e.pool, e.index] as const),
+      ]
         .map(([pool, index]) => ({
           pool,
           index,
@@ -66,6 +75,46 @@ export const usePayoutXpubStore = defineStore("payoutXpub", {
     },
   },
   actions: {
+    /** The next receive index no pool or card has had, for the current
+     * key (-1 without one). */
+    nextIndex(): number {
+      const p = this.parsed;
+      if (!p) return -1;
+      const used = [
+        ...Object.values(this.indexes[p.id] ?? {}),
+        ...(this.extra[p.id] ?? []).map((e) => e.index),
+      ];
+      return used.length ? Math.max(...used) + 1 : 0;
+    },
+    /** A payout address no pool or card has had yet, for a new worker
+     * at an address-paid pool. Nothing is handed out until it is claimed
+     * (claimNewAddress). Null without a key, or for other pools. */
+    peekNewAddress(poolIdOrProvider: string): string | null {
+      const p = this.parsed;
+      if (!p || !payoutPoolKey(poolIdOrProvider)) return null;
+      return deriveAddress(p, this.nextIndex(), this.effectiveType);
+    },
+    /** Hands out the address peekNewAddress gave, once the worker using
+     * it is saved: it becomes the pool's own when the pool has none yet.
+     * False when the address isn't that next one (typed by hand). */
+    claimNewAddress(poolIdOrProvider: string, address: string): boolean {
+      const p = this.parsed;
+      const pool = payoutPoolKey(poolIdOrProvider);
+      if (!p || !pool) return false;
+      const next = this.nextIndex();
+      if (deriveAddress(p, next, this.effectiveType) !== (address ?? "").trim())
+        return false;
+      const map = this.indexes[p.id] ?? {};
+      if (map[pool] == null) {
+        this.indexes = { ...this.indexes, [p.id]: { ...map, [pool]: next } };
+      } else {
+        this.extra = {
+          ...this.extra,
+          [p.id]: [...(this.extra[p.id] ?? []), { pool, index: next }],
+        };
+      }
+      return true;
+    },
     /** Saves a key; returns an error and saves nothing if it won't do.
      * An empty string clears it. */
     setXpub(input: string): XpubError | null {
@@ -97,8 +146,7 @@ export const usePayoutXpubStore = defineStore("payoutXpub", {
       if (!p || !pool) return null;
       const map = { ...(this.indexes[p.id] ?? {}) };
       if (map[pool] == null) {
-        const used = Object.values(map);
-        map[pool] = used.length ? Math.max(...used) + 1 : 0;
+        map[pool] = this.nextIndex();
         this.indexes = { ...this.indexes, [p.id]: map };
       }
       return deriveAddress(p, map[pool], this.effectiveType);
@@ -109,9 +157,10 @@ export const usePayoutXpubStore = defineStore("payoutXpub", {
       const p = this.parsed;
       const a = (address ?? "").trim();
       if (!p || !a) return false;
-      return Object.values(this.indexes[p.id] ?? {}).some((i) =>
-        ADDRESS_TYPES.some((t) => deriveAddress(p, i, t) === a)
-      );
+      return [
+        ...Object.values(this.indexes[p.id] ?? {}),
+        ...(this.extra[p.id] ?? []).map((e) => e.index),
+      ].some((i) => ADDRESS_TYPES.some((t) => deriveAddress(p, i, t) === a));
     },
     /** Whether an address is one this key handed out to that pool. */
     isDerived(poolIdOrProvider: string, address: string): boolean {

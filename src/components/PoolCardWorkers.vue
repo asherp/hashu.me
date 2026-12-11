@@ -160,6 +160,7 @@ import {
   shortAddress,
 } from "src/js/pool-accounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { notifyError, notifySuccess } from "src/js/notify";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { formatTih } from "src/js/hashu";
@@ -186,6 +187,9 @@ export default defineComponent({
      * mining key, so adding one switches to a new key (mintUrl's). */
     kind: { type: String, default: "" },
     mintUrl: { type: String, default: "" },
+    /** An address-paid pool (ocean, public-pool, rigly): a new worker
+     * starts with a fresh address from the user's payout xpub. */
+    payoutPool: { type: String, default: "" },
   },
   emits: ["pick"],
   setup() {
@@ -284,7 +288,10 @@ export default defineComponent({
         this.newKey();
         return;
       }
-      this.newWorker = this.prefix;
+      this.newWorker =
+        (this.payoutPool &&
+          usePayoutXpubStore().peekNewAddress(this.payoutPool)) ||
+        this.prefix;
       this.addError = "";
       this.adding = true;
     },
@@ -306,6 +313,11 @@ export default defineComponent({
       if (err) {
         this.addError = this.$t(`PoolAccounts.workers_edit.errors.${err}`);
         return;
+      }
+      if (this.payoutPool) {
+        const account =
+          this.kind === "rigly" ? this.newWorker : name.split(".")[0];
+        usePayoutXpubStore().claimNewAddress(this.payoutPool, account);
       }
       this.adding = false;
       this.newWorker = "";
