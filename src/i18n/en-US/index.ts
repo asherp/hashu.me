@@ -246,6 +246,18 @@ export default {
         caption: "Version, terms and links",
       },
     },
+    plain_pools: {
+      title: "Unencrypted pools",
+      description:
+        "Plain stratum+tcp links can be hijacked on the way to the pool.",
+      options: { allow: "Allow", warn: "Warn", block: "Block" },
+      help: {
+        allow: "Redeem to unencrypted pools without a warning.",
+        warn: "Show a warning, then redeem. Auto mine goes ahead.",
+        block:
+          "Tap Redeem anyway to go ahead. Auto mine waits for you to redeem by hand.",
+      },
+    },
     hashpool: {
       title: "Hashpool mines",
       description:
@@ -1346,6 +1358,15 @@ export default {
       },
     },
   },
+  AutoMine: {
+    no_pool: "Set a Primary pool and worker first",
+    started: "Auto mining {amount}",
+    started_plain: "Auto mining {amount} to an unencrypted pool",
+    held_plain:
+      "Auto mine is waiting: your pool isn't encrypted. Tap Redeem to go ahead, or change Unencrypted pools in Settings > Pool.",
+    held_failed: "Auto mine is waiting: pool test failed ({error}).",
+    held_refused: "Auto mine is waiting: the mine refused your pool ({error}).",
+  },
   MintSettings: {
     redeeming_now: "Redeeming now",
     groups: {
@@ -1407,6 +1428,11 @@ export default {
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
+    },
+    auto_mine: {
+      label: "Auto mine",
+      tooltip:
+        "Mine this epoch's hashes to your Primary pool as soon as they reach the floor",
     },
     message: {
       label: "Message",

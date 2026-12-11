@@ -27,6 +27,31 @@
         <FallbackPoolsForm />
       </div>
     </SettingsSection>
+    <!-- hashu.me: what the pool test does about plain stratum links -->
+    <SettingsSection
+      :title="$t('Settings.plain_pools.title')"
+      :caption="$t('Settings.plain_pools.description')"
+    >
+      <div class="q-pa-md">
+        <q-btn-toggle
+          v-model="hashuPlainPools"
+          :options="plainPoolOptions"
+          no-caps
+          rounded
+          unelevated
+          spread
+          toggle-color="primary"
+          toggle-text-color="black"
+          data-testid="plain-pools"
+        />
+        <div
+          class="text-caption text-grey-6 q-mt-sm"
+          data-testid="plain-pools-help"
+        >
+          {{ $t(`Settings.plain_pools.help.${hashuPlainPools}`) }}
+        </div>
+      </div>
+    </SettingsSection>
     <!-- hashu.me: shown once the wallet has a Hashpool mine -->
     <SettingsSection
       v-if="hasHashpoolMine"
@@ -77,6 +102,7 @@ import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { useMintsStore } from "src/stores/mints";
+import { PLAIN_POOL_POLICIES } from "src/js/hashu-redeem";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import PayoutXpubForm from "src/components/PayoutXpubForm.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
@@ -97,7 +123,14 @@ export default defineComponent({
     ...mapWritableState(useSettingsStore, [
       "hashpoolAutoCollect",
       "hashpoolAutoConvert",
+      "hashuPlainPools",
     ]),
+    plainPoolOptions() {
+      return PLAIN_POOL_POLICIES.map((value) => ({
+        value,
+        label: this.$t(`Settings.plain_pools.options.${value}`),
+      }));
+    },
     hasHashpoolMine(): boolean {
       return (this.mints as any[]).some((m) => isHashpoolMintInfo(m.info));
     },

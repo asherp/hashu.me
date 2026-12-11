@@ -319,6 +319,23 @@ describe("pool settings pages", () => {
     expect(settings.hashpoolAutoConvert).toBe(!before);
   });
 
+  it("picks what happens with unencrypted pools", async () => {
+    const w = await mountIt(PoolSettings);
+    const settings = useSettingsStore();
+    expect(settings.hashuPlainPools).toBe("block");
+    expect(w.find('[data-testid="plain-pools-help"]').text()).toMatch(
+      /Redeem anyway/
+    );
+    const buttons = w.findAll('[data-testid="plain-pools"] button');
+    expect(buttons.map((b) => b.text())).toEqual(["Allow", "Warn", "Block"]);
+    await buttons[1].trigger("click");
+    expect(settings.hashuPlainPools).toBe("warn");
+    expect(w.find('[data-testid="plain-pools-help"]').text()).toMatch(
+      /Auto mine goes ahead/
+    );
+    settings.hashuPlainPools = "block";
+  });
+
   it("shows the pool form during onboarding", async () => {
     const w = await mountIt(WelcomePoolSetup);
     expect(w.find('[data-testid="pool-select"]').exists()).toBe(true);
