@@ -262,7 +262,7 @@ export default defineComponent({
       this.post(
         { live_horizon_hours: h },
         "horizon",
-        h ? `Horizon set to ${h} h` : "Live stock off",
+        h ? `Horizon set to ${h} h` : "Live stock off"
       );
     },
     restock() {
@@ -309,7 +309,7 @@ export default defineComponent({
             r.end_ms === target.end_ms &&
             r.ths === target.ths &&
             r.label === target.label
-          ),
+          )
       );
       this.post({ rentals: list }, "rental", "Hashrate removed");
     },

@@ -156,7 +156,7 @@ export default defineComponent({
       if (c.error) return `Check failed ${fmtAgo(c.at_ms)}: ${c.error}`;
       const b = c.balance!;
       return `${b.available} BTC available (${b.total} total), checked ${fmtAgo(
-        c.at_ms,
+        c.at_ms
       )}.`;
     },
   },
@@ -217,7 +217,7 @@ export default defineComponent({
           ok: { label: "Clear", color: "negative", flat: true, noCaps: true },
         })
         .onOk(() =>
-          this.post({ clear: true }, "clear", "NiceHash key cleared"),
+          this.post({ clear: true }, "clear", "NiceHash key cleared")
         );
     },
   },
