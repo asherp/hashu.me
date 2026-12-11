@@ -28,6 +28,7 @@ import {
   resolvePoolUrl,
   MAX_FALLBACK_POOLS,
 } from "src/js/hashu-redeem";
+import { hashpoolPoolId } from "src/js/hashpool-miner";
 
 export { isBtcAddress };
 
@@ -664,6 +665,8 @@ export type PoolSent = {
   active: boolean;
   /** Unix seconds the first of those redemptions began, when known. */
   since?: number;
+  /** A worker the user added on the pool card; nothing sent to it yet. */
+  added?: boolean;
 };
 
 type SentEntry = {
@@ -946,6 +949,26 @@ export function poolNameForHost(host: string): string {
   return preset ? preset.name.replace(/\s*\(.*\)$/, "") : host;
 }
 
+/** The name of the pool a redemption went to, for sentences ("Mined 4
+ * PiH at Braiins Pool"): Hashpool for a Hashpool mine's stratum, a known
+ * pool's name (Rigly told apart by worker name), else its host. "" when
+ * the URL has no host. */
+export function poolDisplayName(
+  poolUrl: string,
+  workerName = "",
+  hashpools: HashpoolStratum[] = []
+): string {
+  const host = poolHost(poolUrl ?? "");
+  if (!host) return "";
+  if (hashpools.some((h) => h.host === host)) return HASHPOOL_NAME;
+  const { provider } = autoKeyOf({
+    host,
+    poolUrl,
+    workerName,
+  } as PoolSent);
+  return provider ? poolName(provider) : poolNameForHost(host);
+}
+
 /** Which auto card a row of tihSentByPool belongs to. */
 export function autoKeyOf(r: PoolSent): {
   key: string;
@@ -990,7 +1013,7 @@ export function autoPoolCards(
   const byKey = new Map<string, AutoPoolCard>();
   const workerTih = new Map<string, Map<string, number>>();
   for (const r of rows ?? []) {
-    if (claimed.has(r) || r.tih <= 0) continue;
+    if (claimed.has(r) || (r.tih <= 0 && !r.added)) continue;
     const { key, provider, owner } = autoKeyOf(r);
     if (hide.has(key)) continue;
     const host = poolHost(r.poolUrl) || r.host;
@@ -1088,7 +1111,7 @@ export type CardAccount = {
 export function cardAccounts(rows: PoolSent[]): CardAccount[] {
   const byAccount = new Map<string, CardAccount>();
   for (const r of rows ?? []) {
-    if (r.tih <= 0) continue;
+    if (r.tih <= 0 && !r.added) continue;
     const { account, label } = workerParts(r.poolUrl, r.workerName);
     const g = byAccount.get(account) ?? { account, tih: 0, workers: [] };
     g.tih += r.tih;
@@ -1109,9 +1132,24 @@ export type PoolChoice = {
   workerName: string;
 };
 
-export function poolChoiceFor(poolUrl: string, workerName: string): PoolChoice {
+export function poolChoiceFor(
+  poolUrl: string,
+  workerName: string,
+  hashpools: HashpoolStratum[] = []
+): PoolChoice {
   const host = poolHost(poolUrl);
   const worker = (workerName ?? "").trim();
+  // A Hashpool mine's stratum is picked as that mine (shown as Hashpool
+  // in the pool picker, and its mining key follows key rotation), not as
+  // a typed-in "Other pool".
+  const hashpool = host && hashpools.find((h) => h.host === host);
+  if (hashpool) {
+    return {
+      poolId: hashpoolPoolId(hashpool.mintUrl),
+      poolUrl: (poolUrl ?? "").trim(),
+      workerName: worker,
+    };
+  }
   if (
     workerParts(poolUrl, worker).account !== splitWorkerName(worker).address
   ) {
@@ -1271,4 +1309,155 @@ export function poolCardForRedemption(
   }
   const { key } = autoKeyOf(row);
   return autoCards.some((c) => c.key === key) ? { auto: key } : null;
+}
+
+/** A pool and worker name the wallet has used: a redemption or a pool
+ * card. */
+export type WorkerUse = { poolUrl: string; workerName: string };
+
+/**
+ * The places this wallet has named a worker, most recent first: its
+ * redemptions (the worker each asked for, then the workers the mine
+ * reported sending to, which cover backup pools), then the pool cards
+ * the user added. Workers added on a pool card come before all of them.
+ * Not the pool settings: those are the fields being
+ * edited, so a half-typed name would suggest itself.
+ */
+export function workerUses(
+  entries: SentEntry[],
+  accounts: PoolAccount[] = [],
+  added: WorkerUse[] = []
+): WorkerUse[] {
+  // Workers added on a pool card come first: the user named them to use.
+  const out: WorkerUse[] = [...(added ?? [])];
+  for (const e of entries ?? []) {
+    out.push({ poolUrl: e.poolUrl, workerName: e.workerName });
+    for (const p of e.poolTih ?? []) {
+      out.push({ poolUrl: p.pool_url, workerName: p.worker_name });
+    }
+  }
+  for (const a of accounts ?? []) {
+    const c = accountPoolChoice(a);
+    if (!c) continue;
+    const label = a.worker?.trim();
+    const workerName =
+      label && a.provider !== "rigly"
+        ? `${c.workerName}.${label}`
+        : c.workerName;
+    out.push({ poolUrl: choiceUrl(c), workerName });
+  }
+  return out;
+}
+
+/** The key a worker name the user removed from a pool's suggestions is
+ * kept under: pool host and name, case ignored. */
+export function hiddenWorkerKey(poolUrlOrHost: string, workerName: string) {
+  const host = poolHost(poolUrlOrHost) || (poolUrlOrHost ?? "").toLowerCase();
+  return `${host}\u0000${(workerName ?? "").trim().toLowerCase()}`;
+}
+
+/**
+ * The worker names this wallet has used at a pool's host, most recent
+ * first, each once (case ignored), leaving out names the user removed
+ * from the list (`hidden`, keys of hiddenWorkerKey). None for a Hashpool mine's stratum:
+ * there the worker is the wallet's current mining key, which the pool
+ * picker fills in, and an older key would mine for a key it no longer
+ * uses.
+ */
+export function pastWorkers(
+  poolUrl: string,
+  uses: WorkerUse[],
+  hashpools: HashpoolStratum[] = [],
+  hidden: string[] = []
+): string[] {
+  const host = poolHost(poolUrl);
+  if (!host || hashpools.some((h) => h.host === host)) return [];
+  const out: string[] = [];
+  for (const u of uses ?? []) {
+    const w = (u.workerName ?? "").trim();
+    if (!w || poolHost(u.poolUrl) !== host) continue;
+    if (hidden.includes(hiddenWorkerKey(host, w))) continue;
+    if (!out.some((o) => sameWorker(o, w))) out.push(w);
+  }
+  return out;
+}
+
+/**
+ * The rows pool cards are built from: what was sent, then a 0 TiH row for
+ * each worker the user added that nothing was sent to yet. An added worker
+ * with a new payout address (OCEAN, Rigly) gets a card of its own.
+ */
+export function withAddedWorkers(
+  rows: PoolSent[],
+  added: WorkerUse[] = []
+): PoolSent[] {
+  const out = [...(rows ?? [])];
+  for (const a of added ?? []) {
+    const host = poolHost(a.poolUrl);
+    if (!host) continue;
+    const have = out.some(
+      (r) =>
+        poolHost(r.poolUrl) === host && sameWorker(r.workerName, a.workerName)
+    );
+    if (have) continue;
+    out.push({
+      host,
+      poolUrl: a.poolUrl,
+      workerName: a.workerName,
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      added: true,
+    });
+  }
+  return out;
+}
+
+/** The stratum URL a pool card the user added sends to. */
+export function accountPoolUrl(a: PoolAccount): string {
+  return choiceUrl({
+    poolId: PROVIDER_POOL_ID[a.provider],
+    poolUrl: "",
+    workerName: "",
+  });
+}
+
+/** Why a worker name can't be added: "" when it can. */
+export function workerNameError(workerName: string): string {
+  const w = (workerName ?? "").trim();
+  if (!w || w.endsWith(".")) return "empty";
+  if (/\s/.test(w)) return "spaces";
+  return "";
+}
+
+/**
+ * The worker rows a pool card lists: its sent rows, less the workers the
+ * user removed (their TiH stays on the card and in the history), then the
+ * workers the user added at the card's host that nothing was sent to yet.
+ */
+export function cardWorkerRows(
+  rows: PoolSent[],
+  host: string,
+  added: WorkerUse[] = [],
+  hidden: string[] = []
+): PoolSent[] {
+  const isHidden = (w: string) => hidden.includes(hiddenWorkerKey(host, w));
+  const out = (rows ?? []).filter((r) => !isHidden(r.workerName));
+  for (const a of added ?? []) {
+    if (!host || poolHost(a.poolUrl) !== host || isHidden(a.workerName))
+      continue;
+    if ((rows ?? []).some((r) => sameWorker(r.workerName, a.workerName)))
+      continue;
+    if (out.some((r) => sameWorker(r.workerName, a.workerName))) continue;
+    out.push({
+      host,
+      poolUrl: a.poolUrl,
+      workerName: a.workerName,
+      tih: 0,
+      redemptions: 0,
+      active: false,
+      added: true,
+    });
+  }
+  return out;
 }

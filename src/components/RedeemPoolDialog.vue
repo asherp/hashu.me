@@ -57,9 +57,6 @@
             }}
           </div>
         </div>
-        <div class="text-grey-5 text-body2">
-          {{ $t("RedeemPoolDialog.text") }}
-        </div>
         <PoolSettingsForm :mint-url="activeMintUrl" />
         <q-expansion-item
           dense
@@ -93,6 +90,13 @@
           class="redeem-amount"
           data-testid="redeem-amount"
         >
+          <template #label>
+            {{ $t("RedeemPoolDialog.inputs.amount.label", { unit: typedUnit })
+            }}<HelpChip
+              :text="$t('RedeemPoolDialog.text')"
+              data-testid="redeem-amount-help"
+            />
+          </template>
           <template v-if="etaShort" #append>
             <div
               class="redeem-eta row no-wrap items-center text-body2"
@@ -472,6 +476,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
+import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
@@ -495,7 +500,8 @@ import {
   redemptionUrl,
   redemptionActionUrl,
   poolCheckUrl,
-  poolCheckClear,
+  poolCheckAllows,
+  type PlainPoolPolicy,
   poolCheckKey,
   type PoolCheckResult,
   redemptionEntries,
@@ -524,6 +530,7 @@ export default defineComponent({
     XIcon,
     SquareIcon,
     PoolSettingsForm,
+    HelpChip,
     FallbackPoolsForm,
     HashuAmountSlider,
     HashAmountInput,
@@ -690,7 +697,10 @@ export default defineComponent({
     /** A test that needs the redeemer to tap again: failed or plain. */
     poolCheckNeedsAck(): boolean {
       const c = this.currentPoolCheck;
-      return !!c && !c.refused && !poolCheckClear(c);
+      return !!c && !c.refused && !poolCheckAllows(c, this.plainPolicy);
+    },
+    plainPolicy(): PlainPoolPolicy {
+      return useSettingsStore().hashuPlainPools;
     },
     poolCheckText(): string {
       const c = this.started ? this.poolCheck : this.currentPoolCheck;
@@ -701,8 +711,9 @@ export default defineComponent({
       const parts: string[] = [];
       if (!c.ok) parts.push(t("failed", { error: c.error || c.stage || "" }));
       else parts.push(t(`ok_${c.transport}`));
-      if (!c.encrypted) parts.push(t("plain"));
-      if (!this.started && !poolCheckClear(c)) parts.push(t("anyway"));
+      if (!c.encrypted && this.plainPolicy !== "allow") parts.push(t("plain"));
+      if (!this.started && !poolCheckAllows(c, this.plainPolicy))
+        parts.push(t("anyway"));
       return parts.join(" ");
     },
     /** One line for the pool test; poolCheckText is the detail. */
@@ -726,7 +737,8 @@ export default defineComponent({
       const c = this.started ? this.poolCheck : this.currentPoolCheck;
       if (!c) return "";
       if (!c.ok || c.refused) return "text-negative";
-      return c.encrypted ? "text-positive" : "text-warning";
+      if (c.encrypted) return "text-positive";
+      return this.plainPolicy === "allow" ? "text-grey-6" : "text-warning";
     },
     redeemLabel(): string {
       if (this.checkingPool)
@@ -1036,7 +1048,7 @@ export default defineComponent({
         );
         this.poolCheck = data;
         this.poolCheckFor = key;
-        return poolCheckClear(data);
+        return poolCheckAllows(data, this.plainPolicy);
       } catch (error: any) {
         // 400: the mint won't take this pool (bad URL, private address).
         const msg =

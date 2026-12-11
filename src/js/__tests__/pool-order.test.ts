@@ -196,6 +196,18 @@ describe("pool card order", () => {
       ...ocean,
       workers: [...ocean.workers, { poolUrl: CK, workerName: "q" }],
     };
+    // with the wallet's Hashpool mines known, it's saved as that mine
+    const s3 = settings();
+    setCardWorker(hp, { poolUrl: HP, workerName: "02ab.rig" }, s3, [
+      {
+        mintUrl: "https://mint.hashpool.dev",
+        host: "stratum.hashpool.dev",
+        port: 34256,
+      },
+    ]);
+    expect(s3.hashuPoolId).toBe("hashpool:https://mint.hashpool.dev");
+    expect(s3.hashuPoolUrl).toBe(HP);
+    expect(s3.hashuWorkerName).toBe("02ab.rig");
     setCardWorker(oc2, { poolUrl: CK, workerName: "q" }, s2);
     expect(s2.hashuFallbackPools[0]).toMatchObject({
       workerName: "q",

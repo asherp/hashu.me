@@ -1,7 +1,7 @@
 <template>
   <div class="pool-settings-form q-gutter-y-md">
     <q-select
-      v-model="hashuPoolId"
+      v-model="selectedPool"
       :options="poolOptions"
       emit-value
       map-options
@@ -9,19 +9,24 @@
       rounded
       :label="$t('RedeemPoolDialog.inputs.pool.label')"
       data-testid="pool-select"
-    />
-    <div
-      v-if="hashpoolMintUrl"
-      class="text-grey-5 text-caption"
-      data-testid="pool-hashpool-note"
     >
-      {{ $t("RedeemPoolDialog.hashpool_note", { mine: hashpoolHost }) }}
-      <span v-if="hashpoolError" class="text-negative">{{
-        hashpoolError
-      }}</span>
+      <template v-if="hashpoolMintUrl" #label>
+        {{ $t("RedeemPoolDialog.inputs.pool.label")
+        }}<HelpChip
+          :text="$t('RedeemPoolDialog.hashpool_note', { mine: hashpoolHost })"
+          data-testid="pool-hashpool-note"
+        />
+      </template>
+    </q-select>
+    <div
+      v-if="hashpoolMintUrl && hashpoolError"
+      class="text-negative text-caption"
+      data-testid="pool-hashpool-error"
+    >
+      {{ hashpoolError }}
     </div>
     <q-input
-      v-if="hashuPoolId === otherPoolId"
+      v-if="selectedPool === otherPoolId"
       v-model="hashuPoolUrl"
       outlined
       rounded
@@ -34,8 +39,11 @@
       :error-message="$t('RedeemPoolDialog.inputs.pool_url.invalid')"
       data-testid="pool-url"
     />
-    <q-input
+    <WorkerNameField
       v-model="workerInput"
+      :options="workerOptions"
+      @remove="removeWorker"
+      @commit="restoreWorker"
       outlined
       rounded
       autocapitalize="off"
@@ -52,7 +60,19 @@
       :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
       hide-bottom-space
       data-testid="pool-worker"
-    />
+    >
+      <template v-if="preset?.workerPrefix" #label>
+        {{ $t("RedeemPoolDialog.inputs.worker.address_label")
+        }}<HelpChip
+          :text="
+            $t('RedeemPoolDialog.inputs.worker.prefix_note', {
+              prefix: shortPrefix,
+            })
+          "
+          data-testid="pool-worker-prefix"
+        />
+      </template>
+    </WorkerNameField>
     <div
       v-if="payoutIndex != null"
       class="text-grey-5 text-caption"
@@ -71,17 +91,6 @@
       data-testid="pool-worker-use-xpub"
       @click="autofillPayout(true)"
     />
-    <div
-      v-if="preset?.workerPrefix"
-      class="text-grey-5 text-caption"
-      data-testid="pool-worker-prefix"
-    >
-      {{
-        $t("RedeemPoolDialog.inputs.worker.prefix_note", {
-          prefix: shortPrefix,
-        })
-      }}
-    </div>
     <q-input
       v-model="hashuWorkerPassword"
       outlined
@@ -117,11 +126,19 @@ import {
   workerInputFor,
   workerNameFor,
   workerNameValid,
+  workerOptionsFor,
 } from "src/js/hashu-redeem";
-import { shortAddress, splitWorkerName } from "src/js/pool-accounts";
+import {
+  poolChoiceFor,
+  shortAddress,
+  splitWorkerName,
+} from "src/js/pool-accounts";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import { payoutPoolKey } from "src/js/payout-xpub";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
+import WorkerNameField from "src/components/WorkerNameField.vue";
+import HelpChip from "src/components/HelpChip.vue";
 
 /** A Hashpool mine's stratum address as host:port (the miner's own
  * settings, else stratum.<domain> on the usual port). */
@@ -137,6 +154,7 @@ function hashpoolStratumAddress(mintUrl: string): string {
  */
 export default defineComponent({
   name: "PoolSettingsForm",
+  components: { WorkerNameField, HelpChip },
   props: {
     /** Mint whose pool guides to link; defaults to Hashu's own mint. */
     mintUrl: { type: String, default: "" },
@@ -147,10 +165,13 @@ export default defineComponent({
   watch: {
     // A Hashpool mine fills in its stratum address and this wallet's
     // mining login, so the redeemed hashrate earns shares for this wallet.
-    hashuPoolId: {
+    selectedPool: {
       immediate: true,
       async handler(id: string, oldId?: string) {
         const mintUrl = hashpoolMintFromPoolId(id);
+        // A Hashpool stratum saved as a typed-in URL (older wallets, or a
+        // pool card made the main pool) is saved as that mine from now on.
+        if (mintUrl && this.hashuPoolId !== id) this.hashuPoolId = id;
         if (!mintUrl) {
           // Leaving Hashpool: don't send this wallet's mining key elsewhere.
           if (hashpoolMintFromPoolId(oldId)) {
@@ -196,6 +217,23 @@ export default defineComponent({
       "hashuWorkerPassword",
     ]),
     ...mapState(useMintsStore, ["mints"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
+    /** The picker's choice: a typed-in URL on a Hashpool mine's stratum
+     * host is that mine. */
+    selectedPool: {
+      get(): string {
+        if (this.hashuPoolId !== OTHER_POOL_ID) return this.hashuPoolId;
+        const { poolId } = poolChoiceFor(
+          this.hashuPoolUrl,
+          this.hashuWorkerName,
+          this.hashpoolStratums
+        );
+        return hashpoolMintFromPoolId(poolId) ? poolId : OTHER_POOL_ID;
+      },
+      set(v: string) {
+        this.hashuPoolId = v;
+      },
+    },
     /** Hashpool mines in this wallet: redeem there, shares come back here. */
     hashpoolOptions(): { label: string; value: string }[] {
       return (this.mints as any[])
@@ -209,7 +247,7 @@ export default defineComponent({
     },
     /** The Hashpool mine the chosen pool belongs to, if it is one. */
     hashpoolMintUrl(): string {
-      return hashpoolMintFromPoolId(this.hashuPoolId);
+      return hashpoolMintFromPoolId(this.selectedPool);
     },
     /** Where the hashes go: the pool's stratum host:port, not its mint. */
     hashpoolHost(): string {
@@ -243,6 +281,14 @@ export default defineComponent({
     workerValid(): boolean {
       return workerNameValid(this.hashuPoolId, this.hashuWorkerName);
     },
+    /** Worker names this wallet used at the chosen pool before, as the
+     * field shows them (a prefixed pool: only names it would take). */
+    workerOptions(): string[] {
+      return workerOptionsFor(
+        this.hashuPoolId,
+        this.workersAt(resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl))
+      );
+    },
     shortPrefix(): string {
       return shortAddress(this.preset?.workerPrefix ?? "");
     },
@@ -275,6 +321,20 @@ export default defineComponent({
     },
   },
   methods: {
+    /** A removed name typed in again goes back on the list. */
+    restoreWorker(input: string) {
+      usePoolAccountsStore().unhideWorker(
+        resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl),
+        workerNameFor(this.hashuPoolId, input)
+      );
+    },
+    /** Takes a past worker name off this pool's suggestions. */
+    removeWorker(input: string) {
+      usePoolAccountsStore().hideWorker(
+        resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl),
+        workerNameFor(this.hashuPoolId, input)
+      );
+    },
     /**
      * Fills in the pool's payout address from the user's xpub. Without
      * `force` only when the field is empty or holds another of the key's

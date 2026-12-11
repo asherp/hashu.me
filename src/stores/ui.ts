@@ -4,6 +4,7 @@ import {
   formatTih,
   isDisplayUnit,
   DEFAULT_DISPLAY_UNIT,
+  autoScaleDisplayUnit,
 } from "src/js/hashu";
 import { defineStore } from "pinia";
 
@@ -235,6 +236,27 @@ export const useUiStore = defineStore("ui", {
     },
     fromMsat: function (value: number) {
       return new Intl.NumberFormat(navigator.language).format(value) + " msat";
+    },
+    /** hashu.me: like formatCurrency, but with auto scale on a TiH
+     * amount gets the unit that fits it, not the wallet balance:
+     * "Mined 3.94 PiH" in a wallet that holds EiH. */
+    formatAmountFit: function (value: number, currency: string) {
+      const settings = useSettingsStore();
+      if (
+        currency !== UNIT_TIH ||
+        !settings.hashuAutoScaleUnit ||
+        useUiStore().hideBalance
+      ) {
+        return useUiStore().formatCurrency(value, currency);
+      }
+      const chosen = isDisplayUnit(settings.hashuDisplayUnit)
+        ? settings.hashuDisplayUnit
+        : DEFAULT_DISPLAY_UNIT;
+      return formatTih(
+        value,
+        navigator.language,
+        autoScaleDisplayUnit(chosen, value)
+      );
     },
     formatCurrency: function (
       value: number | bigint,

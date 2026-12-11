@@ -3,12 +3,7 @@
     <div class="op-section-title">Ehash from mining pools</div>
     <div class="op-card q-pa-md" data-testid="ehash-mints">
       <div class="text-body2 op-muted q-mb-md">
-        Miners can swap ehash from these pools for TiH. Each day's ehash buys
-        the work it stands for, at the share scale the pool publishes that day
-        (32 TiH per ehash at scale 13); days without a scale are refused. The
-        mine keeps the ehash: withdraw a day as a token, or convert a paid-out
-        day to msat at the pool and pay a Lightning invoice from it. Only add
-        pools you trust to pay it out.
+        Swap pool ehash for TiH, 1:1 by work.
       </div>
       <q-list v-if="mints.length" bordered separator class="rounded-borders">
         <div v-for="m in mints" :key="m.url" data-testid="ehash-mint">
@@ -18,15 +13,13 @@
               <q-item-label caption>{{ caption(m) }}</q-item-label>
             </q-item-section>
             <q-item-section side>
-              <q-btn
-                flat
-                round
-                dense
-                icon="close"
-                :aria-label="`Stop taking ehash from ${host(m.url)}`"
-                :loading="busy === m.url"
-                @click="remove(m.url)"
-                data-testid="ehash-mint-remove"
+              <q-toggle
+                color="primary"
+                :model-value="m.accepting !== false"
+                :aria-label="`Take swaps of ${host(m.url)} ehash`"
+                :disable="busy === m.url"
+                @update:model-value="setAccepting(m.url, $event)"
+                data-testid="ehash-mint-toggle"
               />
             </q-item-section>
           </q-item>
@@ -73,7 +66,7 @@
           <q-item v-if="m.msat" class="q-pl-lg" data-testid="ehash-msat">
             <q-item-section>
               <q-item-label>
-                {{ m.msat.toLocaleString() }} msat converted, held at the pool
+                {{ m.msat.toLocaleString() }} msat at pool
               </q-item-label>
               <div class="row q-col-gutter-sm items-start q-mt-xs">
                 <div class="col">
@@ -108,8 +101,7 @@
       </div>
       <div v-if="token" class="q-mt-md" data-testid="ehash-token">
         <div class="text-body2 q-mb-xs">
-          Withdrawn: the mine no longer holds this ehash. Copy the token into a
-          wallet that takes it.
+          Withdrawn. Copy the token into a wallet.
         </div>
         <q-input
           :model-value="token"
@@ -140,7 +132,6 @@
             type="url"
             label="Pool mint URL"
             placeholder="https://mint.hashpool.dev"
-            hint="It must publish its ehash days (/v1/ehash/epochs)"
             :disable="mints.length >= max"
             @keyup.enter="add"
             data-testid="ehash-mint-url"
@@ -185,6 +176,8 @@ type Day = {
 };
 type EhashMint = {
   url: string;
+  /** False: switched off, listed for the ehash held there. */
+  accepting?: boolean;
   held: Held | null;
   days?: Day[];
   msat?: number | null;
@@ -215,21 +208,17 @@ export default defineComponent({
     /** What the mine holds there and has issued for it: real counts only. */
     caption(m: EhashMint): string {
       const h = m.held;
-      if (!h || !h.swaps) return "No swaps yet";
-      const units = Object.values(h.units || {});
-      const ehash = units.reduce((a, b) => a + b, 0);
-      const days = units.length;
+      const off = m.accepting === false ? "Swaps off" : "";
+      if (!h || !h.swaps) return off || "No swaps yet";
+      const ehash = Object.values(h.units || {}).reduce((a, b) => a + b, 0);
       const parts = [
-        `${ehash.toLocaleString()} ehash held (${days} ${
-          days === 1 ? "day" : "days"
-        })`,
-        `${fmtHashes(h.tih_issued || 0)} issued in ${h.swaps} ${
-          h.swaps === 1 ? "swap" : "swaps"
-        }`,
+        `${ehash.toLocaleString()} ehash`,
+        `${fmtHashes(h.tih_issued || 0)} issued`,
       ];
       const owed = (h.unissued || []).reduce((a, u) => a + u.tih, 0);
-      if (owed) parts.push(`${fmtHashes(owed)} not issued yet`);
-      if (h.pending) parts.push(`${h.pending} waiting on the pool`);
+      if (owed) parts.push(`${fmtHashes(owed)} unissued`);
+      if (h.pending) parts.push(`${h.pending} pending`);
+      if (off) parts.unshift(off);
       return parts.join(" · ");
     },
     dayName(d: Day): string {
@@ -237,19 +226,18 @@ export default defineComponent({
     },
     /** Where the day stands at the pool, from the pool's own list. */
     stage(d: Day): string {
-      if (d.converting)
-        return "Converting: the pool's answer was lost, convert again to fetch it";
+      if (d.converting) return "Answer lost: convert again";
       switch (d.stage) {
         case "paid":
           return d.msat_due == null
             ? "Paid out"
-            : `Paid out: converts to ${d.msat_due.toLocaleString()} msat`;
+            : `Paid out · ${d.msat_due.toLocaleString()} msat`;
         case "waiting":
-          return "Day closed, waiting for the pool's payout";
+          return "Awaiting payout";
         case "mining":
-          return "Still mining";
+          return "Mining";
         default:
-          return "The pool didn't say";
+          return "Unknown";
       }
     },
     copy(text: string) {
@@ -356,22 +344,14 @@ export default defineComponent({
       )
         this.url = "";
     },
-    remove(url: string) {
-      this.$q
-        .dialog({
-          title: `Stop taking ehash from ${this.host(url)}?`,
-          message:
-            "Swaps from it are refused from now on. The ehash the mine already holds stays.",
-          cancel: { flat: true, noCaps: true },
-          ok: { label: "Stop", color: "negative", flat: true, noCaps: true },
-        })
-        .onOk(() =>
-          this.post(
-            { remove: url },
-            url,
-            `Stopped taking ehash from ${this.host(url)}`
-          )
-        );
+    /** Switch swaps of `url`'s ehash on or off; the pool stays listed. */
+    setAccepting(url: string, on: boolean) {
+      if (this.busy) return;
+      return this.post(
+        on ? { add: url } : { remove: url },
+        url,
+        `Swaps ${on ? "on" : "off"} for ${this.host(url)}`
+      );
     },
   },
 });

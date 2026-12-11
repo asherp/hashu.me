@@ -29,6 +29,7 @@ import { type MutexPriority, useUiStore } from "src/stores/ui";
 import { cashuAmountToNumber } from "src/js/cashu-amount";
 import { parseHashrateRequest } from "src/js/hashu-redeem";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 
 let isUnloading = false;
 if (typeof window !== "undefined") {
@@ -498,24 +499,34 @@ export async function checkOutgoingInvoiceGeneric(
         proofs,
         true
       );
+      const amount = (
+        invoice.type === PaymentMethod.Hashrate
+          ? uIStore.formatAmountFit
+          : uIStore.formatCurrency
+      )(finalizeData.amountPaid, invoice.unit);
+      // hashu.me: a redemption names the pool its hashes went to.
+      let pool: string | null = null;
       if (invoice.type === PaymentMethod.Hashrate) {
-        // hashu.me: tell a wallet in the background (issue #43).
+        const req = parseHashrateRequest(invoice.request || meltQuote.request);
+        pool = req
+          ? usePoolAccountsStore().poolNameOf(req.pool_url, req.worker_name)
+          : "";
+        // Tell a wallet in the background (issue #43).
         useWalletNotificationsStore().notifyRedemptionFinished(
           finalizeData.amountPaid,
           invoice.unit,
-          parseHashrateRequest(invoice.request || meltQuote.request)?.pool_url,
+          pool,
           quote
         );
       }
       if (finalizeData.spentProofs?.length == proofs.length) {
         useUiStore().vibrate();
         notifySuccess(
-          this.t("wallet.notifications.sent", {
-            amount: uIStore.formatCurrency(
-              finalizeData.amountPaid,
-              invoice.unit
-            ),
-          })
+          pool == null
+            ? this.t("wallet.notifications.sent", { amount })
+            : pool
+            ? this.t("wallet.notifications.mined_at", { amount, pool })
+            : this.t("wallet.notifications.mined", { amount })
         );
       }
       useTransactionWorkerStore().removeOutgoingInvoiceFromChecker?.(quote);

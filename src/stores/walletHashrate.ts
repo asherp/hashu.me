@@ -1,6 +1,6 @@
 import type { Wallet } from "@cashu/cashu-ts";
 import { MeltQuoteState } from "@cashu/cashu-ts";
-import { useMintsStore } from "./mints";
+import { useMintsStore, type WalletProof } from "./mints";
 import { type MutexPriority } from "src/stores/ui";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { notifyApiError } from "src/js/notify";
@@ -48,6 +48,10 @@ export type RedeemToPoolInput = {
    * resume it. Only for mints that advertise `redeemer_controls`: older
    * ones refuse unknown fields. */
   stopKey?: boolean;
+  /** Redeem at this mine instead of the active one (auto mine). */
+  mintUrl?: string;
+  /** With mintUrl: the vouchers to spend (e.g. its current epoch's). */
+  proofs?: WalletProof[];
 };
 
 /** Ask the active mint for a `hashrate` melt quote. */
@@ -57,7 +61,7 @@ export async function meltQuoteHashrate(
 ): Promise<{ quote: AppMeltQuote; request: string; mintWallet: Wallet }> {
   const mintStore = useMintsStore();
   const mintWallet: Wallet = await this.mintWallet(
-    mintStore.activeMintUrl,
+    input.mintUrl || mintStore.activeMintUrl,
     UNIT_TIH,
     true
   );
@@ -108,7 +112,7 @@ export async function redeemToPool(
     mintWallet.mint.checkMeltQuote(HASHRATE_METHOD, id) as any;
   try {
     await this.meltGeneric(
-      mintStore.activeProofs,
+      input.proofs ?? mintStore.activeProofs,
       quote,
       mintWallet,
       true,

@@ -10,6 +10,7 @@ import {
   POOL_PRESETS,
   hashrateUnitFor,
   isSpeedUnit,
+  type PlainPoolPolicy,
   type SavedPool,
   type SpeedUnit,
 } from "src/js/hashu-redeem";
@@ -156,6 +157,14 @@ export const useSettingsStore = defineStore("settings", {
       hashuFallbackPools: useLocalStorage<SavedPool[]>(
         "hashu.settings.fallbackPools",
         []
+      ),
+      // hashu.me: what to do when the pool test finds a plain (unencrypted)
+      // stratum link: "block" asks for a second tap ("Redeem anyway") and
+      // auto mine holds off; "warn" shows the warning but goes ahead;
+      // "allow" goes ahead without it.
+      hashuPlainPools: useLocalStorage<PlainPoolPolicy>(
+        "hashu.settings.plainPools",
+        "block"
       ),
       multinutEnabled: useLocalStorage<boolean>(
         "cashu.settings.multinutEnabled",

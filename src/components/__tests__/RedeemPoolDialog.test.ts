@@ -129,6 +129,14 @@ describe("redeem form", () => {
     expect(wrapper!.vm.minTih).toBe(1024);
   });
 
+  it("keeps the how-it-works text behind the amount's help chip", async () => {
+    await open();
+    expect(text()).not.toContain("Only the hashes delivered");
+    const chip = wrapper!.findComponent({ name: "HelpChip" });
+    expect(chip.props("text")).toContain("Only the hashes delivered");
+    expect(text()).toContain("Amount (");
+  });
+
   it("checks the amount against the minimum and the balance", async () => {
     const w = await open();
     expect(w.vm.amountError).toBe("");
@@ -299,6 +307,39 @@ describe("pool test before redeeming", () => {
     expect(w.vm.poolCheckClass).toBe("text-warning");
     expect(w.vm.poolCheckSummary).toBe("Connected · not encrypted");
     expect(w.vm.poolCheckText).toMatch(/stratum\+ssl/);
+  });
+
+  it("lets a plain pool through when Unencrypted pools is Warn or Allow", async () => {
+    const plain = { ok: true, transport: "plain", encrypted: false };
+    const settings = useSettingsStore();
+    settings.hashuPlainPools = "warn";
+    http.post.mockResolvedValueOnce({ data: plain });
+    let w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+    expect(w.vm.poolCheckNeedsAck).toBe(false);
+    expect(w.vm.redeemLabel).toBe("Redeem");
+    expect(w.vm.poolCheckClass).toBe("text-warning");
+    expect(w.vm.poolCheckText).toMatch(/stratum\+ssl/);
+    expect(w.vm.poolCheckText).not.toMatch(/Redeem anyway/);
+    w.unmount();
+
+    settings.hashuPlainPools = "allow";
+    http.post.mockResolvedValueOnce({ data: plain });
+    w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(true);
+    expect(w.vm.poolCheckClass).toBe("text-grey-6");
+    expect(w.vm.poolCheckSummary).toBe("Connected · not encrypted");
+    expect(w.vm.poolCheckText).not.toMatch(/stratum\+ssl/);
+    w.unmount();
+
+    // A failing pool still needs the second tap.
+    http.post.mockResolvedValueOnce({
+      data: { ok: false, transport: "plain", encrypted: false },
+    });
+    w = await open();
+    expect(await w.vm.poolCheckPasses()).toBe(false);
+    expect(w.vm.redeemLabel).toBe("Redeem anyway");
+    settings.hashuPlainPools = "block";
   });
 
   it("names Stratum V2 in the one line", async () => {

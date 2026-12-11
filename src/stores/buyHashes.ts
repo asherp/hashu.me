@@ -15,6 +15,7 @@ import {
   tihForBudget,
 } from "src/js/buy-hashes";
 import { getShortUrl } from "src/js/wallet-helpers";
+import { nothingSpent, sameMint } from "src/js/ehash-swap";
 import type { AppMeltQuote } from "./walletMelt";
 
 export type BuyStage = "form" | "quoted" | "paying" | "done";
@@ -22,6 +23,13 @@ export type BuyStage = "form" | "quoted" | "paying" | "done";
 /** Times to look for the Hashu mine's paid invoice after the melt. */
 const MINT_CHECKS = 10;
 const MINT_CHECK_MS = 2000;
+
+/**
+ * Quotes to try when the fee reserve pushes the total over the balance.
+ * Each retry spends less by what didn't fit; a Hashu mine's invoice can
+ * also round a sat above the wallet's estimate, so two weren't enough.
+ */
+const QUOTE_TRIES = 5;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,9 +42,17 @@ async function epochsStore() {
   return useEpochsStore();
 }
 
+/** A purchase paid by sending sat ecash to the Hashu mine (hashu #237). */
+export type EcashQuote = { quote: string; amount_sats: number };
+
+const checkoutApi = (mineUrl: string, path: string) =>
+  `${mineUrl.replace(/\/+$/, "")}/checkout/api/sats/${path}`;
+
 /**
  * Buy hashes at a Hashu mine with sats or msat held at another mine, by
  * paying the Hashu mine's buy invoice from that mine (see buy-hashes.ts).
+ * When the Hashu mine takes that mine's ecash and holds it for batch
+ * melts, the wallet sends the sats as ecash instead: no Lightning fee.
  */
 export const useBuyHashesStore = defineStore("buyHashes", {
   state: () => ({
@@ -57,6 +73,8 @@ export const useBuyHashesStore = defineStore("buyHashes", {
      */
     meltUnit: "sat",
     convertSats: 0,
+    /** Set when this purchase sends ecash to the Hashu mine. */
+    ecash: null as EcashQuote | null,
     error: "",
   }),
   getters: {
@@ -84,8 +102,20 @@ export const useBuyHashesStore = defineStore("buyHashes", {
     msatPerPih(): number {
       return usePriceStore().hashuPrices[this.toUrl]?.msatPerPih || 0;
     },
+    /**
+     * Whether the Hashu mine takes the source mine's sats as ecash and
+     * holds them (melting in batches), so no Lightning fee is paid.
+     */
+    sendsEcash(): boolean {
+      const price = usePriceStore();
+      if (!price.hashuSatsHeld[this.toUrl]) return false;
+      return (price.hashuSatMints[this.toUrl] ?? []).some((m) =>
+        sameMint(m, this.fromUrl)
+      );
+    },
     /** Sats the source mine will take at most: invoice + fee reserve. */
     quotedTotalSats(): number {
+      if (this.ecash) return this.ecash.amount_sats;
       const q = this.meltQuote;
       if (!q) return 0;
       const total = q.amount + q.fee_reserve;
@@ -109,12 +139,14 @@ export const useBuyHashesStore = defineStore("buyHashes", {
       this.meltQuote = null;
       this.meltUnit = this.fromUnit;
       this.convertSats = 0;
+      this.ecash = null;
       this.error = "";
     },
     /**
      * Ask the Hashu mine for a TiH invoice that fits the budget, and the
      * source mine for what paying it costs. If the source mine's fee
-     * reserve pushes the total over the balance, retry once with less.
+     * reserve pushes the total over the balance, retry with less, and
+     * leave Spend at what fit (so Max ends up balance minus the fee).
      */
     async quote(): Promise<boolean> {
       const wallet = useWalletStore();
@@ -124,6 +156,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
         return false;
       }
       let budget = Math.min(this.budgetSats, this.sourceSats);
+      if (this.sendsEcash) return this.quoteEcash(budget);
       try {
         const toWallet = await wallet.mintWallet(this.toUrl, UNIT_TIH, true);
         const fromWallet = await wallet.mintWallet(
@@ -131,7 +164,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           this.fromUnit,
           true
         );
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
           const tih = tihForBudget(budget, this.msatPerPih);
           if (!tih) {
             this.error = "That's below the 1 PiH minimum after fees.";
@@ -182,6 +215,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
               this.meltQuote = melt;
               this.meltUnit = "sat";
               this.convertSats = Math.max(0, total - this.satHeld);
+              this.budgetSats = Math.min(this.budgetSats, budget);
               this.stage = "quoted";
               return true;
             }
@@ -194,10 +228,11 @@ export const useBuyHashesStore = defineStore("buyHashes", {
             this.mintQuote = mq.quote;
             this.meltQuote = melt;
             this.meltUnit = meltUnit;
+            this.budgetSats = Math.min(this.budgetSats, budget);
             this.stage = "quoted";
             return true;
           }
-          // Leave room for the reserve and try once more.
+          // Leave room for the reserve and try again with less.
           const over = Math.ceil(
             (total - have) / (this.fromUnit === "msat" ? 1000 : 1)
           );
@@ -210,8 +245,152 @@ export const useBuyHashesStore = defineStore("buyHashes", {
         return false;
       }
     },
+    /**
+     * Ask the Hashu mine what the TiH the budget buys cost in sats, sent
+     * as ecash. Retries with less while that's more than is held.
+     */
+    async quoteEcash(budget: number): Promise<boolean> {
+      const haveSats =
+        this.fromUnit === "msat"
+          ? this.satHeld + Math.floor(this.sourceBalance / 1000)
+          : this.sourceBalance;
+      try {
+        for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
+          const tih = tihForBudget(budget, this.msatPerPih);
+          if (!tih) {
+            this.error = "That's below the 1 PiH minimum.";
+            return false;
+          }
+          const res = await fetch(checkoutApi(this.toUrl, "quote"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ amount_tih: tih }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok)
+            throw new Error(String(body?.error || `HTTP ${res.status}`));
+          const sats = Number(body.amount_sats);
+          if (!(sats > 0)) throw new Error("the mine quoted no price");
+          if (sats <= haveSats) {
+            this.tih = Number(body.amount_tih) || tih;
+            this.ecash = { quote: String(body.quote), amount_sats: sats };
+            this.convertSats =
+              this.fromUnit === "msat" ? Math.max(0, sats - this.satHeld) : 0;
+            this.meltUnit = "sat";
+            this.budgetSats = Math.min(this.budgetSats, budget);
+            this.stage = "quoted";
+            return true;
+          }
+          budget -= sats - haveSats;
+        }
+        this.error = "Not enough sats for that.";
+        return false;
+      } catch (e: any) {
+        this.error = e?.message || String(e);
+        return false;
+      }
+    },
+    /**
+     * Send the quoted sats as ecash to the Hashu mine and receive the TiH
+     * token it answers with.
+     */
+    async payEcash(): Promise<boolean> {
+      const wallet = useWalletStore();
+      const mints = useMintsStore();
+      const proofsStore = useProofsStore();
+      const q = this.ecash;
+      const mint = mints.mints.find((m) => m.url === this.fromUrl);
+      if (!q || !mint) return false;
+      this.stage = "paying";
+      this.error = "";
+      if (this.convertSats > 0) {
+        try {
+          await this.toWholeSats(this.convertSats);
+          this.convertSats = 0;
+        } catch (e: any) {
+          this.stage = "quoted";
+          const detail = e?.message || String(e);
+          this.error = `${this.fromHost} couldn't turn msat into the whole sats this payment needs (${detail}). Nothing was spent.`;
+          return false;
+        }
+      }
+      let proofs: any[];
+      try {
+        const satWallet = await wallet.mintWallet(this.fromUrl, "sat", true);
+        proofs = (
+          await wallet.send(
+            mints.mintUnitProofs(mint, "sat"),
+            satWallet,
+            q.amount_sats
+          )
+        ).sendProofs;
+      } catch (e: any) {
+        this.stage = "quoted";
+        this.error = `${this.fromHost} couldn't split off ${
+          q.amount_sats
+        } sat (${e?.message || e}). Nothing was spent.`;
+        return false;
+      }
+      await proofsStore.setReserved(proofs, true);
+      let res: Response | null = null;
+      let body: any = {};
+      try {
+        res = await fetch(checkoutApi(this.toUrl, "pay"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quote: q.quote,
+            mint: this.fromUrl,
+            proofs: proofs.map((p: any) => ({
+              id: p.id,
+              amount: Number(p.amount),
+              secret: p.secret,
+              C: p.C,
+              ...(p.witness ? { witness: p.witness } : {}),
+            })),
+          }),
+        });
+        body = await res.json().catch(() => ({}));
+      } catch {
+        // The answer was lost: ask whether the quote got paid.
+        body = await fetch(checkoutApi(this.toUrl, `quote/${q.quote}`))
+          .then((r) => r.json())
+          .catch(() => ({}));
+      }
+      const token: string | undefined =
+        typeof body?.token === "string" ? body.token : undefined;
+      if (!token) {
+        const msg = String(
+          body?.error ||
+            (res ? `payment failed: HTTP ${res.status}` : "no answer")
+        );
+        // Left reserved when the mine may have taken them; a later sync
+        // with the source mine sorts that out.
+        if (res && (nothingSpent(msg) || res.status < 500)) {
+          await proofsStore.setReserved(proofs, false);
+          this.stage = "quoted";
+        } else {
+          this.stage = "done";
+        }
+        this.error = msg;
+        return false;
+      }
+      await proofsStore.removeProofs(proofs);
+      const { useReceiveTokensStore } = await import("./receiveTokensStore");
+      const receive = useReceiveTokensStore();
+      receive.receiveData.tokensBase64 = token;
+      try {
+        await receive.receiveToken(token);
+      } catch {
+        // The TiH are the wallet's: leave the token to claim by hand.
+        receive.showReceiveTokens = true;
+      }
+      this.stage = "done";
+      return true;
+    },
     /** Pay the invoice from the source mine, then mint the vouchers. */
     async pay(): Promise<boolean> {
+      if (this.ecash) return this.payEcash();
       const wallet = useWalletStore();
       const mints = useMintsStore();
       if (this.stage !== "quoted" || !this.meltQuote) return false;

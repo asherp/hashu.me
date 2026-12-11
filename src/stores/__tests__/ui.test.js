@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { useUiStore } from "src/stores/ui";
+import { useSettingsStore } from "src/stores/settings";
 
 describe("ui store", () => {
   it("formats custom Cashu units without throwing", () => {
@@ -18,6 +19,27 @@ describe("ui store", () => {
     expect(
       useUiStore().formatCurrency(18446744073709551615n, "usd", true)
     ).toBe("$184,467,440,737,095,516.15");
+  });
+
+  it("scales a TiH amount to itself with auto scale on", () => {
+    const ui = useUiStore();
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = true;
+    ui.hideBalance = false;
+    expect(ui.formatAmountFit(4035, "tih")).toMatch(/^3\.9\d* PiH$/);
+    settings.hashuDisplayUnit = "nope";
+    expect(ui.formatAmountFit(4035, "tih")).toMatch(/PiH$/);
+    settings.hashuAutoScaleUnit = false;
+    settings.hashuDisplayUnit = "TiH";
+    expect(ui.formatAmountFit(4035, "tih")).toBe(
+      ui.formatCurrency(4035, "tih")
+    );
+    expect(ui.formatAmountFit(12, "unit")).toBe("12 unit");
+    settings.hashuAutoScaleUnit = true;
+    ui.hideBalance = true;
+    expect(ui.formatAmountFit(4035, "tih")).toBe("****");
+    ui.hideBalance = false;
   });
 
   it("runs a queued foreground payment before background work", async () => {

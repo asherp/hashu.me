@@ -60,6 +60,11 @@ async function mountIt(c: any, props: any = {}) {
   return wrapper;
 }
 
+/** The explainer behind a "?" help chip. */
+function helpText(w: VueWrapper<any>, testid: string): string {
+  return w.findComponent(`[data-testid="${testid}"]`).props("text");
+}
+
 describe("pool form", () => {
   it("offers Hashpool mines, presets and another pool", async () => {
     useMintsStore().mints = [hashpoolMint as any];
@@ -109,7 +114,9 @@ describe("pool form", () => {
     );
     expect(opt.label).toContain("stratum.pool.example:34256");
     expect(opt.label).not.toContain("https://");
-    expect(w.find('[data-testid="pool-hashpool-note"]').exists()).toBe(true);
+    expect(helpText(w, "pool-hashpool-note")).toContain(
+      "stratum.pool.example:34256 under this wallet's key"
+    );
     settings.hashuPoolId = "ocean";
     await settle();
     expect(settings.hashuPoolUrl).toBe("");
@@ -124,7 +131,109 @@ describe("pool form", () => {
     const w = await mountIt(PoolSettingsForm);
     await settle();
     expect(w.vm.hashpoolError).toBe("no wallet key");
-    expect(w.text()).toContain("no wallet key");
+    expect(w.find('[data-testid="pool-hashpool-error"]').text()).toBe(
+      "no wallet key"
+    );
+  });
+});
+
+describe("Hashpool saved as a typed-in URL", () => {
+  const HP_URL = "stratum+tcp://stratum.pool.example:34256";
+  function mockStratum() {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "stratum.pool.example",
+      port: 34256,
+      user: `${KEY}.hashu`,
+      password: "x",
+    })) as any;
+    return miner;
+  }
+
+  it("shows the main pool as Hashpool and saves it as that mine", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    const miner = mockStratum();
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "other";
+    settings.hashuPoolUrl = HP_URL;
+    settings.hashuWorkerName = `${KEY}.hashu`;
+    const w = await mountIt(PoolSettingsForm);
+    await settle();
+    expect(w.vm.selectedPool).toBe(`hashpool:${POOL}`);
+    expect(settings.hashuPoolId).toBe(`hashpool:${POOL}`);
+    expect(settings.hashuPoolUrl).toBe(HP_URL);
+    expect(miner.stratum).toHaveBeenCalledWith(POOL);
+    expect(w.find('[data-testid="pool-url"]').exists()).toBe(false);
+    expect(w.find('[data-testid="pool-hashpool-note"]').exists()).toBe(true);
+    // another URL stays "Other pool"
+    settings.hashuPoolId = "other";
+    settings.hashuPoolUrl = "stratum+tcp://pool.other:3333";
+    await settle();
+    expect(w.vm.selectedPool).toBe("other");
+    expect(w.find('[data-testid="pool-url"]').exists()).toBe(true);
+  });
+
+  it("offers Hashpool for backups and fills in its login", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    mockStratum();
+    const settings = useSettingsStore();
+    settings.hashuFallbackPools = [
+      {
+        poolId: "other",
+        poolUrl: HP_URL,
+        workerName: `${KEY}.old`,
+        workerPassword: "",
+      },
+    ];
+    const w = await mountIt(FallbackPoolsForm);
+    expect(w.vm.poolOptions[0]).toEqual({
+      label: expect.stringContaining("stratum.pool.example:34256"),
+      value: `hashpool:${POOL}`,
+    });
+    expect(w.vm.shownId(settings.hashuFallbackPools[0])).toBe(
+      `hashpool:${POOL}`
+    );
+    expect(w.find('[data-testid="fallback-url-0"]').exists()).toBe(false);
+    // leaving Hashpool clears its mining login
+    await w.vm.pick(0, "ocean");
+    expect(settings.hashuFallbackPools[0]).toEqual({
+      poolId: "ocean",
+      poolUrl: "",
+      workerName: "",
+      workerPassword: "",
+    });
+    await w.vm.pick(0, `hashpool:${POOL}`);
+    expect(settings.hashuFallbackPools[0]).toEqual({
+      poolId: `hashpool:${POOL}`,
+      poolUrl: HP_URL,
+      workerName: `${KEY}.hashu`,
+      workerPassword: "x",
+    });
+    // between other pools, the rest of the backup stays
+    settings.hashuFallbackPools = [
+      { poolId: "ocean", poolUrl: "", workerName: "bc1q", workerPassword: "" },
+    ];
+    await w.vm.pick(0, "braiins");
+    expect(settings.hashuFallbackPools[0].workerName).toBe("bc1q");
+    expect(w.vm.shownId(settings.hashuFallbackPools[0])).toBe("braiins");
+  });
+
+  it("drops a Hashpool login picked away before it arrives", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    const miner = useHashpoolMinerStore();
+    let done: (v: any) => void = () => {};
+    miner.stratum = vi.fn(() => new Promise((r) => (done = r))) as any;
+    const settings = useSettingsStore();
+    settings.hashuFallbackPools = [
+      { poolId: "ocean", poolUrl: "", workerName: "", workerPassword: "" },
+    ];
+    const w = await mountIt(FallbackPoolsForm);
+    const p = w.vm.pick(0, `hashpool:${POOL}`);
+    await w.vm.pick(0, "braiins");
+    done({ host: "h", port: 1, user: "u", password: "x" });
+    await p;
+    expect(settings.hashuFallbackPools[0].poolId).toBe("braiins");
+    expect(settings.hashuFallbackPools[0].workerName).toBe("");
   });
 });
 
@@ -137,7 +246,7 @@ describe("Rigly Block Party worker", () => {
     settings.hashuPoolId = "rigly-block-party";
     const w = await mountIt(PoolSettingsForm);
     expect(w.vm.shortPrefix).toBe("3Gk1GfP3…sqAenH");
-    expect(w.find('[data-testid="pool-worker-prefix"]').text()).toContain(
+    expect(helpText(w, "pool-worker-prefix")).toContain(
       "3Gk1GfP3…sqAenH.<your address>"
     );
     expect(w.text()).toContain("Your BTC payout address");
@@ -159,9 +268,10 @@ describe("Rigly Block Party worker", () => {
     w.vm.add();
     w.vm.update(0, { poolId: "rigly-block-party" });
     await settle();
-    expect(w.find('[data-testid="fallback-worker-prefix-0"]').text()).toContain(
+    expect(helpText(w, "fallback-worker-prefix-0")).toContain(
       "3Gk1GfP3…sqAenH."
     );
+    expect(helpText(w, "fallback-help")).toContain("next backup");
     await w.find('[data-testid="fallback-worker-0"]').setValue("nope");
     await settle();
     expect(settings.hashuFallbackPools[0].workerName).toBe(`${PRE}.nope`);
@@ -207,6 +317,23 @@ describe("pool settings pages", () => {
     const before = settings.hashpoolAutoConvert;
     await w.find('[data-testid="hashpool-auto-convert"]').trigger("click");
     expect(settings.hashpoolAutoConvert).toBe(!before);
+  });
+
+  it("picks what happens with unencrypted pools", async () => {
+    const w = await mountIt(PoolSettings);
+    const settings = useSettingsStore();
+    expect(settings.hashuPlainPools).toBe("block");
+    expect(w.find('[data-testid="plain-pools-help"]').text()).toMatch(
+      /Redeem anyway/
+    );
+    const buttons = w.findAll('[data-testid="plain-pools"] button');
+    expect(buttons.map((b) => b.text())).toEqual(["Allow", "Warn", "Block"]);
+    await buttons[1].trigger("click");
+    expect(settings.hashuPlainPools).toBe("warn");
+    expect(w.find('[data-testid="plain-pools-help"]').text()).toMatch(
+      /Auto mine goes ahead/
+    );
+    settings.hashuPlainPools = "block";
   });
 
   it("shows the pool form during onboarding", async () => {

@@ -1,7 +1,7 @@
 <template>
   <!-- hashu.me: under Accounts > Pools, after the Hashpool mines: the
        mining pools the user watches. Per-pool totals of what redemptions
-       sent live in the burger menu (RedemptionsMenu). -->
+       sent live on the Accounting page (burger menu). -->
   <!-- The cards' order is where redemptions go: the top card is the
        primary pool Redeem to pool sends to, the next ones its backups, in
        order (src/js/pool-order.ts). Drag a card by its handle to move it;
@@ -19,7 +19,7 @@
       <PoolAccountCard
         v-if="c.account"
         :account="c.account"
-        :sent="sentRows"
+        :sent="store.cardRows"
         :backup="backupOf(c)"
         :selected="store.selectedCard === c.key"
         @select="select(c)"
@@ -129,7 +129,7 @@ export default defineComponent({
     },
     /** A worker row on the primary or a backup card: that slot uses it. */
     pickWorker(c: ListCard, w: PoolSent) {
-      setCardWorker(c, w, this as any);
+      setCardWorker(c, w, this as any, this.store.hashpoolStratums);
     },
     /** Backup number of a card (1..), or 0 when it isn't one. */
     backupOf(c: ListCard): number {

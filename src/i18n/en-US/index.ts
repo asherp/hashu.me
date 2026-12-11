@@ -74,6 +74,8 @@ export default {
       paid_lightning: "Paid {amount} via Lightning",
       payment_pending_refresh: "Payment pending. Refresh invoice manually.",
       sent: "Sent {amount}",
+      mined: "Mined {amount}",
+      mined_at: "Mined {amount} at {pool}",
       token_still_pending: "Voucher still pending",
       received_lightning: "Received {amount} via Lightning",
       lightning_payment_failed: "Lightning payment failed",
@@ -242,6 +244,18 @@ export default {
       about: {
         title: "About",
         caption: "Version, terms and links",
+      },
+    },
+    plain_pools: {
+      title: "Unencrypted pools",
+      description:
+        "Plain stratum+tcp links can be hijacked on the way to the pool.",
+      options: { allow: "Allow", warn: "Warn", block: "Block" },
+      help: {
+        allow: "Redeem to unencrypted pools without a warning.",
+        warn: "Show a warning, then redeem. Auto mine goes ahead.",
+        block:
+          "Tap Redeem anyway to go ahead. Auto mine waits for you to redeem by hand.",
       },
     },
     hashpool: {
@@ -1187,7 +1201,7 @@ export default {
     swap: "Swap for {tih}",
     swap_title: "Swap for hashes?",
     swap_message:
-      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. The mine keeps the ehash.",
+      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. {mine} makes this ehash fungible with any other pool that accepts SHA-256 hashes.",
     swap_ok: "Swap",
     swapped: "Got {tih} at {mine}.",
     swap_below_min: "Needs at least {min} to swap at {mine}.",
@@ -1198,12 +1212,9 @@ export default {
       paid: "Paid",
       unknown: "Epoch not listed by the mine",
     },
-    realized: {
-      label: "Realized price",
-      none: "Not yet",
-      note: "{sats} from {n} converted epoch, for {tih} redeemed here while it ran. Other rigs on this wallet's key would mix in. | {sats} from {n} converted epochs, for {tih} redeemed here while they ran. Other rigs on this wallet's key would mix in.",
-      none_note:
-        "Sats per hash show once an epoch this wallet redeemed into is paid and converted.",
+    autoswap: {
+      label: "Autoswap to ecash",
+      caption: "Paid ehash becomes sats at the pool's mint",
     },
   },
   PoolAccounts: {
@@ -1218,8 +1229,6 @@ export default {
     pending_tooltip:
       "Ehash this wallet holds for work at this pool, not converted to sats yet. Paid days convert to sats on the Hashpool mint under Mints.",
     sent: "Accepted",
-    realized_tooltip:
-      "Realized hash price: sats the pool credited this address since this wallet's first redemption there, per hash sent",
     sent_tooltip:
       "TiH the pool accepted from your redemptions, as the mines reported it (older redemptions without that report count what they were charged), from this wallet's own records.",
     counted: "Pool counted",
@@ -1253,6 +1262,20 @@ export default {
       "Work it takes on average to find a share this hard (difficulty {d}). A solo pool pays only if a share beats the network difficulty.",
     last_share: "{ago} ago",
     more_workers: "and {n} more",
+    workers_edit: {
+      add: "Add worker",
+      new_key: "New mining key",
+      label: "Worker name",
+      address_label: "Payout address",
+      cancel: "Cancel",
+      remove: "Remove worker {worker}",
+      errors: {
+        empty: "Enter a worker name",
+        spaces: "No spaces",
+        pool: "Unknown pool",
+        address: "Not a Bitcoin address",
+      },
+    },
     default: {
       badge: "Primary",
       tooltip:
@@ -1296,10 +1319,6 @@ export default {
       paid: "Paid out",
       paid_note:
         "{n} payout to this address, as {pool} reports it. Not checked on chain. | {n} payouts to this address, as {pool} reports them. Not checked on chain.",
-      realized: "Realized price",
-      realized_none: "Nothing credited yet",
-      realized_note:
-        "{earned} {pool} credited this address since {date}, for {tih} this wallet sent; {paid} of it paid out. Only right if no other rig mines to this address. {pool} keeps crediting for a while after hashes stop, so this settles over weeks.",
       party: "Party",
       party_value: "{rate} · {n} miners",
       party_share: "Your share",
@@ -1344,6 +1363,15 @@ export default {
         duplicate: "You already have a card for this.",
       },
     },
+  },
+  AutoMine: {
+    no_pool: "Set a Primary pool and worker first",
+    started: "Auto mining {amount}",
+    started_plain: "Auto mining {amount} to an unencrypted pool",
+    held_plain:
+      "Auto mine is waiting: your pool isn't encrypted. Tap Redeem to go ahead, or change Unencrypted pools in Settings > Pool.",
+    held_failed: "Auto mine is waiting: pool test failed ({error}).",
+    held_refused: "Auto mine is waiting: the mine refused your pool ({error}).",
   },
   MintSettings: {
     redeeming_now: "Redeeming now",
@@ -1406,6 +1434,11 @@ export default {
     redeem: {
       label: "Redeem",
       tooltip: "Redeem this mine's vouchers as hashrate to your pool",
+    },
+    auto_mine: {
+      label: "Auto mine",
+      tooltip:
+        "Mine this epoch's hashes to your Primary pool as soon as they reach the floor",
     },
     message: {
       label: "Message",
@@ -1677,11 +1710,14 @@ export default {
     title: "Buy hashes",
     intro:
       "Spend sats held at this mine on hash vouchers from a Hashu mine. This mine pays the Hashu mine's Lightning invoice. Hashes can't be turned back into sats here.",
+    intro_ecash:
+      "Spend sats held at this mine on hash vouchers from a Hashu mine. The sats go to it as ecash, with no Lightning fee. Hashes can't be turned back into sats here.",
     from: "From",
     to: "Buy at",
     spend: "Spend",
     max: "Max",
     estimate: "About {amount} before the Lightning fee",
+    estimate_ecash: "About {amount}",
     you_get: "You get",
     you_pay: "You pay",
     at_most: "at most {sats} sat",
@@ -1689,6 +1725,9 @@ export default {
       "Includes this mine's Lightning fee reserve. Whatever it doesn't use comes back as change.",
     convert_note:
       "Paid from whole sats: this mine's msat payments reserve too little for the Lightning fee to the Hashu mine, so {sats} sat of your msat become whole sats first.",
+    exact: "{sats} sat",
+    ecash_note: "Sent as ecash: no Lightning fee.",
+    convert_note_ecash: "{sats} sat of your msat become whole sats first.",
     review: "Review",
     back: "Back",
     buy: "Buy",
@@ -1764,6 +1803,9 @@ export default {
         "Share {seq} from the mine doesn't meet its target. Export the shares from the menu and contact the mine.",
     },
   },
+  HelpChip: {
+    label: "What's this?",
+  },
   RedeemPoolDialog: {
     title: "Redeem to pool",
     held_by_mint:
@@ -1803,6 +1845,8 @@ export default {
           "Sent to the pool as {prefix}.<your address>. Rigly shares a block the party finds by each worker's work.",
         invalid_address:
           "Type only your BTC payout address here, with no .label.",
+        history: "Used at this pool before",
+        remove: "Remove from this list",
       },
       password: { label: "Worker password (optional)" },
       amount: {
@@ -2318,16 +2362,37 @@ export default {
     badge: "Update ready",
     ready: "New version ready.",
   },
+  Accounting: {
+    title: "Accounting",
+    realized: {
+      title: "Realized price",
+      caption: "Sats each pool paid per hash this wallet sent it.",
+      empty:
+        "Redeem to OCEAN or Hashpool and what they pay per hash shows here.",
+      none: "Not yet",
+      sent: "{tih} sent, nothing paid yet",
+      since: "{sats} since {date} for {tih}, {paid} paid out",
+      epochs:
+        "{sats} from {n} epoch for {tih} | {sats} from {n} epochs for {tih}",
+    },
+    sent: {
+      title: "Sent to pools",
+      caption: "TiH this wallet redeemed to each pool.",
+      empty:
+        "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
+      caption_active:
+        "{ count } redemption · { active } active | { count } redemptions · { active } active",
+      count: "{ count } redemption | { count } redemptions",
+    },
+  },
   RedemptionsMenu: {
-    title: "Sent to pools",
-    empty:
-      "No redemptions yet. Redeem vouchers as hashrate to a pool and the TiH sent to each pool shows up here.",
-    caption_active:
-      "{ count } redemption · { active } active | { count } redemptions · { active } active",
-    caption: "{ count } redemption | { count } redemptions",
+    accounting: "Accounting",
     settings: "Settings",
     export: {
-      title: "Export",
+      title: "Backup",
+      never: "Never backed up",
+      today: "Last backup today",
+      days_ago: "Last backup {n} day ago | Last backup {n} days ago",
       shares: "Mined shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",

@@ -942,26 +942,61 @@ describe("HashrateChart", () => {
 describe("SatMintsCard", () => {
   const list = {
     mints: [
-      { url: "https://sats.example", balance_sats: 0 },
-      { url: "https://other.example", balance_sats: 3 },
+      { url: "https://sats.example", balance_sats: 0, trusted: true },
+      {
+        url: "https://other.example",
+        balance_sats: 3,
+        trusted: true,
+        last_melt: { at_ms: 1, sats: 40, fee_sats: 1 },
+      },
+      {
+        url: "https://gone.example",
+        balance_sats: 5,
+        trusted: false,
+        last_melt: { at_ms: 1, sats: 0, fee_sats: 0, error: "no route" },
+      },
     ],
     max: 20,
+    melt_at_sats: null,
+    max_melt_at_sats: 100000000,
   };
 
-  it("lists the trusted mints with what the mine holds there", async () => {
+  it("lists the mints with what the mine holds there", async () => {
     call.mockResolvedValue(list);
     const w = await mountIt(C.SatMintsCard, { mint });
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     const rows = w.findAll('[data-testid="sat-mint"]');
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(rows[0].text()).toContain("sats.example");
-    expect(rows[1].text()).toContain("left over from fees");
+    expect(rows[1].text()).toContain("held");
+    expect(rows[1].text()).toContain("Last melt");
+    expect(rows[2].text()).toContain("no longer taken");
+    expect(rows[2].text()).toContain("failed");
+    // Melt now only where sats are held; no remove for an untrusted mint.
+    expect(rows[0].find('[data-testid="sat-mint-melt"]').exists()).toBe(false);
+    expect(rows[1].find('[data-testid="sat-mint-melt"]').exists()).toBe(true);
+    expect(rows[2].find('[data-testid="sat-mint-remove"]').exists()).toBe(
+      false
+    );
+    expect(w.vm.trustedCount).toBe(2);
+    expect(w.find('[data-testid="sat-batch-note"]').text()).toContain("Off");
+    expect(w.find('[data-testid="sat-custody-note"]').text()).toContain("IOU");
   });
 
-  it("shows none on a mine without the list", async () => {
+  it("shows none on a mine without the list, and no batch settings", async () => {
     call.mockRejectedValue(new Error("404"));
     const w = await mountIt(C.SatMintsCard, { mint });
     expect(w.find('[data-testid="sat-mints-none"]').exists()).toBe(true);
+    expect(w.find('[data-testid="sat-melt-at"]').exists()).toBe(false);
+  });
+
+  it("an older mine's rows still read", async () => {
+    call.mockResolvedValue({
+      mints: [{ url: "https://sats.example", balance_sats: 2 }],
+    });
+    const w = await mountIt(C.SatMintsCard, { mint });
+    expect(w.find('[data-testid="sat-mint"]').text()).toContain("2 sat");
+    expect(w.vm.batchable).toBe(false);
   });
 
   it("adds a mint, and keeps the URL when the mine refuses it", async () => {
@@ -985,7 +1020,7 @@ describe("SatMintsCard", () => {
       body: { add: "https://sats.example" },
     });
     expect(w.vm.url).toBe("");
-    expect(w.vm.mints).toHaveLength(2);
+    expect(w.vm.mints).toHaveLength(3);
   });
 
   it("removes a mint after asking", async () => {
@@ -1001,6 +1036,58 @@ describe("SatMintsCard", () => {
       body: { remove: "https://sats.example" },
     });
     expect(w.vm.mints).toHaveLength(1);
+  });
+
+  it("melts held sats by hand, and reloads the row when that fails", async () => {
+    call.mockResolvedValue(list);
+    const w = await mountIt(C.SatMintsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockResolvedValueOnce(list);
+    await w.find('[data-testid="sat-mint-melt"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints", {
+      body: { melt: "https://other.example" },
+    });
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("Melted") })
+    );
+    call.mockRejectedValueOnce(new Error("no route"));
+    await w.vm.melt("https://other.example");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/sat-mints");
+    // Busy: a second melt waits.
+    w.vm.busy = "x";
+    expect(w.vm.melt("https://other.example")).toBeUndefined();
+  });
+
+  it("sets and clears the batch threshold", async () => {
+    call.mockResolvedValue(list);
+    const w = await mountIt(C.SatMintsCard, { mint });
+    expect(w.vm.meltAtChanged).toBe(false);
+    w.vm.meltAtInput = 0;
+    expect(w.vm.meltAtChanged).toBe(false);
+    w.vm.meltAtInput = 1.5;
+    expect(w.vm.meltAtChanged).toBe(false);
+    expect(w.vm.saveMeltAt()).toBeUndefined();
+    w.vm.meltAtInput = 500;
+    expect(w.vm.meltAtChanged).toBe(true);
+    call.mockResolvedValueOnce({ ...list, melt_at_sats: 500 });
+    await w.vm.saveMeltAt();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/sat-mints", {
+      body: { melt_at_sats: 500 },
+    });
+    expect(w.vm.meltAt).toBe(500);
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="sat-batch-note"]').text()).toContain(
+      "held per mint"
+    );
+    w.vm.meltAtInput = "";
+    call.mockResolvedValueOnce(list);
+    await w.vm.saveMeltAt();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/sat-mints", {
+      body: { melt_at_sats: null },
+    });
+    expect(w.vm.meltAt).toBe(null);
   });
 });
 
@@ -1035,12 +1122,11 @@ describe("EhashMintsCard", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].text()).toContain("mint.hashpool.dev");
     expect(rows[0].text()).toContain("No swaps yet");
-    expect(rows[1].text()).toContain("128 ehash held (2 days)");
-    expect(rows[1].text()).toContain("3 swaps");
-    expect(rows[1].text()).toContain("not issued yet");
-    expect(rows[1].text()).toContain("1 waiting on the pool");
-    expect(rows[2].text()).toContain("(1 day)");
-    expect(rows[2].text()).toContain("1 swap");
+    expect(rows[1].text()).toContain("128 ehash · 3 PiH issued");
+    expect(rows[1].text()).toContain("1 PiH unissued");
+    expect(rows[1].text()).toContain("1 pending");
+    expect(rows[2].text()).toContain("32 ehash · 1 PiH issued");
+    expect(rows[2].text()).not.toContain("Swaps off");
   });
 
   it("shows none on a mine without the list", async () => {
@@ -1073,19 +1159,37 @@ describe("EhashMintsCard", () => {
     expect(w.vm.mints).toHaveLength(3);
   });
 
-  it("removes a pool after asking", async () => {
+  it("switches a pool's swaps off and on; it stays listed", async () => {
     call.mockResolvedValue(list);
     const w = await mountIt(C.EhashMintsCard, { mint });
-    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
-      onOk: (f: () => void) => f(),
-    } as any);
-    call.mockResolvedValueOnce({ mints: [list.mints[1]], max: 20 });
-    await w.find('[data-testid="ehash-mint-remove"]').trigger("click");
+    const off = {
+      mints: [{ ...list.mints[0], accepting: false }, ...list.mints.slice(1)],
+      max: 20,
+    };
+    call.mockResolvedValueOnce(off);
+    await w.find('[data-testid="ehash-mint-toggle"]').trigger("click");
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/ehash-mints", {
       body: { remove: "https://mint.hashpool.dev" },
     });
-    expect(w.vm.mints).toHaveLength(1);
+    expect(w.vm.mints).toHaveLength(3);
+    expect(w.findAll('[data-testid="ehash-mint"]')[0].text()).toContain(
+      "Swaps off"
+    );
+    call.mockResolvedValueOnce(list);
+    await w.vm.setAccepting("https://mint.hashpool.dev", true);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/ehash-mints", {
+      body: { add: "https://mint.hashpool.dev" },
+    });
+    // One change at a time.
+    w.vm.busy = "x";
+    const n = call.mock.calls.length;
+    await w.vm.setAccepting("https://mint.hashpool.dev", false);
+    expect(call.mock.calls.length).toBe(n);
+    // Off with ehash held: the caption says so too.
+    expect(
+      w.vm.caption({ url: "u", accepting: false, held: list.mints[1].held })
+    ).toMatch(/^Swaps off · 128 ehash/);
   });
 
   const held = {
@@ -1137,20 +1241,22 @@ describe("EhashMintsCard", () => {
     const days = w.findAll('[data-testid="ehash-day"]');
     expect(days).toHaveLength(6);
     expect(days[0].text()).toContain("Day 21 · 64 ehash");
-    expect(days[0].text()).toContain("Still mining");
+    expect(days[0].text()).toContain("Mining");
     expect(days[0].find('[data-testid="ehash-day-convert"]').exists()).toBe(
       false
     );
-    expect(days[1].text()).toContain("Paid out: converts to 329 msat");
-    expect(days[2].text()).toContain("waiting for the pool's payout");
+    expect(days[1].text()).toContain("Paid out · 329 msat");
+    expect(days[2].text()).toContain("Awaiting payout");
     expect(days[3].text()).toContain("hash_x_4");
-    expect(days[3].text()).toContain("didn't say");
+    expect(days[3].text()).toContain("Unknown");
     expect(days[4].text()).toContain("convert again");
     expect(days[4].find('[data-testid="ehash-day-convert"]').exists()).toBe(
       true
     );
     expect(days[5].text()).toContain("Paid out");
-    expect(w.find('[data-testid="ehash-msat"]').text()).toContain("990 msat");
+    expect(w.find('[data-testid="ehash-msat"]').text()).toContain(
+      "990 msat at pool"
+    );
 
     const notify = vi.spyOn(w.vm.$q, "notify");
     call.mockResolvedValueOnce({ ...held, done: { ehash: 32, msat: 329 } });
@@ -1194,7 +1300,7 @@ describe("EhashMintsCard", () => {
     });
     expect(w.vm.token).toBe("cashuBxyz");
     expect(w.find('[data-testid="ehash-token"]').text()).toContain(
-      "no longer holds"
+      "Copy the token"
     );
     const writeText = vi.fn();
     vi.stubGlobal("navigator", { clipboard: { writeText } });

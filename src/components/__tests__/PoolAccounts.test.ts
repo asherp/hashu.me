@@ -100,11 +100,13 @@ let PoolDetailsPage: any;
 let push: ReturnType<typeof vi.fn>;
 let wrapper: VueWrapper<any> | null = null;
 
+let AccountingPage: any;
 beforeAll(async () => {
   await bootApp();
   PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
   PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
   PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
+  AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
 });
 
 beforeEach(() => {
@@ -1213,16 +1215,27 @@ describe("realized hash price", () => {
     ];
   });
 
-  it("shows sats credited since the first redemption per hash sent", async () => {
+  it("shows sats credited since the first redemption per hash sent, in Accounting", async () => {
     withEarnings(100);
     addOcean();
-    wrapper = await mountApp(PoolAccountsSection, {
-      global: { mocks: { $router: { push } } },
-    });
+    wrapper = await mountApp(AccountingPage);
     await settle(6);
-    expect(
-      wrapper.find('[data-testid="pool-account-realized"]').text()
-    ).toContain("50 sats/PiH");
+    const row = wrapper.find('[data-testid="accounting-realized"]');
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "50 sats/PiH"
+    );
+    expect(row.text()).toContain("OCEAN");
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "100 sat since Dec 1 for 2 PiH, 60 sat paid out"
+    );
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(row.find('[data-testid="accounting-realized-price"]').text()).toBe(
+      "****"
+    );
+    expect(row.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "**** since Dec 1 for 2 PiH, **** paid out"
+    );
     expect(
       (fetch as any).mock.calls.some((c: any[]) =>
         String(c[0]).includes(`/earnpay/${ADDR}/${from()}/`)
@@ -1230,34 +1243,28 @@ describe("realized hash price", () => {
     ).toBe(true);
   });
 
-  it("explains the window and payouts in the details view", async () => {
+  it("is not on the details view any more", async () => {
     withEarnings(100);
     const a = addOcean();
     const w = await mountDetails(a.id);
-    const row = w.find('[data-testid="pool-account-realized"]');
-    expect(row.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "50 sats/PiH"
+    expect(w.find('[data-testid="pool-details-stats"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pool-account-realized"]').exists()).toBe(
+      false
     );
-    expect(row.text()).toContain("100 sat OCEAN credited");
-    expect(row.text()).toContain("60 sat of it paid out");
-    expect(row.text()).toContain("Dec 1");
-    await w.find('[data-testid="pool-account-refresh"]').trigger("click");
-    await settle(4);
-    useUiStore().hideBalance = true;
-    await settle();
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "****"
+    expect(usePoolAccountsStore().byId[a.id].stats?.sinceSent?.earnedSats).toBe(
+      100
     );
   });
 
-  it("says nothing credited yet, and shows no chip", async () => {
+  it("says not yet with nothing credited, and the card shows no price", async () => {
     withEarnings(0);
-    const a = addOcean();
-    const w = await mountDetails(a.id);
-    expect(w.find('[data-testid="pool-account-realized-price"]').text()).toBe(
-      "Nothing credited yet"
-    );
-    wrapper?.unmount();
+    addOcean();
+    wrapper = await mountApp(AccountingPage);
+    await settle(6);
+    expect(
+      wrapper.find('[data-testid="accounting-realized-price"]').text()
+    ).toBe("Not yet");
+    wrapper.unmount();
     wrapper = await mountApp(PoolAccountsSection, {
       global: { mocks: { $router: { push } } },
     });
@@ -1347,5 +1354,267 @@ describe("Hashpool's stratum card", () => {
       "****"
     );
     mints.mints = [];
+  });
+});
+
+describe("adding and removing workers on a pool card", () => {
+  const VIA = "stratum+tcp://btc.viabtc.io:3333";
+  const reported = (quote: string, poolUrl: string, worker: string) => ({
+    quote,
+    type: "hashrate",
+    request: JSON.stringify({
+      amount_tih: 2048,
+      pool_url: poolUrl,
+      worker_name: worker,
+    }),
+    amount: -1500,
+    status: "paid",
+    date: "2026-12-02 10:00:00",
+    poolTih: [{ pool_url: poolUrl, worker_name: worker, tih: 1500 }],
+  });
+  const mountCards = async () => {
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    return wrapper;
+  };
+  beforeEach(() => {
+    const store = usePoolAccountsStore();
+    store.addedWorkers = [];
+    store.hiddenWorkers = [];
+  });
+
+  it("adds a worker that leads the pool's worker list, and removes one", async () => {
+    wallet.invoiceHistory = [
+      redemption("q1", {
+        poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
+      }),
+    ];
+    addOcean();
+    const store = usePoolAccountsStore();
+    const w = await mountCards();
+    const card = () => w.find('[data-testid="pool-account-card"]');
+    await card().trigger("click");
+    await settle(2);
+    const sentChip = card().find('[data-testid="pool-account-sent"]').text();
+    // the add button opens a field starting with the card's account
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const input = () => card().find('[data-testid="pool-card-worker-input"]');
+    expect((input().element as HTMLInputElement).value).toBe(`${ADDR}.`);
+    // the card stays selected while typing
+    await card()
+      .find('[data-testid="pool-card-worker-input"]')
+      .trigger("click");
+    expect(card().attributes("data-selected")).toBe("true");
+    await card().find('[data-testid="pool-card-worker-save"]').trigger("click");
+    await settle();
+    expect(card().text()).toContain("Enter a worker name");
+    await input().setValue(`${ADDR}.rig 9`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle();
+    expect(card().text()).toContain("No spaces");
+    await input().setValue(`${ADDR}.rig9`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    const labels = () =>
+      card()
+        .findAll('[data-testid="pool-card-worker-label"]')
+        .map((r) => r.text());
+    expect(labels()).toEqual(["hashu", "rig9"]);
+    expect(store.workersAt(OCEAN)[0]).toBe(`${ADDR}.rig9`);
+
+    // removing a worker drops it from the card and the suggestions only
+    await card()
+      .findAll('[data-testid="pool-card-worker-remove"]')[0]
+      .trigger("click");
+    await settle(2);
+    expect(labels()).toEqual(["rig9"]);
+    expect(card().find('[data-testid="pool-account-sent"]').text()).toBe(
+      sentChip
+    );
+    expect(store.workersAt(OCEAN)).not.toContain(`${ADDR}.hashu`);
+    expect(wallet.invoiceHistory).toHaveLength(1);
+    // adding it again puts it back with its TiH
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await input().setValue(`${ADDR}.hashu`);
+    await input().trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(labels()).toEqual(["hashu", "rig9"]);
+    // cancel and Esc close the field without adding
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await card()
+      .find('[data-testid="pool-card-worker-cancel"]')
+      .trigger("click");
+    await settle();
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    await input().trigger("keyup", { key: "Escape" });
+    await settle();
+    expect(card().find('[data-testid="pool-card-worker-input"]').exists()).toBe(
+      false
+    );
+    // a removed added worker leaves the added list too
+    await card()
+      .findAll('[data-testid="pool-card-worker-remove"]')[1]
+      .trigger("click");
+    await settle(2);
+    expect(store.addedWorkers.map((a) => a.workerName)).toEqual([
+      `${ADDR}.hashu`,
+    ]);
+  });
+
+  it("adds on an auto card, a payout address at Rigly, a new key at Hashpool", async () => {
+    const HP = "stratum+tcp://stratum.hashpool.dev:34256";
+    const ADDR2 = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    wallet.invoiceHistory = [
+      reported("q1", VIA, "alice.rig1"),
+      reported("q2", HP, "02old.hashu"),
+    ];
+    usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
+    const { useMintsStore } = await import("src/stores/mints");
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    const { useHashpoolMinerStore } = await import("src/stores/hashpoolMiner");
+    useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const miner = useHashpoolMinerStore();
+    let user = "02cur.hashu";
+    const stratum = vi
+      .spyOn(miner, "stratum")
+      .mockImplementation(async () => ({ user } as any));
+    const rotate = vi.spyOn(miner, "rotateKey").mockImplementation(async () => {
+      user = "02new.hashu";
+      return 2;
+    });
+    const DAY = `hash_02${"ab".repeat(32)}_9`;
+    useMintsStore().mints = [
+      {
+        url: "https://mint.hashpool.dev",
+        keys: [],
+        keysets: [{ id: "hd", unit: DAY, active: true }],
+        info: { nuts: { 4: { methods: [{ method: "ehash", unit: DAY }] } } },
+      } as any,
+    ];
+    const store = usePoolAccountsStore();
+    store.addedWorkers = [{ poolUrl: HP, workerName: "02cur.hashu" }];
+    const w = await mountCards();
+    const card = (key: string) => w.find(`[data-key="${key}"]`);
+    const open = async (c: any) => {
+      await c.trigger("click");
+      await settle(3);
+    };
+
+    await open(card("host:btc.viabtc.io"));
+    const via = () => card("host:btc.viabtc.io");
+    await via().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const viaInput = via().find('[data-testid="pool-card-worker-input"]');
+    expect((viaInput.element as HTMLInputElement).value).toBe("alice.");
+    await viaInput.setValue("alice.rig2");
+    await viaInput.trigger("keyup", { key: "Enter" });
+    await settle(2);
+    expect(store.addedWorkers[0]).toEqual({
+      poolUrl: VIA,
+      workerName: "alice.rig2",
+    });
+    expect(via().findAll('[data-testid="pool-card-worker"]')).toHaveLength(2);
+
+    // Rigly: a worker is a payout address; a new one gets its own card
+    const rigly = () => w.find('[data-testid="pool-account-card"]');
+    await open(rigly());
+    await rigly().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle();
+    const rInput = () => rigly().find('[data-testid="pool-card-worker-input"]');
+    expect((rInput().element as HTMLInputElement).value).toBe("");
+    expect(rigly().text()).toContain("Payout address");
+    await rInput().setValue("not-an-address");
+    await rInput().trigger("keyup", { key: "Enter" });
+    await settle();
+    expect(rigly().text()).toContain("Not a Bitcoin address");
+    await rInput().setValue(ADDR2);
+    await rInput().trigger("keyup", { key: "Enter" });
+    await settle(3);
+    expect(store.addedWorkers[0].workerName).toBe(`${RIGLY_PRE}.${ADDR2}`);
+    expect(card(`rigly:${ADDR2}`).exists()).toBe(true);
+
+    // Hashpool: adding switches to a new mining key; the current key stays
+    await open(card("host:stratum.hashpool.dev"));
+    const hp = () => card("host:stratum.hashpool.dev");
+    const removeFor = (name: string) =>
+      hp().find(
+        `[data-worker="${name}"] [data-testid="pool-card-worker-remove"]`
+      );
+    expect(removeFor("02old.hashu").exists()).toBe(true);
+    expect(removeFor("02cur.hashu").exists()).toBe(false);
+    const add = hp().find('[data-testid="pool-card-add-worker"]');
+    expect(add.text()).toContain("New mining key");
+    await add.trigger("click");
+    await settle(3);
+    const ok = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Switch key")
+    ) as HTMLButtonElement;
+    ok.click();
+    await settle(6);
+    expect(rotate).toHaveBeenCalledWith("https://mint.hashpool.dev");
+    expect(store.addedWorkers[0]).toEqual({
+      poolUrl: HP,
+      workerName: "02new.hashu",
+    });
+    expect(removeFor("02cur.hashu").exists()).toBe(true);
+    expect(removeFor("02new.hashu").exists()).toBe(false);
+    // removing an old key keeps its TiH on the card
+    const chip = hp().find('[data-testid="auto-pool-sent"]').text();
+    await removeFor("02old.hashu").trigger("click");
+    await settle(2);
+    expect(hp().find('[data-worker="02old.hashu"]').exists()).toBe(false);
+    expect(hp().find('[data-testid="auto-pool-sent"]').text()).toBe(chip);
+
+    // a failed switch says why
+    rotate.mockRejectedValueOnce(new Error("wallet has no seed words yet"));
+    await hp().find('[data-testid="pool-card-add-worker"]').trigger("click");
+    await settle(3);
+    (
+      [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Switch key")
+      ) as HTMLButtonElement
+    ).click();
+    await settle(6);
+    expect(store.addedWorkers[0].workerName).toBe("02new.hashu");
+    // a key that can't be read leaves every key in place
+    stratum.mockRejectedValue(new Error("no seed"));
+    w.unmount();
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    await wrapper
+      .find('[data-key="host:stratum.hashpool.dev"]')
+      .trigger("click");
+    await settle(3);
+    expect(
+      wrapper
+        .find(
+          '[data-key="host:stratum.hashpool.dev"] [data-testid="pool-card-worker-remove"]'
+        )
+        .exists()
+    ).toBe(false);
+    stratum.mockRestore();
+    rotate.mockRestore();
+    useMintsStore().mints = [];
+  });
+
+  it("refuses a worker with no pool to go to", () => {
+    const store = usePoolAccountsStore();
+    expect(store.addWorker("", "alice.rig1")).toBe("pool");
+    expect(store.addWorker(VIA, " ")).toBe("empty");
+    expect(store.addedWorkers).toEqual([]);
   });
 });

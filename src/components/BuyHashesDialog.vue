@@ -23,7 +23,13 @@
 
       <q-card-section class="q-pa-md q-gutter-y-md">
         <div class="text-grey-5 text-body2">
-          {{ $t("BuyHashesDialog.intro") }}
+          {{
+            $t(
+              store.sendsEcash
+                ? "BuyHashesDialog.intro_ecash"
+                : "BuyHashesDialog.intro"
+            )
+          }}
         </div>
 
         <div class="row items-center no-wrap" data-testid="buy-from">
@@ -89,9 +95,14 @@
           data-testid="buy-estimate"
         >
           {{
-            $t("BuyHashesDialog.estimate", {
-              amount: formatCurrency(estimateTih, "tih", true),
-            })
+            $t(
+              store.sendsEcash
+                ? "BuyHashesDialog.estimate_ecash"
+                : "BuyHashesDialog.estimate",
+              {
+                amount: formatCurrency(estimateTih, "tih", true),
+              }
+            )
           }}
         </div>
 
@@ -107,11 +118,25 @@
           <div class="row justify-between q-mt-xs">
             <span class="text-grey-5">{{ $t("BuyHashesDialog.you_pay") }}</span>
             <b>{{
-              $t("BuyHashesDialog.at_most", { sats: store.quotedTotalSats })
+              $t(
+                store.ecash
+                  ? "BuyHashesDialog.exact"
+                  : "BuyHashesDialog.at_most",
+                { sats: store.quotedTotalSats }
+              )
             }}</b>
           </div>
-          <div class="text-grey-6 text-caption q-mt-sm">
-            {{ $t("BuyHashesDialog.fee_note") }}
+          <div
+            class="text-grey-6 text-caption q-mt-sm"
+            data-testid="buy-fee-note"
+          >
+            {{
+              $t(
+                store.ecash
+                  ? "BuyHashesDialog.ecash_note"
+                  : "BuyHashesDialog.fee_note"
+              )
+            }}
           </div>
           <div
             v-if="store.convertSats > 0"
@@ -119,7 +144,12 @@
             data-testid="buy-convert-note"
           >
             {{
-              $t("BuyHashesDialog.convert_note", { sats: store.convertSats })
+              $t(
+                store.ecash
+                  ? "BuyHashesDialog.convert_note_ecash"
+                  : "BuyHashesDialog.convert_note",
+                { sats: store.convertSats }
+              )
             }}
           </div>
         </div>

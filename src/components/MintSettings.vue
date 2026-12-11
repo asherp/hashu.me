@@ -208,9 +208,35 @@
                   </div>
                   <!-- hashu.me: below the chips on a phone, beside them wider -->
                   <div
-                    v-if="messageTargetFor(mint) || canRedeemAt(mint)"
+                    v-if="
+                      messageTargetFor(mint) ||
+                      canRedeemAt(mint) ||
+                      canAutoMine(mint)
+                    "
                     class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
                   >
+                    <div
+                      v-if="canAutoMine(mint)"
+                      class="q-mr-sm"
+                      @click.stop
+                      @mousedown.stop
+                      @touchstart.stop
+                    >
+                      <q-toggle
+                        :model-value="autoMineOn(mint.url)"
+                        dense
+                        size="sm"
+                        color="primary"
+                        :label="$t('MintSettings.auto_mine.label')"
+                        left-label
+                        class="text-caption auto-mine-toggle"
+                        data-testid="mint-auto-mine"
+                        @update:model-value="setAutoMine(mint.url, $event)"
+                      />
+                      <q-tooltip>{{
+                        $t("MintSettings.auto_mine.tooltip")
+                      }}</q-tooltip>
+                    </div>
                     <q-btn
                       v-if="messageTargetFor(mint)"
                       rounded
@@ -722,6 +748,7 @@ import { UNIT_TIH, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
+import { canAutoMine, useAutoMineStore } from "src/stores/autoMine";
 import { PaymentMethod } from "src/stores/walletTypes";
 import {
   MessageCircle as MessageCircleIcon,
@@ -971,6 +998,15 @@ export default defineComponent({
     /** A Hashu mint (redeems TiH as hashrate, NUT-05 method "hashrate")
      * where the wallet holds TiH it can spend now. unitBalance leaves out
      * reserved and future-epoch vouchers. */
+    canAutoMine(mint): boolean {
+      return canAutoMine(mint);
+    },
+    autoMineOn(url: string): boolean {
+      return useAutoMineStore().isOn(url);
+    },
+    async setAutoMine(url: string, on: boolean) {
+      await useAutoMineStore().setOn(url, on);
+    },
     canRedeemAt(mint): boolean {
       return (
         mintSupportsPaymentMethod(

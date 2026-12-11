@@ -74,11 +74,13 @@ const amounts: Record<string, number> = {
 };
 
 let Shares: any;
+let Accounting: any;
 let wrapper: VueWrapper<any> | null = null;
 
 beforeAll(async () => {
   await bootApp();
   Shares = (await import("../HashpoolEpochShares.vue")).default;
+  Accounting = (await import("src/pages/AccountingPage.vue")).default;
 });
 beforeEach(() => {
   localStorage.clear();
@@ -111,6 +113,12 @@ afterEach(() => {
   wrapper = null;
   vi.unstubAllGlobals();
 });
+
+async function mountAccounting() {
+  wrapper = await mountApp(Accounting);
+  await settle();
+  return wrapper;
+}
 
 async function mountShares(url = POOL) {
   wrapper = await mountApp(Shares, { props: { mintUrl: url } });
@@ -162,7 +170,7 @@ describe("HashpoolEpochShares", () => {
   });
 });
 
-describe("HashpoolEpochShares realized price", () => {
+describe("Accounting: Hashpool realized price", () => {
   const STRATUM = "stratum+tcp://stratum.pool.example:34256";
   const START = 1794893708; // PAID epoch's start, from its id
   const END = 1_798_000_000;
@@ -192,20 +200,30 @@ describe("HashpoolEpochShares realized price", () => {
     wallet.invoiceHistory = [];
   });
 
-  it("stays hidden when this wallet never redeemed to the pool", async () => {
-    const w = await mountShares();
-    expect(w.find('[data-testid="hashpool-realized"]').exists()).toBe(false);
+  it("is left out when this wallet never redeemed to the pool", async () => {
+    const w = await mountAccounting();
+    expect(w.find('[data-testid="accounting-realized"]').exists()).toBe(false);
+    expect(w.find('[data-testid="accounting-empty"]').exists()).toBe(true);
   });
 
   it("says not yet until a converted epoch had hashes sent", async () => {
     wallet.invoiceHistory = [sent(START + 10, START + 20, 2048)];
-    const w = await mountShares();
-    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+    const w = await mountAccounting();
+    expect(w.find('[data-testid="accounting-realized-price"]').text()).toBe(
       "Not yet"
     );
-    expect(w.find('[data-testid="hashpool-realized-note"]').text()).toContain(
-      "paid and converted"
+    expect(w.find('[data-testid="accounting-realized-note"]').text()).toBe(
+      "2 PiH sent, nothing paid yet"
     );
+    expect(w.find('[data-testid="accounting-realized"]').text()).toContain(
+      "Hashpool"
+    );
+  });
+
+  it("is not on the pool card any more", async () => {
+    wallet.invoiceHistory = [sent(START + 10, START + 20, 2048)];
+    const w = await mountShares();
+    expect(w.text()).not.toContain("Realized price");
   });
 
   it("divides sats from converted epochs by TiH sent while they ran", async () => {
@@ -229,18 +247,40 @@ describe("HashpoolEpochShares realized price", () => {
         },
       ],
     };
-    const w = await mountShares();
-    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+    const w = await mountAccounting();
+    expect(w.find('[data-testid="accounting-realized-price"]').text()).toBe(
       "50 sats/PiH"
     );
-    const note = w.find('[data-testid="hashpool-realized-note"]').text();
-    expect(note).toContain("1 converted epoch");
-    expect(note).toContain("3 PiH");
+    const note = w.find('[data-testid="accounting-realized-note"]').text();
+    expect(note).toContain("from 1 epoch for 3 PiH");
     useUiStore().hideBalance = true;
     await settle();
-    expect(w.find('[data-testid="hashpool-realized-price"]').text()).toBe(
+    expect(w.find('[data-testid="accounting-realized-price"]').text()).toBe(
       "****"
     );
+    expect(w.find('[data-testid="accounting-realized-note"]').text()).toContain(
+      "****"
+    );
+  });
+});
+
+describe("HashpoolEpochShares autoswap toggle", () => {
+  it("is the same setting as Settings > Pool's auto-convert", async () => {
+    const s = useSettingsStore();
+    s.hashpoolAutoConvert = true;
+    const w = await mountShares();
+    const toggle = w.find('[data-testid="hashpool-autoswap-toggle"]');
+    expect(toggle.attributes("aria-checked")).toBe("true");
+    await toggle.trigger("click");
+    await settle();
+    expect(s.hashpoolAutoConvert).toBe(false);
+    s.hashpoolAutoConvert = true;
+    await settle();
+    expect(
+      w
+        .find('[data-testid="hashpool-autoswap-toggle"]')
+        .attributes("aria-checked")
+    ).toBe("true");
   });
 });
 

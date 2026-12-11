@@ -348,6 +348,7 @@ import {
   mintForTab,
 } from "src/js/account-kind";
 import { isListSheet, walletTab } from "src/stores/ui";
+import { useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
@@ -1144,6 +1145,9 @@ export default {
 
     // hashu.me: keep checking on-chain orders left open when the app closed.
     useHashuOnchainStore().start(useWalletStore());
+
+    // hashu.me: mines with Auto mine on redeem new hashes by themselves.
+    useAutoMineStore().start();
   },
 };
 </script>

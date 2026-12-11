@@ -83,8 +83,8 @@ describe("ShareTransfer", () => {
     expect(m.step(0)).toBe(false);
     const f = m.frame(0);
     expect(f.left).toBe((3072).toString(2));
-    // Delivered is drawn lowest bit first.
-    expect(f.right).toBe("00000000001");
+    // Delivered is drawn highest bit first, like what's owed.
+    expect(f.right).toBe((1024).toString(2));
     expect(f.flights).toEqual([]);
   });
 
@@ -139,14 +139,11 @@ describe("ShareTransfer", () => {
     expect(m.flights.map((f) => f.value)).toEqual([12, 18]);
     conserved(m);
     // Without the mine's timing each crosses in the assumed flight time,
-    // after its subtraction and before its addition, as long each.
-    m.step(5400 + 2 * FLIGHT_MS - 1);
+    // after its subtraction (as long), and shows on landing.
+    expect(m.step(5400 + 2 * FLIGHT_MS - 1)).toBe(true);
     expect(m.right).toBe(112);
-    expect(m.step(5400 + 3 * FLIGHT_MS - 1)).toBe(true);
-    expect(m.right).toBe(130);
-    expect(m.step(5400 + 3 * FLIGHT_MS)).toBe(false);
-    expect([m.left, m.right]).toEqual([894, 130]);
-    expect([m.leftBase, m.rightBase]).toEqual([894, 130]);
+    expect(m.step(5400 + 2 * FLIGHT_MS)).toBe(false);
+    expect([m.left, m.right, m.leftBase]).toEqual([894, 130, 894]);
   });
 
   it("jumps on a share for a new total or with reduced motion", () => {
@@ -166,8 +163,7 @@ describe("ShareTransfer", () => {
     // 1024 - 4 = 1020 is 10 bits once its leading zero has gone, 4 is 3:
     // it leaves from slot 7 (lowest bits lined up) and lands on 44.
     expect(m.flights[0]).toMatchObject({ value: 4, from: 7, to: 44 });
-    // Highest bit first, like what's owed; the delivered side stays
-    // lowest bit first.
+    // Highest bit first, like what's owed and what's delivered.
     expect(m.frame(FLIGHT_MS).flights[0]).toEqual({ bits: "100", x: 7 });
     // Steady speed: halfway at half time.
     expect(m.frame(FLIGHT_MS * 1.5).flights[0].x).toBe(25.5);
@@ -175,9 +171,25 @@ describe("ShareTransfer", () => {
     expect(m.frame(-5).flights[0].x).toBe(7);
     expect(m.step(2 * FLIGHT_MS - 1)).toBe(true);
     expect(m.right).toBe(0);
-    m.step(2 * FLIGHT_MS);
+    expect(m.frame(2 * FLIGHT_MS - 1).right).toBe("");
+    // The delivered side shows it the moment it lands.
+    expect(m.step(2 * FLIGHT_MS)).toBe(false);
     expect(m.right).toBe(4);
-    expect(m.step(3 * FLIGHT_MS)).toBe(false);
+    expect(m.frame(2 * FLIGHT_MS).right).toBe("100");
+  });
+
+  it("shows every landing on the delivered side at once, no delay", () => {
+    const m = new ShareTransfer();
+    m.update(1024, 0);
+    m.arrive(1024, 7, 0);
+    m.step(2 * FLIGHT_MS);
+    expect(m.frame(2 * FLIGHT_MS).right).toBe("111");
+    m.arrive(1024, 8, 3 * FLIGHT_MS);
+    expect(m.step(5 * FLIGHT_MS - 1)).toBe(true);
+    expect(m.frame(5 * FLIGHT_MS - 1).right).toBe("111");
+    // 111 + 1 = 1000 in the frame it lands: no digit-by-digit carry.
+    expect(m.step(5 * FLIGHT_MS)).toBe(false);
+    expect(m.frame(5 * FLIGHT_MS).right).toBe("1000");
   });
 
   it("crosses in the assumed flight time without the mine's timing", () => {
@@ -253,8 +265,8 @@ describe("ShareTransfer", () => {
       expect(m.left).toBe(3796);
       expect(m.frame(10_500).flights).toHaveLength(2);
       conserved(m);
-      // The first lands at 11000, the second at 13000; each addition then
-      // takes its crossing time.
+      // The first lands at 11000, the second at 13000, each showing at
+      // once.
       m.step(10_999);
       expect(m.right).toBe(0);
       m.step(11_000);
@@ -262,12 +274,9 @@ describe("ShareTransfer", () => {
       expect(m.step(12_999)).toBe(true);
       m.step(13_000);
       expect(m.right).toBe(300);
-      expect(m.step(15_999)).toBe(true);
-      expect(m.step(16_000)).toBe(false);
-      expect([m.left, m.right, m.leftBase, m.rightBase]).toEqual([
-        3796, 300, 3796, 300,
-      ]);
-      expect(m.frame(16_000).right).toBe("001101001");
+      expect(m.step(13_000)).toBe(false);
+      expect([m.left, m.right, m.leftBase]).toEqual([3796, 300, 3796]);
+      expect(m.frame(13_000).right).toBe("100101100");
     });
 
     it("keeps a round-trip flight as is, between one frame and a minute", () => {

@@ -144,6 +144,18 @@ export function workerNameFor(poolId: string, input: string): string {
 }
 
 /**
+ * Past worker names as a pool's worker field shows them: for a pool with
+ * a fixed prefix, the part after it, and only names that pool would take.
+ */
+export function workerOptionsFor(poolId: string, names: string[]): string[] {
+  const prefix = poolPreset(poolId)?.workerPrefix;
+  const ok = prefix
+    ? (names ?? []).filter((n) => workerNameValid(poolId, n))
+    : names ?? [];
+  return ok.map((n) => workerInputFor(poolId, n));
+}
+
+/**
  * Whether a worker name will do for this pool: non-empty, and for a pool
  * with a fixed prefix, exactly `prefix.<BTC address>` (Rigly reads the
  * part after the dot as the payout address, so a label would break it).
@@ -655,6 +667,24 @@ export function poolCheckUrl(mintUrl: string): string {
  * the worker over an encrypted link. */
 export function poolCheckClear(c: PoolCheckResult): boolean {
   return c.ok && c.encrypted && !c.refused;
+}
+
+/** Settings > Pool: what a plain (unencrypted) pool link gets. */
+export type PlainPoolPolicy = "allow" | "warn" | "block";
+export const PLAIN_POOL_POLICIES: PlainPoolPolicy[] = [
+  "allow",
+  "warn",
+  "block",
+];
+
+/** Whether a redemption may go ahead without a second tap under the
+ * redeemer's policy: the pool took the worker, and the link is encrypted
+ * or plain links aren't blocked. */
+export function poolCheckAllows(
+  c: PoolCheckResult,
+  policy: PlainPoolPolicy
+): boolean {
+  return c.ok && !c.refused && (c.encrypted || policy !== "block");
 }
 
 /** The pool, worker and password a check was for, to tell when the

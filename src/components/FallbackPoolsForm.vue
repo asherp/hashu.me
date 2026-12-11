@@ -1,8 +1,5 @@
 <template>
   <div class="fallback-pools-form q-gutter-y-md" data-testid="fallback-pools">
-    <div class="text-grey-5 text-body2">
-      {{ $t("FallbackPools.text") }}
-    </div>
     <div
       v-for="(pool, i) in hashuFallbackPools"
       :key="i"
@@ -11,7 +8,12 @@
     >
       <div class="row items-center no-wrap">
         <div class="col text-subtitle2">
-          {{ $t("FallbackPools.item", { n: i + 1 }) }}
+          {{ $t("FallbackPools.item", { n: i + 1 })
+          }}<HelpChip
+            v-if="i === 0"
+            :text="$t('FallbackPools.text')"
+            data-testid="fallback-help"
+          />
         </div>
         <q-btn
           flat
@@ -24,7 +26,7 @@
         />
       </div>
       <q-select
-        :model-value="pool.poolId"
+        :model-value="shownId(pool)"
         :options="poolOptions"
         emit-value
         map-options
@@ -33,10 +35,10 @@
         dense
         :label="$t('RedeemPoolDialog.inputs.pool.label')"
         :data-testid="`fallback-select-${i}`"
-        @update:model-value="(v) => update(i, { poolId: v })"
+        @update:model-value="(v) => pick(i, v)"
       />
       <q-input
-        v-if="pool.poolId === otherPoolId"
+        v-if="shownId(pool) === otherPoolId"
         :model-value="pool.poolUrl"
         outlined
         rounded
@@ -51,8 +53,11 @@
         :data-testid="`fallback-url-${i}`"
         @update:model-value="(v) => update(i, { poolUrl: String(v ?? '') })"
       />
-      <q-input
+      <WorkerNameField
         :model-value="workerInput(pool)"
+        :options="workerOptions(pool)"
+        @remove="(name) => removeWorker(pool, name)"
+        @commit="(name) => restoreWorker(pool, name)"
         outlined
         rounded
         dense
@@ -79,18 +84,19 @@
               workerName: workerNameFor(pool.poolId, String(v ?? '')),
             })
         "
-      />
-      <div
-        v-if="preset(pool)?.workerPrefix"
-        class="text-grey-5 text-caption"
-        :data-testid="`fallback-worker-prefix-${i}`"
       >
-        {{
-          $t("RedeemPoolDialog.inputs.worker.prefix_note", {
-            prefix: shortAddress(preset(pool)?.workerPrefix ?? ""),
-          })
-        }}
-      </div>
+        <template v-if="preset(pool)?.workerPrefix" #label>
+          {{ $t("RedeemPoolDialog.inputs.worker.address_label")
+          }}<HelpChip
+            :text="
+              $t('RedeemPoolDialog.inputs.worker.prefix_note', {
+                prefix: shortAddress(preset(pool)?.workerPrefix ?? ''),
+              })
+            "
+            :data-testid="`fallback-worker-prefix-${i}`"
+          />
+        </template>
+      </WorkerNameField>
       <q-input
         :model-value="pool.workerPassword"
         outlined
@@ -122,8 +128,11 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
+import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
 import {
   MAX_FALLBACK_POOLS,
   OTHER_POOL_ID,
@@ -135,9 +144,12 @@ import {
   workerInputFor,
   workerNameFor,
   workerNameValid,
+  workerOptionsFor,
   type SavedPool,
 } from "src/js/hashu-redeem";
-import { shortAddress } from "src/js/pool-accounts";
+import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
+import WorkerNameField from "src/components/WorkerNameField.vue";
+import HelpChip from "src/components/HelpChip.vue";
 
 /**
  * Backup pools, tried in order when the main pool can't be reached or
@@ -145,13 +157,21 @@ import { shortAddress } from "src/js/pool-accounts";
  */
 export default defineComponent({
   name: "FallbackPoolsForm",
+  components: { WorkerNameField, HelpChip },
   data() {
     return { otherPoolId: OTHER_POOL_ID, max: MAX_FALLBACK_POOLS };
   },
   computed: {
     ...mapWritableState(useSettingsStore, ["hashuFallbackPools"]),
+    ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
     poolOptions() {
       return [
+        ...this.hashpoolStratums.map((h) => ({
+          label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
+            stratum: `${h.host}:${h.port}`,
+          }),
+          value: hashpoolPoolId(h.mintUrl),
+        })),
         ...POOL_PRESETS.map((p) => ({ label: p.name, value: p.id })),
         {
           label: this.$t("RedeemPoolDialog.inputs.other_pool"),
@@ -161,6 +181,42 @@ export default defineComponent({
     },
   },
   methods: {
+    /** The picker's choice: a typed-in URL on a Hashpool mine's
+     * stratum host shows as that mine. */
+    shownId(pool: SavedPool): string {
+      if (pool.poolId !== OTHER_POOL_ID) return pool.poolId;
+      const { poolId } = poolChoiceFor(
+        pool.poolUrl,
+        pool.workerName,
+        this.hashpoolStratums
+      );
+      return hashpoolMintFromPoolId(poolId) ? poolId : OTHER_POOL_ID;
+    },
+    /** A pool picked for backup `i`. A Hashpool mine fills in its stratum
+     * and this wallet's mining login, like the main pool's picker. */
+    async pick(i: number, poolId: string) {
+      const mintUrl = hashpoolMintFromPoolId(poolId);
+      const leaving = hashpoolMintFromPoolId(
+        this.shownId(this.hashuFallbackPools[i])
+      );
+      if (!mintUrl) {
+        this.update(
+          i,
+          leaving
+            ? { poolId, poolUrl: "", workerName: "", workerPassword: "" }
+            : { poolId }
+        );
+        return;
+      }
+      this.update(i, { poolId });
+      const s = await useHashpoolMinerStore().stratum(mintUrl);
+      if (this.hashuFallbackPools[i]?.poolId !== poolId) return;
+      this.update(i, {
+        poolUrl: `stratum+tcp://${s.host}:${s.port}`,
+        workerName: s.user,
+        workerPassword: s.password,
+      });
+    },
     preset(pool: SavedPool) {
       return poolPreset(pool.poolId);
     },
@@ -168,6 +224,27 @@ export default defineComponent({
     workerNameFor,
     workerInput(pool: SavedPool): string {
       return workerInputFor(pool.poolId, pool.workerName ?? "");
+    },
+    /** Worker names this wallet used at this backup's pool before. */
+    workerOptions(pool: SavedPool): string[] {
+      return workerOptionsFor(
+        pool.poolId,
+        this.workersAt(resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""))
+      );
+    },
+    /** A removed name typed in again goes back on the list. */
+    restoreWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().unhideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
+      );
+    },
+    /** Takes a past worker name off this pool's suggestions. */
+    removeWorker(pool: SavedPool, input: string) {
+      usePoolAccountsStore().hideWorker(
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerNameFor(pool.poolId, input)
+      );
     },
     workerValid(pool: SavedPool): boolean {
       return workerNameValid(pool.poolId, pool.workerName ?? "");
