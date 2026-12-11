@@ -120,6 +120,35 @@
                         :name="mint.nickname || mint.info?.name"
                         :url="mint.url"
                       />
+                      <!-- hashu.me: Message follows the mine's name -->
+                      <q-btn
+                        v-if="messageTargetFor(mint)"
+                        rounded
+                        outline
+                        dense
+                        no-caps
+                        color="primary"
+                        class="q-px-sm q-ml-sm mint-message-btn"
+                        data-testid="mint-message"
+                        @click.stop="openMessages(mint)"
+                        @mousedown.stop
+                        @touchstart.stop
+                      >
+                        <MessageCircleIcon :size="18" class="q-mr-xs" />
+                        <span>{{ $t("MintSettings.message.label") }}</span>
+                        <q-badge
+                          v-if="messageUnread(mint)"
+                          floating
+                          rounded
+                          color="primary"
+                          text-color="black"
+                          data-testid="mint-message-unread"
+                          >{{ messageUnread(mint) }}</q-badge
+                        >
+                        <q-tooltip>{{
+                          $t("MintSettings.message.tooltip")
+                        }}</q-tooltip>
+                      </q-btn>
                     </div>
                   </div>
                 </div>
@@ -223,11 +252,7 @@
                   </div>
                   <!-- hashu.me: below the chips on a phone, beside them wider -->
                   <div
-                    v-if="
-                      messageTargetFor(mint) ||
-                      canRedeemAt(mint) ||
-                      canAutoMine(mint)
-                    "
+                    v-if="canRedeemAt(mint) || canAutoMine(mint)"
                     class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
                   >
                     <!-- Auto mine sits at the left; the buttons stay right -->
@@ -253,32 +278,6 @@
                         $t("MintSettings.auto_mine.tooltip")
                       }}</q-tooltip>
                     </div>
-                    <q-btn
-                      v-if="messageTargetFor(mint)"
-                      rounded
-                      outline
-                      dense
-                      no-caps
-                      color="primary"
-                      class="q-px-sm q-mr-sm"
-                      data-testid="mint-message"
-                      @click.stop="openMessages(mint)"
-                    >
-                      <MessageCircleIcon :size="18" class="q-mr-xs" />
-                      <span>{{ $t("MintSettings.message.label") }}</span>
-                      <q-badge
-                        v-if="messageUnread(mint)"
-                        floating
-                        rounded
-                        color="primary"
-                        text-color="black"
-                        data-testid="mint-message-unread"
-                        >{{ messageUnread(mint) }}</q-badge
-                      >
-                      <q-tooltip>{{
-                        $t("MintSettings.message.tooltip")
-                      }}</q-tooltip>
-                    </q-btn>
                     <q-btn
                       v-if="canRedeemAt(mint)"
                       rounded
