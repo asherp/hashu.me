@@ -166,6 +166,12 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.plainPools",
         "block"
       ),
+      // hashu.me: talk to a mine over its .onion address (listed in its
+      // info) when this browser can reach it, e.g. in Tor Browser.
+      mineOnionRoutes: useLocalStorage<boolean>(
+        "hashu.settings.mineOnionRoutes",
+        true
+      ),
       multinutEnabled: useLocalStorage<boolean>(
         "cashu.settings.multinutEnabled",
         false

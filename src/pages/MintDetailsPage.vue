@@ -458,6 +458,29 @@
             </div>
           </div>
 
+          <!-- hashu.me: the mine's .onion route (Tor) -->
+          <div class="detail-item q-mb-md" v-if="mintOnion">
+            <div class="detail-label">
+              <route-icon size="20" color="#9E9E9E" class="detail-icon" />
+              <div class="detail-name">
+                {{ $t("MintDetailsDialog.details.tor.label") }}
+              </div>
+            </div>
+            <div class="detail-value text-right tor-value" data-test="mine-tor">
+              {{ $t(`MintDetailsDialog.details.tor.${mintOnionState}.value`) }}
+              <div class="text-caption text-grey-6">
+                {{
+                  $t(
+                    `MintDetailsDialog.details.tor.${mintOnionState}.caption`,
+                    {
+                      onion: shortOnion,
+                    }
+                  )
+                }}
+              </div>
+            </div>
+          </div>
+
           <!-- Version -->
           <div class="detail-item" v-if="mintData.info?.version">
             <div class="detail-label">
@@ -697,7 +720,9 @@ import {
   ShieldCheck as ShieldCheckIcon,
   ChevronDown as ChevronDownIcon,
   MessageCircle as MessageCircleIcon,
+  Route as RouteIcon,
 } from "lucide-vue-next";
+import { activeOnion, onionUrls } from "src/js/mine-routes";
 import MintNostrProfile from "src/components/MintNostrProfile.vue";
 import MintMessagesDialog from "src/components/MintMessagesDialog.vue";
 import { useMintMessagesStore } from "src/stores/mintMessages";
@@ -723,6 +748,7 @@ export default defineComponent({
     MintNostrProfile,
     MintMessagesDialog,
     MessageCircleIcon,
+    RouteIcon,
     ChevronDownIcon,
     QrCodeIcon,
     LinkIcon,
@@ -786,6 +812,20 @@ export default defineComponent({
     };
   },
   computed: {
+    /** hashu.me: the .onion this mine lists in its info, if any. */
+    mintOnion() {
+      return onionUrls(this.mintData?.info)[0] ?? "";
+    },
+    /** in use / listed but not reachable here / turned off in Settings. */
+    mintOnionState() {
+      if (!this.settings.mineOnionRoutes) return "off";
+      return activeOnion(this.mintData?.url ?? "") ? "active" : "clearnet";
+    },
+    shortOnion() {
+      const onion = activeOnion(this.mintData?.url ?? "") || this.mintOnion;
+      const host = onion.replace(/^https?:\/\//, "").replace(/\.onion.*$/, "");
+      return `${host.slice(0, 8)}…${host.slice(-6)}.onion`;
+    },
     // hashu.me: the mint's Nostr key from its NUT-06 contact, if any
     mintNostr() {
       const c = (this.mintData?.info?.contact || []).find(
@@ -1343,6 +1383,11 @@ export default defineComponent({
 }
 
 /* Make "View all" and "Hide" text clickable */
+.tor-value {
+  white-space: normal;
+  max-width: 65%;
+}
+
 .detail-value[v-if="!showAllNuts"],
 .detail-value[v-else] {
   cursor: pointer;

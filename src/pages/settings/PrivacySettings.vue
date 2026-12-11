@@ -7,6 +7,21 @@
       :title="$t('Settings.privacy.title')"
       :caption="$t('Settings.privacy.description')"
     >
+      <!-- hashu.me: mines' .onion routes (Tor) -->
+      <q-item tag="label">
+        <q-item-section>
+          <q-item-label>{{
+            $t("Settings.privacy.onion_routes.toggle")
+          }}</q-item-label>
+          <q-item-label caption>{{
+            $t("Settings.privacy.onion_routes.description")
+          }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-toggle v-model="mineOnionRoutes" color="primary" />
+        </q-item-section>
+      </q-item>
+
       <!-- nostr mint backup -->
       <q-item tag="label">
         <q-item-section>
@@ -209,6 +224,7 @@ export default defineComponent({
       "checkIncomingInvoices",
       "checkInvoicesOnStartup",
       "nostrMintBackupEnabled",
+      "mineOnionRoutes",
     ]),
   },
   methods: {
