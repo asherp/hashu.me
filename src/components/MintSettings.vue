@@ -123,19 +123,18 @@
                       <!-- hashu.me: Message follows the mine's name -->
                       <q-btn
                         v-if="messageTargetFor(mint)"
-                        rounded
-                        outline
+                        flat
+                        round
                         dense
-                        no-caps
                         color="primary"
-                        class="q-px-sm q-ml-sm mint-message-btn"
+                        class="q-ml-xs mint-message-btn"
+                        :aria-label="$t('MintSettings.message.label')"
                         data-testid="mint-message"
                         @click.stop="openMessages(mint)"
                         @mousedown.stop
                         @touchstart.stop
                       >
-                        <MessageCircleIcon :size="18" class="q-mr-xs" />
-                        <span>{{ $t("MintSettings.message.label") }}</span>
+                        <MessageCircleIcon :size="20" />
                         <q-badge
                           v-if="messageUnread(mint)"
                           floating
