@@ -8,20 +8,18 @@
  * Only real shares fly. Each one the mine sends (over its stream, or
  * replayed from a poll spaced as the mine credited them) is sized by how
  * far it moved the delivered total ({@link ShareTransfer.arrive}). Every
- * share goes through three steps, each as long as its crossing:
+ * share goes through these steps:
  *
  * 1. Subtract: the owed side takes it away one digit at a time, lowest
  *    bit first, as written subtraction would (borrows aren't drawn).
  *    Leading zeros fade out and the digits close up to the left.
  * 2. Cross: the share flies highest bit first, like the owed side it
  *    leaves, at a steady speed to the start of the delivered side.
- * 3. Add: the delivered side takes it in one digit at a time, lowest bit
- *    first (carries aren't drawn), growing a new top digit on its left
- *    end when it needs one. The first share onto an empty delivered side
- *    shows whole the moment it lands.
+ * 3. Land: the delivered side shows the new total the moment it lands,
+ *    with no delay.
  *
- * The step per digit is the crossing time over the digits that step
- * touches, so both sums take exactly as long as the crossing.
+ * The step per digit of the subtraction is the crossing time over the
+ * digits it touches, so it takes exactly as long as the crossing.
  *
  * When the mine says when the pool accepted a share, the share lands
  * (ends its crossing) at its accepted time and crosses in
@@ -93,9 +91,7 @@ export type TransferFrame = {
    * ones not yet), without leading zeros. */
   left: string;
   /** Delivered, highest bit first like `left`, drawn so its lowest bit
-   * is on the last slot.
-   * Mid-addition it is the partly worked number, kept at least as wide as
-   * before the addition (zeros a carry is passing through stay drawn). */
+   * is on the last slot. It changes the moment a share lands. */
   right: string;
   /** Flying shares, highest bit first, like `left`; fastest first, so
    * slower ones draw on top. */
@@ -161,10 +157,6 @@ export class ShareTransfer {
    * from {@link leftBase} (every finished one before them taken off). */
   subs: DigitOp[] = [];
   leftBase = 0;
-  /** Additions under way on the delivered side, in landing order, onto
-   * {@link rightBase}. */
-  adds: DigitOp[] = [];
-  rightBase = 0;
   /** Delivered as far as the bar knows (landed or flying). */
   private known: number | null = null;
   /** Bar clock minus the mine's clock, from the first timed share. */
@@ -190,10 +182,9 @@ export class ShareTransfer {
   private jump(total: number, filled: number): void {
     this.total = total;
     this.left = this.leftBase = total - filled;
-    this.right = this.rightBase = filled;
+    this.right = filled;
     this.flights = [];
     this.subs = [];
-    this.adds = [];
     this.known = filled;
     this.lastLandMs = null;
   }
@@ -293,54 +284,29 @@ export class ShareTransfer {
   }
 
   /** Moves every share along to `nowMs`: starts subtractions, sends off
-   * shares, lands them and starts their additions, and folds finished
-   * sums into the sides. True while anything is still moving. */
+   * shares, lands them on the delivered side at once, and folds finished
+   * subtractions into the owed side. True while anything is still moving. */
   step(nowMs: number): boolean {
     this.launch(nowMs);
     const landed = (f: Flight) =>
       f.launched && nowMs - f.bornMs >= f.durationMs;
-    const down = this.flights
-      .filter(landed)
-      .sort((a, b) => a.bornMs + a.durationMs - (b.bornMs + b.durationMs));
-    if (down.length) {
-      this.flights = this.flights.filter((f) => !landed(f));
-      for (const f of down) {
-        this.right += f.value;
-        // The first share onto an empty delivered side shows whole the
-        // moment it lands: there is nothing to add it to digit by digit.
-        if (this.rightBase === 0 && this.adds.length === 0) {
-          this.rightBase = f.value;
-          continue;
-        }
-        this.adds.push({
-          value: f.value,
-          startMs: f.bornMs + f.durationMs,
-          durationMs: f.durationMs,
-        });
-      }
-    }
-    // Fold finished sums in, in order, so the bases stay whole numbers.
+    // The delivered side shows each share the moment it lands.
+    for (const f of this.flights.filter(landed)) this.right += f.value;
+    this.flights = this.flights.filter((f) => !landed(f));
+    // Fold finished subtractions in, in order, so the base stays whole.
     const done = (op: DigitOp) => nowMs - op.startMs >= op.durationMs;
     while (this.subs.length && done(this.subs[0]))
       this.leftBase -= this.subs.shift()!.value;
-    while (this.adds.length && done(this.adds[0]))
-      this.rightBase += this.adds.shift()!.value;
-    return (
-      this.flights.length > 0 || this.subs.length > 0 || this.adds.length > 0
-    );
+    return this.flights.length > 0 || this.subs.length > 0;
   }
 
   /** Where everything is at `nowMs`. */
   frame(nowMs: number): TransferFrame {
     const left = this.leftAt(nowMs);
-    const right = partialSum(this.rightBase, this.adds, 1, nowMs);
-    const rightBits = right
-      .toString(2)
-      .padStart(Math.max(bitLen(right), bits(this.rightBase).length), "0");
     return {
       slots: slotsFor(this.total),
       left: left > 0n ? left.toString(2) : "",
-      right: right > 0n || this.rightBase > 0 ? rightBits : "",
+      right: bits(this.right),
       // Drawn fastest first, so a faster share passes behind a slower one.
       flights: this.flights
         .filter((f) => f.launched)
