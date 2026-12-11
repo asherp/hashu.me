@@ -949,6 +949,26 @@ export function poolNameForHost(host: string): string {
   return preset ? preset.name.replace(/\s*\(.*\)$/, "") : host;
 }
 
+/** The name of the pool a redemption went to, for sentences ("Mined 4
+ * PiH at Braiins Pool"): Hashpool for a Hashpool mine's stratum, a known
+ * pool's name (Rigly told apart by worker name), else its host. "" when
+ * the URL has no host. */
+export function poolDisplayName(
+  poolUrl: string,
+  workerName = "",
+  hashpools: HashpoolStratum[] = []
+): string {
+  const host = poolHost(poolUrl ?? "");
+  if (!host) return "";
+  if (hashpools.some((h) => h.host === host)) return HASHPOOL_NAME;
+  const { provider } = autoKeyOf({
+    host,
+    poolUrl,
+    workerName,
+  } as PoolSent);
+  return provider ? poolName(provider) : poolNameForHost(host);
+}
+
 /** Which auto card a row of tihSentByPool belongs to. */
 export function autoKeyOf(r: PoolSent): {
   key: string;

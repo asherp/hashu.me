@@ -47,6 +47,13 @@ describe("redeemToPool", () => {
     expect(checkMeltQuote).toHaveBeenCalledWith("hashrate", "q1");
   });
 
+  it("spends the given vouchers at another mine", async () => {
+    const { self } = fakeWallet(MeltQuoteState.PAID);
+    const proofs = [{ id: "k", amount: 4096, secret: "s" }] as any;
+    await redeemToPool.call(self, { ...input, mintUrl: "https://m", proofs });
+    expect(self.meltGeneric.mock.calls[0][0]).toBe(proofs);
+  });
+
   it("rethrows when the melt failed", async () => {
     const { self } = fakeWallet(MeltQuoteState.UNPAID, new Error("boom"));
     await expect(redeemToPool.call(self, input)).rejects.toThrow("boom");
@@ -75,5 +82,24 @@ describe("meltQuoteHashrate", () => {
     expect(body).toEqual({ request, method: "hashrate" });
     expect(JSON.parse(request).amount_tih).toBe(2048);
     expect(quote.amount + quote.fee_reserve).toBe(2048);
+  });
+
+  it("asks the given mine instead of the active one", async () => {
+    const createMeltQuote = vi.fn(async (_m: string, body: any) => ({
+      quote: "q3",
+      amount: 1024,
+      fee_reserve: 0,
+      state: "UNPAID",
+      request: body.request,
+      unit: "tih",
+    }));
+    const self: any = { mintWallet: vi.fn(async () => ({ createMeltQuote })) };
+    await meltQuoteHashrate.call(self, {
+      poolUrl: "stratum+tcp://h:1",
+      workerName: "w",
+      amountTih: 1024,
+      mintUrl: "https://other.example",
+    });
+    expect(self.mintWallet.mock.calls[0][0]).toBe("https://other.example");
   });
 });

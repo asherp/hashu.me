@@ -158,9 +158,12 @@ describe("exporting a backup", () => {
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
+    const before = Date.now();
     await useStorageStore().exportWalletState();
     vi.unstubAllGlobals();
     expect(click).toHaveBeenCalled();
+    // The menu's Backup item reads when this last ran.
+    expect(useStorageStore().lastWalletBackup).toBeGreaterThanOrEqual(before);
     const json = JSON.parse(saved);
     expect(json["cashu.mints"]).toBe("[]");
     expect(JSON.parse(json["cashu.dexie.db.proofs"])).toHaveLength(1);

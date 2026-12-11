@@ -20,6 +20,7 @@ import {
   withCustomPools,
   HASHPOOL_NAME,
   poolNameForHost,
+  poolDisplayName,
   fetchBraiins,
   fetchOcean,
   oceanPayouts,
@@ -596,7 +597,11 @@ describe("TiH sent to each pool", () => {
     ).toBe(0);
     expect(
       sum(
-        sentToAccount(rows, { id: "2", provider: "public-pool", address: ADDR })
+        sentToAccount(rows, {
+          id: "2",
+          provider: "public-pool",
+          address: ADDR,
+        })
       )
     ).toBe(1000);
     const b = { id: "3", provider: "braiins" as const, token: "t" };
@@ -887,6 +892,35 @@ describe("auto pool cards", () => {
   it("names an unknown host by itself", () => {
     expect(poolNameForHost("mine.ocean.xyz")).toBe("OCEAN");
     expect(poolNameForHost("nowhere.example")).toBe("nowhere.example");
+  });
+
+  it("names a redemption's pool for sentences", () => {
+    const CK = "stratum+tcp://solo.ckpool.org:3333";
+    const addr = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+    expect(poolDisplayName("stratum+ssl://stratum.braiins.com:3443")).toBe(
+      "Braiins Pool"
+    );
+    expect(poolDisplayName("stratum+tcp://mine.ocean.xyz:3334", addr)).toBe(
+      "OCEAN"
+    );
+    expect(poolDisplayName(CK, `${RIGLY_BLOCK_PARTY_PREFIX}.${addr}`)).toBe(
+      "Rigly Block Party"
+    );
+    expect(poolDisplayName(CK, addr)).toBe("solo.ckpool.org");
+    expect(
+      poolDisplayName("stratum+tcp://pool.hashpool.dev:34255", "k", [
+        {
+          mintUrl: "https://mint.hashpool.dev",
+          host: "pool.hashpool.dev",
+          port: 34255,
+        },
+      ])
+    ).toBe("Hashpool");
+    expect(poolDisplayName("stratum+tcp://pool.example:3333")).toBe(
+      "pool.example"
+    );
+    expect(poolDisplayName("")).toBe("");
+    expect(poolDisplayName(undefined as any)).toBe("");
   });
 });
 
