@@ -1146,6 +1146,9 @@ export default {
           caption: "You can see your seed phrase in the settings.",
         },
       },
+      use_own: {
+        label: "Use this wallet's seed",
+      },
     },
     information: {
       label: "Information",
