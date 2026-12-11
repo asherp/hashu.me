@@ -129,6 +129,25 @@ describe("RestoreView", () => {
     expect(notes.notifyError).toHaveBeenCalledTimes(2);
   });
 
+  it("fills in this wallet's own seed with one tap", async () => {
+    const w = await mountView();
+    w.vm.mnemonic = VALID;
+    await settle();
+    const btn = document.querySelector(
+      '[data-testid="restore-use-own-seed"]'
+    ) as HTMLElement;
+    expect(btn.textContent).toContain("Use this wallet's seed");
+    btn.click();
+    await settle();
+    expect(useRestoreStore().mnemonicToRestore).toBe(VALID);
+    expect(w.vm.isMnemonicValid).toBe(true);
+    w.vm.mnemonic = "";
+    await settle();
+    expect(
+      document.querySelector('[data-testid="restore-use-own-seed"]')
+    ).toBeNull();
+  });
+
   it("pastes a seed phrase and reports a failed paste", async () => {
     const w = await mountView();
     useUiStore().pasteFromClipboard = vi.fn(

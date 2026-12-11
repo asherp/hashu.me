@@ -27,6 +27,21 @@
               ></q-btn>
             </template>
           </q-input>
+          <div class="row">
+            <q-btn
+              v-if="mnemonic"
+              flat
+              rounded
+              no-caps
+              dense
+              color="primary"
+              class="q-mt-xs"
+              icon="key"
+              :label="$t('RestoreView.seed_phrase.use_own.label')"
+              data-testid="restore-use-own-seed"
+              @click="useOwnSeed"
+            />
+          </div>
         </q-item-section>
       </q-item>
     </SettingsSection>
@@ -462,6 +477,11 @@ export default defineComponent({
           "RestoreView.actions.restore_all_mints.label"
         );
       }
+    },
+    /** Fill in this wallet's own seed: finds vouchers signed on its own
+     * blanks that it lost track of (e.g. change it never picked up). */
+    useOwnSeed() {
+      this.mnemonicToRestore = this.mnemonic;
     },
     async pasteMnemonic() {
       try {

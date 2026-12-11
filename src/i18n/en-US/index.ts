@@ -1146,6 +1146,9 @@ export default {
           caption: "You can see your seed phrase in the settings.",
         },
       },
+      use_own: {
+        label: "Use this wallet's seed",
+      },
     },
     information: {
       label: "Information",
@@ -1915,6 +1918,10 @@ export default {
       },
     },
     controls: {
+      stop_auto_mine:
+        "Stopping also turns off Auto mine at {mine}, so the change stays in your wallet.",
+      auto_mine_off:
+        "Auto mine is off at {mine}. Turn it back on from the mine card.",
       stop_preview:
         "Stopping now charges { charge } and returns { change } to your wallet.",
       stop_after_floor:
