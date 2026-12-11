@@ -265,7 +265,7 @@ export default {
       auto_collect: {
         toggle: "Collect ehash automatically",
         description:
-          "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect ehash in Receive > Mine to this wallet.",
+          "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect ehash in Pools > Hashpool > Mine.",
       },
       auto_convert: {
         toggle: "Convert paid epochs to ecash automatically",
@@ -778,6 +778,12 @@ export default {
       },
       receive: {
         label: "@:global.actions.receive.label",
+      },
+      mine: {
+        label: "Mine",
+      },
+      buy: {
+        label: "Buy",
       },
     },
     tabs: {
@@ -1610,7 +1616,7 @@ export default {
     },
   },
   HashpoolMinerDialog: {
-    title: "Mine to this wallet",
+    title: "Mine to this pool",
     intro:
       "Type these into your miner's pool settings (a Bitaxe: Settings > Pool). {mine} pays every share in ehash, credited to this wallet's key, and the wallet collects it. Convert paid days to ecash from the mine card, or turn that on automatically in Settings > Pool.",
     host: "Stratum host",
@@ -1633,6 +1639,72 @@ export default {
       "Switch to a fresh username, so {mine} can't link your shares before and after. Ehash on your old keys is still collected here. Change the username in your miners. A new key earns nothing for its first 5 minutes of mining (Hashpool's withholding check). Hashpool's own wallet only finds ehash on your first key.",
     new_key_ok: "Switch key",
     new_key_done: "New mining key. Update the username in your miners.",
+  },
+  PoolMineDialog: {
+    title: "Mine to this pool",
+    intro:
+      "Type these into your miner's pool settings (a Bitaxe: Settings > Pool) to mine at {pool} yourself. The pool pays the username, as it does for hashes you redeem there.",
+    url: "Pool URL",
+    no_url: "This card doesn't know the pool's stratum address.",
+    no_user:
+      "Use your {pool} username or payout address, as the pool asks for it.",
+    tls: "This pool takes miners over TLS. If your miner can't, use the pool's plain stratum port.",
+    v2: "This is a Stratum V2 address: your miner, or a translator proxy in front of it, has to speak Stratum V2.",
+    not_counted:
+      "Hashes your own miner sends go straight to the pool. This wallet counts only the hashes it redeems there.",
+    no_pool: "Add a pool first.",
+    no_mine: "Add a Hashu mine to redeem hashes from.",
+  },
+  PoolSheets: {
+    receive_title: "Receive at {pool}",
+    send_title: "Send from {pool}",
+    ehash_receive: {
+      label: "Shares",
+      caption: "Paste or scan a share token ({pool}'s ehash)",
+    },
+    ehash_send: {
+      label: "Shares",
+      caption: "Send shares as a token ({pool}'s ehash)",
+    },
+    miner: {
+      label: "Point a miner here",
+      caption: "Stratum settings for your own miner",
+    },
+    redeem: {
+      label: "Redeem hashes here",
+      caption: "Send hashes from a Hashu mine to {pool}",
+    },
+    payouts: {
+      label: "Payouts",
+      caption: "What {pool} pays, and where",
+    },
+    swap: {
+      label: "Swap shares for hashes",
+      caption: "Trade shares for hash vouchers at a Hashu mine",
+    },
+    send_empty:
+      "Nothing to send from {pool}: it pays your address or account directly, outside this wallet.",
+    no_ehash: "No shares to send.",
+  },
+  PoolSwapDialog: {
+    title: "Swap shares for hashes",
+    intro:
+      "A Hashu mine that takes {pool}'s shares (its ehash) sells hash vouchers for them, at the work each day's shares stand for. Pick a day.",
+    no_mine:
+      "None of your Hashu mines takes {pool}'s shares yet. A mine's operator turns it on.",
+  },
+  PoolPayoutsDialog: {
+    title: "Payouts from {pool}",
+    intro:
+      "{pool} pays the address or account below directly, on its own schedule. Hashu never pays sats: what you get here is what the pool pays for the hashes sent to it.",
+    paid_to: "Paid to",
+    no_user:
+      "This card doesn't know where {pool} pays you yet. Redeem hashes there, or add the pool's stats, and it will.",
+    details: "See what {pool} reports",
+    hashpool: {
+      intro:
+        "{pool} pays every share in ehash, credited to this wallet's key. Collect it here; the paid days show on the card.",
+    },
   },
   BuyHashesDialog: {
     title: "Buy hashes",
@@ -1963,10 +2035,6 @@ export default {
         buy_label: "Buy with Lightning",
         error_no_mints:
           "You need to connect to a mine to receive via Lightning",
-      },
-      mine: {
-        label: "Mine to this wallet",
-        caption: "Point a miner here and earn ehash",
       },
     },
   },

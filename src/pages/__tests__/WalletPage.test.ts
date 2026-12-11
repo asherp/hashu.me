@@ -27,6 +27,9 @@ import { useStorageStore } from "src/stores/storage";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { usePRStore } from "src/stores/payment-request";
 import { useCameraStore } from "src/stores/camera";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { useSettingsStore } from "src/stores/settings";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -60,6 +63,10 @@ async function mountPage() {
         RedeemPoolDialog: true,
         BuyHashesDialog: true,
         HashpoolMinerDialog: true,
+        PoolMineDialog: true,
+        PoolActionSheet: true,
+        PoolPayoutsDialog: true,
+        PoolSwapDialog: true,
         InvoiceDetailDialog: true,
         CreateInvoiceDialog: true,
         QrcodeReader: true,
@@ -460,5 +467,204 @@ describe("WalletPage", () => {
     w.vm.openSend();
     expect(w.vm.showSendDialog).toBe(true);
     expect(epochs.showSendDialog).toBe(false);
+  });
+});
+
+describe("WalletPage on the Pools tab", () => {
+  const mine = {
+    url: "https://mine.example",
+    keys: [],
+    keysets: [{ id: "k", unit: "tih", active: true }],
+  };
+  const mint = {
+    url: "https://mint.example",
+    keys: [],
+    keysets: [{ id: "s", unit: "sat", active: true }],
+  };
+  const hashpool = {
+    url: "https://hp.example",
+    keys: [],
+    keysets: [{ id: "h", unit: "hash_ab_1", active: true }],
+    info: {
+      nuts: { 4: { methods: [{ method: "ehash", unit: "hash_ab_1" }] } },
+    },
+  };
+  let warn: ReturnType<typeof vi.fn>;
+
+  async function onPools(mints: any[], active: string) {
+    useMintsStore().mints = mints.map((m) => JSON.parse(JSON.stringify(m)));
+    useMintsStore().activeMintUrl = active;
+    const w = await mountPage();
+    useUiStore().tab = "pools";
+    await settle(2);
+    return w;
+  }
+
+  beforeEach(async () => {
+    const notify = await import("src/js/notify");
+    warn = vi
+      .spyOn(notify, "notifyWarning")
+      .mockImplementation(() => {}) as any;
+    const pools = usePoolAccountsStore();
+    pools.accounts = [];
+    pools.customPools = [];
+    pools.hiddenAuto = [];
+    pools.selectedCard = "";
+    const s = useSettingsStore() as any;
+    s.hashuPoolId = "other";
+    s.hashuPoolUrl = "";
+    s.hashuWorkerName = "";
+    s.hashuWorkerPassword = "";
+    s.hashuFallbackPools = [];
+    useUiStore().showRedeemPoolDialog = false;
+    useUiStore().closeDialogs();
+    useUiStore().showPoolMineDialog = false;
+    useHashpoolMinerStore().showDialog = false;
+    useSendTokensStore().showSendTokens = false;
+  });
+
+  it("labels the buttons per tab, and warns on Pools without a pool", async () => {
+    const w = await onPools([mine], mine.url);
+    const labels = () => [
+      w.find('[data-testid="wallet-receive"]').text(),
+      w.find('[data-testid="wallet-send"]').text(),
+    ];
+    expect(labels()).toEqual(["Receive", "Send"]);
+    w.vm.openReceive();
+    w.vm.openSend();
+    await w.vm.openPoolRedeem();
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(useUiStore().showPoolReceiveSheet).toBe(false);
+    expect(useUiStore().showPoolSendSheet).toBe(false);
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
+    w.vm.openPoolMiner();
+    expect(useUiStore().showPoolMineDialog).toBe(false);
+    useUiStore().tab = "mines";
+    await settle(2);
+    expect(labels()).toEqual(["Buy", "Mine"]);
+    w.vm.openReceive();
+    expect(w.vm.showReceiveDialog).toBe(true);
+    useUiStore().tab = "mints";
+    await settle(2);
+    expect(labels()).toEqual(["Receive", "Send"]);
+  });
+
+  it("Receive offers a miner's settings, redeeming there and payouts; Send has nothing on a non-ehash pool; Redeem stays on Pools", async () => {
+    const pools = usePoolAccountsStore();
+    pools.accounts = [
+      { id: "pa_1", provider: "ocean", address: "bc1qmeexample" },
+    ] as any;
+    const w = await onPools([mint, mine], mint.url);
+    w.vm.openReceive();
+    expect(useUiStore().showPoolReceiveSheet).toBe(true);
+    expect(w.vm.poolReceiveRows.map((r: any) => r.id)).toEqual([
+      "miner",
+      "redeem",
+      "payouts",
+    ]);
+    w.vm.onPoolReceive("miner");
+    expect(useUiStore().showPoolMineDialog).toBe(true);
+    w.vm.onPoolReceive("payouts");
+    expect(useUiStore().showPoolPayoutsDialog).toBe(true);
+    w.vm.onPoolReceive("nope");
+    w.vm.openSend();
+    expect(useUiStore().showPoolSendSheet).toBe(true);
+    expect(w.vm.poolSendRows).toEqual([]);
+
+    w.vm.onPoolReceive("redeem");
+    await settle(4);
+    await settle(4);
+    const s = useSettingsStore() as any;
+    expect(s.hashuPoolId).toBe("ocean");
+    expect(s.hashuWorkerName).toBe("bc1qmeexample");
+    expect(pools.selectedCard).toBe("account:pa_1");
+    expect(useMintsStore().activeMintUrl).toBe(mine.url);
+    expect(useUiStore().tab).toBe("pools");
+    expect(useUiStore().showRedeemPoolDialog).toBe(true);
+    // Already on a mine: it spends from that one.
+    expect(w.vm.mintForRedeem()).toBe(mine.url);
+  });
+
+  it("a card without a worker opens Redeem without changing the pool", async () => {
+    usePoolAccountsStore().customPools = ["stratum+tcp://pool.example:3333"];
+    const w = await onPools([mine], mine.url);
+    await w.vm.openPoolRedeem();
+    expect((useSettingsStore() as any).hashuPoolId).toBe("other");
+    expect(useUiStore().showRedeemPoolDialog).toBe(true);
+  });
+
+  it("warns when there is no Hashu mine to redeem from", async () => {
+    usePoolAccountsStore().customPools = ["stratum+tcp://pool.example:3333"];
+    const w = await onPools([mint], mint.url);
+    await w.vm.openPoolRedeem();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
+  });
+
+  it("on a Hashpool card, Point a miner opens Hashpool's own sheet and Redeem uses this wallet's key", async () => {
+    const miner = useHashpoolMinerStore();
+    miner.stratum = vi.fn(async () => ({
+      host: "pool.hashpool.dev",
+      port: 34255,
+      user: "npubminer.hashu",
+      password: "x",
+    })) as any;
+    const w = await onPools([hashpool, mine], hashpool.url);
+    w.vm.openPoolMiner();
+    expect(miner.showDialog).toBe(true);
+    expect(miner.dialogMint).toBe(hashpool.url);
+    expect(useUiStore().showPoolMineDialog).toBe(false);
+
+    await w.vm.openPoolRedeem();
+    const s = useSettingsStore() as any;
+    expect(s.hashuPoolId).toBe(`hashpool:${hashpool.url}`);
+    expect(s.hashuWorkerName).toBe("npubminer.hashu");
+    expect(useUiStore().showRedeemPoolDialog).toBe(true);
+
+    // No seed words yet: says why and opens nothing.
+    useUiStore().showRedeemPoolDialog = false;
+    miner.stratum = vi.fn(async () => {
+      throw new Error("wallet has no seed words yet");
+    }) as any;
+    const notify = await import("src/js/notify");
+    const err = vi.spyOn(notify, "notifyError").mockImplementation(() => {});
+    await w.vm.openPoolRedeem();
+    expect(useUiStore().showRedeemPoolDialog).toBe(false);
+    expect(err).toHaveBeenCalledWith("wallet has no seed words yet");
+  });
+
+  it("on a Hashpool card, sends and receives shares and swaps them for hashes", async () => {
+    const w = await onPools([hashpool, mine], mine.url);
+    expect(w.vm.poolReceiveRows[0].id).toBe("ehash");
+    expect(w.vm.poolReceiveRows[0].label).toBe("Shares");
+    expect(w.vm.poolSendRows.map((r: any) => r.id)).toEqual(["ehash", "swap"]);
+    w.vm.onPoolReceive("ehash");
+    expect(useUiStore().showReceiveEcashDrawer).toBe(true);
+    w.vm.onPoolSend("swap");
+    expect(useUiStore().showPoolSwapDialog).toBe(true);
+    w.vm.onPoolSend("nope");
+
+    // No shares held: says so.
+    w.vm.onPoolSend("ehash");
+    expect(warn).toHaveBeenCalledWith("No shares to send.");
+    expect(useSendTokensStore().showSendTokens).toBe(false);
+
+    // Shares held: Send opens on that day's unit, staying on Pools.
+    const mints = useMintsStore();
+    mints.mintUnitProofs = vi.fn((_m: any, u: string) =>
+      u === "hash_ab_1"
+        ? ([
+            { amount: 4, reserved: false },
+            { amount: 2, reserved: true },
+          ] as any)
+        : []
+    ) as any;
+    w.vm.onPoolSend("ehash");
+    await settle(4);
+    expect(mints.activeMintUrl).toBe(hashpool.url);
+    expect(mints.activeUnit).toBe("hash_ab_1");
+    expect(useUiStore().tab).toBe("pools");
+    expect(useSendTokensStore().showSendTokens).toBe(true);
+    expect(useSendTokensStore().sendData.amount).toBeNull();
   });
 });

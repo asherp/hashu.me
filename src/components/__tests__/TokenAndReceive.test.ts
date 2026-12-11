@@ -15,7 +15,6 @@ import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { useUiStore } from "src/stores/ui";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
-import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useNpubCashStore } from "src/stores/npubcash";
 import { useP2PKStore } from "src/stores/p2pk";
 
@@ -226,7 +225,13 @@ describe("ReceiveDialog", () => {
     expect(w.vm.canReceiveLightning).toBe(true);
     expect(w.vm.canReceiveOnchain).toBe(true);
     expect(w.vm.activeIsShares).toBe(false);
-    expect(w.vm.activeIsHashpool).toBe(false);
+    // Mining lives on the Pools tab (Mine), not in Receive.
+    expect(
+      document.querySelector('[data-testid="receive-ecash-option"]')
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="receive-mine-option"]')
+    ).toBeNull();
 
     w.vm.showReceiveTokensDialog();
     expect(useReceiveTokensStore().showReceiveTokens).toBe(true);
@@ -260,14 +265,9 @@ describe("ReceiveDialog", () => {
     useMintsStore().activeUnit = SHARE;
     const w = await mountDialog();
     expect(w.vm.activeIsShares).toBe(true);
-    expect(w.vm.activeIsHashpool).toBe(true);
     expect(w.vm.hasConfiguredNpubCashAddress).toBe(true);
     await w.vm.showInvoiceCreateDialog();
     expect(useMintsStore().activeMintUrl).toBe(MINT);
-
-    w.vm.showMiner();
-    expect(useHashpoolMinerStore().showDialog).toBe(true);
-    expect(useHashpoolMinerStore().dialogMint).toBe(MINT);
 
     useMintsStore().mints = [poolMint] as any;
     useMintsStore().activeMintUrl = poolMint.url;
