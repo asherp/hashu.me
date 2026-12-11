@@ -9,6 +9,7 @@ import {
   HttpResponseError,
   MeltQuoteState,
   MintOperationError,
+  OutputData,
 } from "@cashu/cashu-ts";
 
 const notes = vi.hoisted(() => ({
@@ -440,5 +441,111 @@ describe("checking an outgoing payment later", () => {
         []
       )
     ).rejects.toThrow("missing melt change recovery data");
+  });
+});
+
+describe("a paid melt whose answer left out its change", () => {
+  const KS = "009a1f293253e41e";
+  const blanks = [1, 2, 4].map((a) => OutputData.createSingleRandomData(a, KS));
+  const saved = blanks.map((o) => OutputData.serialize(o));
+  const sig = (amount: number, C_: string) => ({ id: KS, amount, C_ });
+
+  function setup(restore: any) {
+    const w = {
+      ...fakeWallet(),
+      mint: { mintUrl: MINT, restore },
+      createMeltChangeProofs: vi.fn((od: any[], sigs: any[]) =>
+        sigs.map((s, i) => ({
+          id: s.id,
+          amount: Number(s.amount),
+          secret: `change-${od[i].blindedMessage.B_}`,
+          C: s.C_,
+        }))
+      ),
+    };
+    const self = walletThis(w);
+    self.checkProofsSpendable = vi.fn(async (ps: any[]) => ps);
+    self.invoiceHistory = [
+      { quote: "mq", mint: MINT, unit: "tih", meltChangeOutputData: saved },
+    ];
+    const quote = { ...QUOTE, amount: 1, fee_reserve: 9, state: "PAID" };
+    const run = () =>
+      melt.finalizePaidMeltInvoice.call(self, "mq", w as any, quote, [
+        p("in", 10),
+      ]);
+    return { w, self, run };
+  }
+
+  it("gets it back by restore and pairs each signature with its blank", async () => {
+    // The mint signed the 4 and the 1, and answers in its own order.
+    const restore = vi.fn(async () => ({
+      outputs: [blanks[2].blindedMessage, blanks[0].blindedMessage],
+      signatures: [sig(4, "c4"), sig(1, "c1")],
+    }));
+    const { w, self, run } = setup(restore);
+    const out = await run();
+    expect(restore).toHaveBeenCalledWith({
+      outputs: blanks.map((b) => b.blindedMessage),
+    });
+    const [od, sigs] = w.createMeltChangeProofs.mock.calls[0];
+    expect(od.map((o: any) => o.blindedMessage.B_)).toEqual([
+      blanks[2].blindedMessage.B_,
+      blanks[0].blindedMessage.B_,
+    ]);
+    expect(sigs.map((x: any) => x.C_)).toEqual(["c4", "c1"]);
+    expect(proofs.addMissingProofs).toHaveBeenCalledTimes(1);
+    expect(out.returnedChange).toBe(5);
+    // 10 sent, 5 back: 5 spent.
+    expect(out.amountPaid).toBe(5);
+    expect(self.updateOutgoingInvoiceInHistory).toHaveBeenCalledWith(
+      expect.anything(),
+      { status: "paid", amount: -5 }
+    );
+    expect(self.clearMeltChangeOutputData).toHaveBeenCalledWith("mq");
+  });
+
+  it("finishes without change when the mint signed none", async () => {
+    const { w, run } = setup(
+      vi.fn(async () => ({ outputs: [], signatures: [] }))
+    );
+    const out = await run();
+    expect(w.createMeltChangeProofs).not.toHaveBeenCalled();
+    expect(out.amountPaid).toBe(10);
+  });
+
+  it("finishes without change when the mint refuses to restore", async () => {
+    const { self, run } = setup(
+      vi.fn(async () => {
+        throw new HttpResponseError("no NUT-09", 404);
+      })
+    );
+    const out = await run();
+    expect(out.returnedChange).toBe(0);
+    expect(self.clearMeltChangeOutputData).toHaveBeenCalled();
+  });
+
+  it("keeps the blanks to try again when the mint doesn't answer", async () => {
+    const { self, run } = setup(
+      vi.fn(async () => {
+        throw new Error("network down");
+      })
+    );
+    await expect(run()).rejects.toThrow("network down");
+    expect(self.clearMeltChangeOutputData).not.toHaveBeenCalled();
+    expect(self.updateOutgoingInvoiceInHistory).not.toHaveBeenCalled();
+  });
+
+  it("doesn't restore when the answer has the change", async () => {
+    const restore = vi.fn();
+    const { w, self } = setup(restore);
+    const out = await melt.finalizePaidMeltInvoice.call(
+      self,
+      "mq",
+      w as any,
+      { ...QUOTE, amount: 1, fee_reserve: 9, change: [sig(2, "c2")] },
+      [p("in", 10)]
+    );
+    expect(restore).not.toHaveBeenCalled();
+    expect(out.returnedChange).toBe(2);
   });
 });

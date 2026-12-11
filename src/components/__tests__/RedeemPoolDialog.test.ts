@@ -17,6 +17,7 @@ import { useSettingsStore } from "src/stores/settings";
 import { useProofsStore } from "src/stores/proofs";
 import { cashuDb } from "src/stores/dexie";
 import { MINT_LOCKED } from "src/stores/walletMelt";
+import { useAutoMineStore } from "src/stores/autoMine";
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
@@ -676,6 +677,39 @@ describe("stop, pause and change pool", () => {
     expect(http.post.mock.calls[0][0]).toMatch(/\/stop$/);
     expect(http.post.mock.calls[0][1]).toEqual({ stop_secret: "secret-abcd" });
     expect(w.vm.confirmingStop).toBe(false);
+  });
+
+  it("turns Auto mine off at that mine when it stops", async () => {
+    const autoMine = useAutoMineStore();
+    autoMine.enabled = { [MINT]: true, "https://other.example": true };
+    const w = await running(base);
+    w.vm.confirmingStop = true;
+    await settle();
+    expect(
+      document.querySelector('[data-testid="redeem-stop-auto-mine"]')
+        ?.textContent
+    ).toMatch(/turns off Auto mine at .*so the change stays in your wallet/);
+    http.post.mockResolvedValueOnce({ data: { ...base, state: "settled" } });
+    await w.vm.act("stop");
+    expect(autoMine.isOn(MINT)).toBe(false);
+    // Other mines keep theirs.
+    expect(autoMine.isOn("https://other.example")).toBe(true);
+    autoMine.enabled = {};
+  });
+
+  it("puts Auto mine back when the stop fails", async () => {
+    const autoMine = useAutoMineStore();
+    autoMine.enabled = { [MINT]: true };
+    const w = await running(base);
+    http.post.mockRejectedValueOnce({ response: { data: { error: "no" } } });
+    await w.vm.act("stop");
+    expect(w.vm.actionError).toMatch(/no/);
+    expect(autoMine.isOn(MINT)).toBe(true);
+    // Pause returns no change: Auto mine stays on.
+    http.post.mockResolvedValueOnce({ data: { ...base, paused: true } });
+    await w.vm.act("pause");
+    expect(autoMine.isOn(MINT)).toBe(true);
+    autoMine.enabled = {};
   });
 
   it("explains why a stop isn't offered yet", async () => {

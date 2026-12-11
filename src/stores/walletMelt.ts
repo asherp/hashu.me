@@ -540,6 +540,35 @@ export async function checkOutgoingInvoiceGeneric(
   }
 }
 
+/**
+ * The signatures the mint holds for a melt's blanks (NUT-09 restore), with
+ * the blanks they belong to, in the same order: what
+ * `createMeltChangeProofs` pairs up. Blanks the mint never signed are left
+ * out.
+ */
+export async function restoreMeltChange(
+  mintWallet: Wallet,
+  outputData: OutputData[]
+): Promise<{
+  outputData: OutputData[];
+  signatures: SerializedBlindedSignature[];
+}> {
+  const { outputs, signatures } = await mintWallet.mint.restore({
+    outputs: outputData.map((o) => o.blindedMessage),
+  });
+  const byB = new Map(outputData.map((o) => [o.blindedMessage.B_, o]));
+  const paired: OutputData[] = [];
+  const sigs: SerializedBlindedSignature[] = [];
+  outputs.forEach((o, i) => {
+    const blank = byB.get(o.B_);
+    if (blank && signatures[i]) {
+      paired.push(blank);
+      sigs.push(signatures[i]);
+    }
+  });
+  return { outputData: paired, signatures: sigs };
+}
+
 export async function finalizePaidMeltInvoice(
   this: any,
   quote: string,
@@ -552,18 +581,35 @@ export async function finalizePaidMeltInvoice(
   if (!invoice) throw new Error("invoice not found");
 
   let returnedChange = 0;
-  if (meltQuote.change?.length) {
-    const outputDataRecords =
-      invoice.meltChangeOutputData ?? invoice.meltOutputData;
-    if (!outputDataRecords?.length) {
-      throw new Error("missing melt change recovery data");
+  const outputDataRecords =
+    invoice.meltChangeOutputData ?? invoice.meltOutputData;
+  if (meltQuote.change?.length && !outputDataRecords?.length) {
+    throw new Error("missing melt change recovery data");
+  }
+  let outputData: OutputData[] = (outputDataRecords ?? []).map((output: any) =>
+    OutputData.deserialize(output)
+  );
+  let signatures: SerializedBlindedSignature[] = meltQuote.change ?? [];
+  if (!signatures.length && meltQuote.fee_reserve > 0 && outputData.length) {
+    // hashu.me: a mine on cdk 0.18.7 signs a stopped redemption's change
+    // but leaves it out of the quote answer. Ask for it by NUT-09 restore
+    // before the blanks are dropped, or the change is lost to the wallet.
+    try {
+      ({ outputData, signatures } = await restoreMeltChange(
+        mintWallet,
+        outputData
+      ));
+    } catch (error) {
+      // No answer: try again on the next check. A refusal (no NUT-09)
+      // means there is nothing more to get.
+      if (!(error instanceof HttpResponseError)) throw error;
+      console.warn("melt change restore refused", quote, error);
     }
-    const outputData = outputDataRecords.map((output: any) =>
-      OutputData.deserialize(output)
-    );
+  }
+  if (signatures.length) {
     const changeProofs = mintWallet.createMeltChangeProofs(
       outputData,
-      meltQuote.change.map((signature) => ({
+      signatures.map((signature) => ({
         ...signature,
         amount: Amount.from(signature.amount),
       }))

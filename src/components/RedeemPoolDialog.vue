@@ -399,6 +399,17 @@
               </div>
             </div>
           </template>
+          <div
+            v-if="confirmingStop && autoMineOnHere"
+            class="text-grey-5 text-body2"
+            data-testid="redeem-stop-auto-mine"
+          >
+            {{
+              $t("RedeemPoolDialog.controls.stop_auto_mine", {
+                mine: sheetMintHost,
+              })
+            }}
+          </div>
           <div v-if="confirmingStop" class="row q-col-gutter-sm">
             <div class="col-6">
               <q-btn
@@ -461,7 +472,8 @@ import { defineComponent } from "vue";
 import { mapActions, mapState, mapWritableState } from "pinia";
 import axios from "axios";
 import { MeltQuoteState } from "@cashu/cashu-ts";
-import { notifySuccess } from "src/js/notify";
+import { notify, notifySuccess } from "src/js/notify";
+import { useAutoMineStore } from "src/stores/autoMine";
 import { useProofsStore } from "src/stores/proofs";
 import { MINT_LOCKED } from "src/stores/walletMelt";
 import {
@@ -661,6 +673,10 @@ export default defineComponent({
     },
     sheetMintUrl(): string {
       return this.trackedMint || this.activeMintUrl;
+    },
+    /** Auto mine is on at this redemption's mine. */
+    autoMineOnHere(): boolean {
+      return useAutoMineStore().isOn(this.sheetMintUrl);
     },
     sheetMintHost(): string {
       try {
@@ -1191,6 +1207,14 @@ export default defineComponent({
       if (!e || !nonce || !this.progressUrl) return;
       this.actionBusy = action;
       this.actionError = "";
+      // A stop returns the undelivered part as change. With Auto mine on,
+      // that change would start a new redemption at once: turn it off
+      // first (before the change can land) and back on if the stop fails.
+      const autoMine = useAutoMineStore();
+      const mineUrl = this.sheetMintUrl;
+      const pauseAutoMine = action === "stop" && autoMine.isOn(mineUrl);
+      if (pauseAutoMine) await autoMine.setOn(mineUrl, false);
+      let done = false;
       try {
         const secret = await stopSecretFor(useWalletStore().seed, nonce);
         const body: Record<string, unknown> = { stop_secret: secret };
@@ -1211,12 +1235,23 @@ export default defineComponent({
           body,
           { timeout: 10000 }
         );
+        done = true;
         this.progress = data;
         this.confirmingStop = false;
         this.changingPool = false;
+        if (pauseAutoMine) {
+          notify(
+            this.$t("RedeemPoolDialog.controls.auto_mine_off", {
+              mine: this.sheetMintHost,
+            })
+          );
+        }
         // A stop ends delivery: fetch the change right away.
         if (action === "stop") await this.poll();
       } catch (err: any) {
+        // Put it back as it was (no pool check: it was on a moment ago).
+        if (pauseAutoMine && !done)
+          autoMine.enabled = { ...autoMine.enabled, [mineUrl]: true };
         const msg =
           err?.response?.data?.error ?? err?.message ?? String(err ?? "");
         this.actionError = this.$t("RedeemPoolDialog.controls.failed", {
