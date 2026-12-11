@@ -17,6 +17,7 @@ import {
   keysetEpoch,
   lockedKeysetIds,
   type HashuEpochIndex,
+  epochCountdown,
 } from "src/js/hashu-epochs";
 
 const NOW = 1_800_000_000;
@@ -249,5 +250,38 @@ describe("sealed epochs (hashu #228)", () => {
     expect(CLAIM_METHOD).toBe("expired");
     expect(hostOf("https://mint.hashpool.dev/x")).toBe("mint.hashpool.dev");
     expect(hostOf("not a url")).toBe("not a url");
+  });
+});
+
+describe("epochCountdown", () => {
+  const at = 1_000_000;
+  it("gives the date a day or more out", () => {
+    expect(epochCountdown(at, at - 24 * 3600)).toEqual({ unit: "date" });
+    expect(epochCountdown(at, at - 5 * 86400)).toEqual({ unit: "date" });
+  });
+  it("gives whole hours within a day", () => {
+    expect(epochCountdown(at, at - (24 * 3600 - 1))).toEqual({
+      unit: "hours",
+      n: 23,
+    });
+    expect(epochCountdown(at, at - 5.4 * 3600)).toEqual({
+      unit: "hours",
+      n: 5,
+    });
+    expect(epochCountdown(at, at - 3600)).toEqual({ unit: "hours", n: 1 });
+    // 57 min rounds to 60: say 1 hour, not "60 min".
+    expect(epochCountdown(at, at - 57 * 60)).toEqual({ unit: "hours", n: 1 });
+  });
+  it("gives minutes in steps of 10 in the last hour, never under 10", () => {
+    expect(epochCountdown(at, at - 43 * 60)).toEqual({
+      unit: "minutes",
+      n: 40,
+    });
+    expect(epochCountdown(at, at - 46 * 60)).toEqual({
+      unit: "minutes",
+      n: 50,
+    });
+    expect(epochCountdown(at, at - 60)).toEqual({ unit: "minutes", n: 10 });
+    expect(epochCountdown(at, at + 60)).toEqual({ unit: "minutes", n: 10 });
   });
 });

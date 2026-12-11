@@ -103,6 +103,7 @@ import { formatTih, UNIT_TIH } from "src/js/hashu";
 import {
   tihPixels,
   formatEpochDate,
+  epochCountdown,
   sealedEpoch,
   expectedShare,
   hostOf,
@@ -221,12 +222,13 @@ export default defineComponent({
       switch (row.status) {
         case "current":
           return this.$t("Epochs.status.current", { date });
-        case "future":
+        case "future": {
           // Nothing held yet: on sale, picked to buy it.
-          if (!(row.amount > 0)) {
-            return this.$t("Epochs.status.on_sale", { date });
-          }
-          return this.$t("Epochs.status.future", { date });
+          const key = row.amount > 0 ? "future" : "on_sale";
+          const when = this.startsIn(row);
+          if (!when) return this.$t(`Epochs.status.${key}`, { date });
+          return this.$t(`Epochs.status.${key}_soon`, { when });
+        }
         case "expired": {
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
@@ -244,6 +246,20 @@ export default defineComponent({
         default:
           return this.$t("Epochs.status.perpetual");
       }
+    },
+    /** "in 5 hours" / "in 40 min" when a future epoch starts within a
+     * day; "" when it is further off (the caption shows its date). */
+    startsIn(row: EpochBalanceRow): string {
+      if (!row.at) return "";
+      const now = useEpochsStore().clock / 1000;
+      const c = epochCountdown(row.at, now);
+      if (c.unit === "date") return "";
+      if (c.unit === "minutes") {
+        return this.$t("Epochs.when.minutes", { n: c.n });
+      }
+      return c.n === 1
+        ? this.$t("Epochs.when.hour")
+        : this.$t("Epochs.when.hours", { n: c.n });
     },
     sealedOf(row: EpochBalanceRow) {
       return sealedEpoch(this.index, row.epoch);

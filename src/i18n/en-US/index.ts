@@ -839,10 +839,17 @@ export default {
     pixels:
       "{amount} held in this epoch ({tih} TiH; pixels are its bits, highest first)",
     perpetual: "Perpetual",
+    when: {
+      hour: "in 1 hour",
+      hours: "in {n} hours",
+      minutes: "in {n} min",
+    },
     status: {
       current: "Current epoch, ends {date}",
-      future: "Spendable from about {date}",
-      on_sale: "On sale, starts about {date}. Tap, then Receive to buy",
+      future: "Spendable from {date}",
+      future_soon: "Spendable {when}",
+      on_sale: "On sale, starts {date}. Tap, then Receive to buy",
+      on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
       expired: "Expired. Convert to the current epoch",
       mining: "Expired. Being mined into {pool} for its holders",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",

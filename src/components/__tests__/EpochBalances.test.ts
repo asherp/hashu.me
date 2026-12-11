@@ -160,7 +160,7 @@ describe("EpochBalances", () => {
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
     expect(w.text()).toContain("Expired. Convert to the current epoch");
-    expect(w.text()).toMatch(/Spendable from about/);
+    expect(w.text()).toMatch(/Spendable from [A-Z][a-z]{2} \d+/);
     expect(w.text()).toMatch(/Not dated to an epoch/);
     expect(w.vm.icon("future")).toBe("schedule");
     // No Buy or per-row Send: the wallet's own buttons do both.
@@ -168,12 +168,31 @@ describe("EpochBalances", () => {
     expect(w.find('[data-testid="epoch-send-471"]').exists()).toBe(false);
   });
 
+  it("counts down hours, then 10-minute steps, within a day of the start", async () => {
+    const w = await mountWith([{ id: "k471", amount: 8 }]);
+    const start = NOW + 516 * 600;
+    const store = useEpochsStore();
+    const caption = async (leftS: number) => {
+      store.clock = (start - leftS) * 1000;
+      await settle();
+      return w.find('[data-testid="epoch-row-future"]').text();
+    };
+    expect(await caption(5 * 3600 + 100)).toContain("Spendable in 5 hours");
+    expect(await caption(3600)).toContain("Spendable in 1 hour");
+    expect(await caption(43 * 60)).toContain("Spendable in 40 min");
+    expect(await caption(2 * 60)).toContain("Spendable in 10 min");
+    expect(await caption(2 * 86400)).toMatch(/Spendable from [A-Z]/);
+    // Nothing held: the on-sale caption counts down the same way.
+    useProofsStore().proofs = [];
+    expect(await caption(3 * 3600)).toContain("On sale, starts in 3 hours.");
+  });
+
   it("lists future epochs on sale even with nothing held in them", async () => {
     const w = await mountWith([{ id: "k470", amount: 4 }]);
     expect(w.vm.show).toBe(true);
     const row = w.find('[data-testid="epoch-row-future"]');
     expect(row.attributes("data-epoch")).toBe("471");
-    expect(row.text()).toMatch(/On sale, starts about/);
+    expect(row.text()).toMatch(/On sale, starts [A-Z][a-z]{2} \d+\./);
     // Sold out: nothing to pick.
     w.unmount();
     const empty = await mountWith([{ id: "k470", amount: 4 }], {}, index(0));

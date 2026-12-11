@@ -307,6 +307,25 @@ export function formatEpochDate(
   });
 }
 
+/** How far off an epoch boundary is, for a row's caption: the date
+ * when it is a day or more away, whole hours within a day, and minutes
+ * in steps of 10 within the last hour (never under 10). */
+export type EpochCountdown =
+  | { unit: "date" }
+  | { unit: "hours"; n: number }
+  | { unit: "minutes"; n: number };
+
+export function epochCountdown(atS: number, nowS: number): EpochCountdown {
+  const left = atS - nowS;
+  if (left >= 24 * 3600) return { unit: "date" };
+  const minutes = Math.max(10, Math.round(left / 600) * 10);
+  if (minutes < 60) return { unit: "minutes", n: minutes };
+  return {
+    unit: "hours",
+    n: Math.max(1, Math.min(23, Math.round(left / 3600))),
+  };
+}
+
 /** Expired epoch `epoch`'s seal, if the mine mined it into its pool. */
 export function sealedEpoch(
   index: HashuEpochIndex | undefined,
