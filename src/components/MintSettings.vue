@@ -185,6 +185,21 @@
                         </q-tooltip>
                       </div>
                       <div
+                        v-if="mintOnion(mint.url)"
+                        class="currency-unit-badge"
+                        data-testid="mint-onion"
+                      >
+                        <span class="currency-unit-text">
+                          <RouteIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ $t("MintSettings.onion_chip") }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.onion_tooltip") }}
+                        </q-tooltip>
+                      </div>
+                      <div
                         v-if="mintEta(mint).kind === 'eta'"
                         class="currency-unit-badge"
                         data-testid="mint-redeem-eta"
@@ -683,6 +698,7 @@
   </div>
 </template>
 <script lang="ts">
+import { activeOnion } from "src/js/mine-routes";
 import {
   ref,
   defineComponent,
@@ -754,6 +770,7 @@ import {
   MessageCircle as MessageCircleIcon,
   Pickaxe as PickaxeIcon,
   Tag as TagIcon,
+  Route as RouteIcon,
   Timer as TimerIcon,
 } from "lucide-vue-next";
 
@@ -771,6 +788,7 @@ export default defineComponent({
     MessageCircleIcon,
     PickaxeIcon,
     TagIcon,
+    RouteIcon,
     TimerIcon,
   },
   props: {
@@ -938,6 +956,10 @@ export default defineComponent({
     },
   },
   methods: {
+    /** hashu.me: the wallet reaches this mine over its .onion right now. */
+    mintOnion(url: string) {
+      return !!activeOnion(url);
+    },
     formatHashrate,
     isShareUnit,
     /**

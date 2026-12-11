@@ -40,6 +40,20 @@
               {{ mintData.info.name }}
             </div>
 
+            <!-- hashu.me: connected over the mine's .onion right now -->
+            <q-chip
+              v-if="mintOnionState === 'active'"
+              dense
+              size="sm"
+              color="grey-9"
+              text-color="white"
+              class="q-mt-xs"
+              data-test="mine-onion-chip"
+            >
+              <route-icon size="14" class="q-mr-xs" />
+              {{ $t("MintSettings.onion_chip") }}
+            </q-chip>
+
             <!-- QR Code Icon -->
             <div class="top-icons">
               <qr-code-icon

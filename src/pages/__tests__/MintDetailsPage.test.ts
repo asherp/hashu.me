@@ -261,10 +261,14 @@ describe("MintDetailsPage", () => {
       document.querySelector("[data-test=mine-tor]")!.textContent!;
     expect(w.vm.mintOnionState).toBe("clearnet");
     expect(row()).toContain("Has a .onion address");
+    expect(document.querySelector("[data-test=mine-onion-chip]")).toBeNull();
     expect(row()).toContain("dddddddd…dd2345.onion");
     mineRoutes.routes[MINT] = onion;
     await settle();
     expect(row()).toContain("Connected over .onion");
+    expect(
+      document.querySelector("[data-test=mine-onion-chip]")
+    ).not.toBeNull();
     useSettingsStore().mineOnionRoutes = false;
     await settle();
     expect(row()).toContain("Clearnet only");

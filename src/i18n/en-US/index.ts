@@ -500,9 +500,9 @@ export default {
       title: "Privacy",
       description: "These settings affect your privacy.",
       onion_routes: {
-        toggle: "Use a mine's .onion address",
+        toggle: "Prefer onion address when available",
         description:
-          "When a mine lists a Tor .onion address and this browser can reach it (Tor Browser can, others can't), the wallet talks to the mine over Tor instead of clearnet. Same mine, same balance.",
+          "When a mine lists a Tor .onion address and this browser can reach it (Tor Browser can, others can't), the wallet talks to the mine over the onion instead of clearnet. Same mine, same balance. Off: always clearnet.",
       },
       check_incoming: {
         toggle: "Check incoming invoice",
@@ -1373,6 +1373,9 @@ export default {
     held_refused: "Auto mine is waiting: the mine refused your pool ({error}).",
   },
   MintSettings: {
+    onion_chip: ".onion",
+    onion_tooltip:
+      "Connected over this mine's Tor .onion address, not clearnet",
     redeeming_now: "Redeeming now",
     groups: {
       mines: "Mines",
