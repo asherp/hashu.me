@@ -275,6 +275,20 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
   });
 
+  it("shows the .onion chip only while the mine is reached over its onion", async () => {
+    const { mineRoutes, resetRoutes } = await import("src/js/mine-routes");
+    resetRoutes();
+    const w = await mountTab();
+    expect(w.find('[data-testid="mint-onion"]').exists()).toBe(false);
+    mineRoutes.routes[MINE] = `http://${"e".repeat(56)}.onion`;
+    await settle();
+    expect(w.findAll('[data-testid="mint-onion"]')).toHaveLength(1);
+    expect(w.vm.mintOnion(CASHU)).toBe(false);
+    resetRoutes(); // fell back to clearnet
+    await settle();
+    expect(w.find('[data-testid="mint-onion"]').exists()).toBe(false);
+  });
+
   it("redeems from a mine with spendable vouchers", async () => {
     const w = await mountTab();
     expect(w.vm.canRedeemAt(mine)).toBe(true);

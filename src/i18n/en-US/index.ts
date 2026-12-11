@@ -499,6 +499,11 @@ export default {
     privacy: {
       title: "Privacy",
       description: "These settings affect your privacy.",
+      onion_routes: {
+        toggle: "Prefer onion address when available",
+        description:
+          "When a mine lists a Tor .onion address and this browser can reach it (Tor Browser can, others can't), the wallet talks to the mine over the onion instead of clearnet. Same mine, same balance. Off: always clearnet.",
+      },
       check_incoming: {
         toggle: "Check incoming invoice",
         description:
@@ -1374,6 +1379,9 @@ export default {
     held_refused: "Auto mine is waiting: the mine refused your pool ({error}).",
   },
   MintSettings: {
+    onion_chip: ".onion",
+    onion_tooltip:
+      "Connected over this mine's Tor .onion address, not clearnet",
     redeeming_now: "Redeeming now",
     groups: {
       mines: "Mines",
@@ -2330,6 +2338,22 @@ export default {
       },
       version: {
         label: "Version",
+      },
+      tor: {
+        label: "Tor",
+        active: {
+          value: "Connected over .onion",
+          caption: "{onion}, listed in this mine's own info",
+        },
+        clearnet: {
+          value: "Has a .onion address",
+          caption:
+            "{onion}. This browser can't reach it, so the wallet uses clearnet. Tor Browser can.",
+        },
+        off: {
+          value: "Clearnet only",
+          caption: "{onion}. Turned off in Settings > Privacy.",
+        },
       },
     },
     actions: {

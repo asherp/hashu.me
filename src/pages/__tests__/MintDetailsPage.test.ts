@@ -248,4 +248,36 @@ describe("MintDetailsPage", () => {
     const w = await mountPage({ mintUrl: local });
     expect(w.vm.excludedFromReviews).toBe(true);
   });
+
+  it("shows the mine's .onion route: in use, clearnet only, or turned off", async () => {
+    const onion = `http://${"d".repeat(52)}2345.onion`;
+    const { mineRoutes, resetRoutes } = await import("src/js/mine-routes");
+    resetRoutes();
+    const info = { ...mintRecord().info, urls: [MINT, onion] };
+    useMintsStore().mints = [{ ...mintRecord(), info }] as any;
+    useMintsStore().fetchMintInfo = vi.fn(async () => info) as any;
+    const w = await mountPage();
+    const row = () =>
+      document.querySelector("[data-test=mine-tor]")!.textContent!;
+    expect(w.vm.mintOnionState).toBe("clearnet");
+    expect(row()).toContain("Has a .onion address");
+    expect(document.querySelector("[data-test=mine-onion-chip]")).toBeNull();
+    expect(row()).toContain("dddddddd…dd2345.onion");
+    mineRoutes.routes[MINT] = onion;
+    await settle();
+    expect(row()).toContain("Connected over .onion");
+    expect(
+      document.querySelector("[data-test=mine-onion-chip]")
+    ).not.toBeNull();
+    useSettingsStore().mineOnionRoutes = false;
+    await settle();
+    expect(row()).toContain("Clearnet only");
+    useSettingsStore().mineOnionRoutes = true;
+    resetRoutes();
+  });
+
+  it("has no Tor row for a mine without an onion", async () => {
+    await mountPage();
+    expect(document.querySelector("[data-test=mine-tor]")).toBeNull();
+  });
 });
