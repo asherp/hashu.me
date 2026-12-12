@@ -220,7 +220,6 @@ describe("OverviewTab", () => {
     expect(text).toContain("Hashrate now");
     expect(text).toContain("1 rig online");
     expect(text).toContain("Live stock, 6 h horizon");
-    expect(text).toContain("0.21 kW");
     expect(text).toContain("600 msat per PiH");
     expect(text).toContain("lightning, onchain");
     expect(text).toContain("1,200 (3 rejected)");
@@ -461,7 +460,7 @@ describe("StockTab", () => {
 });
 
 describe("ControlsTab", () => {
-  it("saves markup, heat and price source", async () => {
+  it("saves markup and price source", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     expect(w.vm.priceNote).toContain("Following MiningRigRentals");
     expect(w.vm.dirty).toBe(false);
@@ -472,7 +471,6 @@ describe("ControlsTab", () => {
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
       body: expect.objectContaining({
         markup_bps: 1000,
-        heat_j_per_th: 30,
         price_source: "market",
       }),
     });
@@ -1603,7 +1601,7 @@ describe("RigEfficiencyCard", () => {
     }
   });
 
-  it("puts a Power tile on the overview only when stated", async () => {
+  it("shows stated power as the overview's Heat tile", async () => {
     call.mockImplementation(async (_m: any, path: string) =>
       path === "/api/rig-efficiency"
         ? eff({
@@ -1612,17 +1610,22 @@ describe("RigEfficiencyCard", () => {
         : { samples: [] }
     );
     const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
-    const tile = w.find('[data-testid="tile-power"]');
+    const tile = w.find('[data-testid="tile-heat"]');
     expect(tile.text()).toContain("172 W");
-    expect(tile.text()).toContain("24.5 J/TH, as stated");
+    // 171.5 W × 3.412 = 585 BTU/h; the mine's model-name estimate is unused.
+    expect(tile.text()).toContain("585 BTU/h at 24.5 J/TH");
+    expect(tile.text()).not.toContain("kW");
   });
 
-  it("has no Power tile when the mine reports none", async () => {
+  it("shows no heat when the mine reports no power", async () => {
     call.mockImplementation(async (_m: any, path: string) =>
       path === "/api/rig-efficiency" ? eff() : { samples: [] }
     );
     const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
-    expect(w.find('[data-testid="tile-power"]').exists()).toBe(false);
+    const tile = w.find('[data-testid="tile-heat"]');
+    expect(tile.text()).toContain("–");
+    expect(tile.text()).toContain("No J/TH stated");
+    expect(tile.text()).not.toContain("0.21 kW");
     expect(w.find('[data-testid="rig-efficiency"]').exists()).toBe(true);
   });
 });

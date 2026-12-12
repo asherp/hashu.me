@@ -135,6 +135,9 @@ interface Fact {
   copy?: string;
 }
 
+/** 1 W of heat in BTU per hour. */
+const BTU_PER_H_PER_W = 3.412142;
+
 /** Samples the chart keeps: an hour at one a second. */
 const KEEP_MS = 60 * 60_000;
 
@@ -190,19 +193,8 @@ export default defineComponent({
       const cap = op?.capacity || {};
       const price = op?.mint?.price || {};
       const online = this.rigs.filter((r) => r.online).length;
-      const e = this.energy;
-      // Power only from the operator's stated J/TH; nothing when unstated.
-      const power =
-        e?.watts != null
-          ? [
-              {
-                key: "power",
-                label: "Power",
-                value: fmtW(e.watts),
-                sub: `${fmtJ(e.j_per_th)}, as stated`,
-              },
-            ]
-          : [];
+      // Heat only from the operator's stated J/TH; nothing when unstated.
+      const watts = this.energy?.watts;
       return [
         {
           key: "hashrate",
@@ -262,12 +254,14 @@ export default defineComponent({
         {
           key: "heat",
           label: "Heat",
-          value: op?.heat ? `${(op.heat.now_kw ?? 0).toFixed(2)} kW` : "–",
-          sub: op?.heat
-            ? `${Math.round(op.heat.now_btu_per_h ?? 0).toLocaleString()} BTU/h`
-            : undefined,
+          value: fmtW(watts),
+          sub:
+            watts != null
+              ? `${Math.round(
+                  watts * BTU_PER_H_PER_W
+                ).toLocaleString()} BTU/h at ${fmtJ(this.energy?.j_per_th)}`
+              : "No J/TH stated for every rig",
         },
-        ...power,
       ];
     },
     facts(): Fact[] {

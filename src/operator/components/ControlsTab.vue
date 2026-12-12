@@ -87,20 +87,6 @@
             data-testid="markup-input"
           />
         </div>
-        <div class="col-12 col-sm-6">
-          <q-input
-            v-model.number="heat"
-            outlined
-            dense
-            type="number"
-            step="0.1"
-            min="1"
-            max="500"
-            suffix="J/TH"
-            label="Rig efficiency for the heat estimate"
-            hint="Rigs not named after a model"
-          />
-        </div>
       </div>
       <q-btn
         unelevated
@@ -167,7 +153,6 @@ export default defineComponent({
           ? round(c.fixed_msat_per_pih / u.msatPerPih)
           : (null as number | null),
       markup: (c.markup_bps ?? 0) / 100,
-      heat: c.heat_j_per_th ?? 30,
       busy: "",
     };
   },
@@ -240,7 +225,6 @@ export default defineComponent({
               1e-6 * c.fixed_msat_per_pih);
       return (
         Math.round(Number(this.markup) * 100) !== (c.markup_bps ?? 0) ||
-        Number(this.heat) !== c.heat_j_per_th ||
         (this.hasPriceSource && this.source !== c.price_source) ||
         fixedChanged
       );
@@ -284,7 +268,6 @@ export default defineComponent({
     save() {
       const body: any = {
         markup_bps: Math.round(Number(this.markup) * 100),
-        heat_j_per_th: Number(this.heat),
       };
       if (this.hasPriceSource) {
         if (this.source === "fixed" && this.fixedMsat == null) {
