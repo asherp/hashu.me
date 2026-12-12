@@ -23,17 +23,18 @@ describe("pool balance pages", () => {
       "pending-sats",
       "accepted",
     ]);
-    // not read yet: accepted only
+    // not read yet: no number on top, lifetime second
     expect(poolBalances(card)).toEqual([
+      { kind: "unreported", name: "OCEAN", reading: true },
       { kind: "accepted", name: "OCEAN", tih: 16 },
     ]);
     // read, nothing accepted: pending only
     expect(
       kinds(poolBalances({ account: ocean, workers: [] }, stats(0)))
     ).toEqual(["pending-sats"]);
-    // nothing at all: accepted 0
+    // nothing at all: no lifetime page
     expect(poolBalances({ account: ocean, workers: [] })).toEqual([
-      { kind: "accepted", name: "OCEAN", tih: 0 },
+      { kind: "unreported", name: "OCEAN", reading: true },
     ]);
   });
 
@@ -62,8 +63,23 @@ describe("pool balance pages", () => {
       { kind: "pending-ehash", name: "Hashpool", mintUrl: "https://m", shares },
       { kind: "accepted", name: "Hashpool", tih: 7 },
     ]);
-    expect(kinds(poolBalances({ auto, workers: [{ tih: 7 }] }))).toEqual([
-      "accepted",
+    // no ehash held: a real 0 on top, never the lifetime total
+    expect(poolBalances({ auto, workers: [{ tih: 7 }] })).toEqual([
+      {
+        kind: "pending-ehash",
+        name: "Hashpool",
+        mintUrl: "https://m",
+        shares: [],
+      },
+      { kind: "accepted", name: "Hashpool", tih: 7 },
+    ]);
+  });
+
+  it("never leads with lifetime work at a pool that reports nothing", () => {
+    const auto = { name: "pool.example", provider: null } as any;
+    expect(poolBalances({ auto, workers: [{ tih: 9 }] })).toEqual([
+      { kind: "unreported", name: "pool.example", reading: false },
+      { kind: "accepted", name: "pool.example", tih: 9 },
     ]);
   });
 });

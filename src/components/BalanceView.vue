@@ -646,6 +646,9 @@ export default defineComponent({
       if (b.kind === "unreadable") {
         return this.$t("BalanceView.pool.unreadable", { pool: b.name });
       }
+      if (b.kind === "unreported" && !b.reading) {
+        return this.$t("BalanceView.pool.unreported", { pool: b.name });
+      }
       const label = this.$t("BalanceView.pool.pending", { pool: b.name });
       if (b.kind === "pending-ehash") {
         const msat = useHashpoolStore().pendingMsat(b.mintUrl, b.shares);
