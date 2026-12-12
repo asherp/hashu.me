@@ -4,7 +4,10 @@ import { nextTick } from "vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { energyJPerTh, setEnergyEfficiency } from "src/js/hashu";
-import bootEnergy, { watchEnergyEfficiency } from "../energy";
+import bootEnergy, {
+  watchEnergyAutoScale,
+  watchEnergyEfficiency,
+} from "../energy";
 
 const MINE = "https://mine.example";
 const OTHER = "https://other.example";
@@ -32,6 +35,22 @@ describe("energy boot", () => {
     };
     await nextTick();
     expect(energyJPerTh()).toBe(30);
+    stop();
+  });
+
+  it("follows the Auto scale setting for energy amounts", async () => {
+    const { useSettingsStore } = await import("src/stores/settings");
+    const { formatTih, TIH_PER_PIH } = await import("src/js/hashu");
+    const settings = useSettingsStore();
+    setEnergyEfficiency(20);
+    const stop = watchEnergyAutoScale();
+    const EIH = TIH_PER_PIH * TIH_PER_PIH;
+    expect(formatTih(EIH, "en-US", "KJ")).toBe("23.058 MJ");
+    settings.hashuAutoScaleUnit = false;
+    await nextTick();
+    expect(formatTih(EIH, "en-US", "KJ")).toBe("23,058.43 kJ");
+    settings.hashuAutoScaleUnit = true;
+    await nextTick();
     stop();
   });
 

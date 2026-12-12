@@ -2,7 +2,8 @@ import { boot } from "quasar/wrappers";
 import { watch } from "vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
-import { setEnergyEfficiency } from "src/js/hashu";
+import { useSettingsStore } from "src/stores/settings";
+import { setEnergyAutoScale, setEnergyEfficiency } from "src/js/hashu";
 
 /**
  * hashu.me: energy and power units convert at the efficiency the active
@@ -19,6 +20,15 @@ export function watchEnergyEfficiency(store?: any) {
   );
 }
 
+/** Energy amounts follow the Auto scale setting, each at its own size. */
+export function watchEnergyAutoScale(store?: any) {
+  const settings = useSettingsStore(store);
+  return watch(() => settings.hashuAutoScaleUnit, setEnergyAutoScale, {
+    immediate: true,
+  });
+}
+
 export default boot(({ store }) => {
   watchEnergyEfficiency(store);
+  watchEnergyAutoScale(store);
 });

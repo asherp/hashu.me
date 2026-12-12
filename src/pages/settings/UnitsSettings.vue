@@ -194,6 +194,8 @@ import {
   isDisplayUnit,
   isEnergyDisplayUnit,
   atEfficiency,
+  tihToDisplay,
+  displayUnitLabel,
   TIH_PER_PIH,
 } from "src/js/hashu";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
@@ -323,8 +325,15 @@ export default defineComponent({
       if (!eff) return t("energy_unknown");
       return t("energy_rate", {
         mine: eff.mine,
-        amount: atEfficiency(eff.jPerTh, () =>
-          formatTih(TIH_PER_PIH, navigator.language, unit)
+        // In this very unit, not auto scaled: what one of it is worth.
+        amount: atEfficiency(
+          eff.jPerTh,
+          () =>
+            `${new Intl.NumberFormat(navigator.language, {
+              maximumSignificantDigits: 4,
+            }).format(tihToDisplay(TIH_PER_PIH, unit))} ${displayUnitLabel(
+              unit
+            )}`
         ),
         efficiency: formatJPerTh(eff.jPerTh, navigator.language),
       });
