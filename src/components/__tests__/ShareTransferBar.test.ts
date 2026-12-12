@@ -98,6 +98,10 @@ describe("ShareTransferBar", () => {
     // Delivered work with no stated figure: all hashes.
     await w.setProps({ deliveredJPerTh: null });
     expect(right()).toMatch(/EiH of .* EiH delivered$/);
+    // Nothing delivered yet, no figure for it: reads like the whole.
+    await w.setProps({ filledTih: 0 });
+    expect(right()).toBe("0 kWh of 25.62 kWh delivered");
+    await w.setProps({ filledTih: PIH * 1024, deliveredJPerTh: null });
     // Not given: the mine's figure for both.
     await w.setProps({ deliveredJPerTh: undefined });
     expect(right()).toBe("6.405 kWh of 25.62 kWh delivered");

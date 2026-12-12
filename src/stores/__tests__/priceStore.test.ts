@@ -183,8 +183,21 @@ describe("a Hashu mine's info", () => {
     });
     await price.fetchHashuInfo(MINT);
     expect(price.hashuEfficiency[MINT]).toEqual({ jPerTh: 21.5, watts: 1200 });
+    // Every rig idle (a restart): the stated figure stays, drawing 0 W.
     http.get.mockResolvedValueOnce({
-      data: { efficiency: { j_per_th: null, watts: null } },
+      data: { efficiency: { j_per_th: null, watts: null, rigs: 0 } },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuEfficiency[MINT]).toEqual({ jPerTh: 21.5, watts: 0 });
+    // Idle with nothing known before: still nothing.
+    http.get.mockResolvedValueOnce({
+      data: { efficiency: { j_per_th: null, watts: null, rigs: 0 } },
+    });
+    await price.fetchHashuInfo("https://idle.example");
+    expect(price.hashuEfficiency["https://idle.example"]).toBeUndefined();
+    // A running rig with no stated figure: dropped.
+    http.get.mockResolvedValueOnce({
+      data: { efficiency: { j_per_th: null, watts: null, rigs: 2 } },
     });
     await price.fetchHashuInfo(MINT);
     expect(price.hashuEfficiency[MINT]).toBeUndefined();
