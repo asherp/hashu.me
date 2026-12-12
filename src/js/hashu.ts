@@ -17,7 +17,7 @@ import { SHARE_UNIT_PREFIX, formatShares } from "src/js/hashpool";
  */
 
 /** Hashu's own mint, suggested on first start. */
-export const DEFAULT_MINT_URL = "https://mint.hashu.io";
+export const DEFAULT_MINT_URL = "https://mine.hashu.io";
 
 /**
  * Cashu.me's multi-mint swaps (Settings > Mints "Swap", and the Receive

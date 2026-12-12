@@ -105,6 +105,8 @@ export default {
         unit_activation_failed: "Unit activation failed",
         unit_not_supported: "Unit not supported by mine",
         activated: "Mine activated",
+        moved:
+          "{from} has moved to {to}. Your hashes and history move with it the next time the wallet opens.",
         could_not_connect: "Could not connect to mine",
         could_not_get_info: "Could not get mine info",
         could_not_get_keys: "Could not get mine keys",
@@ -783,7 +785,7 @@ export default {
   NoMintWarnBanner: {
     title: "Connect a mine",
     subtitle:
-      "You haven't connected a Hashu mine yet. Add https://mint.hashu.io in the settings or receive vouchers from a mine to get started.",
+      "You haven't connected a Hashu mine yet. Add https://mine.hashu.io in the settings or receive vouchers from a mine to get started.",
     actions: {
       add_mint: {
         label: "@:global.actions.add_mint.label",
@@ -994,7 +996,7 @@ export default {
       },
     },
     p2: {
-      text: "Vouchers are issued by Hashu mines, which sell hashrate from their miners. Connect to the mines you trust; mint.hashu.io and Hashpool's mint.hashpool.dev are added by default.",
+      text: "Vouchers are issued by Hashu mines, which sell hashrate from their miners. Connect to the mines you trust; mine.hashu.io and Hashpool's mint.hashpool.dev are added by default.",
     },
     p3: {
       text: "This wallet stores vouchers that only you have access to. If you delete your browser data without a seed phrase backup, you will lose your vouchers.",

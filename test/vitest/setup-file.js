@@ -28,6 +28,13 @@ const localStorageMock = (function () {
     clear: function () {
       store = {};
     },
+    get length() {
+      return Object.keys(store).length;
+    },
+    key: function (i) {
+      const keys = Object.keys(store);
+      return i >= 0 && i < keys.length ? keys[i] : null;
+    },
   };
 })();
 
