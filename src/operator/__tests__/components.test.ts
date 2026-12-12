@@ -1243,6 +1243,70 @@ describe("ExpiredPoolCard", () => {
     expect(w.find('[data-testid="expired-pool"]').exists()).toBe(false);
   });
 
+  it("lists each sealed epoch with the ehash held for it, by pool", async () => {
+    call.mockResolvedValue({
+      ...on,
+      sealed: {
+        a: {
+          epoch: 443,
+          owed_tih: 2048,
+          claimed_tih: 0,
+          mined: true,
+          settled: false,
+          ehash: { u1: 58 },
+        },
+        b: {
+          epoch: 444,
+          owed_tih: 5120,
+          claimed_tih: 1024,
+          mined: true,
+          settled: true,
+          ehash: { u2: 96, u3: 31, u4: 12 },
+          pools: { u4: "https://backup.pool" },
+        },
+        c: {
+          epoch: 445,
+          owed_tih: 3072,
+          claimed_tih: 0,
+          mined: false,
+          settled: false,
+        },
+      },
+    });
+    const w = await mountIt(C.ExpiredPoolCard, { mint });
+    const rows = w
+      .findAll('[data-testid="expired-pool-pot"]')
+      .map((r) => r.text());
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain("Epoch 445");
+    expect(rows[0]).toContain("Mining");
+    expect(rows[0]).toContain("3,072 TiH unredeemed · 0 TiH claimed");
+    expect(rows[0]).toContain("No ehash yet");
+    expect(rows[1]).toContain("Claims open");
+    expect(rows[1]).toContain("127 ehash held at mint.hashpool.dev");
+    expect(rows[1]).toContain("12 ehash held at backup.pool");
+    expect(rows[2]).toContain("Collecting ehash");
+    expect(rows[2]).toContain("58 ehash held at mint.hashpool.dev");
+    // A pool URL that doesn't parse is shown as written.
+    call.mockResolvedValue({
+      ...on,
+      sealed: {
+        a: {
+          epoch: 1,
+          owed_tih: 1,
+          claimed_tih: 0,
+          settled: true,
+          ehash: { u: 2 },
+          pools: { u: "not a url" },
+        },
+      },
+    });
+    const w2 = await mountIt(C.ExpiredPoolCard, { mint });
+    expect(w2.find('[data-testid="expired-pool-pot"]').text()).toContain(
+      "2 ehash held at not a url"
+    );
+  });
+
   it("warns before turning on that ended epochs get sealed", async () => {
     call.mockResolvedValue(off);
     const w = await mountIt(C.ExpiredPoolCard, { mint });
