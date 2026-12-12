@@ -389,7 +389,7 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.expandedMintUrl).toBe("");
   });
 
-  it("opens a mine card to its open redemptions, even without epochs", async () => {
+  it("shows a mine's open redemptions on the closed card", async () => {
     const redemption = (quote: string, mint: string, status: string) => ({
       type: "hashrate",
       quote,
@@ -412,25 +412,24 @@ describe("Mines, Pools and Mints tabs", () => {
     const w = await mountTab([mine, cashu]);
     expect(w.vm.hasEpochs(mine)).toBe(false);
     expect(w.vm.activeAt(mine).map((e: any) => e.quote)).toEqual(["open"]);
-    expect(w.vm.expandable(mine)).toBe(true);
+    // Open redemptions don't hide behind the card's toggle (Auto mine).
+    expect(w.vm.expandable(mine)).toBe(false);
     expect(w.vm.expandable(cashu)).toBe(false);
-    expect(w.find('[data-testid="mint-active-redemptions"]').exists()).toBe(
-      false
-    );
-    await w.vm.onCardClick(mine);
+    expect(w.vm.expandedMintUrl).toBe("");
     await settle(4);
     const rows = w.findAll(
       '[data-testid="mint-active-redemptions"] [data-testid="redemption-active"]'
     );
     expect(rows).toHaveLength(1);
-    expect(w.text()).toContain("Redeeming now");
+    expect(w.text()).not.toContain("Redeeming now");
     expect(w.find('[data-testid="share-transfer"]').exists()).toBe(true);
     expect(w.text()).toMatch(/1 PiH of 4 PiH delivered/);
     // A tap opens the Redeem to pool sheet, not the card's toggle.
     await rows[0].trigger("click");
     expect(useUiStore().redeemPoolQuote).toBe("open");
     expect(useUiStore().showRedeemPoolDialog).toBe(true);
-    expect(w.vm.expandedMintUrl).toBe(MINE);
+    expect(w.vm.expandedMintUrl).toBe("");
+    expect(w.findAll('[data-testid="mint-epochs-toggle"]')).toHaveLength(0);
   });
 
   it("adds a mine through the trust dialog, with a clean address", async () => {

@@ -119,7 +119,40 @@
                         :iconUrl="getMintIconUrl(mint)"
                         :name="mint.nickname || mint.info?.name"
                         :url="mint.url"
-                      />
+                      >
+                        <!-- hashu.me: Message follows the mine's domain -->
+                        <template #after-domain>
+                          <q-btn
+                            v-if="messageTargetFor(mint)"
+                            flat
+                            round
+                            dense
+                            color="primary"
+                            class="q-ml-sm mint-message-btn"
+                            size="sm"
+                            style="margin-top: -8px; margin-bottom: -8px"
+                            :aria-label="$t('MintSettings.message.label')"
+                            data-testid="mint-message"
+                            @click.stop="openMessages(mint)"
+                            @mousedown.stop
+                            @touchstart.stop
+                          >
+                            <MessageCircleIcon :size="20" />
+                            <q-badge
+                              v-if="messageUnread(mint)"
+                              floating
+                              rounded
+                              color="primary"
+                              text-color="black"
+                              data-testid="mint-message-unread"
+                              >{{ messageUnread(mint) }}</q-badge
+                            >
+                            <q-tooltip>{{
+                              $t("MintSettings.message.tooltip")
+                            }}</q-tooltip>
+                          </q-btn>
+                        </template>
+                      </MintInfoContainer>
                     </div>
                   </div>
                 </div>
@@ -223,11 +256,7 @@
                   </div>
                   <!-- hashu.me: below the chips on a phone, beside them wider -->
                   <div
-                    v-if="
-                      messageTargetFor(mint) ||
-                      canRedeemAt(mint) ||
-                      canAutoMine(mint)
-                    "
+                    v-if="canRedeemAt(mint) || canAutoMine(mint)"
                     class="col-12 col-sm-auto row no-wrap items-center justify-end mint-card-actions"
                   >
                     <!-- Auto mine sits at the left; the buttons stay right -->
@@ -254,32 +283,6 @@
                       }}</q-tooltip>
                     </div>
                     <q-btn
-                      v-if="messageTargetFor(mint)"
-                      rounded
-                      outline
-                      dense
-                      no-caps
-                      color="primary"
-                      class="q-px-sm q-mr-sm"
-                      data-testid="mint-message"
-                      @click.stop="openMessages(mint)"
-                    >
-                      <MessageCircleIcon :size="18" class="q-mr-xs" />
-                      <span>{{ $t("MintSettings.message.label") }}</span>
-                      <q-badge
-                        v-if="messageUnread(mint)"
-                        floating
-                        rounded
-                        color="primary"
-                        text-color="black"
-                        data-testid="mint-message-unread"
-                        >{{ messageUnread(mint) }}</q-badge
-                      >
-                      <q-tooltip>{{
-                        $t("MintSettings.message.tooltip")
-                      }}</q-tooltip>
-                    </q-btn>
-                    <q-btn
                       v-if="canRedeemAt(mint)"
                       rounded
                       outline
@@ -298,23 +301,30 @@
                     </q-btn>
                   </div>
                 </div>
-                <!-- hashu.me: the mine's open redemptions (live share bars;
-                   a tap opens the Redeem to pool sheet) and its vouchers by
-                   difficulty epoch; a click on the card opens and closes
-                   them -->
+                <!-- hashu.me: the mine's open redemptions (live share bars
+                   from real shares; a tap opens the Redeem to pool sheet)
+                   show whether or not the card is open, as on pool cards,
+                   so Auto mine is never invisible -->
+                <div
+                  v-if="activeAt(mint).length"
+                  class="q-px-sm q-pb-sm"
+                  data-testid="mint-active-redemptions"
+                  @click.stop
+                >
+                  <ActiveRedemptions
+                    :entries="activeAt(mint)"
+                    dense
+                    omit="mine"
+                  />
+                </div>
+                <!-- hashu.me: the mine's vouchers by difficulty epoch; a
+                   click on the card opens and closes them -->
                 <template v-if="expandable(mint)">
                   <div
                     v-if="mint.url === expandedMintUrl"
                     class="q-px-sm q-pb-sm"
                     @click.stop
                   >
-                    <ActiveRedemptions
-                      :entries="activeAt(mint)"
-                      :header="$t('MintSettings.redeeming_now')"
-                      dense
-                      omit="mine"
-                      data-testid="mint-active-redemptions"
-                    />
                     <!-- A Hashpool mine's unconverted ehash is on its
                          stratum's card under Pools: here only sats -->
                     <EpochBalances
@@ -1089,9 +1099,9 @@ export default defineComponent({
         (e) => e.active && sameMintUrl(e.mint) === url
       );
     },
-    /** The card opens to show epochs or open redemptions. */
+    /** The card opens to show epochs (open redemptions always show). */
     expandable(mint): boolean {
-      return this.hasEpochs(mint) || this.activeAt(mint).length > 0;
+      return this.hasEpochs(mint);
     },
     /** A click on a card makes it the active mint, and opens or closes
      * its epoch breakdown (switching mints opens the new one's). */

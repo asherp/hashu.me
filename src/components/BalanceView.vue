@@ -220,6 +220,29 @@
         </span>
       </div>
     </div>
+    <!-- hashu.me: the active mine's open redemptions (Auto mine or
+         manual), from the wallet's own melt records; a tap opens the
+         Redeem to pool sheet -->
+    <div
+      v-if="activeRedemptions.length && !poolMode && !kindMismatch"
+      class="row q-mt-sm q-mb-none text-secondary"
+      data-testid="balance-redeeming"
+    >
+      <div class="col-12">
+        <q-chip
+          dense
+          outline
+          clickable
+          color="primary"
+          class="balance-redeeming-chip"
+          data-testid="balance-redeeming-chip"
+          @click="openRedemption"
+        >
+          <PickaxeIcon :size="14" class="q-mr-xs balance-redeeming-icon" />
+          {{ redeemingLabel }}
+        </q-chip>
+      </div>
+    </div>
     <!-- hashu.me: the future epoch picked on the mine's card; tap to go
          back to now -->
     <div
@@ -281,6 +304,8 @@ import { useUiStore } from "src/stores/ui";
 import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import AnimatedNumber from "src/components/AnimatedNumber.vue";
+import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
+import { redemptionEntries, type RedemptionEntry } from "src/js/hashu-redeem";
 import { useEpochsStore } from "src/stores/epochs";
 import { formatEpochDate, type EpochBalanceRow } from "src/js/hashu-epochs";
 import { formatShareTotal, useHashpoolStore } from "src/stores/hashpool";
@@ -304,6 +329,7 @@ export default defineComponent({
   mixins: [windowMixin],
   components: {
     AnimatedNumber,
+    PickaxeIcon,
   },
   props: {
     setTab: Function,
@@ -383,7 +409,12 @@ export default defineComponent({
       );
     },
     ...mapWritableState(useMintsStore, ["activeUnit"]),
-    ...mapWritableState(useUiStore, ["hideBalance", "lastBalanceCached"]),
+    ...mapWritableState(useUiStore, [
+      "hideBalance",
+      "lastBalanceCached",
+      "showRedeemPoolDialog",
+      "redeemPoolQuote",
+    ]),
     pendingBalance: function () {
       return -this.historyTokens
         .filter((t) => t.status == "pending")
@@ -480,6 +511,38 @@ export default defineComponent({
         );
       }
       return this.unitTotal(page);
+    },
+    /** The active mine's open redemptions, newest first. */
+    activeRedemptions(): RedemptionEntry[] {
+      const same = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
+      const url = same(this.activeMintUrl);
+      if (!url) return [];
+      return redemptionEntries(
+        (useWalletStore().invoiceHistory as any[]) ?? []
+      ).filter((e) => e.active && same(e.mint) === url);
+    },
+    /** "Redeeming 4 PiH at Braiins Pool", or "… at 2 pools". */
+    redeemingLabel(): string {
+      const list = this.activeRedemptions;
+      const tih = list.reduce((a, r) => a + (Number(r.amountTih) || 0), 0);
+      const amount = this.hideBalance
+        ? "****"
+        : useUiStore().formatAmountFit(tih, UNIT_TIH);
+      const names = new Set(
+        list.map((r) =>
+          usePoolAccountsStore().poolNameOf(r.poolUrl, r.workerName)
+        )
+      );
+      if (names.size === 1) {
+        return this.$t("BalanceView.redeeming.one", {
+          amount,
+          pool: [...names][0],
+        }) as string;
+      }
+      return this.$t("BalanceView.redeeming.many", {
+        amount,
+        count: names.size,
+      }) as string;
     },
     /** The future epoch picked on the active mine's card, if any. */
     selectedEpochRow(): EpochBalanceRow | undefined {
@@ -619,6 +682,13 @@ export default defineComponent({
     },
     formatEpochDate,
     /** Back to now: the wallet's spendable balance. */
+    /** Opens the Redeem to pool sheet on the newest open redemption. */
+    openRedemption() {
+      const r = this.activeRedemptions[0];
+      if (!r) return;
+      this.redeemPoolQuote = r.quote;
+      this.showRedeemPoolDialog = true;
+    },
     clearEpoch() {
       useEpochsStore().select(this.activeMintUrl, null);
     },
@@ -738,6 +808,9 @@ export default defineComponent({
 });
 </script>
 <style scoped>
+.balance-redeeming-icon {
+  vertical-align: -2px;
+}
 .animated.pulse {
   animation-duration: 0.5s;
 }
