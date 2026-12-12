@@ -1298,16 +1298,16 @@ export default {
     default: {
       badge: "Primary",
       tooltip:
-        "Redemptions go to this pool and the checked worker. Drag another card to the top to change it.",
+        "Redemptions go to this pool and the checked worker. Move another card to the top with its up arrow to change it.",
       set: "Redemptions now go to {pool} as {worker}",
       pick_worker: "Send redemptions to worker {worker}",
       active: "A redemption is still sending hashes here",
     },
     order: {
-      drag: "Drag to reorder. The top card is where redemptions go; the next ones are its backups.",
+      up: "Move up. The top card is where redemptions go; the next ones are its backups.",
       backup: "Backup {n}",
       backup_tooltip:
-        "If the pool above can't be reached or refuses the work, redemptions go here instead. Drag the cards to change the order.",
+        "If the pool above can't be reached or refuses the work, redemptions go here instead. Use the up arrows to change the order.",
     },
     auto: {
       sent_tooltip:

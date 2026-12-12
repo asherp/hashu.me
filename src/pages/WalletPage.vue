@@ -637,7 +637,7 @@ export default {
     },
     /** Pools > Receive > Redeem hashes here: hashes from a Hashu mine to the pool the balance
      * shows. That pool becomes where redemptions go (the top card), the
-     * same as dragging its card to the top. */
+     * same as moving its card to the top. */
     async openPoolRedeem() {
       const pools = usePoolAccountsStore();
       const card = pools.shownCard;

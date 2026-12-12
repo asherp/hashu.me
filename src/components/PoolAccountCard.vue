@@ -1,8 +1,8 @@
 <template>
   <!-- hashu.me: a pool card. Compact: the pool, the account, what this
        wallet sent there and the pool's hashrate, and the workers this
-       wallet redeemed to. Tapping the card selects it; dragging it to the
-       top makes it the primary pool. The vertical dots open the pool's detailed view
+       wallet redeemed to. Tapping the card selects it; its up arrow moves it
+       up one place (the top card is the primary pool). The vertical dots open the pool's detailed view
        (PoolDetailsPage), like a mine's. -->
   <div
     class="pool-account-card q-mb-md cursor-pointer"
@@ -14,19 +14,21 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- Drag to reorder: the top card is where redemptions go, the
-           next ones are its backups -->
+      <!-- Up arrow: moves the card up one place. The top card is where
+           redemptions go, the next ones are its backups; the top card has
+           no arrow -->
       <q-btn
+        v-if="!top"
         flat
         round
-        icon="drag_indicator"
+        icon="arrow_upward"
         color="grey-6"
-        class="more-vert-btn pool-drag-handle"
-        data-testid="pool-account-drag"
-        :aria-label="$t('PoolAccounts.order.drag')"
-        @click.stop
+        class="more-vert-btn"
+        data-testid="pool-account-up"
+        :aria-label="$t('PoolAccounts.order.up')"
+        @click.stop="$emit('move-up')"
       >
-        <q-tooltip>{{ $t("PoolAccounts.order.drag") }}</q-tooltip>
+        <q-tooltip>{{ $t("PoolAccounts.order.up") }}</q-tooltip>
       </q-btn>
       <q-btn
         flat
@@ -124,7 +126,7 @@
       </div>
     </div>
     <!-- A tap selects the card and opens its workers (like a mine
-         card); it doesn't change the primary pool, only dragging does -->
+         card); it doesn't change the primary pool, only the up arrow does -->
     <PoolCardWorkers
       v-if="selected"
       :rows="sentRows"
@@ -179,7 +181,7 @@ import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
-  emits: ["select", "pick-worker"],
+  emits: ["select", "pick-worker", "move-up"],
   components: {
     GaugeIcon,
     PickaxeIcon,
@@ -193,6 +195,8 @@ export default defineComponent({
     backup: { type: Number, default: 0 },
     /** The card the user tapped last: open, with an orange border. */
     selected: { type: Boolean, default: false },
+    /** The top card (the primary pool) has no up arrow. */
+    top: { type: Boolean, default: false },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
     sent: { type: Array as PropType<PoolSent[]>, default: () => [] },
   },
@@ -287,10 +291,5 @@ export default defineComponent({
 .pool-card-expand {
   margin-top: -12px;
   padding-bottom: 2px;
-}
-/* the handle drags on touch screens instead of scrolling the page */
-.pool-drag-handle {
-  touch-action: none;
-  cursor: grab;
 }
 </style>

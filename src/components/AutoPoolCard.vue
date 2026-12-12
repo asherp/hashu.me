@@ -14,19 +14,21 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- Drag to reorder: the top card is where redemptions go, the
-           next ones are its backups -->
+      <!-- Up arrow: moves the card up one place. The top card is where
+           redemptions go, the next ones are its backups; the top card has
+           no arrow -->
       <q-btn
+        v-if="!top"
         flat
         round
-        icon="drag_indicator"
+        icon="arrow_upward"
         color="grey-6"
-        class="more-vert-btn pool-drag-handle"
-        data-testid="auto-pool-drag"
-        :aria-label="$t('PoolAccounts.order.drag')"
-        @click.stop
+        class="more-vert-btn"
+        data-testid="auto-pool-up"
+        :aria-label="$t('PoolAccounts.order.up')"
+        @click.stop="$emit('move-up')"
       >
-        <q-tooltip>{{ $t("PoolAccounts.order.drag") }}</q-tooltip>
+        <q-tooltip>{{ $t("PoolAccounts.order.up") }}</q-tooltip>
       </q-btn>
       <!-- Pools the wallet can read: opens the stats setup -->
       <q-btn
@@ -135,7 +137,7 @@
       </div>
     </div>
     <!-- A tap selects the card and opens its workers (like a mine
-         card); it doesn't change the primary pool, only dragging does -->
+         card); it doesn't change the primary pool, only the up arrow does -->
     <PoolCardWorkers
       v-if="selected"
       :rows="card.sent"
@@ -197,7 +199,7 @@ import PoolLogo from "src/components/PoolLogo.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
-  emits: ["select", "pick-worker"],
+  emits: ["select", "pick-worker", "move-up"],
   components: {
     HashpoolEpochShares,
     HourglassIcon,
@@ -212,6 +214,8 @@ export default defineComponent({
     backup: { type: Number, default: 0 },
     /** The card the user tapped last: open, with an orange border. */
     selected: { type: Boolean, default: false },
+    /** The top card (the primary pool) has no up arrow. */
+    top: { type: Boolean, default: false },
   },
   computed: {
     ...mapState(useSettingsStore, [
@@ -284,10 +288,5 @@ export default defineComponent({
 .pool-card-expand {
   margin-top: -12px;
   padding-bottom: 2px;
-}
-/* the handle drags on touch screens instead of scrolling the page */
-.pool-drag-handle {
-  touch-action: none;
-  cursor: grab;
 }
 </style>

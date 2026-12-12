@@ -1023,11 +1023,13 @@ describe("default pool from pool cards", () => {
       "auto:host:btc.viabtc.io",
       "auto:host:stratum.hashpool.dev",
     ]);
-    // the drag handle doesn't pick the card
-    await w.find('[data-testid="auto-pool-drag"]').trigger("click");
-    expect(useSettingsStore().hashuWorkerName).toBe("");
-    // a tap only selects; dragging hashpool to the top makes it the
-    // primary and the cards under it backups, in order
+    // the top card has no up arrow; the others do
+    const up = (key: string) =>
+      w.find(`[data-card-key="${key}"] [data-testid="auto-pool-up"]`);
+    expect(up("auto:host:solo.ckpool.org").exists()).toBe(false);
+    expect(up("auto:host:btc.viabtc.io").exists()).toBe(true);
+    // a tap only selects; the up arrow moves hashpool up one place
+    // without picking or opening the card
     await w
       .find(
         '[data-card-key="auto:host:btc.viabtc.io"] [data-testid="auto-pool-card"]'
@@ -1035,8 +1037,19 @@ describe("default pool from pool cards", () => {
       .trigger("click");
     await settle(2);
     expect(useSettingsStore().hashuWorkerName).toBe("");
-    (w.vm as any).moveTo(2, 0);
+    const opened = usePoolAccountsStore().selectedCard;
+    await up("auto:host:stratum.hashpool.dev").trigger("click");
     await settle(2);
+    expect(usePoolAccountsStore().selectedCard).toBe(opened);
+    expect(keys()).toEqual([
+      "auto:host:solo.ckpool.org",
+      "auto:host:stratum.hashpool.dev",
+      "auto:host:btc.viabtc.io",
+    ]);
+    // once more and it's the primary, the cards under it backups, in order
+    await up("auto:host:stratum.hashpool.dev").trigger("click");
+    await settle(2);
+    expect(up("auto:host:stratum.hashpool.dev").exists()).toBe(false);
     const s = useSettingsStore();
     expect(s.hashuWorkerName).toBe("02ab.hashu");
     expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
@@ -1054,7 +1067,7 @@ describe("default pool from pool cards", () => {
     expect(badge("auto:host:btc.viabtc.io", "backup").text()).toContain(
       "Backup 2"
     );
-    // dragging the last card to the top: everything moves down one
+    // moving the last card to the top: everything moves down one
     (w.vm as any).moveTo(2, 0);
     await settle(2);
     expect(s.hashuWorkerName).toBe("me.via");
@@ -1075,17 +1088,9 @@ describe("default pool from pool cards", () => {
     // dropping a card where it was changes nothing
     (w.vm as any).moveTo(1, 1);
     expect(s.hashuWorkerName).toBe("me.via");
-    // a real drop: the node goes back where Vue had it, the order applies
-    const onEnd = (w.vm as any).sortable.options.onEnd;
-    onEnd({ oldIndex: 0, newIndex: 0, item: null });
-    const slots = w.findAll('[data-testid="pool-card-slot"]');
-    const list = slots[0].element.parentElement as HTMLElement;
-    const moved = slots[2].element;
-    list.insertBefore(moved, list.children[0]);
-    onEnd({ oldIndex: 2, newIndex: 0, item: moved });
-    await settle(2);
-    expect(s.hashuWorkerName).toBe(`${ADDR}.solo`);
-    expect(keys()[0]).toBe("auto:host:solo.ckpool.org");
+    // the top card can't move up
+    (w.vm as any).moveUp(0);
+    expect(s.hashuWorkerName).toBe("me.via");
   });
 
   it("shows a pool card's backup number", async () => {
@@ -1101,8 +1106,16 @@ describe("default pool from pool cards", () => {
     expect(
       wrapper.find('[data-testid="pool-account-backup"]').text()
     ).toContain("Backup 1");
-    await wrapper.find('[data-testid="pool-account-drag"]').trigger("click");
+    // its up arrow asks to move up and doesn't pick the card
+    await wrapper.find('[data-testid="pool-account-up"]').trigger("click");
+    expect(wrapper.emitted("move-up")).toHaveLength(1);
+    expect(wrapper.emitted("select")).toBeUndefined();
     expect(useSettingsStore().hashuPoolId).toBe(OTHER_POOL_ID);
+    // the top card has none
+    await wrapper.setProps({ top: true });
+    expect(wrapper.find('[data-testid="pool-account-up"]').exists()).toBe(
+      false
+    );
   });
 });
 

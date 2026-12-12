@@ -92,7 +92,7 @@ describe("pool card order", () => {
     expect(moveCard(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
   });
 
-  it("writes a dragged order: top card main, next three backups", () => {
+  it("writes a moved order: top card main, next three backups", () => {
     const s = settings();
     applyCardOrder([ck, braiins, hp, ocean], s);
     expect(s).toMatchObject({
