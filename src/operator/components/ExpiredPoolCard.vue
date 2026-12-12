@@ -56,6 +56,53 @@
         @update:model-value="dirty = true"
         data-testid="expired-pool-worker"
       />
+      <div
+        v-for="(b, i) in form.backups"
+        :key="i"
+        class="q-mt-lg"
+        data-testid="expired-pool-backup"
+      >
+        <div class="row items-center q-mb-xs">
+          <div class="col text-body2">Backup {{ i + 1 }}</div>
+          <q-btn
+            flat
+            dense
+            no-caps
+            label="Remove"
+            @click="removeBackup(i)"
+            data-testid="expired-pool-backup-remove"
+          />
+        </div>
+        <q-input
+          v-model="b.mint"
+          outlined
+          dense
+          type="url"
+          label="Backup pool mint URL"
+          class="q-mb-sm"
+          @update:model-value="dirty = true"
+        />
+        <q-input
+          v-model="b.stratum"
+          outlined
+          dense
+          label="Backup pool stratum URL"
+          @update:model-value="dirty = true"
+        />
+      </div>
+      <div class="q-mt-md">
+        <q-btn
+          v-if="form.backups.length < (pool.max_backups ?? 3)"
+          flat
+          dense
+          no-caps
+          color="primary"
+          icon="add"
+          label="Add backup pool"
+          @click="addBackup"
+          data-testid="expired-pool-backup-add"
+        />
+      </div>
       <q-btn
         v-if="pool.on"
         unelevated
@@ -107,14 +154,15 @@ export type ExpiredPool = {
   /** Where the setting comes from: the operator's or the environment's. */
   source: "settings" | "env" | null;
   default_worker?: string;
+  /** Backup ehash pools, in order. */
+  backups?: { mint: string; stratum: string }[];
+  max_backups?: number;
   user?: string | null;
   since_epoch?: number | null;
   current_epoch?: number | null;
   /** Unix seconds the current epoch is expected to end. */
   ends_at?: number | null;
   sealed?: Record<string, Sealed>;
-  /** Why the pool mint can't change now. */
-  mint_locked?: string | null;
 };
 
 function when(s: number): string {
@@ -135,7 +183,12 @@ export default defineComponent({
   data() {
     return {
       pool: null as ExpiredPool | null,
-      form: { mint: "", stratum: "", worker: "" },
+      form: {
+        mint: "",
+        stratum: "",
+        worker: "",
+        backups: [] as { mint: string; stratum: string }[],
+      },
       dirty: false,
       busy: "",
     };
@@ -181,13 +234,13 @@ export default defineComponent({
     note(): string {
       const p = this.pool;
       if (!p) return "";
-      const out: string[] = [];
+      const out = [
+        "Backup pools must be ehash pools too: when the main pool is down the mine's redemption moves to the next one, with its own key there, and holders are paid from whichever pool paid.",
+      ];
       if (p.source === "env")
         out.push(
           "Set from HASHU_EXPIRED_POOL_* until you save here; what you save here wins from then on."
         );
-      if (p.mint_locked)
-        out.push(`The pool mint can't change yet: ${p.mint_locked}.`);
       return out.join(" ");
     },
   },
@@ -201,6 +254,7 @@ export default defineComponent({
         mint: v.mint || "",
         stratum: v.stratum || "",
         worker: v.worker || "",
+        backups: (v.backups || []).map((b) => ({ ...b })),
       };
       this.dirty = false;
     },
@@ -235,7 +289,18 @@ export default defineComponent({
         mint: this.form.mint.trim(),
         stratum: this.form.stratum.trim(),
         worker: this.form.worker.trim(),
+        backups: this.form.backups
+          .map((b) => ({ mint: b.mint.trim(), stratum: b.stratum.trim() }))
+          .filter((b) => b.mint || b.stratum),
       };
+    },
+    addBackup() {
+      this.form.backups.push({ mint: "", stratum: "" });
+      this.dirty = true;
+    },
+    removeBackup(i: number) {
+      this.form.backups.splice(i, 1);
+      this.dirty = true;
     },
     toggle(on: boolean) {
       if (!on) {

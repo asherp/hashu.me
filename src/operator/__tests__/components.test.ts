@@ -1215,7 +1215,8 @@ describe("ExpiredPoolCard", () => {
     current_epoch: 446,
     ends_at: Math.floor(NOW / 1000) + 86400,
     sealed: {},
-    mint_locked: null,
+    backups: [],
+    max_backups: 3,
   };
   const on = {
     ...off,
@@ -1227,7 +1228,9 @@ describe("ExpiredPoolCard", () => {
       ks: { epoch: 445, owed_tih: 3072, claimed_tih: 0, settled: false },
       ks2: { epoch: 444, owed_tih: 1, claimed_tih: 1, settled: true },
     },
-    mint_locked: "expired epoch 445 is still being mined",
+    backups: [
+      { mint: "https://backup.pool", stratum: "stratum+tcp://backup.pool:1" },
+    ],
   };
 
   it("stays hidden on a mine without epochs or without the setting", async () => {
@@ -1269,13 +1272,15 @@ describe("ExpiredPoolCard", () => {
         mint: "https://mint.hashpool.dev",
         stratum: "stratum+tcp://pool.example:3333",
         worker: "rig",
+        backups: [],
       },
     });
     const now = w.find('[data-testid="expired-pool"]').text();
     expect(now).toContain("Sealing since epoch 445");
     expect(now).toContain("2 sealed, 1 still mining");
     expect(now).toContain("Turning it off stops sealing");
-    expect(now).toContain("The pool mint can't change yet: expired epoch 445");
+    expect(now).toContain("Backup 1");
+    expect(now).toContain("Backup pools must be ehash pools too");
     expect(now).toContain("Username: 02ab.hashu");
   });
 
@@ -1289,7 +1294,7 @@ describe("ExpiredPoolCard", () => {
     expect(notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: "negative" })
     );
-    expect(w.vm.note).toBe("");
+    expect(w.vm.note).not.toContain("HASHU_EXPIRED_POOL");
     expect(w.vm.current).toContain("epoch 446");
     w.vm.pool = { ...w.vm.pool, current_epoch: null };
     expect(w.vm.current).toBe("the current epoch");
@@ -1321,6 +1326,15 @@ describe("ExpiredPoolCard", () => {
     await settle();
     expect(w.vm.dirty).toBe(false);
     expect(w.vm.form.stratum).toBe("stratum+ssl://pool.example:4333");
+    // Backups: added, blank ones left out, removed.
+    await w.find('[data-testid="expired-pool-backup-add"]').trigger("click");
+    expect(w.vm.form.backups).toHaveLength(2);
+    expect(w.vm.body().backups).toEqual([
+      { mint: "https://backup.pool", stratum: "stratum+tcp://backup.pool:1" },
+    ]);
+    await w.find('[data-testid="expired-pool-backup-remove"]').trigger("click");
+    expect(w.vm.form.backups).toHaveLength(1);
+    expect(w.vm.body().backups).toEqual([]);
     // One change at a time.
     w.vm.busy = "x";
     const n = call.mock.calls.length;
