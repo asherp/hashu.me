@@ -2374,11 +2374,11 @@ export default {
       },
       hashcost: {
         label: "Hashcost",
-        caption: "Hashprice ÷ { efficiency }, as its operator states it",
+        caption: "Hashprice ÷ { efficiency }",
       },
       power: {
         label: "Power",
-        caption: "Rigs' draw at { efficiency }, as its operator states it",
+        caption: "At { efficiency }, as stated",
       },
       eta: {
         label: "Time to redeem",
