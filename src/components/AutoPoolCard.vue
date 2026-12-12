@@ -14,11 +14,25 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
+      <!-- The primary pool's chip sits where the other cards' up arrow
+           does: it is the top of the order -->
+      <div
+        v-if="isDefault"
+        class="currency-unit-badge self-center primary-spot"
+        data-testid="auto-pool-default"
+      >
+        <span class="currency-unit-text text-primary">
+          <q-icon name="check" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.default.badge")
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
       <!-- Up arrow: moves the card up one place. The top card is where
            redemptions go, the next ones are its backups; the top card has
            no arrow -->
       <q-btn
-        v-if="!top"
+        v-else-if="!top"
         flat
         round
         icon="arrow_upward"
@@ -60,7 +74,9 @@
 
     <div
       class="row items-center no-wrap q-pa-md"
-      :style="{ paddingRight: card.setup ? '144px' : '96px' }"
+      :style="{
+        paddingRight: `${(card.setup ? 48 : 0) + (isDefault ? 144 : 96)}px`,
+      }"
     >
       <PoolLogo
         :provider="card.provider"
@@ -84,18 +100,6 @@
     </div>
 
     <div class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md">
-      <div
-        v-if="isDefault"
-        class="currency-unit-badge"
-        data-testid="auto-pool-default"
-      >
-        <span class="currency-unit-text text-primary">
-          <q-icon name="check" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.default.badge")
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
-      </div>
       <div
         v-if="backup > 0"
         class="currency-unit-badge"
@@ -281,6 +285,9 @@ export default defineComponent({
 }
 .redeem-badge {
   outline: 1px solid var(--q-primary);
+}
+.primary-spot {
+  margin-right: 4px;
 }
 .pool-account-card.is-selected {
   border-color: var(--q-primary);

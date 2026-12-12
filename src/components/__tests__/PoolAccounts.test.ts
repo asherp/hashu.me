@@ -1050,6 +1050,14 @@ describe("default pool from pool cards", () => {
     await up("auto:host:stratum.hashpool.dev").trigger("click");
     await settle(2);
     expect(up("auto:host:stratum.hashpool.dev").exists()).toBe(false);
+    // its Primary chip sits where the up arrow was
+    expect(
+      w
+        .find(
+          '[data-card-key="auto:host:stratum.hashpool.dev"] .more-vert-icon [data-testid="auto-pool-default"]'
+        )
+        .exists()
+    ).toBe(true);
     const s = useSettingsStore();
     expect(s.hashuWorkerName).toBe("02ab.hashu");
     expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
