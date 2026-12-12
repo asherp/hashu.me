@@ -210,14 +210,6 @@
           {{ $t(`BalanceView.mintUrl.kind.${activeMintKind}`) }}:
           <b>{{ activeMintLabel }}</b>
         </span>
-        <span
-          v-if="msatPerPih > 0"
-          class="text-weight-light"
-          data-testid="balance-hashprice"
-        >
-          · <b>{{ hashprice }}</b>
-          <q-tooltip>{{ $t("MintSettings.price_tooltip") }}</q-tooltip>
-        </span>
       </div>
     </div>
     <!-- hashu.me: the active mine's open redemptions (Auto mine or

@@ -226,6 +226,22 @@
                           {{ $t("MintSettings.price_tooltip") }}
                         </q-tooltip>
                       </div>
+                      <!-- With energy units: hashprice ÷ efficiency, per kWh -->
+                      <div
+                        v-if="mintHashcost(mint.url)"
+                        class="currency-unit-badge"
+                        data-testid="mint-hashcost"
+                      >
+                        <span class="currency-unit-text">
+                          <ReceiptIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ mintHashcost(mint.url) }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.hashcost_tooltip") }}
+                        </q-tooltip>
+                      </div>
                       <div
                         v-if="mintOnion(mint.url)"
                         class="currency-unit-badge"
@@ -780,7 +796,13 @@ import {
 
 /** A mine URL compared without trailing slashes or case. */
 const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
-import { UNIT_TIH, atEfficiency, formatHashprice } from "src/js/hashu";
+import {
+  UNIT_TIH,
+  atEfficiency,
+  formatHashcost,
+  formatHashprice,
+  isEnergyDisplayUnit,
+} from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
@@ -793,6 +815,7 @@ import {
   Route as RouteIcon,
   Timer as TimerIcon,
   Gauge as GaugeIcon,
+  Receipt as ReceiptIcon,
 } from "lucide-vue-next";
 import { formatEfficiency } from "src/js/energy";
 
@@ -810,6 +833,7 @@ export default defineComponent({
     MessageCircleIcon,
     PickaxeIcon,
     GaugeIcon,
+    ReceiptIcon,
     TagIcon,
     RouteIcon,
     TimerIcon,
@@ -1190,6 +1214,16 @@ export default defineComponent({
           navigator.language,
           usePriceStore().money(url)
         )
+      );
+    },
+    /** With an energy hash unit chosen: the mine's hashcost (hashprice ÷
+     * its stated efficiency), "78 sats/kWh"; "" otherwise. */
+    mintHashcost(url: string): string {
+      if (!isEnergyDisplayUnit(useSettingsStore().hashuDisplayUnit)) return "";
+      const msat = this.hashuPrices[url]?.msatPerPih;
+      if (!msat) return "";
+      return atEfficiency(this.mineJPerTh(url), () =>
+        formatHashcost(msat, this.$i18n.locale)
       );
     },
     /** What a Hashu mint's rigs deliver right now, in H/s; null if it doesn't say. */
