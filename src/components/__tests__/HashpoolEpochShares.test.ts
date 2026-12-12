@@ -264,7 +264,32 @@ describe("Accounting: Hashpool realized price", () => {
   });
 });
 
-describe("HashpoolEpochShares autoswap toggle", () => {
+describe("HashpoolEpochShares auto-convert toggle", () => {
+  it("is labelled as converting to sats", async () => {
+    const w = await mountShares();
+    expect(w.find('[data-testid="hashpool-autoswap"]').text()).toContain(
+      "Auto-convert to sats"
+    );
+  });
+
+  it("runs auto-convert when the card shows, and now when turned on", async () => {
+    const miner = useHashpoolMinerStore();
+    const spy = vi.spyOn(miner, "autoSync").mockResolvedValue(undefined);
+    const s = useSettingsStore();
+    s.hashpoolAutoConvert = false;
+    await mountShares();
+    expect(spy).toHaveBeenCalledWith(POOL);
+    spy.mockClear();
+    s.hashpoolAutoConvert = true;
+    await settle();
+    expect(spy).toHaveBeenCalledWith(POOL, true);
+    spy.mockClear();
+    s.hashpoolAutoConvert = false;
+    await settle();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("is the same setting as Settings > Pool's auto-convert", async () => {
     const s = useSettingsStore();
     s.hashpoolAutoConvert = true;
@@ -317,7 +342,9 @@ describe("HashpoolEpochShares swap for TiH", () => {
     ]);
     const btn = w.findAll('[data-testid="hashpool-swap"]');
     expect(btn).toHaveLength(1);
-    expect(btn[0].text()).toContain("160");
+    expect(btn[0].text()).toBe("Swap for hashes");
+    const paid = w.vm.rows.find((r: any) => r.unit === OPEN);
+    expect(w.vm.swapTih(paid)).toBe(160);
     expect(w.find('[data-testid="hashpool-swap-min"]').exists()).toBe(false);
   });
 
@@ -340,7 +367,9 @@ describe("HashpoolEpochShares swap for TiH", () => {
     };
     const w = await mountShares();
     const btn = w.find('[data-testid="hashpool-swap"]');
-    expect(btn.text()).toContain("96");
+    expect(btn.text()).toBe("Swap for hashes");
+    const paid = w.vm.rows.find((r: any) => r.unit === OPEN);
+    expect(w.vm.swapTih(paid)).toBe(96);
     expect(w.find('[data-testid="hashpool-swap-stock"]').text()).toContain(
       "Only 100"
     );

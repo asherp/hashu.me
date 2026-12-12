@@ -457,15 +457,16 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     /**
      * When a Hashpool mine is opened, at most every 10 minutes and only
      * once the wallet has seed words: collect new shares if auto collect
-     * is on, and convert paid epochs too if auto convert is on.
+     * is on, and convert paid epochs too if auto convert is on. `force`
+     * skips the 10-minute wait (the auto-convert toggle was just turned on).
      */
-    async autoSync(mintUrl: string) {
+    async autoSync(mintUrl: string, force = false) {
       const settings = useSettingsStore();
       if (!settings.hashpoolAutoCollect && !settings.hashpoolAutoConvert) {
         return;
       }
       const last = this.lastAutoSync[mintUrl] ?? 0;
-      if (Date.now() - last < AUTO_SYNC_MS) return;
+      if (!force && Date.now() - last < AUTO_SYNC_MS) return;
       if (!useHashpoolStore().isHashpoolMint(mintUrl)) return;
       if (!(await walletStore()).mnemonic) return;
       this.lastAutoSync = { ...this.lastAutoSync, [mintUrl]: Date.now() };

@@ -268,9 +268,9 @@ export default {
           "When you open a Hashpool mine, at most every 10 minutes. Otherwise tap Collect ehash in Pools > Hashpool > Mine.",
       },
       auto_convert: {
-        toggle: "Convert paid epochs to ecash automatically",
+        toggle: "Auto-convert to sats",
         description:
-          "Swap ehash for the mine's sat-backed ecash (msat) as soon as its day is paid. Otherwise tap Convert to ecash on the mine card.",
+          "Paid ehash becomes sats (msat ecash) at the pool's mint as soon as its day is paid. Otherwise tap Convert to sats on the pool card.",
       },
     },
     pool: {
@@ -1239,9 +1239,9 @@ export default {
   },
   HashpoolShares: {
     empty: "No ehash yet.",
-    convert: "Convert to ecash",
+    convert: "Convert to sats",
     converted: "Converted to {amount}.",
-    swap: "Swap for {tih}",
+    swap: "Swap for hashes",
     swap_title: "Swap for hashes?",
     swap_message:
       "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. {mine} makes this ehash fungible with any other pool that accepts SHA-256 hashes.",
@@ -1256,7 +1256,7 @@ export default {
       unknown: "Epoch not listed by the mine",
     },
     autoswap: {
-      label: "Autoswap to ecash",
+      label: "Auto-convert to sats",
       caption: "Paid ehash becomes sats at the pool's mint",
     },
   },

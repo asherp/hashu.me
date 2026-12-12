@@ -299,9 +299,11 @@ describe("hashpool miner store", () => {
     expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
 
-    s.lastAutoSync = {};
+    // Within 10 minutes nothing runs, unless forced (toggle just turned on).
     settings.hashpoolAutoConvert = true;
     await s.autoSync(MINT);
+    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
+    await s.autoSync(MINT, true);
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
     vi.unstubAllGlobals();
   });

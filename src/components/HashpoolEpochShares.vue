@@ -57,7 +57,7 @@
             !swapTih(row) ||
             swapTih(row) < swapMin
           "
-          :label="$t('HashpoolShares.swap', { tih: tihLabel(swapTih(row)) })"
+          :label="$t('HashpoolShares.swap')"
           data-testid="hashpool-swap"
           @click="confirmSwap(row)"
         />
@@ -89,7 +89,7 @@
         </div>
       </div>
     </div>
-    <!-- Autoswap: the same setting as Settings > Pool's auto-convert -->
+    <!-- Auto-convert to sats: the same setting as Settings > Pool's auto-convert -->
     <q-item
       tag="label"
       dense
@@ -211,8 +211,17 @@ export default defineComponent({
     mintUrl: {
       immediate: true,
       handler(url: string) {
-        if (url) useHashpoolStore().refresh(url);
+        if (!url) return;
+        useHashpoolStore().refresh(url);
+        // Seeing the pool card is enough for auto-convert to run: it used
+        // to wait for this pool to become the wallet's active mine.
+        useHashpoolMinerStore().autoSync(url);
       },
+    },
+    /** Turned on here or in Settings: convert what is already paid now. */
+    hashpoolAutoConvert(on: boolean) {
+      if (on && this.mintUrl)
+        useHashpoolMinerStore().autoSync(this.mintUrl, true);
     },
   },
   mounted() {
