@@ -66,7 +66,7 @@
       <div class="text-right q-ml-sm">
         <div class="text-weight-bold">{{ amount(row.amount) }}</div>
         <q-btn
-          v-if="row.status === 'expired' && sealedOf(row)?.sealed.settled"
+          v-if="row.status === 'expired' && claimable(row)"
           flat
           dense
           no-caps
@@ -78,7 +78,7 @@
           @click="claim(row)"
         />
         <q-btn
-          v-if="row.status === 'expired' && !sealedOf(row)"
+          v-if="row.status === 'expired' && !claimable(row)"
           flat
           dense
           no-caps
@@ -106,6 +106,8 @@ import {
   epochCountdown,
   sealedEpoch,
   expectedShare,
+  claimAmount,
+  fullValue,
   hostOf,
   type EpochBalanceRow,
   type EpochStatus,
@@ -241,11 +243,28 @@ export default defineComponent({
           if (!sealed.sealed.settled) {
             return this.$t("Epochs.status.mining", { pool });
           }
+          if (sealed.sealed.rolling) {
+            return this.$t("Epochs.status.used_up", { pool });
+          }
           const share = expectedShare(sealed.sealed, row.amount);
           const ehash = Object.values(share).reduce((a, b) => a + b, 0);
-          return this.$t("Epochs.status.claimable", {
+          if (!fullValue(sealed.sealed)) {
+            return this.$t("Epochs.status.claimable", {
+              pool,
+              ehash: ehash.toLocaleString(),
+            });
+          }
+          const rest = row.amount - claimAmount(sealed.sealed, row.amount);
+          if (rest <= 0) {
+            return this.$t("Epochs.status.claimable_full", {
+              pool,
+              ehash: ehash.toLocaleString(),
+            });
+          }
+          return this.$t("Epochs.status.claimable_part", {
             pool,
             ehash: ehash.toLocaleString(),
+            rest: this.amount(rest),
           });
         }
         default:
@@ -269,6 +288,12 @@ export default defineComponent({
     },
     sealedOf(row: EpochBalanceRow) {
       return sealedEpoch(this.index, row.epoch);
+    },
+    /** A sealed epoch with ehash to claim now; any other expired row
+     * converts 1:1 (no ehash for it: still being mined, or used up). */
+    claimable(row: EpochBalanceRow): boolean {
+      const s = this.sealedOf(row)?.sealed;
+      return !!s && s.settled && !s.rolling;
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;

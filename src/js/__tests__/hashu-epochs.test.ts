@@ -3,6 +3,8 @@ import {
   CLAIM_METHOD,
   claimRequest,
   expectedShare,
+  claimAmount,
+  fullValue,
   hostOf,
   sealedEpoch,
   buyableEpochs,
@@ -239,6 +241,26 @@ describe("sealed epochs (hashu #228)", () => {
       b: 1,
     });
     expect(expectedShare({ ...s, ehash: undefined as any }, 1)).toEqual({});
+  });
+
+  it("pays a short pot full value until its ehash runs out", () => {
+    const s = {
+      ...pool.sealed.k1,
+      ehash: { a: 3, b: 10, c: 5 },
+      short: true,
+      claimable_tih: 40,
+      tih_per: { a: 4, b: 2 },
+    };
+    expect(fullValue(s)).toBe(true);
+    expect(fullValue({ ...s, tih_per: {} })).toBe(false);
+    expect(fullValue(undefined)).toBe(false);
+    // 10 TiH: 2 of a (8 TiH), then 1 of b; c has no rate.
+    expect(expectedShare(s, 10)).toEqual({ a: 2, b: 1 });
+    // Capped at what is left: 40 TiH.
+    expect(claimAmount(s, 100)).toBe(40);
+    expect(expectedShare(s, 100)).toEqual({ a: 3, b: 10 });
+    expect(claimAmount({ ...s, claimable_tih: undefined }, 5)).toBe(0);
+    expect(claimAmount(pool.sealed.k1, 7)).toBe(7);
   });
 
   it("builds the claim request and short pool labels", () => {
