@@ -181,22 +181,6 @@
                           {{ chip.tooltip }}
                         </q-tooltip>
                       </div>
-                      <!-- Energy units on, and the mine states its rigs'
-                           J/TH: the balance as energy (≈, at today's
-                           rigs) and the rigs' power -->
-                      <div
-                        v-if="mintEnergy(mint)"
-                        class="currency-unit-badge"
-                        data-testid="mint-energy"
-                      >
-                        <span class="currency-unit-text">
-                          <BatteryIcon
-                            :size="14"
-                            class="q-mr-xs hashrate-icon"
-                          />{{ mintEnergy(mint).text }}
-                        </span>
-                        <q-tooltip>{{ mintEnergy(mint).tooltip }}</q-tooltip>
-                      </div>
                       <div
                         v-if="mintHashrate(mint.url) !== null"
                         class="currency-unit-badge"
@@ -206,31 +190,11 @@
                           <PickaxeIcon
                             :size="14"
                             class="q-mr-xs hashrate-icon"
-                          />{{
-                            formatHashrate(
-                              mintHashrate(mint.url),
-                              hashuRateUnit,
-                              $i18n.locale,
-                              hashuAutoScaleSpeed
-                            )
-                          }}
+                          />{{ mintHashrateText(mint.url) }}
                         </span>
                         <q-tooltip>
                           {{ $t("MintSettings.hashrate_tooltip") }}
                         </q-tooltip>
-                      </div>
-                      <div
-                        v-if="mintPower(mint.url)"
-                        class="currency-unit-badge"
-                        data-testid="mint-power"
-                      >
-                        <span class="currency-unit-text">
-                          <PlugIcon
-                            :size="14"
-                            class="q-mr-xs hashrate-icon"
-                          />{{ mintPower(mint.url).text }}
-                        </span>
-                        <q-tooltip>{{ mintPower(mint.url).tooltip }}</q-tooltip>
                       </div>
                       <div
                         v-if="mintHashprice(mint.url)"
@@ -800,7 +764,7 @@ import {
 
 /** A mine URL compared without trailing slashes or case. */
 const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
-import { UNIT_TIH, formatHashprice } from "src/js/hashu";
+import { UNIT_TIH, atEfficiency, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
@@ -812,15 +776,7 @@ import {
   Tag as TagIcon,
   Route as RouteIcon,
   Timer as TimerIcon,
-  BatteryMedium as BatteryIcon,
-  Plug as PlugIcon,
 } from "lucide-vue-next";
-import {
-  formatEnergy,
-  formatJPerTh,
-  formatPower,
-  tihToJoules,
-} from "src/js/energy";
 
 export default defineComponent({
   name: "MintSettings",
@@ -835,8 +791,6 @@ export default defineComponent({
     PoolAccountForm,
     MessageCircleIcon,
     PickaxeIcon,
-    BatteryIcon,
-    PlugIcon,
     TagIcon,
     RouteIcon,
     TimerIcon,
@@ -918,7 +872,6 @@ export default defineComponent({
       "hashuUnit",
       "hashuRateUnit",
       "hashuAutoScaleSpeed",
-      "hashuEnergy",
       "moneyUnit",
     ]),
     /** The wallet's mints by kind, in order, empty kinds included. */
@@ -1024,6 +977,27 @@ export default defineComponent({
      * in the Monetary unit setting, like sat.
      */
     balanceChips(mint) {
+      // Energy units convert at this mine's own stated efficiency.
+      return atEfficiency(this.mineJPerTh(mint.url), () =>
+        this.balanceChipsHere(mint)
+      );
+    },
+    /** J/TH a mine states for its rigs now; null if none. */
+    mineJPerTh(url: string): number | null {
+      return this.hashuEfficiency[url]?.jPerTh ?? null;
+    },
+    /** A mine's hashrate in the speed unit (power at its own J/TH). */
+    mintHashrateText(url: string): string {
+      return atEfficiency(this.mineJPerTh(url), () =>
+        formatHashrate(
+          this.mintHashrate(url) ?? 0,
+          this.hashuRateUnit,
+          this.$i18n.locale,
+          this.hashuAutoScaleSpeed
+        )
+      );
+    },
+    balanceChipsHere(mint) {
       const mc = this.mintClass(mint);
       const chips: {
         key: string;
@@ -1178,50 +1152,15 @@ export default defineComponent({
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
     mintHashprice(url: string): string {
       const msat = this.hashuPrices[url]?.msatPerPih;
-      return msat
-        ? formatHashprice(
-            msat,
-            this.hashuUnit,
-            navigator.language,
-            usePriceStore().money(url)
-          )
-        : "";
-    },
-    /**
-     * The TiH balance at a mine as energy, at the J/TH its operator states
-     * for its rigs today (approximate: not mined yet). Null with energy
-     * units off, no stated figure, or no TiH.
-     */
-    mintEnergy(mint): { text: string; tooltip: string } | null {
-      const family = this.hashuEnergy;
-      const eff = this.hashuEfficiency[mint.url];
-      if (!family || !eff) return null;
-      const tih = this.mintClass(mint).unitBalance(UNIT_TIH);
-      if (!(tih > 0)) return null;
-      if (this.hideBalance) return { text: "≈ ****", tooltip: "" };
-      return {
-        text: formatEnergy(
-          tihToJoules(tih, eff.jPerTh),
-          family,
+      if (!msat) return "";
+      return atEfficiency(this.mineJPerTh(url), () =>
+        formatHashprice(
+          msat,
+          this.hashuUnit,
           navigator.language,
-          true
-        ),
-        tooltip: this.$t("MintSettings.energy_tooltip", {
-          efficiency: formatJPerTh(eff.jPerTh, navigator.language),
-        }) as string,
-      };
-    },
-    /** Power a mine's rigs draw now, as its operator states it; null with
-     * energy units off or no stated figure. */
-    mintPower(url: string): { text: string; tooltip: string } | null {
-      const eff = this.hashuEfficiency[url];
-      if (!this.hashuEnergy || !eff || eff.watts === null) return null;
-      return {
-        text: formatPower(eff.watts, navigator.language),
-        tooltip: this.$t("MintSettings.power_tooltip", {
-          efficiency: formatJPerTh(eff.jPerTh, navigator.language),
-        }) as string,
-      };
+          usePriceStore().money(url)
+        )
+      );
     },
     /** What a Hashu mint's rigs deliver right now, in H/s; null if it doesn't say. */
     mintHashrate(url: string): number | null {

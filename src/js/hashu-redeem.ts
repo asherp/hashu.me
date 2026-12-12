@@ -1,6 +1,8 @@
 import {
   HASHES_PER_TIH,
   isDisplayUnit,
+  isEnergyDisplayUnit,
+  energyJPerTh,
   type DisplayUnit,
   type MintDelivery,
 } from "src/js/hashu";
@@ -539,12 +541,39 @@ export const SPEED_UNITS = {
   "EiH/s": 2 ** 60,
   "ZiH/s": 2 ** 70,
 } as const;
-export type SpeedUnit = keyof typeof SPEED_UNITS;
+/** Power units, in watts: a hashrate at the stated J/TH of the rigs
+ * (see energyJPerTh in src/js/hashu.ts). With none stated, a speed in one
+ * shows in TH/s instead. */
+export const POWER_UNITS = { W: 1, kW: 1e3, MW: 1e6, GW: 1e9 } as const;
+export type PowerUnit = keyof typeof POWER_UNITS;
+export type SpeedUnit = keyof typeof SPEED_UNITS | PowerUnit;
+
+/** Every speed unit, hash rates first, then power. */
+export const ALL_SPEED_UNITS: SpeedUnit[] = [
+  ...(Object.keys(SPEED_UNITS) as SpeedUnit[]),
+  ...(Object.keys(POWER_UNITS) as SpeedUnit[]),
+];
+
+export function isPowerUnit(u: unknown): u is PowerUnit {
+  return (
+    typeof u === "string" &&
+    Object.prototype.hasOwnProperty.call(POWER_UNITS, u)
+  );
+}
+
+/** Hashes per second in one of `unit` (power: at the stated J/TH). */
+function hsPerSpeedUnit(unit: SpeedUnit): number {
+  if (isPowerUnit(unit)) {
+    return (POWER_UNITS[unit] * 1e12) / (energyJPerTh() as number);
+  }
+  return SPEED_UNITS[unit];
+}
 
 /** Speed units by family, smallest first: auto scale stays in one. */
 const SPEED_FAMILIES: SpeedUnit[][] = [
   ["TH/s", "PH/s", "EH/s"],
   ["TiH/s", "PiH/s", "EiH/s", "ZiH/s"],
+  ["W", "kW", "MW", "GW"],
 ];
 
 /** The member of `unit`'s family that suits `hs`: the largest one it is
@@ -552,15 +581,16 @@ const SPEED_FAMILIES: SpeedUnit[][] = [
 export function autoScaleSpeedUnit(unit: SpeedUnit, hs: number): SpeedUnit {
   const family = SPEED_FAMILIES.find((f) => f.includes(unit)) ?? [unit];
   if (!(hs > 0)) return unit;
+  if (isPowerUnit(unit) && energyJPerTh() === null) return unit;
   let best = family[0];
-  for (const c of family) if (hs >= SPEED_UNITS[c]) best = c;
+  for (const c of family) if (hs >= hsPerSpeedUnit(c)) best = c;
   return best;
 }
 
 export function isSpeedUnit(u: unknown): u is SpeedUnit {
   return (
     typeof u === "string" &&
-    Object.prototype.hasOwnProperty.call(SPEED_UNITS, u)
+    (Object.prototype.hasOwnProperty.call(SPEED_UNITS, u) || isPowerUnit(u))
   );
 }
 
@@ -575,6 +605,11 @@ const EH_S: HashrateUnit = { label: "EH/s", hs: 1e18 };
  * 2^40 H/s), so TiH/s times seconds is the TiH redeemed.
  */
 export function hashrateUnitFor(unit: DisplayUnit): HashrateUnit {
+  // Energy goes with power, while an efficiency is stated.
+  if (isEnergyDisplayUnit(unit)) {
+    const j = energyJPerTh();
+    return j === null ? TH_S : { label: "W", hs: 1e12 / j };
+  }
   switch (unit) {
     case "TiH":
       return { label: "TiH/s", hs: 2 ** 40 };
@@ -611,10 +646,20 @@ export function formatHashrate(
   locale?: string,
   autoScale = false
 ): string {
+  // Energy goes with power, scaled to each speed.
+  if (isEnergyDisplayUnit(unit)) {
+    unit = "W";
+    autoScale = true;
+  }
+  // Power with no stated efficiency: hashes per second instead.
+  if (isPowerUnit(unit) && energyJPerTh() === null) {
+    unit = "TH/s";
+    autoScale = true;
+  }
   if (autoScale && isSpeedUnit(unit)) unit = autoScaleSpeedUnit(unit, hs);
   if (isSpeedUnit(unit) || isDisplayUnit(unit)) {
     const u = isSpeedUnit(unit)
-      ? { label: unit, hs: SPEED_UNITS[unit] }
+      ? { label: unit, hs: hsPerSpeedUnit(unit) }
       : hashrateUnitFor(unit);
     const v = hs > 0 ? hs / u.hs : 0;
     const options: Intl.NumberFormatOptions =

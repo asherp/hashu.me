@@ -53,6 +53,8 @@
           :paused="!!pausedBy(r)"
           :height="14"
           :progress-url="liveUrl(r)"
+          :mine-j-per-th="mineJPerTh(r)"
+          :delivered-j-per-th="deliveredJPerTh(progress[r.quote])"
         />
         <q-item-label
           caption
@@ -94,12 +96,10 @@ import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { useWalletStore } from "src/stores/wallet";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import { useUiStore } from "src/stores/ui";
+import { usePriceStore } from "src/stores/price";
+import { isEnergyDisplayUnit } from "src/js/hashu";
+import { deliveredJPerTh, deliveredParts } from "src/js/energy";
 import { useSettingsStore } from "src/stores/settings";
-import {
-  formatEnergy,
-  formatJPerTh,
-  parseDeliveredEfficiency,
-} from "src/js/energy";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import {
   redemptionId,
@@ -208,12 +208,20 @@ export default defineComponent({
         }
         return `${this.$t("RedemptionsTable.waiting")} · ${started}`;
       }
-      let t = this.$t("RedemptionsTable.progress", {
-        filled: this.formatCurrency(p.filled_tih, "tih"),
-        amount: this.formatCurrency(p.amount_tih, "tih"),
-      });
-      const energy = this.energyText(p);
-      if (energy) t += ` · ${energy}`;
+      // With energy units: see deliveredParts (src/js/energy.ts).
+      const parts = deliveredParts(
+        (tih) => this.formatCurrency(tih, "tih"),
+        p.filled_tih,
+        p.amount_tih,
+        isEnergyDisplayUnit(useSettingsStore().hashuUnit),
+        this.mineJPerTh(r),
+        this.deliveredJPerTh(p)
+      );
+      let t = (
+        parts.amount === null
+          ? this.$t("RedemptionsTable.progress_only", { filled: parts.filled })
+          : this.$t("RedemptionsTable.progress", parts)
+      ) as string;
       if (startsIn) return `${t} · ${startsIn}`;
       const left =
         this.pausedBy(r) || this.waitingForRig(r) ? null : secondsLeft(p);
@@ -224,18 +232,13 @@ export default defineComponent({
       }
       return t;
     },
-    /** Energy behind the work delivered, at the rigs that mined it
-     * ("0.12 kWh at 21.5 J/TH"); "" with energy units off or when the
-     * mine states none. */
-    energyText(p: RedemptionProgress): string {
-      const family = useSettingsStore().hashuEnergy;
-      if (!family) return "";
-      const d = parseDeliveredEfficiency(p.delivered_efficiency, p.filled_tih);
-      if (!d) return "";
-      return this.$t("RedemptionsTable.energy", {
-        energy: formatEnergy(d.joules, family, navigator.language),
-        efficiency: formatJPerTh(d.jPerTh, navigator.language),
-      }) as string;
+    /** J/TH the redemption's mine states for its rigs now; null if none. */
+    mineJPerTh(r: RedemptionEntry): number | null {
+      return usePriceStore().hashuEfficiency[r.mint]?.jPerTh ?? null;
+    },
+    /** J/TH of the rigs that mined its delivered work; null if unstated. */
+    deliveredJPerTh(p?: RedemptionProgress): number | null {
+      return deliveredJPerTh(p?.delivered_efficiency);
     },
     /** Where to stream a running redemption's shares from ("" when
      * finished). */

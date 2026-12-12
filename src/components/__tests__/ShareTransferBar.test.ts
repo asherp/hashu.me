@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { FLIGHT_MS } from "src/js/share-transfer";
+import { setEnergyEfficiency } from "src/js/hashu";
+import { useSettingsStore } from "src/stores/settings";
 
 let ShareTransferBar: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -71,6 +73,40 @@ describe("ShareTransferBar", () => {
     );
     expect(w.find("svg").attributes("aria-label")).toMatch(/delivered$/);
     expect(w.find("svg").attributes("style")).toContain("height: 18px");
+  });
+
+  it("labels energy at the mine's rigs, and delivered work at its own", async () => {
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "KWH";
+    settings.hashuAutoScaleUnit = false;
+    const PIH = 1024;
+    const w = await mountBar({
+      amountTih: 4 * PIH * 1024,
+      filledTih: PIH * 1024,
+      labels: true,
+      mineJPerTh: 20,
+      deliveredJPerTh: 40,
+    });
+    const left = () => w.find('[data-testid="share-transfer-left"]').text();
+    const right = () => w.find('[data-testid="share-transfer-right"]').text();
+    // 1 EiH at 20 J/TH = 6.405 kWh; at 40 J/TH, 12.81 kWh.
+    expect(left()).toBe("19.215 kWh remaining");
+    // Rigs that mined it differ from the mine's now: no "of" whole.
+    expect(right()).toBe("12.81 kWh delivered");
+    await w.setProps({ deliveredJPerTh: 20 });
+    expect(right()).toBe("6.405 kWh of 25.62 kWh delivered");
+    // Delivered work with no stated figure: all hashes.
+    await w.setProps({ deliveredJPerTh: null });
+    expect(right()).toMatch(/EiH of .* EiH delivered$/);
+    // Not given: the mine's figure for both.
+    await w.setProps({ deliveredJPerTh: undefined });
+    expect(right()).toBe("6.405 kWh of 25.62 kWh delivered");
+    // Not given at all: the active mine's (none here), so hashes.
+    await w.setProps({ mineJPerTh: undefined });
+    setEnergyEfficiency(null);
+    expect(left()).toMatch(/EiH remaining$/);
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = true;
   });
 
   it("leaves labels out unless asked and greys out when paused", async () => {

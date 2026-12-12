@@ -9,6 +9,7 @@ import {
 } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { useSettingsStore } from "src/stores/settings";
+import { usePriceStore } from "src/stores/price";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useUiStore } from "src/stores/ui";
 
@@ -153,29 +154,38 @@ describe("RedemptionsTable", () => {
     expect(vm.mintHost("not a url")).toBe("not a url");
   });
 
-  it("adds the energy delivered where the mine states it", async () => {
+  it("shows delivered work as energy at the rigs that mined it", async () => {
     wallet.store.invoiceHistory = [row("a", "pending")];
     http.get.mockResolvedValue({
       data: { state: "active", amount_tih: 4096, filled_tih: 1024 },
     });
     const w = active(await mountTable());
     const a = w.vm.entries[0];
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "WH";
+    settings.hashuAutoScaleUnit = false;
+    usePriceStore().hashuEfficiency = { [MINT]: { jPerTh: 20, watts: 1 } };
     const p = {
       state: "active",
       amount_tih: 4096,
       filled_tih: 1024,
-      delivered_efficiency: { j_per_th: 21.5, kwh: 0.12 },
+      delivered_efficiency: { j_per_th: 20, kwh: 0.0063 },
     };
     w.vm.progress = { a: p };
-    // Energy units off: no energy.
-    expect(w.vm.energyText(p)).toBe("");
-    useSettingsStore().hashuEnergyUnit = "Wh";
-    expect(w.vm.energyText(p)).toBe("120 Wh at 21.5 J/TH");
-    expect(w.vm.progressText(a)).toContain("delivered · 120 Wh at 21.5 J/TH");
-    // A share from a rig with no stated figure: nothing guessed.
-    expect(w.vm.energyText({ ...p, delivered_efficiency: null } as any)).toBe(
-      ""
-    );
+    expect(w.vm.mineJPerTh(a)).toBe(20);
+    expect(w.vm.deliveredJPerTh(p)).toBe(20);
+    // Same rigs: "x of y".
+    expect(w.vm.progressText(a)).toMatch(/^6.255 Wh of 25.02 Wh delivered/);
+    // Mined at other rigs than the mine's now: the work alone.
+    w.vm.progress = {
+      a: { ...p, delivered_efficiency: { j_per_th: 40 } },
+    };
+    expect(w.vm.progressText(a)).toMatch(/^12.51 Wh delivered/);
+    // Not stated: hashes.
+    w.vm.progress = { a: { ...p, delivered_efficiency: null } };
+    expect(w.vm.progressText(a)).toMatch(/^1 PiH of 4 PiH delivered/);
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = true;
   });
 
   it("collects the change when delivery ends", async () => {

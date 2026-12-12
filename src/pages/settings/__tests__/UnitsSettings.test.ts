@@ -4,7 +4,7 @@ import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
-import { setEhashShareScale } from "src/js/hashu";
+import { setEhashShareScale, setEnergyEfficiency } from "src/js/hashu";
 import { useHashpoolStore } from "src/stores/hashpool";
 
 let UnitsSettings: any;
@@ -129,6 +129,10 @@ describe("UnitsSettings", () => {
       "PiH/s",
       "EiH/s",
       "ZiH/s",
+      "W",
+      "kW",
+      "MW",
+      "GW",
     ]);
     expect(settings.hashuSpeedUnit).toBe("auto");
     expect(settings.hashuAutoScaleSpeed).toBe(true);
@@ -172,27 +176,40 @@ describe("UnitsSettings", () => {
     expect(w.vm.moneyUnitExample("sat")).toMatch(/ · /);
   });
 
-  it("picks an energy unit, off by default, with an example in each", async () => {
-    const w = await mountPage();
+  it("offers energy as a hash unit and power as a speed unit", async () => {
     const settings = useSettingsStore();
-    expect(settings.hashuEnergy).toBeNull();
-    const rows = w.findAll('[data-testid="energy-unit"]');
-    expect(rows.map((r) => r.attributes("data-unit"))).toEqual([
-      "off",
-      "Wh",
-      "J",
-    ]);
-    // 1 EiH at 20 J/TH ≈ 6.41 kWh ≈ 23.1 MJ
-    expect(rows[1].text()).toContain("6.41 kWh");
-    expect(rows[2].text()).toContain("23.1 MJ");
-    await rows[1].trigger("click");
-    expect(settings.hashuEnergyUnit).toBe("Wh");
-    expect(settings.hashuEnergy).toBe("Wh");
-    await rows[2].trigger("click");
-    expect(settings.hashuEnergy).toBe("J");
-    expect(w.vm.activeEnergyUnit).toBe("J");
-    settings.hashuEnergyUnit = "bogus" as any;
-    expect(settings.hashuEnergy).toBeNull();
-    expect(w.vm.activeEnergyUnit).toBe("off");
+    const MINE = "https://mine.example";
+    useMintsStore().activeMintUrl = MINE;
+    usePriceStore().hashuEfficiency = {};
+    setEnergyEfficiency(null);
+    const w = await mountPage();
+    const row = (sel: string, unit: string) =>
+      w.findAll(sel).find((u) => u.attributes("data-unit") === unit)!;
+    // No stated efficiency at the active mine: they say where they apply.
+    expect(row('[data-testid="hashu-display-unit"]', "KWH").text()).toContain(
+      "Shown where a mine states"
+    );
+    expect(row('[data-testid="speed-unit"]', "W").text()).toContain(
+      "speeds show in TH/s"
+    );
+    expect(
+      row('[data-testid="hashu-display-unit"]', "PiH").text()
+    ).not.toContain("J/TH");
+    // The mine states 21.5 J/TH: 1 PiH ≈ 6.72 Wh; 1 TH/s draws 21.5 W.
+    usePriceStore().hashuEfficiency = {
+      [MINE]: { jPerTh: 21.5, watts: 150 },
+    };
+    await settle();
+    expect(row('[data-testid="hashu-display-unit"]', "WH").text()).toContain(
+      "At mine.example: 1 PiH = 6.724 Wh (21.5 J/TH"
+    );
+    expect(row('[data-testid="speed-unit"]', "W").text()).toContain(
+      "At mine.example: 1 TH/s = 21.5 W (21.5 J/TH)"
+    );
+    await row('[data-testid="hashu-display-unit"]', "KWH").trigger("click");
+    expect(settings.hashuDisplayUnit).toBe("KWH");
+    await row('[data-testid="speed-unit"]', "kW").trigger("click");
+    expect(settings.hashuSpeedUnit).toBe("kW");
+    setEnergyEfficiency(null);
   });
 });

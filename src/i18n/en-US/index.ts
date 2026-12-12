@@ -644,7 +644,20 @@ export default {
           PHSD: "PH/s/Day: the same as PHd, written as Luxor quotes hashprice",
           EHSD: "EH/s/Day: the same as EHd",
           EHASH: "ehash: Hashpool's share unit",
+          WH: "Wh: watt-hours of energy at the mine's rigs",
+          KWH: "kWh: kilowatt-hours (1,000 Wh)",
+          MWH: "MWh: megawatt-hours (1,000 kWh)",
+          GWH: "GWh: gigawatt-hours (1,000 MWh)",
+          J: "J: joules of energy at the mine's rigs",
+          KJ: "kJ: kilojoules (1,000 J)",
+          MJ: "MJ: megajoules (1,000 kJ)",
+          GJ: "GJ: gigajoules (1,000 MJ)",
+          TJ: "TJ: terajoules (1,000 GJ)",
         },
+        energy_rate:
+          "At {mine}: 1 PiH = {amount} ({efficiency}, as its operator states it)",
+        energy_unknown:
+          "Shown where a mine states its rigs' efficiency (J/TH); elsewhere amounts show in hashes",
         ehash_at: "ehash at {pool}",
         ehash_rate: "Today 1 ehash = {tih} here (the pool sets this per day)",
         ehash_not_known:
@@ -671,18 +684,14 @@ export default {
           PiH: "PiH/s: 2^50 hashes per second (1,024 TiH/s)",
           EiH: "EiH/s: 2^60 hashes per second (1,024 PiH/s)",
           ZiH: "ZiH/s: 2^70 hashes per second (1,024 EiH/s)",
+          W: "W: watts the mine's rigs draw for that hashrate",
+          kW: "kW: kilowatts (1,000 W)",
+          MW: "MW: megawatts (1,000 kW)",
+          GW: "GW: gigawatts (1,000 MW)",
         },
-      },
-      energy_unit: {
-        title: "Energy unit",
-        description:
-          "Also show hashes as energy and hashrates as power, where a mine states its rigs' efficiency (J/TH). Your balance is approximate (≈), at the mine's rigs today. Work delivered to a pool uses the rigs that mined it. Where a mine states none, only hashes show.",
-        units: {
-          off: "Off: hashes only",
-          Wh: "Watt-hours: Wh, kWh, MWh",
-          J: "Joules: J, kJ, MJ, GJ",
-        },
-        example: "1 EiH at 20 J/TH ≈ {amount}",
+        power_rate: "At {mine}: 1 TH/s = {watts} ({efficiency})",
+        power_unknown:
+          "Shown where a mine states its rigs' efficiency (J/TH); elsewhere speeds show in TH/s",
       },
     },
     web_of_trust: {
@@ -912,8 +921,6 @@ export default {
     epoch: "Epoch {epoch}, spendable from about {date}",
     tih_value: "≈ {amount} sat | ≈ {amount} sats",
     tih_price: "Hashprice {price} · 1 PiH = {msat} msat",
-    energy_tooltip:
-      "Energy at this mine's rigs today ({efficiency}, as its operator states it). Approximate: the rigs that mine it may differ.",
     shares_tooltip:
       "Ehash from a Hashpool mine, earned by mining. Each day has its own unit. It converts to the mine's sat-backed ecash once the pool's payout for that day lands.",
     mintUrl: {
@@ -1490,10 +1497,6 @@ export default {
       "The mine's hashprice: what vouchers cost here. THd is 1 TH/s for a day.",
     hashrate_tooltip:
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
-    energy_tooltip:
-      "Energy your balance here would take at this mine's rigs today ({efficiency}, as its operator states it). Approximate: the rigs that mine it may differ.",
-    power_tooltip:
-      "Power this mine's rigs draw now: their hashrate at {efficiency}, as its operator states it.",
     add: {
       title: "Add mine",
       description:
@@ -1865,8 +1868,6 @@ export default {
       change: "Change back",
       started: "Started",
       finished: "Finished",
-      energy: "Energy delivered",
-      energy_value: "{ energy } at { efficiency }",
       by_pool: "Hashes by pool",
       pools_count: "{ count } pools",
     },
@@ -2468,6 +2469,7 @@ export default {
   ShareTransferBar: {
     remaining: "{ amount } remaining",
     delivered: "{ filled } of { amount } delivered",
+    delivered_only: "{ filled } delivered",
     aria: "{ filled } of { amount } delivered",
   },
   RedemptionsTable: {
@@ -2480,7 +2482,7 @@ export default {
     waiting: "Waiting for the first shares",
     no_progress: "Progress isn't available from this mine",
     progress: "{ filled } of { amount } delivered",
-    energy: "{ energy } at { efficiency }",
+    progress_only: "{ filled } delivered",
     left: "about { time } left",
     started: "Started { date }",
     finished: "{ start } to { end }",

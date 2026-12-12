@@ -47,6 +47,12 @@
           <q-item-label>{{
             $t(`Settings.appearance.hashu_unit.units.${unit}`)
           }}</q-item-label>
+          <q-item-label
+            caption
+            v-if="energyCaption(unit)"
+            data-testid="hashu-energy-rate"
+            >{{ energyCaption(unit) }}</q-item-label
+          >
         </q-item-section>
       </q-item>
       <!-- Each ehash pool defines its own ehash (Hashpool per day), so
@@ -124,47 +130,16 @@
           <q-item-label>{{
             $t(`Settings.appearance.speed_unit.units.${unitKey(unit)}`)
           }}</q-item-label>
+          <q-item-label
+            caption
+            v-if="powerCaption(unit)"
+            data-testid="speed-power-rate"
+            >{{ powerCaption(unit) }}</q-item-label
+          >
           <q-item-label caption v-if="unit === 'auto'">{{
             $t("Settings.appearance.speed_unit.auto_now", {
               unit: hashuRateUnit,
             })
-          }}</q-item-label>
-        </q-item-section>
-      </q-item>
-    </SettingsSection>
-
-    <!-- hashu.me: energy (J, Wh) and power (W), only where a mine
-         states its rigs' efficiency -->
-    <SettingsSection
-      :title="$t('Settings.appearance.energy_unit.title')"
-      :caption="$t('Settings.appearance.energy_unit.description')"
-    >
-      <q-item
-        v-for="unit in energyUnits"
-        :key="unit"
-        clickable
-        data-testid="energy-unit"
-        :data-unit="unit"
-        @click="hashuEnergyUnit = unit"
-        :active="activeEnergyUnit === unit"
-        active-class="text-weight-bold text-primary"
-      >
-        <q-item-section avatar>
-          <q-icon
-            :color="activeEnergyUnit === unit ? 'primary' : 'grey'"
-            :name="
-              activeEnergyUnit === unit
-                ? 'check_circle'
-                : 'radio_button_unchecked'
-            "
-          />
-        </q-item-section>
-        <q-item-section>
-          <q-item-label>{{
-            $t(`Settings.appearance.energy_unit.units.${unit}`)
-          }}</q-item-label>
-          <q-item-label caption v-if="unit !== 'off'">{{
-            energyExample(unit)
           }}</q-item-label>
         </q-item-section>
       </q-item>
@@ -217,17 +192,18 @@ import {
   formatTih,
   tihPerEhash,
   isDisplayUnit,
+  isEnergyDisplayUnit,
+  atEfficiency,
   TIH_PER_PIH,
 } from "src/js/hashu";
-import {
-  ENERGY_UNITS,
-  formatEnergy,
-  isEnergyUnit,
-  tihToJoules,
-  type EnergyUnit,
-} from "src/js/energy";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
-import { SPEED_UNITS, isSpeedUnit } from "src/js/hashu-redeem";
+import {
+  ALL_SPEED_UNITS,
+  formatHashrate,
+  isPowerUnit,
+  isSpeedUnit,
+} from "src/js/hashu-redeem";
+import { formatJPerTh } from "src/js/energy";
 import { defineComponent } from "vue";
 import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
@@ -260,7 +236,6 @@ export default defineComponent({
       "hashuAutoScaleUnit",
       "hashuSpeedUnit",
       "hashuAutoScaleSpeed",
-      "hashuEnergyUnit",
     ]),
     ...mapState(useSettingsStore, ["hashuRateUnit"]),
     ...mapState(useMintsStore, ["activeMintUrl"]),
@@ -315,13 +290,7 @@ export default defineComponent({
       });
     },
     speedUnits(): string[] {
-      return ["auto", ...Object.keys(SPEED_UNITS)];
-    },
-    energyUnits(): EnergyUnit[] {
-      return ENERGY_UNITS;
-    },
-    activeEnergyUnit(): EnergyUnit {
-      return isEnergyUnit(this.hashuEnergyUnit) ? this.hashuEnergyUnit : "off";
+      return ["auto", ...ALL_SPEED_UNITS];
     },
     activeSpeedUnit(): string {
       return isSpeedUnit(this.hashuSpeedUnit) ? this.hashuSpeedUnit : "auto";
@@ -337,15 +306,44 @@ export default defineComponent({
         .refresh(url)
         .catch(() => {});
     },
-    /** A worked example: 1 EiH at 20 J/TH in the family. */
-    energyExample(unit: "J" | "Wh"): string {
-      return this.$t("Settings.appearance.energy_unit.example", {
-        amount: formatEnergy(
-          tihToJoules(TIH_PER_PIH * TIH_PER_PIH, 20),
-          unit,
-          navigator.language
+    /** The active mine's stated J/TH, and its domain; null if none. */
+    activeEfficiency(): { jPerTh: number; mine: string } | null {
+      const eff = usePriceStore().hashuEfficiency[this.activeMintUrl];
+      return eff
+        ? { jPerTh: eff.jPerTh, mine: mintHost(this.activeMintUrl) }
+        : null;
+    },
+    /** Under an energy unit: what 1 PiH is at the active mine, or where
+     * it applies when that mine states no efficiency. "" otherwise. */
+    energyCaption(unit: string): string {
+      if (!isEnergyDisplayUnit(unit)) return "";
+      const t = (k: string, v?: any) =>
+        this.$t(`Settings.appearance.hashu_unit.${k}`, v ?? {}) as string;
+      const eff = this.activeEfficiency();
+      if (!eff) return t("energy_unknown");
+      return t("energy_rate", {
+        mine: eff.mine,
+        amount: atEfficiency(eff.jPerTh, () =>
+          formatTih(TIH_PER_PIH, navigator.language, unit)
         ),
-      }) as string;
+        efficiency: formatJPerTh(eff.jPerTh, navigator.language),
+      });
+    },
+    /** Under a power unit: what 1 TH/s draws at the active mine, or where
+     * it applies. "" otherwise. */
+    powerCaption(unit: string): string {
+      if (!isPowerUnit(unit)) return "";
+      const t = (k: string, v?: any) =>
+        this.$t(`Settings.appearance.speed_unit.${k}`, v ?? {}) as string;
+      const eff = this.activeEfficiency();
+      if (!eff) return t("power_unknown");
+      return t("power_rate", {
+        mine: eff.mine,
+        watts: atEfficiency(eff.jPerTh, () =>
+          formatHashrate(1e12, unit, navigator.language)
+        ),
+        efficiency: formatJPerTh(eff.jPerTh, navigator.language),
+      });
     },
     /** i18n key of a speed unit ("TiH/s" -> "TiH"). */
     unitKey(unit: string): string {

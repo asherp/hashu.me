@@ -214,6 +214,8 @@
             :filled-tih="progress.filled_tih"
             :paused="paused"
             :progress-url="settled ? '' : progressUrl"
+            :mine-j-per-th="sheetJPerTh"
+            :delivered-j-per-th="deliveredJPerTh"
             labels
           >
             <template #start>
@@ -535,11 +537,7 @@ import {
   workerNameValid,
 } from "src/js/hashu-redeem";
 import { TIH_PER_PIH, UNIT_TIH, hashTypingUnit } from "src/js/hashu";
-import {
-  formatEnergy,
-  formatJPerTh,
-  parseDeliveredEfficiency,
-} from "src/js/energy";
+import { deliveredJPerTh } from "src/js/energy";
 
 const POLL_MS = 5000;
 /** How often the open form refreshes the mint's hashrate and queue. */
@@ -672,25 +670,19 @@ export default defineComponent({
           }
         );
       }
-      const energy = this.deliveredEnergy;
-      if (energy) rows.push({ label: t("energy"), value: energy });
       rows.push({ label: t("started"), value: shortDate(e.date) });
       if (e.paidDate)
         rows.push({ label: t("finished"), value: shortDate(e.paidDate) });
       return rows;
     },
-    /** Energy behind the work delivered, at the J/TH stated for the rigs
-     * that mined it; "" with energy units off or none stated. */
-    deliveredEnergy(): string {
-      const family = useSettingsStore().hashuEnergy;
-      const p = this.progress;
-      if (!family || !p) return "";
-      const d = parseDeliveredEfficiency(p.delivered_efficiency, p.filled_tih);
-      if (!d) return "";
-      return this.$t("RedeemPoolDialog.details.energy_value", {
-        energy: formatEnergy(d.joules, family, navigator.language),
-        efficiency: formatJPerTh(d.jPerTh, navigator.language),
-      }) as string;
+    /** J/TH the sheet's mine states for its rigs now; null if none. */
+    sheetJPerTh(): number | null {
+      return usePriceStore().hashuEfficiency[this.sheetMintUrl]?.jPerTh ?? null;
+    },
+    /** J/TH of the rigs that mined the work delivered; null if any
+     * share's rig has none stated. */
+    deliveredJPerTh(): number | null {
+      return deliveredJPerTh(this.progress?.delivered_efficiency);
     },
     /** The mine's own icon (NUT-06 icon_url), if the wallet has it. */
     mineIconUrl(): string {

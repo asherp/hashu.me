@@ -275,40 +275,34 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
   });
 
-  it("shows a mine's balance as energy and its power, only where stated", async () => {
+  it("shows each mine in energy at its own stated J/TH, else in hashes", async () => {
+    const { setEnergyEfficiency } = await import("src/js/hashu");
     const price = usePriceStore();
     const settings = useSettingsStore();
-    price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 1500 } };
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 7.2e12, queue_tih: 0 } as any,
+    };
+    price.hashuPrices = { [MINE]: { msatPerPih: 600_000 } as any };
+    price.hashuEfficiency = {};
+    setEnergyEfficiency(null);
+    settings.hashuDisplayUnit = "WH";
+    settings.hashuAutoScaleUnit = false;
+    settings.hashuSpeedUnit = "auto";
     const w = await mountTab();
-    // Energy units off: hashes only.
-    expect(w.vm.mintEnergy(mine)).toBeNull();
-    expect(w.vm.mintPower(MINE)).toBeNull();
-    expect(w.find('[data-testid="mint-energy"]').exists()).toBe(false);
-    settings.hashuEnergyUnit = "Wh";
+    const tih = (w.vm.balanceChips(mine)[0].text as string).split(" ")[1];
+    // No stated figure: hashes, never a guess.
+    expect(tih).toBe("PiH");
+    expect(w.vm.mintHashrateText(MINE)).toBe("7.2 TH/s");
+    expect(w.vm.mineJPerTh(MINE)).toBeNull();
+    price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
     await settle();
-    // 4096 TiH at 20 J/TH ≈ 25.0 Wh; approximate (not mined yet).
-    expect(w.vm.mintEnergy(mine).text).toBe("≈ 25 Wh");
-    expect(w.vm.mintEnergy(mine).tooltip).toContain("20 J/TH");
-    expect(w.vm.mintPower(MINE).text).toBe("1.5 kW");
-    expect(w.find('[data-testid="mint-energy"]').text()).toContain("≈ 25 Wh");
-    expect(w.find('[data-testid="mint-power"]').text()).toContain("1.5 kW");
-    settings.hashuEnergyUnit = "J";
-    await settle();
-    expect(w.vm.mintEnergy(mine).text).toBe("≈ 90.1 kJ");
-    // No stated figure elsewhere: nothing guessed.
-    expect(w.vm.mintEnergy(cashu)).toBeNull();
-    expect(w.vm.mintPower(CASHU)).toBeNull();
-    // Watts not given: no power chip.
-    price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: null } };
-    expect(w.vm.mintPower(MINE)).toBeNull();
-    // Hidden balance hides its energy too.
-    useUiStore().hideBalance = true;
-    expect(w.vm.mintEnergy(mine).text).toBe("≈ ****");
-    useUiStore().hideBalance = false;
-    // Nothing held: no energy chip.
-    useProofsStore().proofs = [];
-    await settle();
-    expect(w.vm.mintEnergy(mine)).toBeNull();
+    // 4096 TiH at 20 J/TH ≈ 25.02 Wh; 7.2 TH/s draws 144 W.
+    expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
+    expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
+    expect(w.vm.mintHashprice(MINE)).toMatch(/\/Wh$/);
+    expect(w.find('[data-testid="mint-hashrate"]').text()).toContain("144 W");
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = true;
   });
 
   it("shows the .onion chip only while the mine is reached over its onion", async () => {

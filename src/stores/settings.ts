@@ -1,12 +1,9 @@
 import {
-  DEFAULT_ENERGY_UNIT,
-  isEnergyUnit,
-  type EnergyUnit,
-} from "src/js/energy";
-import {
   DEFAULT_DISPLAY_UNIT,
   autoScaleDisplayUnit,
   isDisplayUnit,
+  isEnergyDisplayUnit,
+  activeEnergyJPerTh,
   usableDisplayUnit,
   type DisplayUnit,
 } from "src/js/hashu";
@@ -133,13 +130,6 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleSpeed",
         true
       ),
-      // hashu.me: energy units. "off" (default), or the family (J or Wh)
-      // hashes are also shown in where a mine states its rigs' J/TH, with
-      // its hashrate as watts.
-      hashuEnergyUnit: useLocalStorage<EnergyUnit>(
-        "hashu.settings.energyUnit",
-        DEFAULT_ENERGY_UNIT
-      ),
       // hashu.me: Hashpool mines. Collect credited shares when the mine is
       // opened (on by default); swap paid epochs for msat on their own
       // (on by default, as Hashpool's own wallet does; off, the user taps
@@ -201,19 +191,18 @@ export const useSettingsStore = defineStore("settings", {
      * wallet balance in TiH across mints.
      */
     hashuUnit(state): DisplayUnit {
-      const chosen = usableDisplayUnit(
-        isDisplayUnit(state.hashuDisplayUnit)
-          ? state.hashuDisplayUnit
-          : DEFAULT_DISPLAY_UNIT
-      );
+      const raw = isDisplayUnit(state.hashuDisplayUnit)
+        ? state.hashuDisplayUnit
+        : DEFAULT_DISPLAY_UNIT;
+      // An energy unit stays chosen while the active mine states no
+      // efficiency: amounts at a mine that does state one (atEfficiency)
+      // show energy, the rest show hashes (see formatTih).
+      if (isEnergyDisplayUnit(raw) && activeEnergyJPerTh() === null) {
+        return raw;
+      }
+      const chosen = usableDisplayUnit(raw);
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
-    },
-    /** hashu.me: the energy family to show ("J" or "Wh"), or null when
-     * energy is off. */
-    hashuEnergy(state): "J" | "Wh" | null {
-      const u = state.hashuEnergyUnit;
-      return isEnergyUnit(u) && u !== "off" ? u : null;
     },
     /** hashu.me: the speed unit chosen: a fixed one, or on "Match hash
      * unit" the one that goes with the hash unit (PiH -> PiH/s). With
@@ -221,6 +210,8 @@ export const useSettingsStore = defineStore("settings", {
     hashuRateUnit(): SpeedUnit {
       const chosen = this.hashuSpeedUnit;
       if (isSpeedUnit(chosen)) return chosen;
+      // Energy goes with power (shown as TH/s where none is stated).
+      if (isEnergyDisplayUnit(this.hashuUnit)) return "W";
       return hashrateUnitFor(this.hashuUnit).label as SpeedUnit;
     },
   },
