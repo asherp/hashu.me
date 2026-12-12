@@ -39,6 +39,16 @@ export function parseMineEfficiency(raw: unknown): MineEfficiency | null {
 }
 
 /**
+ * True when a mine's `efficiency` says no rig is running (`rigs: 0`), so
+ * it states no J/TH for want of rigs, not for want of a stated figure.
+ */
+export function noRigRunning(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const rigs = (raw as Record<string, unknown>).rigs;
+  return rigs != null && Number(rigs) === 0;
+}
+
+/**
  * J/TH of a redemption's delivered work (`delivered_efficiency`), or null
  * when the mine gives none (a share came from a rig without a stated
  * figure, or an older mine).
@@ -76,7 +86,9 @@ export function deliveredParts(
     mineJPerTh === undefined
       ? fmt(tih)
       : atEfficiency(mineJPerTh, () => fmt(tih));
-  if (deliveredJPerTh === undefined) {
+  // Nothing delivered yet: nothing was mined at other rigs, so it reads
+  // like the whole (0 kJ of 105 kJ, not 0 TiH of 3.8 PiH).
+  if (deliveredJPerTh === undefined || !(filledTih > 0)) {
     return { filled: atMine(filledTih), amount: atMine(amountTih) };
   }
   if (deliveredJPerTh === null) {
