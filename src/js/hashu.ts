@@ -142,6 +142,15 @@ function statedJPerTh(v: unknown): number | null {
   return v != null && v !== "" && Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** Auto scale (Settings > Units) for energy units: each amount picks its
+ * own size, like SI prefixes (4.42 MJ, not 4,422 kJ). */
+let energyAutoScale = true;
+
+/** Turn per-amount auto scale of energy units on or off. */
+export function setEnergyAutoScale(on: boolean): void {
+  energyAutoScale = on;
+}
+
 /** Set the active mine's stated J/TH (null: it states none). */
 export function setEnergyEfficiency(jPerTh: unknown): void {
   jPerThNow.value = statedJPerTh(jPerTh);
@@ -364,6 +373,8 @@ export function formatTih(
   // An energy unit with no stated efficiency: hashes, at a fitting size.
   if (isEnergyDisplayUnit(unit) && energyJPerTh() === null) {
     unit = autoScaleDisplayUnit("TiH", value);
+  } else if (isEnergyDisplayUnit(unit) && energyAutoScale) {
+    unit = autoScaleDisplayUnit(unit, value);
   }
   unit = usableDisplayUnit(unit);
   if (unit === "TiH") {

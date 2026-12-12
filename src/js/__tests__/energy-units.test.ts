@@ -12,6 +12,7 @@ import {
   hashTypingUnit,
   isEnergyDisplayUnit,
   joulesPerTih,
+  setEnergyAutoScale,
   setEnergyEfficiency,
   tihPerDisplayUnit,
   usableDisplayUnit,
@@ -81,6 +82,16 @@ describe("energy units", () => {
     expect(formatHashrate(7.2e15, "W", L, true)).toBe("144 kW");
     expect(formatHashrate(7.2e12, "KWH", L)).toBe("144 W");
     expect(hashrateUnitFor("KWH")).toEqual({ label: "W", hs: 1e12 / 20 });
+  });
+
+  it("auto scales each energy amount on its own, when on", () => {
+    setEnergyEfficiency(20);
+    // 1 EiH at 20 J/TH = 23.058 MJ, whatever size was chosen.
+    expect(formatTih(EIH, L, "KJ")).toBe("23.058 MJ");
+    expect(formatTih(EIH / 1024, L, "MJ")).toBe("22.518 kJ");
+    setEnergyAutoScale(false);
+    expect(formatTih(EIH, L, "KJ")).toBe("23,058.43 kJ");
+    setEnergyAutoScale(true);
   });
 
   it("converts at another figure inside atEfficiency", () => {
