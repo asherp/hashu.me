@@ -1287,6 +1287,53 @@ describe("ExpiredPoolCard", () => {
     expect(rows[1]).toContain("12 ehash held at backup.pool");
     expect(rows[2]).toContain("Collecting ehash");
     expect(rows[2]).toContain("58 ehash held at mint.hashpool.dev");
+    // Work and coverage show only where the mine knows the share scale.
+    expect(rows[1]).not.toContain("≈");
+    call.mockResolvedValue({
+      ...on,
+      running_mint: "https://mint.hashpool.dev",
+      sealed: {
+        a: {
+          epoch: 485,
+          owed_tih: 51595,
+          claimed_tih: 0,
+          settled: true,
+          ehash: { u1: 1543 },
+          ehash_tih: { u1: 49376 },
+        },
+        b: {
+          epoch: 486,
+          owed_tih: 5120,
+          claimed_tih: 1024,
+          settled: true,
+          ehash: { u2: 121, u3: 4 },
+          ehash_tih: { u2: 3872, u3: 128 },
+          pools: { u3: "https://backup.pool" },
+        },
+        c: {
+          epoch: 487,
+          owed_tih: 10,
+          claimed_tih: 10,
+          settled: true,
+          ehash: { u4: 1, u5: 1 },
+          ehash_tih: { u4: 32, u5: null },
+          pools: { u5: "https://backup.pool" },
+        },
+      },
+    });
+    const w3 = await mountIt(C.ExpiredPoolCard, { mint });
+    const r3 = w3
+      .findAll('[data-testid="expired-pool-pot"]')
+      .map((r) => r.text());
+    expect(r3[2]).toContain("1,543 ehash held at mint.hashpool.dev");
+    expect(r3[2]).toContain("≈ 49,376 TiH · 96% of unclaimed");
+    expect(r3[1]).toContain("≈ 3,872 TiH · 95% of unclaimed");
+    expect(r3[1]).toContain("≈ 128 TiH · 3.1% of unclaimed");
+    expect(r3[1]).toContain("In all ≈ 4,000 TiH · 98% of unclaimed");
+    // All claimed: no percentage; a pool without a scale: no work, no total.
+    expect(r3[0]).toContain("≈ 32 TiH");
+    expect(r3[0]).not.toContain("% of unclaimed");
+    expect(r3[0]).not.toContain("In all");
     // A pool URL that doesn't parse is shown as written.
     call.mockResolvedValue({
       ...on,
