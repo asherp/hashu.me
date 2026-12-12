@@ -8,6 +8,7 @@ import {
   displayUnitLabel,
   energyJPerTh,
   formatHashprice,
+  formatHashcost,
   formatTih,
   hashTypingUnit,
   isEnergyDisplayUnit,
@@ -75,17 +76,16 @@ describe("energy units", () => {
     expect(autoScaleDisplayUnit("J", EIH)).toBe("MJ");
     // Typed in kWh, kept in TiH.
     expect(hashTypingUnit("KWH")!.label).toBe("kWh");
-    // A price per energy: 600 msat/PiH at 20 J/TH ≈ 96 sats/kWh.
-    expect(formatHashprice(600, "KWH", L)).toBe("96 sats/kWh");
-    // Every energy size, and every money unit, prices in sats per kWh.
-    const perKwh = "96 sats/kWh";
-    for (const u of ["WH", "MWH", "J", "KJ", "MJ", "TJ"] as const) {
-      expect(formatHashprice(600, u, L)).toBe(perKwh);
-      expect(
-        formatHashprice(600, u, L, { unit: "usd", usdPerBtc: 100000 })
-      ).toBe(perKwh);
+    // Hashprice is per hash, so energy units price per TiH...
+    for (const u of ["WH", "KWH", "J", "KJ", "MJ", "TJ"] as const) {
+      expect(formatHashprice(600, u, L)).toBe("0.586 msat/TiH");
     }
-    expect(formatHashprice(600, "KJ", L, "btc")).toBe(perKwh);
+    // ...and hashcost (hashprice ÷ efficiency) is sats per kWh, in any
+    // money unit: 600 msat/PiH at 20 J/TH ≈ 96 sats/kWh.
+    expect(formatHashcost(600, L)).toBe("96 sats/kWh");
+    expect(formatHashcost(0, L)).toBe("");
+    expect(atEfficiency(null, () => formatHashcost(600, L))).toBe("");
+    expect(atEfficiency(40, () => formatHashcost(600, L))).toBe("48 sats/kWh");
     // Power: 7.2 TH/s at 20 J/TH = 144 W.
     expect(formatHashrate(7.2e12, "W", L)).toBe("144 W");
     expect(formatHashrate(7.2e15, "W", L, true)).toBe("144 kW");

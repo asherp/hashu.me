@@ -1500,6 +1500,8 @@ export default {
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
     efficiency_tooltip:
       "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
+    hashcost_tooltip:
+      "Hashcost: the hashprice divided by the rigs' stated efficiency, what the mine charges per kWh its rigs use.",
     add: {
       title: "Add mine",
       description:
@@ -2369,6 +2371,14 @@ export default {
       price: {
         label: "Price",
         caption: "Hashprice · 1 PiH = { msat } msat",
+      },
+      hashcost: {
+        label: "Hashcost",
+        caption: "Hashprice ÷ { efficiency }, as its operator states it",
+      },
+      power: {
+        label: "Power",
+        caption: "Rigs' draw at { efficiency }, as its operator states it",
       },
       eta: {
         label: "Time to redeem",

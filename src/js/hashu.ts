@@ -478,7 +478,9 @@ export function satsPerThd(msatPerPih: number): number {
  * reads as money unit / hash unit, in the same hash unit as amounts:
  * "46 sats/THd", "46,043 sats/PHd", "₿46/THd", "0.00000046 BTC/THd".
  * Below a sat per unit (TiH, PiH) sat and ₿ prices show msat: "600 msat/PiH".
- * Energy units (Wh, J sizes) always read sats per kWh: "96 sats/kWh".
+ * Hashprice is what the mine charges per hash, so energy units (Wh, J
+ * sizes) price per TiH: "0.586 msat/TiH". The price per kWh is the
+ * hashcost (formatHashcost).
  */
 export function formatHashprice(
   msatPerPih: number,
@@ -487,12 +489,7 @@ export function formatHashprice(
   money: MoneyUnit | Money = DEFAULT_MONEY_UNIT
 ): string {
   unit = usableDisplayUnit(unit);
-  // Energy units quote the price the way power is bought: sats per kWh,
-  // whatever size of Wh or J amounts read in (Asher 12-12).
-  if (isEnergyDisplayUnit(unit)) {
-    const msatPerKwh = tihToSats(tihPerDisplayUnit("KWH"), msatPerPih) * 1000;
-    return formatPricePer(msatPerKwh, "kWh", "sat", locale);
-  }
+  if (isEnergyDisplayUnit(unit)) unit = "TiH";
   const perUnit = tihPerDisplayUnit(unit);
   const msat = tihToSats(perUnit, msatPerPih) * 1000;
   const { usdtPerPih } = toMoney(money);
@@ -501,6 +498,17 @@ export function formatHashprice(
       ? (perUnit / TIH_PER_PIH) * usdtPerPih
       : undefined;
   return formatPricePer(msat, displayUnitLabel(unit), money, locale, usd);
+}
+
+/**
+ * Hashcost: the hashprice divided by the stated efficiency, as sats per
+ * kWh of the rigs' power ("96 sats/kWh" at 600 msat/PiH and 20 J/TH).
+ * "" with no stated J/TH (use atEfficiency for a given mine's figure).
+ */
+export function formatHashcost(msatPerPih: number, locale?: string): string {
+  if (energyJPerTh() === null || !(msatPerPih > 0)) return "";
+  const msatPerKwh = tihToSats(tihPerDisplayUnit("KWH"), msatPerPih) * 1000;
+  return formatPricePer(msatPerKwh, "kWh", "sat", locale);
 }
 
 /**
