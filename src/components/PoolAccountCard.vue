@@ -105,19 +105,6 @@
         <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
       </div>
       <div
-        v-if="sentTih > 0"
-        class="currency-unit-badge redeem-badge"
-        data-testid="pool-account-sent"
-      >
-        <span class="currency-unit-text">
-          <PickaxeIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-            $t("PoolAccounts.sent")
-          }}
-          {{ tih(sentTih) }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.sent_tooltip") }}</q-tooltip>
-      </div>
-      <div
         v-if="stats && !stats.empty"
         class="currency-unit-badge"
         data-testid="pool-account-rate"
@@ -128,6 +115,21 @@
           }}
         </span>
         <q-tooltip>{{ $t("PoolAccounts.rate_tooltip") }}</q-tooltip>
+      </div>
+      <!-- Accepted work: right-aligned bare amount, no chip border; the
+           pickaxe and the tooltip say what it is -->
+      <div
+        v-if="sentTih > 0"
+        class="currency-unit-badge accepted-amount"
+        data-testid="pool-account-sent"
+        :aria-label="`${$t('PoolAccounts.sent')} ${tih(sentTih)}`"
+      >
+        <span class="currency-unit-text">
+          <PickaxeIcon :size="14" class="q-mr-xs hashrate-icon" />{{
+            tih(sentTih)
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.sent_tooltip") }}</q-tooltip>
       </div>
     </div>
     <!-- A tap selects the card and opens its workers (like a mine
@@ -287,8 +289,10 @@ export default defineComponent({
   border-radius: 10px;
   border: 1px solid rgba(128, 128, 128, 0.2);
 }
-.redeem-badge {
-  outline: 1px solid var(--q-primary);
+.accepted-amount {
+  margin-left: auto !important;
+  background-color: transparent;
+  padding-right: 0;
 }
 .primary-spot {
   margin-right: 4px;
