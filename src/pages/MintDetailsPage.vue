@@ -383,14 +383,7 @@
               </div>
             </div>
             <div class="detail-value text-right">
-              {{
-                formatHashrate(
-                  mintDelivery.hashrate_hs,
-                  settings.hashuRateUnit,
-                  $i18n.locale,
-                  settings.hashuAutoScaleSpeed
-                )
-              }}
+              {{ mintHashrateText }}
               <div class="text-caption text-grey-6">
                 {{
                   mintDelivery.open_redemptions > 0
@@ -400,6 +393,30 @@
                         mintDelivery.open_redemptions
                       )
                     : $t("MintDetailsDialog.details.hashrate.idle")
+                }}
+              </div>
+            </div>
+          </div>
+
+          <!-- hashu.me: power the rigs draw, at their stated efficiency -->
+          <div
+            class="detail-item q-mb-md"
+            v-if="mintPowerText"
+            data-testid="mint-details-power"
+          >
+            <div class="detail-label">
+              <plug-icon size="20" color="#9E9E9E" class="detail-icon" />
+              <div class="detail-name">
+                {{ $t("MintDetailsDialog.details.power.label") }}
+              </div>
+            </div>
+            <div class="detail-value text-right">
+              {{ mintPowerText }}
+              <div class="text-caption text-grey-6">
+                {{
+                  $t("MintDetailsDialog.details.power.caption", {
+                    efficiency: mintEfficiencyText,
+                  })
                 }}
               </div>
             </div>
@@ -430,6 +447,30 @@
                 {{
                   $t("MintDetailsDialog.details.price.caption", {
                     msat: mintMsatPerPih.toLocaleString($i18n.locale),
+                  })
+                }}
+              </div>
+            </div>
+          </div>
+
+          <!-- hashu.me: hashprice ÷ the rigs' stated efficiency, per kWh -->
+          <div
+            class="detail-item q-mb-md"
+            v-if="mintHashcost"
+            data-testid="mint-details-hashcost"
+          >
+            <div class="detail-label">
+              <receipt-icon size="20" color="#9E9E9E" class="detail-icon" />
+              <div class="detail-name">
+                {{ $t("MintDetailsDialog.details.hashcost.label") }}
+              </div>
+            </div>
+            <div class="detail-value text-right">
+              {{ mintHashcost }}
+              <div class="text-caption text-grey-6">
+                {{
+                  $t("MintDetailsDialog.details.hashcost.caption", {
+                    efficiency: mintEfficiencyText,
                   })
                 }}
               </div>
@@ -730,6 +771,8 @@ import {
   Pickaxe as PickaxeIcon,
   Timer as TimerIcon,
   Tag as TagIcon,
+  Plug as PlugIcon,
+  Receipt as ReceiptIcon,
   Hourglass as HourglassIcon,
   ShieldCheck as ShieldCheckIcon,
   ChevronDown as ChevronDownIcon,
@@ -751,8 +794,16 @@ import {
   balanceRedeemEta,
   formatDuration,
   formatHashrate,
+  isPowerUnit,
 } from "src/js/hashu-redeem";
-import { UNIT_TIH, formatHashprice, unitName } from "src/js/hashu";
+import {
+  UNIT_TIH,
+  atEfficiency,
+  formatHashcost,
+  formatHashprice,
+  unitName,
+} from "src/js/hashu";
+import { formatJPerTh } from "src/js/energy";
 
 export default defineComponent({
   name: "MintDetailsPage",
@@ -778,6 +829,8 @@ export default defineComponent({
     PickaxeIcon,
     TimerIcon,
     TagIcon,
+    PlugIcon,
+    ReceiptIcon,
     HourglassIcon,
     ShieldCheckIcon,
     EditMintDialog,
@@ -892,7 +945,11 @@ export default defineComponent({
       }
       return result;
     },
-    ...mapState(usePriceStore, ["hashuDelivery", "hashuPrices"]),
+    ...mapState(usePriceStore, [
+      "hashuDelivery",
+      "hashuEfficiency",
+      "hashuPrices",
+    ]),
     ...mapState(useUiStore, ["hideBalance"]),
     ...mapState(useMintRecommendationsStore, ["recommendations"]),
     recommendation() {
@@ -935,6 +992,49 @@ export default defineComponent({
       return this.mintData?.url
         ? this.hashuPrices[this.mintData.url]?.msatPerPih || 0
         : 0;
+    },
+    /** J/TH this mine states for its rigs; null if none. */
+    mintJPerTh(): number | null {
+      const url = this.mintData?.url;
+      return (url && this.hashuEfficiency[url]?.jPerTh) || null;
+    },
+    mintEfficiencyText(): string {
+      return this.mintJPerTh
+        ? formatJPerTh(this.mintJPerTh, this.$i18n.locale)
+        : "";
+    },
+    /** Hashrate in hashes: a power speed unit reads in base 10 (TH/s)
+     * here, since power has its own row. */
+    mintHashrateText(): string {
+      if (!this.mintDelivery) return "";
+      const unit = this.settings.hashuRateUnit;
+      const power = isPowerUnit(unit);
+      return atEfficiency(this.mintJPerTh, () =>
+        formatHashrate(
+          this.mintDelivery.hashrate_hs,
+          power ? "TH/s" : unit,
+          this.$i18n.locale,
+          power || this.settings.hashuAutoScaleSpeed
+        )
+      );
+    },
+    /** Power the rigs draw now, at the stated J/TH; "" with none stated. */
+    mintPowerText(): string {
+      if (!this.mintDelivery || !this.mintJPerTh) return "";
+      return atEfficiency(this.mintJPerTh, () =>
+        formatHashrate(
+          this.mintDelivery.hashrate_hs,
+          "W",
+          this.$i18n.locale,
+          true
+        )
+      );
+    },
+    /** Hashprice ÷ stated efficiency, "78 sats/kWh"; "" with none stated. */
+    mintHashcost(): string {
+      return atEfficiency(this.mintJPerTh, () =>
+        formatHashcost(this.mintMsatPerPih, this.$i18n.locale)
+      );
     },
     mintDelivery() {
       return this.mintData?.url ? this.hashuDelivery[this.mintData.url] : null;

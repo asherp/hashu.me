@@ -206,6 +206,59 @@ describe("MintDetailsPage", () => {
     expect(w.vm.mintEta.kind).toBe("empty"); // no TiH held here
   });
 
+  it("shows power and hashcost rows when the mine states its efficiency", async () => {
+    const price = usePriceStore();
+    price.hashuDelivery = {
+      [MINT]: {
+        hashrate_hs: 7.2e12,
+        window_s: 300,
+        open_redemptions: 1,
+        queue_tih: 0,
+        updated: Date.now(),
+      },
+    } as any;
+    price.hashuPrices = {
+      [MINT]: { msatPerPih: 600, updated: Date.now() },
+    } as any;
+    price.hashuEfficiency = {};
+    const settings = useSettingsStore();
+    settings.hashuDisplayUnit = "KWH";
+    settings.hashuSpeedUnit = "auto";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, json: async () => ({}) }))
+    );
+    const w = await mountPage();
+    // None stated: hashes only, no power or hashcost.
+    expect(w.vm.mintHashrateText).toBe("7.2 TH/s");
+    expect(w.find('[data-testid="mint-details-power"]').exists()).toBe(false);
+    expect(w.find('[data-testid="mint-details-hashcost"]').exists()).toBe(
+      false
+    );
+    price.hashuEfficiency = { [MINT]: { jPerTh: 20, watts: 144 } } as any;
+    await settle();
+    // Hashrate stays base-10 hashes; power gets its own row.
+    expect(w.vm.mintHashrateText).toBe("7.2 TH/s");
+    expect(w.find('[data-testid="mint-details-power"]').text()).toContain(
+      "144 W"
+    );
+    expect(w.find('[data-testid="mint-details-power"]').text()).toContain(
+      "20 J/TH"
+    );
+    // Price is per hash; hashcost = price ÷ efficiency, per kWh.
+    expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
+      "msat/TiH"
+    );
+    expect(w.find('[data-testid="mint-details-hashcost"]').text()).toContain(
+      "96 sats/kWh"
+    );
+    // A hash speed unit is kept as chosen.
+    settings.hashuDisplayUnit = "PiH";
+    settings.hashuSpeedUnit = "auto";
+    await settle();
+    expect(w.vm.mintHashrateText).toMatch(/TiH\/s$/);
+  });
+
   it("explains a Hashu mine without a published record and its first hour", async () => {
     usePriceStore().hashuDelivery = {
       [MINT]: {

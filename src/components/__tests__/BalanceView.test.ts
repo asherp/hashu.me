@@ -197,7 +197,8 @@ describe("BalanceView", () => {
     expect(w.vm.formatSecondary(2400, "tih")).toMatch(/^≈ /);
     expect(w.vm.hashprice).toBeTruthy();
     expect(w.vm.formatMsatPerPih()).toContain("600");
-    expect(w.find('[data-testid="balance-hashprice"]').exists()).toBe(true);
+    // The mine card's price chip shows the price; the mine line doesn't repeat it.
+    expect(w.find('[data-testid="balance-hashprice"]').exists()).toBe(false);
     expect(useEpochsStore().refresh).toHaveBeenCalledWith(MINE);
     expect(useHashpoolMinerStore().autoSync).toHaveBeenCalledWith(MINE);
 
