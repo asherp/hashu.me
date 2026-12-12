@@ -33,7 +33,13 @@
     <div class="mint-info-container">
       <!-- hashu.me: the domain leads. A mine's name is self-reported (any
            mine can call itself "Hashu"), so it only follows, smaller. -->
-      <div class="mint-name" data-testid="mint-domain">{{ domain }}</div>
+      <!-- Something that belongs on the domain's line (the mine card's
+           Message icon) sits right after it, centered on that line -->
+      <div v-if="$slots['after-domain']" class="row items-center no-wrap">
+        <div class="mint-name" data-testid="mint-domain">{{ domain }}</div>
+        <slot name="after-domain" />
+      </div>
+      <div v-else class="mint-name" data-testid="mint-domain">{{ domain }}</div>
       <div v-if="name && name !== domain" class="text-grey-6 mint-url">
         {{ name }}
       </div>

@@ -119,35 +119,40 @@
                         :iconUrl="getMintIconUrl(mint)"
                         :name="mint.nickname || mint.info?.name"
                         :url="mint.url"
-                      />
-                      <!-- hashu.me: Message follows the mine's name -->
-                      <q-btn
-                        v-if="messageTargetFor(mint)"
-                        flat
-                        round
-                        dense
-                        color="primary"
-                        class="q-ml-xs mint-message-btn"
-                        :aria-label="$t('MintSettings.message.label')"
-                        data-testid="mint-message"
-                        @click.stop="openMessages(mint)"
-                        @mousedown.stop
-                        @touchstart.stop
                       >
-                        <MessageCircleIcon :size="20" />
-                        <q-badge
-                          v-if="messageUnread(mint)"
-                          floating
-                          rounded
-                          color="primary"
-                          text-color="black"
-                          data-testid="mint-message-unread"
-                          >{{ messageUnread(mint) }}</q-badge
-                        >
-                        <q-tooltip>{{
-                          $t("MintSettings.message.tooltip")
-                        }}</q-tooltip>
-                      </q-btn>
+                        <!-- hashu.me: Message follows the mine's domain -->
+                        <template #after-domain>
+                          <q-btn
+                            v-if="messageTargetFor(mint)"
+                            flat
+                            round
+                            dense
+                            color="primary"
+                            class="q-ml-sm mint-message-btn"
+                            size="sm"
+                            style="margin-top: -8px; margin-bottom: -8px"
+                            :aria-label="$t('MintSettings.message.label')"
+                            data-testid="mint-message"
+                            @click.stop="openMessages(mint)"
+                            @mousedown.stop
+                            @touchstart.stop
+                          >
+                            <MessageCircleIcon :size="20" />
+                            <q-badge
+                              v-if="messageUnread(mint)"
+                              floating
+                              rounded
+                              color="primary"
+                              text-color="black"
+                              data-testid="mint-message-unread"
+                              >{{ messageUnread(mint) }}</q-badge
+                            >
+                            <q-tooltip>{{
+                              $t("MintSettings.message.tooltip")
+                            }}</q-tooltip>
+                          </q-btn>
+                        </template>
+                      </MintInfoContainer>
                     </div>
                   </div>
                 </div>
