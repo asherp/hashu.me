@@ -78,7 +78,7 @@
           @click="claim(row)"
         />
         <q-btn
-          v-if="row.status === 'expired' && !claimable(row)"
+          v-if="row.status === 'expired' && convertible(row)"
           flat
           dense
           no-caps
@@ -240,11 +240,14 @@ export default defineComponent({
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
           const pool = hostOf(sealed.pool.mint);
-          if (!sealed.sealed.settled) {
-            return this.$t("Epochs.status.mining", { pool });
-          }
           if (sealed.sealed.rolling) {
             return this.$t("Epochs.status.used_up", { pool });
+          }
+          if (sealed.sealed.rolls_forward) {
+            return this.$t("Epochs.status.pool_failed", { pool });
+          }
+          if (!sealed.sealed.settled) {
+            return this.$t("Epochs.status.mining", { pool });
           }
           const share = expectedShare(sealed.sealed, row.amount);
           const ehash = Object.values(share).reduce((a, b) => a + b, 0);
@@ -289,11 +292,17 @@ export default defineComponent({
     sealedOf(row: EpochBalanceRow) {
       return sealedEpoch(this.index, row.epoch);
     },
-    /** A sealed epoch with ehash to claim now; any other expired row
-     * converts 1:1 (no ehash for it: still being mined, or used up). */
+    /** A sealed epoch with ehash to claim now. */
     claimable(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !!s && s.settled && !s.rolling;
+      return !!s && s.settled && !s.rolling && !s.rolls_forward;
+    },
+    /** An expired row that converts 1:1: not sealed, or sealed with no
+     * ehash to pay from (used up, or the pool failed). A sealed epoch
+     * being mined waits for its ehash: neither button. */
+    convertible(row: EpochBalanceRow): boolean {
+      const s = this.sealedOf(row)?.sealed;
+      return !s || !!s.rolling || !!s.rolls_forward;
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;

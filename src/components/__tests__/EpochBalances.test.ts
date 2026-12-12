@@ -320,11 +320,20 @@ describe("EpochBalances", () => {
     expect(epochs.convert).toHaveBeenCalledTimes(1);
   });
 
-  it("converts a sealed epoch 1:1 while it has no ehash to claim", async () => {
-    const idx = sealed(false);
+  it("waits while a sealed epoch is mined, with neither button", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(false));
+    expect(w.text()).toContain(
+      "Expired. Being mined into pool.example for its holders"
+    );
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
+  });
+
+  it("converts 1:1 once the pool has failed", async () => {
+    const idx = sealed(false, { rolls_forward: true });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. Being mined into pool.example, no ehash yet: convert 1:1 to the current epoch"
+      "Expired. pool.example isn't paying for it: convert 1:1 to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
