@@ -1,10 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import { useHashpoolStore } from "src/stores/hashpool";
 import { useMintsStore } from "src/stores/mints";
 import { ehashTih, setEhashShareScale } from "src/js/hashu";
-import bootHashpool, { watchEhashScale } from "../hashpool";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { useSettingsStore } from "src/stores/settings";
+import bootHashpool, {
+  AUTO_CONVERT_EVERY_MS,
+  startAutoConvert,
+  watchEhashScale,
+} from "../hashpool";
 
 const KEY = "02" + "ab".repeat(32);
 const OPEN = `hash_${KEY}_1883276439067173`;
@@ -47,9 +53,75 @@ describe("hashpool boot", () => {
   });
 
   it("starts the watch from the boot file", () => {
+    vi.useFakeTimers();
+    const spy = vi
+      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .mockResolvedValue(undefined);
     const pool = useHashpoolStore();
     pool.byMint = { [POOL]: { epochs: [day(14)], fetchedAt: 1 } } as any;
     (bootHashpool as any)({ store: undefined });
     expect(ehashTih()).toBe(64);
+    vi.advanceTimersByTime(3000);
+    expect(spy).toHaveBeenCalledWith(false);
+    vi.useRealTimers();
+  });
+});
+
+describe("auto-convert while the app is open", () => {
+  let stop: (() => void) | null = null;
+  afterEach(() => {
+    stop?.();
+    stop = null;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("runs at start, every 10 minutes, on foreground, and when turned on", async () => {
+    vi.useFakeTimers();
+    const spy = vi
+      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .mockResolvedValue(undefined);
+    const settings = useSettingsStore();
+    settings.hashpoolAutoConvert = false;
+    stop = startAutoConvert(undefined, 100);
+    expect(spy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(spy).toHaveBeenLastCalledWith(false);
+    spy.mockClear();
+    vi.advanceTimersByTime(AUTO_CONVERT_EVERY_MS);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+    settings.hashpoolAutoConvert = true;
+    await nextTick();
+    expect(spy).toHaveBeenCalledWith(true);
+    spy.mockClear();
+    settings.hashpoolAutoConvert = false;
+    await nextTick();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("skips the timer while hidden and logs a failed run", async () => {
+    vi.useFakeTimers();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = vi
+      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .mockRejectedValue(new Error("boom"));
+    const vis = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    stop = startAutoConvert(undefined, 100);
+    vi.advanceTimersByTime(100);
+    spy.mockClear();
+    vi.advanceTimersByTime(AUTO_CONVERT_EVERY_MS);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(spy).not.toHaveBeenCalled();
+    vis.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(err).toHaveBeenCalled();
   });
 });

@@ -1241,8 +1241,8 @@ export default {
     empty: "No ehash yet.",
     convert: "Convert to sats",
     converted: "Converted to {amount}.",
-    swap: "Swap for hashes",
-    swap_title: "Swap for hashes?",
+    swap: "Swap for hashrate",
+    swap_title: "Swap for hashrate?",
     swap_message:
       "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. {mine} makes this ehash fungible with any other pool that accepts SHA-256 hashes.",
     swap_ok: "Swap",

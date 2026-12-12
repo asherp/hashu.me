@@ -13,30 +13,41 @@
     <div
       v-for="row in rows"
       :key="row.unit"
-      class="row items-center no-wrap q-px-md q-py-xs"
+      class="q-px-md q-py-xs"
       :data-testid="`hashpool-epoch-${row.stage}`"
     >
-      <PickaxeIcon :size="16" class="q-mr-sm text-grey-6" />
-      <div class="col text-left">
-        <div class="text-weight-medium">{{ row.label }}</div>
-        <div class="text-caption text-grey-6">
-          {{ $t(`HashpoolShares.stage.${row.stage}`) }}
+      <div class="row items-center no-wrap">
+        <PickaxeIcon :size="16" class="q-mr-sm text-grey-6" />
+        <div class="col text-left">
+          <div class="text-weight-medium">{{ row.label }}</div>
+          <div class="text-caption text-grey-6">
+            {{ $t(`HashpoolShares.stage.${row.stage}`) }}
+          </div>
+        </div>
+        <div class="text-right q-ml-sm">
+          <div class="text-weight-bold">
+            {{ formatCurrency(row.amount, row.unit) }}
+          </div>
+          <div v-if="row.msat > 0" class="text-caption text-grey-6">
+            ≈ {{ estimate(row.msat) }}
+          </div>
         </div>
       </div>
-      <div class="text-right q-ml-sm">
-        <div class="text-weight-bold">
-          {{ formatCurrency(row.amount, row.unit) }}
-        </div>
-        <div v-if="row.msat > 0" class="text-caption text-grey-6">
-          ≈ {{ estimate(row.msat) }}
-        </div>
+      <!-- The day's actions: real buttons, centered under its earnings. -->
+      <div
+        v-if="showConvert(row) || (row.swapTih && swapMine)"
+        class="row justify-center no-wrap q-gutter-x-sm q-mt-xs"
+        data-testid="hashpool-epoch-actions"
+      >
         <q-btn
-          v-if="row.stage === 'paid'"
-          flat
+          v-if="showConvert(row)"
+          outline
+          rounded
           dense
           no-caps
           size="sm"
           color="primary"
+          class="q-px-sm"
           :loading="converting === row.unit"
           :disable="!!converting"
           :label="$t('HashpoolShares.convert')"
@@ -45,11 +56,13 @@
         />
         <q-btn
           v-if="row.swapTih && swapMine"
-          flat
+          outline
+          rounded
           dense
           no-caps
           size="sm"
           color="primary"
+          class="q-px-sm"
           :loading="swapping === row.unit"
           :disable="
             !!swapping ||
@@ -61,32 +74,30 @@
           data-testid="hashpool-swap"
           @click="confirmSwap(row)"
         />
-        <div
-          v-if="row.swapTih && swapMine && swapTih(row) < row.swapTih"
-          class="text-caption text-grey-6 q-ml-auto"
-          style="max-width: 180px"
-          data-testid="hashpool-swap-stock"
-        >
-          {{
-            $t("HashpoolShares.swap_stock", {
-              tih: tihLabel(swapStock?.availableTih || 0),
-              mine: host(swapMine),
-            })
-          }}
-        </div>
-        <div
-          v-else-if="row.swapTih && swapMine && row.swapTih < swapMin"
-          class="text-caption text-grey-6 q-ml-auto"
-          style="max-width: 180px"
-          data-testid="hashpool-swap-min"
-        >
-          {{
-            $t("HashpoolShares.swap_below_min", {
-              min: tihLabel(swapMin),
-              mine: host(swapMine),
-            })
-          }}
-        </div>
+      </div>
+      <div
+        v-if="row.swapTih && swapMine && swapTih(row) < row.swapTih"
+        class="text-caption text-grey-6 text-center q-mt-xs"
+        data-testid="hashpool-swap-stock"
+      >
+        {{
+          $t("HashpoolShares.swap_stock", {
+            tih: tihLabel(swapStock?.availableTih || 0),
+            mine: host(swapMine),
+          })
+        }}
+      </div>
+      <div
+        v-else-if="row.swapTih && swapMine && row.swapTih < swapMin"
+        class="text-caption text-grey-6 text-center q-mt-xs"
+        data-testid="hashpool-swap-min"
+      >
+        {{
+          $t("HashpoolShares.swap_below_min", {
+            min: tihLabel(swapMin),
+            mine: host(swapMine),
+          })
+        }}
       </div>
     </div>
     <!-- Auto-convert to sats: the same setting as Settings > Pool's auto-convert -->
@@ -211,17 +222,8 @@ export default defineComponent({
     mintUrl: {
       immediate: true,
       handler(url: string) {
-        if (!url) return;
-        useHashpoolStore().refresh(url);
-        // Seeing the pool card is enough for auto-convert to run: it used
-        // to wait for this pool to become the wallet's active mine.
-        useHashpoolMinerStore().autoSync(url);
+        if (url) useHashpoolStore().refresh(url);
       },
-    },
-    /** Turned on here or in Settings: convert what is already paid now. */
-    hashpoolAutoConvert(on: boolean) {
-      if (on && this.mintUrl)
-        useHashpoolMinerStore().autoSync(this.mintUrl, true);
     },
   },
   mounted() {
@@ -235,6 +237,17 @@ export default defineComponent({
     }
   },
   methods: {
+    /**
+     * Convert to sats shows on a paid day only when auto-convert is off,
+     * or when an automatic run failed (so the day can still be converted
+     * by hand). A converted day has no ehash left, so its row goes away.
+     */
+    showConvert(row: Row): boolean {
+      if (row.stage !== "paid") return false;
+      if (!this.hashpoolAutoConvert) return true;
+      const miner = useHashpoolMinerStore();
+      return !!miner.error || (miner.lastConvert?.failed ?? 0) > 0;
+    },
     /** A paid epoch's rough worth, rounded, in the Monetary unit. */
     estimate(msat: number): string {
       if (useUiStore().hideBalance) return "****";

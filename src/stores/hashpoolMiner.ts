@@ -80,6 +80,8 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     dialogMint: "",
     busy: false,
     lastAutoSync: {} as Record<string, number>,
+    /** When auto-convert last ran per Hashpool mine (app-wide, see boot). */
+    lastAutoConvert: {} as Record<string, number>,
     lastCollect: null as CollectResult | null,
     lastConvert: null as ConvertResult | null,
     /** Every epoch swap this wallet made, per mine, for the realized
@@ -457,16 +459,15 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     /**
      * When a Hashpool mine is opened, at most every 10 minutes and only
      * once the wallet has seed words: collect new shares if auto collect
-     * is on, and convert paid epochs too if auto convert is on. `force`
-     * skips the 10-minute wait (the auto-convert toggle was just turned on).
+     * is on, and convert paid epochs too if auto convert is on.
      */
-    async autoSync(mintUrl: string, force = false) {
+    async autoSync(mintUrl: string) {
       const settings = useSettingsStore();
       if (!settings.hashpoolAutoCollect && !settings.hashpoolAutoConvert) {
         return;
       }
       const last = this.lastAutoSync[mintUrl] ?? 0;
-      if (!force && Date.now() - last < AUTO_SYNC_MS) return;
+      if (Date.now() - last < AUTO_SYNC_MS) return;
       if (!useHashpoolStore().isHashpoolMint(mintUrl)) return;
       if (!(await walletStore()).mnemonic) return;
       this.lastAutoSync = { ...this.lastAutoSync, [mintUrl]: Date.now() };
@@ -474,6 +475,27 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         collect: settings.hashpoolAutoCollect,
         convert: settings.hashpoolAutoConvert,
       });
+    },
+    /**
+     * Auto-convert to sats, app-wide: while the app is open, every Hashpool
+     * mine in the wallet gets its paid days converted, whatever tab or mine
+     * is showing. At most every 10 minutes per mine unless `force` (the
+     * toggle was just turned on), and only once the wallet has seed words.
+     */
+    async autoConvertAll(force = false) {
+      if (!useSettingsStore().hashpoolAutoConvert) return;
+      const hashpool = useHashpoolStore();
+      const urls = useMintsStore()
+        .mints.map((m) => m.url)
+        .filter((u) => hashpool.isHashpoolMint(u));
+      if (!urls.length) return;
+      if (!(await walletStore()).mnemonic) return;
+      for (const url of urls) {
+        const last = this.lastAutoConvert[url] ?? 0;
+        if (!force && Date.now() - last < AUTO_SYNC_MS) continue;
+        this.lastAutoConvert = { ...this.lastAutoConvert, [url]: Date.now() };
+        await this.sync(url, { collect: false, convert: true });
+      }
     },
     /**
      * Collect new shares (and, with `convert`, swap paid epochs for msat).

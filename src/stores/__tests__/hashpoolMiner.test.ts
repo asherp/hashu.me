@@ -272,6 +272,50 @@ describe("hashpool miner store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("auto-converts every Hashpool mine while the app is open", async () => {
+    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: string) => {
+        urls.push(u);
+        return new Response(
+          u.endsWith("/v1/swap")
+            ? JSON.stringify({ signatures: [{ C_: "sig" }] })
+            : JSON.stringify({ quotes: [] })
+        );
+      })
+    );
+    const settings = useSettingsStore();
+    const s = useHashpoolMinerStore();
+
+    settings.hashpoolAutoConvert = false;
+    await s.autoConvertAll();
+    expect(urls).toHaveLength(0);
+
+    // Converts paid days without collecting new shares.
+    settings.hashpoolAutoConvert = true;
+    await s.autoConvertAll();
+    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
+    expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(false);
+
+    // Not again within 10 minutes, unless the toggle was just turned on.
+    urls.length = 0;
+    await s.autoConvertAll();
+    expect(urls).toHaveLength(0);
+    await s.autoConvertAll(true);
+    expect(urls.length).toBeGreaterThan(0);
+
+    // No seed words yet: nothing.
+    urls.length = 0;
+    const words = wallet.mnemonic;
+    wallet.mnemonic = "";
+    await s.autoConvertAll(true);
+    expect(urls).toHaveLength(0);
+    wallet.mnemonic = words;
+    vi.unstubAllGlobals();
+  });
+
   it("auto sync follows the auto collect and auto convert settings", async () => {
     held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
     const urls: string[] = [];
@@ -299,11 +343,9 @@ describe("hashpool miner store", () => {
     expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
 
-    // Within 10 minutes nothing runs, unless forced (toggle just turned on).
+    s.lastAutoSync = {};
     settings.hashpoolAutoConvert = true;
     await s.autoSync(MINT);
-    expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(false);
-    await s.autoSync(MINT, true);
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
     vi.unstubAllGlobals();
   });

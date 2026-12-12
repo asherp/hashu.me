@@ -107,6 +107,11 @@ beforeEach(() => {
   useHashpoolStore().byMint = {
     [POOL]: { epochs: epochs as any, fetchedAt: Date.now() },
   };
+  // Convert to sats shows by hand only while auto-convert is off.
+  useSettingsStore().hashpoolAutoConvert = false;
+  const miner = useHashpoolMinerStore();
+  miner.error = "";
+  miner.lastConvert = null;
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -265,29 +270,45 @@ describe("Accounting: Hashpool realized price", () => {
 });
 
 describe("HashpoolEpochShares auto-convert toggle", () => {
+  it("puts a paid day's actions on their own centered line", async () => {
+    const w = await mountShares();
+    const paid = w.find('[data-testid="hashpool-epoch-paid"]');
+    const actions = paid.find('[data-testid="hashpool-epoch-actions"]');
+    expect(actions.classes()).toContain("justify-center");
+    expect(actions.find('[data-testid="hashpool-convert"]').text()).toBe(
+      "Convert to sats"
+    );
+    const open = w.find('[data-testid="hashpool-epoch-mining"]');
+    expect(open.find('[data-testid="hashpool-epoch-actions"]').exists()).toBe(
+      false
+    );
+  });
+
+  it("hides Convert to sats while auto-convert is on, unless it failed", async () => {
+    useSettingsStore().hashpoolAutoConvert = true;
+    const w = await mountShares();
+    const paid = () => w.find('[data-testid="hashpool-epoch-paid"]');
+    expect(paid().find('[data-testid="hashpool-convert"]').exists()).toBe(
+      false
+    );
+    // Nothing else to do on that day: no empty actions line.
+    expect(paid().find('[data-testid="hashpool-epoch-actions"]').exists()).toBe(
+      false
+    );
+    useHashpoolMinerStore().lastConvert = { msat: 0, epochs: 0, failed: 1 };
+    await settle();
+    expect(paid().find('[data-testid="hashpool-convert"]').exists()).toBe(true);
+    useHashpoolMinerStore().lastConvert = null;
+    useHashpoolMinerStore().error = "mine down";
+    await settle();
+    expect(paid().find('[data-testid="hashpool-convert"]').exists()).toBe(true);
+  });
+
   it("is labelled as converting to sats", async () => {
     const w = await mountShares();
     expect(w.find('[data-testid="hashpool-autoswap"]').text()).toContain(
       "Auto-convert to sats"
     );
-  });
-
-  it("runs auto-convert when the card shows, and now when turned on", async () => {
-    const miner = useHashpoolMinerStore();
-    const spy = vi.spyOn(miner, "autoSync").mockResolvedValue(undefined);
-    const s = useSettingsStore();
-    s.hashpoolAutoConvert = false;
-    await mountShares();
-    expect(spy).toHaveBeenCalledWith(POOL);
-    spy.mockClear();
-    s.hashpoolAutoConvert = true;
-    await settle();
-    expect(spy).toHaveBeenCalledWith(POOL, true);
-    spy.mockClear();
-    s.hashpoolAutoConvert = false;
-    await settle();
-    expect(spy).not.toHaveBeenCalled();
-    spy.mockRestore();
   });
 
   it("is the same setting as Settings > Pool's auto-convert", async () => {
@@ -342,7 +363,7 @@ describe("HashpoolEpochShares swap for TiH", () => {
     ]);
     const btn = w.findAll('[data-testid="hashpool-swap"]');
     expect(btn).toHaveLength(1);
-    expect(btn[0].text()).toBe("Swap for hashes");
+    expect(btn[0].text()).toBe("Swap for hashrate");
     const paid = w.vm.rows.find((r: any) => r.unit === OPEN);
     expect(w.vm.swapTih(paid)).toBe(160);
     expect(w.find('[data-testid="hashpool-swap-min"]').exists()).toBe(false);
@@ -367,7 +388,7 @@ describe("HashpoolEpochShares swap for TiH", () => {
     };
     const w = await mountShares();
     const btn = w.find('[data-testid="hashpool-swap"]');
-    expect(btn.text()).toBe("Swap for hashes");
+    expect(btn.text()).toBe("Swap for hashrate");
     const paid = w.vm.rows.find((r: any) => r.unit === OPEN);
     expect(w.vm.swapTih(paid)).toBe(96);
     expect(w.find('[data-testid="hashpool-swap-stock"]').text()).toContain(
