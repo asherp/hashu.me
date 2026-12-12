@@ -299,7 +299,7 @@ describe("Mines, Pools and Mints tabs", () => {
     // 4096 TiH at 20 J/TH ≈ 25.02 Wh; 7.2 TH/s draws 144 W.
     expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
     expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
-    expect(w.vm.mintHashprice(MINE)).toMatch(/\/Wh$/);
+    expect(w.vm.mintHashprice(MINE)).toBe("95,923 sats/kWh");
     expect(w.find('[data-testid="mint-hashrate"]').text()).toContain("144 W");
     // Its stated efficiency: per TH here (Wh chosen), per TiH with TiH.
     expect(w.vm.mintEfficiency(MINE)).toBe("5.56 mWh/TH");

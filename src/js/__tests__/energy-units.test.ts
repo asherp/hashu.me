@@ -76,7 +76,16 @@ describe("energy units", () => {
     // Typed in kWh, kept in TiH.
     expect(hashTypingUnit("KWH")!.label).toBe("kWh");
     // A price per energy: 600 msat/PiH at 20 J/TH ≈ 96 sats/kWh.
-    expect(formatHashprice(600_000, "KWH", L)).toMatch(/sats\/kWh$/);
+    expect(formatHashprice(600, "KWH", L)).toBe("96 sats/kWh");
+    // Every energy size, and every money unit, prices in sats per kWh.
+    const perKwh = "96 sats/kWh";
+    for (const u of ["WH", "MWH", "J", "KJ", "MJ", "TJ"] as const) {
+      expect(formatHashprice(600, u, L)).toBe(perKwh);
+      expect(
+        formatHashprice(600, u, L, { unit: "usd", usdPerBtc: 100000 })
+      ).toBe(perKwh);
+    }
+    expect(formatHashprice(600, "KJ", L, "btc")).toBe(perKwh);
     // Power: 7.2 TH/s at 20 J/TH = 144 W.
     expect(formatHashrate(7.2e12, "W", L)).toBe("144 W");
     expect(formatHashrate(7.2e15, "W", L, true)).toBe("144 kW");
