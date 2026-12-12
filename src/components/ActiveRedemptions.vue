@@ -94,6 +94,12 @@ import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import { useWalletStore } from "src/stores/wallet";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import { useUiStore } from "src/stores/ui";
+import { useSettingsStore } from "src/stores/settings";
+import {
+  formatEnergy,
+  formatJPerTh,
+  parseDeliveredEfficiency,
+} from "src/js/energy";
 import { rememberPoolTih } from "src/stores/walletHashrate";
 import {
   redemptionId,
@@ -206,6 +212,8 @@ export default defineComponent({
         filled: this.formatCurrency(p.filled_tih, "tih"),
         amount: this.formatCurrency(p.amount_tih, "tih"),
       });
+      const energy = this.energyText(p);
+      if (energy) t += ` · ${energy}`;
       if (startsIn) return `${t} · ${startsIn}`;
       const left =
         this.pausedBy(r) || this.waitingForRig(r) ? null : secondsLeft(p);
@@ -215,6 +223,19 @@ export default defineComponent({
           this.$t("RedemptionsTable.left", { time: formatDuration(left) });
       }
       return t;
+    },
+    /** Energy behind the work delivered, at the rigs that mined it
+     * ("0.12 kWh at 21.5 J/TH"); "" with energy units off or when the
+     * mine states none. */
+    energyText(p: RedemptionProgress): string {
+      const family = useSettingsStore().hashuEnergy;
+      if (!family) return "";
+      const d = parseDeliveredEfficiency(p.delivered_efficiency, p.filled_tih);
+      if (!d) return "";
+      return this.$t("RedemptionsTable.energy", {
+        energy: formatEnergy(d.joules, family, navigator.language),
+        efficiency: formatJPerTh(d.jPerTh, navigator.language),
+      }) as string;
     },
     /** Where to stream a running redemption's shares from ("" when
      * finished). */

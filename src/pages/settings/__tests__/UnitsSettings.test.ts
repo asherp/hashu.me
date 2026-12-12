@@ -171,4 +171,28 @@ describe("UnitsSettings", () => {
     useSettingsStore().hashuDisplayUnit = "nonsense" as any;
     expect(w.vm.moneyUnitExample("sat")).toMatch(/ · /);
   });
+
+  it("picks an energy unit, off by default, with an example in each", async () => {
+    const w = await mountPage();
+    const settings = useSettingsStore();
+    expect(settings.hashuEnergy).toBeNull();
+    const rows = w.findAll('[data-testid="energy-unit"]');
+    expect(rows.map((r) => r.attributes("data-unit"))).toEqual([
+      "off",
+      "Wh",
+      "J",
+    ]);
+    // 1 EiH at 20 J/TH ≈ 6.41 kWh ≈ 23.1 MJ
+    expect(rows[1].text()).toContain("6.41 kWh");
+    expect(rows[2].text()).toContain("23.1 MJ");
+    await rows[1].trigger("click");
+    expect(settings.hashuEnergyUnit).toBe("Wh");
+    expect(settings.hashuEnergy).toBe("Wh");
+    await rows[2].trigger("click");
+    expect(settings.hashuEnergy).toBe("J");
+    expect(w.vm.activeEnergyUnit).toBe("J");
+    settings.hashuEnergyUnit = "bogus" as any;
+    expect(settings.hashuEnergy).toBeNull();
+    expect(w.vm.activeEnergyUnit).toBe("off");
+  });
 });

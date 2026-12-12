@@ -175,4 +175,18 @@ describe("a Hashu mine's info", () => {
     await price.fetchHashuInfo(MINT);
     expect(price.hashuEhashMints[MINT]).toEqual(["https://pool.example"]);
   });
+
+  it("keeps a mine's stated efficiency, and drops it when it states none", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({
+      data: { efficiency: { j_per_th: 21.5, watts: 1200 } },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuEfficiency[MINT]).toEqual({ jPerTh: 21.5, watts: 1200 });
+    http.get.mockResolvedValueOnce({
+      data: { efficiency: { j_per_th: null, watts: null } },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuEfficiency[MINT]).toBeUndefined();
+  });
 });

@@ -142,6 +142,19 @@
                       }}
                     </q-tooltip>
                   </strong>
+                  <!-- Energy units on and the mine states its rigs' J/TH:
+                       the balance as energy at today's rigs -->
+                  <span
+                    v-if="energyText(unit)"
+                    class="balance-energy"
+                    :class="{ 'q-ml-sm': showSecondaryBalance(unit) }"
+                    data-testid="wallet-balance-energy"
+                  >
+                    <span v-if="showSecondaryBalance(unit)" class="q-mr-sm"
+                      >·</span
+                    >{{ energyText(unit) }}
+                    <q-tooltip>{{ energyTooltip }}</q-tooltip>
+                  </span>
                 </div>
               </div>
             </div>
@@ -315,6 +328,7 @@ import { isShareUnit } from "src/js/hashpool";
 import { type PoolBalance, poolBalances } from "src/js/pool-balance";
 import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
 import { formatMsatAmount, formatSats } from "src/js/money";
+import { formatEnergy, formatJPerTh, tihToJoules } from "src/js/energy";
 import { sumProofAmounts } from "src/js/proofs";
 import { useProofsStore } from "src/stores/proofs";
 import {
@@ -399,6 +413,14 @@ export default defineComponent({
     /** Monetary unit setting with the rates it needs. */
     money: function () {
       return usePriceStore().money(this.activeMintUrl);
+    },
+    /** Where the energy figure comes from: the mine's stated J/TH. */
+    energyTooltip(): string {
+      const eff = usePriceStore().hashuEfficiency[this.activeMintUrl];
+      if (!eff) return "";
+      return this.$t("BalanceView.energy_tooltip", {
+        efficiency: formatJPerTh(eff.jPerTh, navigator.language),
+      }) as string;
     },
     hashprice: function (): string {
       return formatHashprice(
@@ -772,6 +794,22 @@ export default defineComponent({
         return this.bitcoinPriceCurrency;
       }
       return "sat";
+    },
+    /** The balance as energy at the mine's stated J/TH ("≈ 4.2 kWh"),
+     * or "" with energy units off, no stated figure, or not TiH. */
+    energyText(unit: string): string {
+      const family = useSettingsStore().hashuEnergy;
+      const eff = usePriceStore().hashuEfficiency[this.activeMintUrl];
+      if (!family || !eff || !this.isTihUnit(unit)) return "";
+      const tih = this.totalBalanceForUnit(unit);
+      if (!(tih > 0)) return "";
+      if (this.hideBalance) return "≈ ****";
+      return formatEnergy(
+        tihToJoules(tih, eff.jPerTh),
+        family,
+        navigator.language,
+        true
+      );
     },
     showSecondaryBalance(unit: string) {
       if (this.isTihUnit(unit)) return this.msatPerPih > 0;

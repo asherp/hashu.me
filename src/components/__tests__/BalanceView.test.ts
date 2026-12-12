@@ -209,6 +209,32 @@ describe("BalanceView", () => {
     expect(useUiStore().hideBalance).toBe(false);
   });
 
+  it("shows the balance as energy where the mine states its J/TH", async () => {
+    usePriceStore().hashuPrices = {
+      [MINE]: { msatPerPih: 600_000, updated: Date.now() },
+    } as any;
+    const w = await mountAt(MINE, "tih");
+    usePriceStore().hashuEfficiency = {};
+    useSettingsStore().hashuEnergyUnit = "Wh";
+    // No stated figure: no energy.
+    expect(w.vm.energyText("tih")).toBe("");
+    expect(w.vm.energyTooltip).toBe("");
+    usePriceStore().hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 500 } };
+    await settle();
+    // 4096 TiH at 20 J/TH ≈ 25 Wh
+    expect(w.vm.energyText("tih")).toBe("≈ 25 Wh");
+    expect(w.vm.energyTooltip).toContain("20 J/TH");
+    expect(w.find('[data-testid="wallet-balance-energy"]').text()).toContain(
+      "≈ 25 Wh"
+    );
+    expect(w.vm.energyText("sat")).toBe("");
+    useUiStore().hideBalance = true;
+    expect(w.vm.energyText("tih")).toBe("≈ ****");
+    useUiStore().hideBalance = false;
+    useSettingsStore().hashuEnergyUnit = "off";
+    expect(w.vm.energyText("tih")).toBe("");
+  });
+
   it("says when the mine is redeeming, and opens the redemption", async () => {
     const melt = (
       quote: string,

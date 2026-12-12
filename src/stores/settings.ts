@@ -1,4 +1,9 @@
 import {
+  DEFAULT_ENERGY_UNIT,
+  isEnergyUnit,
+  type EnergyUnit,
+} from "src/js/energy";
+import {
   DEFAULT_DISPLAY_UNIT,
   autoScaleDisplayUnit,
   isDisplayUnit,
@@ -128,6 +133,13 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleSpeed",
         true
       ),
+      // hashu.me: energy units. "off" (default), or the family (J or Wh)
+      // hashes are also shown in where a mine states its rigs' J/TH, with
+      // its hashrate as watts.
+      hashuEnergyUnit: useLocalStorage<EnergyUnit>(
+        "hashu.settings.energyUnit",
+        DEFAULT_ENERGY_UNIT
+      ),
       // hashu.me: Hashpool mines. Collect credited shares when the mine is
       // opened (on by default); swap paid epochs for msat on their own
       // (on by default, as Hashpool's own wallet does; off, the user taps
@@ -196,6 +208,12 @@ export const useSettingsStore = defineStore("settings", {
       );
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
+    },
+    /** hashu.me: the energy family to show ("J" or "Wh"), or null when
+     * energy is off. */
+    hashuEnergy(state): "J" | "Wh" | null {
+      const u = state.hashuEnergyUnit;
+      return isEnergyUnit(u) && u !== "off" ? u : null;
     },
     /** hashu.me: the speed unit chosen: a fixed one, or on "Match hash
      * unit" the one that goes with the hash unit (PiH -> PiH/s). With

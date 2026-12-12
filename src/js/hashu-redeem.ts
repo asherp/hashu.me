@@ -464,6 +464,15 @@ export type RedemptionProgress = {
    * mine's operator sees it (newer mines; null while paused, finished,
    * or before a rig has a rate). */
   rigs_hashrate_hs?: number | null;
+  /** The work delivered so far at the efficiency its rigs' operator
+   * states, `{basis, j_per_th, j_per_tih, kwh}` (newer mines; null when
+   * any share came from a rig with no stated figure). */
+  delivered_efficiency?: {
+    basis?: string;
+    j_per_th?: number | null;
+    j_per_tih?: number | null;
+    kwh?: number | null;
+  } | null;
 };
 
 /** "about 8 min" style text for a start estimate: whole minutes, at

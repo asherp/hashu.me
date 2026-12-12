@@ -133,6 +133,43 @@
       </q-item>
     </SettingsSection>
 
+    <!-- hashu.me: energy (J, Wh) and power (W), only where a mine
+         states its rigs' efficiency -->
+    <SettingsSection
+      :title="$t('Settings.appearance.energy_unit.title')"
+      :caption="$t('Settings.appearance.energy_unit.description')"
+    >
+      <q-item
+        v-for="unit in energyUnits"
+        :key="unit"
+        clickable
+        data-testid="energy-unit"
+        :data-unit="unit"
+        @click="hashuEnergyUnit = unit"
+        :active="activeEnergyUnit === unit"
+        active-class="text-weight-bold text-primary"
+      >
+        <q-item-section avatar>
+          <q-icon
+            :color="activeEnergyUnit === unit ? 'primary' : 'grey'"
+            :name="
+              activeEnergyUnit === unit
+                ? 'check_circle'
+                : 'radio_button_unchecked'
+            "
+          />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{
+            $t(`Settings.appearance.energy_unit.units.${unit}`)
+          }}</q-item-label>
+          <q-item-label caption v-if="unit !== 'off'">{{
+            energyExample(unit)
+          }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
     <!-- hashu.me: monetary unit, replaces Cashu.me's ₿ symbol toggle -->
     <SettingsSection
       :title="$t('Settings.appearance.money_unit.title')"
@@ -180,7 +217,15 @@ import {
   formatTih,
   tihPerEhash,
   isDisplayUnit,
+  TIH_PER_PIH,
 } from "src/js/hashu";
+import {
+  ENERGY_UNITS,
+  formatEnergy,
+  isEnergyUnit,
+  tihToJoules,
+  type EnergyUnit,
+} from "src/js/energy";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
 import { SPEED_UNITS, isSpeedUnit } from "src/js/hashu-redeem";
 import { defineComponent } from "vue";
@@ -215,6 +260,7 @@ export default defineComponent({
       "hashuAutoScaleUnit",
       "hashuSpeedUnit",
       "hashuAutoScaleSpeed",
+      "hashuEnergyUnit",
     ]),
     ...mapState(useSettingsStore, ["hashuRateUnit"]),
     ...mapState(useMintsStore, ["activeMintUrl"]),
@@ -271,6 +317,12 @@ export default defineComponent({
     speedUnits(): string[] {
       return ["auto", ...Object.keys(SPEED_UNITS)];
     },
+    energyUnits(): EnergyUnit[] {
+      return ENERGY_UNITS;
+    },
+    activeEnergyUnit(): EnergyUnit {
+      return isEnergyUnit(this.hashuEnergyUnit) ? this.hashuEnergyUnit : "off";
+    },
     activeSpeedUnit(): string {
       return isSpeedUnit(this.hashuSpeedUnit) ? this.hashuSpeedUnit : "auto";
     },
@@ -284,6 +336,16 @@ export default defineComponent({
       useHashpoolStore()
         .refresh(url)
         .catch(() => {});
+    },
+    /** A worked example: 1 EiH at 20 J/TH in the family. */
+    energyExample(unit: "J" | "Wh"): string {
+      return this.$t("Settings.appearance.energy_unit.example", {
+        amount: formatEnergy(
+          tihToJoules(TIH_PER_PIH * TIH_PER_PIH, 20),
+          unit,
+          navigator.language
+        ),
+      }) as string;
     },
     /** i18n key of a speed unit ("TiH/s" -> "TiH"). */
     unitKey(unit: string): string {

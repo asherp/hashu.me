@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { useSettingsStore } from "./settings";
 import { useLocalStorage } from "@vueuse/core";
 import axios from "axios";
+import { parseMineEfficiency, type MineEfficiency } from "src/js/energy";
 import { toMoneyUnit, type Money } from "src/js/money";
 import {
   epochPrices,
@@ -74,6 +75,10 @@ export const usePriceStore = defineStore("price", {
     // then a purchase sends ecash with no Lightning fee. Not persisted.
     hashuSatMints: {} as Record<string, string[]>,
     hashuSatsHeld: {} as Record<string, boolean>,
+    // Efficiency each Hashu mine states for its rigs now (`efficiency` in
+    // /checkout/api/info). Missing when it states none: energy is never
+    // guessed. Not persisted.
+    hashuEfficiency: {} as Record<string, MineEfficiency>,
     hashuStock: {} as Record<
       string,
       {
@@ -176,6 +181,11 @@ export const usePriceStore = defineStore("price", {
           ...this.hashuSatsHeld,
           [mintUrl]: (data as any)?.sats_held === true,
         };
+        const eff = parseMineEfficiency((data as any)?.efficiency);
+        const effs = { ...this.hashuEfficiency };
+        if (eff) effs[mintUrl] = eff;
+        else delete effs[mintUrl];
+        this.hashuEfficiency = effs;
         const oc = data?.onchain;
         const onchain = { ...this.hashuOnchain };
         if (oc && typeof oc === "object") {

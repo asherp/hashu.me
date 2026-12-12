@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
+import { useSettingsStore } from "src/stores/settings";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useUiStore } from "src/stores/ui";
 
@@ -150,6 +151,31 @@ describe("RedemptionsTable", () => {
     expect(remember).toHaveBeenCalled();
     expect(vm.mintHost(MINT)).toBe("mine.example");
     expect(vm.mintHost("not a url")).toBe("not a url");
+  });
+
+  it("adds the energy delivered where the mine states it", async () => {
+    wallet.store.invoiceHistory = [row("a", "pending")];
+    http.get.mockResolvedValue({
+      data: { state: "active", amount_tih: 4096, filled_tih: 1024 },
+    });
+    const w = active(await mountTable());
+    const a = w.vm.entries[0];
+    const p = {
+      state: "active",
+      amount_tih: 4096,
+      filled_tih: 1024,
+      delivered_efficiency: { j_per_th: 21.5, kwh: 0.12 },
+    };
+    w.vm.progress = { a: p };
+    // Energy units off: no energy.
+    expect(w.vm.energyText(p)).toBe("");
+    useSettingsStore().hashuEnergyUnit = "Wh";
+    expect(w.vm.energyText(p)).toBe("120 Wh at 21.5 J/TH");
+    expect(w.vm.progressText(a)).toContain("delivered · 120 Wh at 21.5 J/TH");
+    // A share from a rig with no stated figure: nothing guessed.
+    expect(w.vm.energyText({ ...p, delivered_efficiency: null } as any)).toBe(
+      ""
+    );
   });
 
   it("collects the change when delivery ends", async () => {

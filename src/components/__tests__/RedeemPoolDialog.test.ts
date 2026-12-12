@@ -473,6 +473,20 @@ describe("a redemption", () => {
       "Committed",
       "Started",
     ]);
+    // Energy units on and the mine states the delivered work's J/TH: an
+    // "Energy delivered" row; none without a stated figure.
+    useSettingsStore().hashuEnergyUnit = "J";
+    expect(w.vm.deliveredEnergy).toBe("");
+    w.vm.progress = {
+      ...w.vm.progress,
+      delivered_efficiency: { j_per_th: 20, kwh: 0.5 },
+    };
+    expect(w.vm.deliveredEnergy).toBe("1.8 MJ at 20 J/TH");
+    expect(w.vm.detailRows.map((r: any) => r.label)).toContain(
+      "Energy delivered"
+    );
+    useSettingsStore().hashuEnergyUnit = "off";
+    expect(w.vm.deliveredEnergy).toBe("");
     w.vm.stopPolling();
   });
 
