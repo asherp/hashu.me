@@ -866,8 +866,9 @@ export default {
     },
     status: {
       current: "Current epoch, ends {date}",
-      future: "Spendable from {date}",
-      future_soon: "Spendable {when}",
+      current_soon: "Current epoch, ends {when}",
+      future: "Begins {date}",
+      future_soon: "Begins {when}",
       on_sale: "On sale, starts {date}. Tap, then Receive to buy",
       on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
       expired: "Expired. Convert to the current epoch",
