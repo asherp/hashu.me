@@ -179,6 +179,7 @@ beforeAll(async () => {
     "SatMintsCard",
     "NiceHashCard",
     "EhashMintsCard",
+    "ExpiredPoolCard",
     "MessagesTab",
     "PlannerTab",
     "RedemptionsTab",
@@ -517,12 +518,14 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sat mints and ehash pools cards load their lists; nothing else.
-    expect(call).toHaveBeenCalledTimes(2);
+    // The sat mints, ehash pools and expired epochs cards load theirs;
+    // nothing else.
+    expect(call).toHaveBeenCalledTimes(3);
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
+    expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(2);
+    expect(call).toHaveBeenCalledTimes(3);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -1195,6 +1198,146 @@ describe("SatMintsCard", () => {
       body: { melt_at_sats: null },
     });
     expect(w.vm.meltAt).toBe(null);
+  });
+});
+
+describe("ExpiredPoolCard", () => {
+  const off = {
+    available: true,
+    on: false,
+    mint: "https://mint.hashpool.dev",
+    stratum: "stratum+tcp://pool.example:3333",
+    worker: "hashu",
+    source: "env",
+    default_worker: "hashu",
+    user: null,
+    since_epoch: null,
+    current_epoch: 446,
+    ends_at: Math.floor(NOW / 1000) + 86400,
+    sealed: {},
+    mint_locked: null,
+  };
+  const on = {
+    ...off,
+    on: true,
+    source: "settings",
+    user: "02ab.hashu",
+    since_epoch: 445,
+    sealed: {
+      ks: { epoch: 445, owed_tih: 3072, claimed_tih: 0, settled: false },
+      ks2: { epoch: 444, owed_tih: 1, claimed_tih: 1, settled: true },
+    },
+    mint_locked: "expired epoch 445 is still being mined",
+  };
+
+  it("stays hidden on a mine without epochs or without the setting", async () => {
+    call.mockResolvedValue({ ...off, available: false });
+    let w = await mountIt(C.ExpiredPoolCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
+    expect(w.find('[data-testid="expired-pool"]').exists()).toBe(false);
+    call.mockRejectedValue(new Error("404"));
+    w = await mountIt(C.ExpiredPoolCard, { mint });
+    expect(w.find('[data-testid="expired-pool"]').exists()).toBe(false);
+  });
+
+  it("warns before turning on that ended epochs get sealed", async () => {
+    call.mockResolvedValue(off);
+    const w = await mountIt(C.ExpiredPoolCard, { mint });
+    const text = w.find('[data-testid="expired-pool"]').text();
+    expect(text).toContain("convert 1:1 to the current epoch");
+    expect(text).toContain("None sealed yet");
+    expect(text).toContain(
+      "starting with the current one (epoch 446, ends about"
+    );
+    expect(text).toContain("Stock Cashu wallets can't claim");
+    expect(text).toContain("HASHU_EXPIRED_POOL_*");
+    expect(w.vm.form.mint).toBe("https://mint.hashpool.dev");
+    let ok: any;
+    const dialog = vi
+      .spyOn(w.vm.$q, "dialog")
+      .mockReturnValue({ onOk: (f: any) => (ok = f) } as any);
+    w.vm.form.worker = " rig ";
+    await w.find('[data-testid="expired-pool-toggle"]').trigger("click");
+    expect(dialog).toHaveBeenCalled();
+    expect(call).toHaveBeenCalledTimes(1);
+    call.mockResolvedValueOnce(on);
+    await ok();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/expired-pool", {
+      body: {
+        on: true,
+        mint: "https://mint.hashpool.dev",
+        stratum: "stratum+tcp://pool.example:3333",
+        worker: "rig",
+      },
+    });
+    const now = w.find('[data-testid="expired-pool"]').text();
+    expect(now).toContain("Sealing since epoch 445");
+    expect(now).toContain("2 sealed, 1 still mining");
+    expect(now).toContain("Turning it off stops sealing");
+    expect(now).toContain("The pool mint can't change yet: expired epoch 445");
+    expect(now).toContain("Username: 02ab.hashu");
+  });
+
+  it("needs both URLs to turn on", async () => {
+    call.mockResolvedValue({ ...off, mint: null, stratum: null, source: null });
+    const w = await mountIt(C.ExpiredPoolCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    const dialog = vi.spyOn(w.vm.$q, "dialog");
+    w.vm.toggle(true);
+    expect(dialog).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+    expect(w.vm.note).toBe("");
+    expect(w.vm.current).toContain("epoch 446");
+    w.vm.pool = { ...w.vm.pool, current_epoch: null };
+    expect(w.vm.current).toBe("the current epoch");
+  });
+
+  it("saves changes, turns off, and says when the mine refuses", async () => {
+    call.mockResolvedValue(on);
+    const w = await mountIt(C.ExpiredPoolCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    expect(w.vm.status).toBe(
+      "Sealing since epoch 445 · 2 sealed, 1 still mining"
+    );
+    w.findAllComponents({ name: "QInput" })[1].vm.$emit(
+      "update:modelValue",
+      "stratum+ssl://pool.example:4333"
+    );
+    expect(w.vm.dirty).toBe(true);
+    call.mockRejectedValueOnce(new Error("can't change yet"));
+    await w.vm.save();
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative", message: "can't change yet" })
+    );
+    expect(w.vm.dirty).toBe(true);
+    call.mockResolvedValueOnce({
+      ...on,
+      stratum: "stratum+ssl://pool.example:4333",
+    });
+    await w.find('[data-testid="expired-pool-save"]').trigger("click");
+    await settle();
+    expect(w.vm.dirty).toBe(false);
+    expect(w.vm.form.stratum).toBe("stratum+ssl://pool.example:4333");
+    // One change at a time.
+    w.vm.busy = "x";
+    const n = call.mock.calls.length;
+    expect(await w.vm.post({ on: false }, "off", "x")).toBe(false);
+    expect(call.mock.calls.length).toBe(n);
+    w.vm.busy = "";
+    call.mockResolvedValueOnce({ ...on, on: false });
+    await w.vm.toggle(false);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/expired-pool", {
+      body: { on: false },
+    });
+    expect(w.vm.pool.on).toBe(false);
+    // Sealing from the current epoch: it says when it ends.
+    w.vm.pool = { ...on, since_epoch: 446 };
+    expect(w.vm.status).toMatch(/^Sealing from epoch 446, ends about/);
+    w.vm.pool = { ...on, since_epoch: null, ends_at: null, sealed: undefined };
+    expect(w.vm.status).toBe("Sealing from epoch 446 · None sealed yet");
   });
 });
 

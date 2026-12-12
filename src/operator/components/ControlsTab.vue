@@ -103,6 +103,7 @@
 
     <SatMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <EhashMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
+    <ExpiredPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
   </div>
 </template>
 
@@ -113,6 +114,7 @@ import type { MintSnapshot } from "../store";
 import { fmtSats, chosenUnit } from "../format";
 import SatMintsCard from "./SatMintsCard.vue";
 import EhashMintsCard from "./EhashMintsCard.vue";
+import ExpiredPoolCard from "./ExpiredPoolCard.vue";
 import { TIH_PER_PIH, displayUnitLabel, tihPerDisplayUnit } from "src/js/hashu";
 
 /** The unit the fixed price is typed in: the chosen hash unit (PiH for
@@ -137,7 +139,7 @@ function round(v: number): number {
 
 export default defineComponent({
   name: "ControlsTab",
-  components: { SatMintsCard, EhashMintsCard },
+  components: { SatMintsCard, EhashMintsCard, ExpiredPoolCard },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
