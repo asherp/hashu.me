@@ -275,6 +275,36 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
   });
 
+  it("shows each mine in energy at its own stated J/TH, else in hashes", async () => {
+    const { setEnergyEfficiency } = await import("src/js/hashu");
+    const price = usePriceStore();
+    const settings = useSettingsStore();
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 7.2e12, queue_tih: 0 } as any,
+    };
+    price.hashuPrices = { [MINE]: { msatPerPih: 600_000 } as any };
+    price.hashuEfficiency = {};
+    setEnergyEfficiency(null);
+    settings.hashuDisplayUnit = "WH";
+    settings.hashuAutoScaleUnit = false;
+    settings.hashuSpeedUnit = "auto";
+    const w = await mountTab();
+    const tih = (w.vm.balanceChips(mine)[0].text as string).split(" ")[1];
+    // No stated figure: hashes, never a guess.
+    expect(tih).toBe("PiH");
+    expect(w.vm.mintHashrateText(MINE)).toBe("7.2 TH/s");
+    expect(w.vm.mineJPerTh(MINE)).toBeNull();
+    price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
+    await settle();
+    // 4096 TiH at 20 J/TH ≈ 25.02 Wh; 7.2 TH/s draws 144 W.
+    expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
+    expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
+    expect(w.vm.mintHashprice(MINE)).toMatch(/\/Wh$/);
+    expect(w.find('[data-testid="mint-hashrate"]').text()).toContain("144 W");
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = true;
+  });
+
   it("shows the .onion chip only while the mine is reached over its onion", async () => {
     const { mineRoutes, resetRoutes } = await import("src/js/mine-routes");
     resetRoutes();

@@ -103,6 +103,80 @@ export function ehashTih(): number | null {
   return ehashTihNow.value;
 }
 
+/**
+ * Energy units. Hashes have no fixed energy: it depends on the rigs. A
+ * mine may state its rigs' efficiency (J/TH, `efficiency` in
+ * /checkout/api/info); amounts at that mine can then show as energy. The
+ * figure in force is the active mine's (set by src/boot/energy.ts), or
+ * one passed for an amount with {@link atEfficiency} (another mine's, or
+ * the efficiency its delivered work was mined at). With none, an energy
+ * unit shows hashes instead: never a guessed figure.
+ */
+export const J_PER_ENERGY_UNIT = {
+  WH: 3600,
+  KWH: 3.6e6,
+  MWH: 3.6e9,
+  GWH: 3.6e12,
+  J: 1,
+  KJ: 1e3,
+  MJ: 1e6,
+  GJ: 1e9,
+  TJ: 1e12,
+} as const;
+export type EnergyDisplayUnit = keyof typeof J_PER_ENERGY_UNIT;
+
+export function isEnergyDisplayUnit(u: unknown): u is EnergyDisplayUnit {
+  return (
+    typeof u === "string" &&
+    Object.prototype.hasOwnProperty.call(J_PER_ENERGY_UNIT, u)
+  );
+}
+
+/** J/TH of the active mine's rigs as its operator states it, or null. */
+const jPerThNow = shallowRef<number | null>(null);
+/** Set by {@link atEfficiency} while it runs. */
+let jPerThOverride: { jPerTh: number | null } | null = null;
+
+function statedJPerTh(v: unknown): number | null {
+  const n = Number(v);
+  return v != null && v !== "" && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Set the active mine's stated J/TH (null: it states none). */
+export function setEnergyEfficiency(jPerTh: unknown): void {
+  jPerThNow.value = statedJPerTh(jPerTh);
+}
+
+/** The active mine's stated J/TH (ignoring {@link atEfficiency}). */
+export function activeEnergyJPerTh(): number | null {
+  return jPerThNow.value;
+}
+
+/** The J/TH energy units convert at now, or null when none is stated. */
+export function energyJPerTh(): number | null {
+  return jPerThOverride ? jPerThOverride.jPerTh : jPerThNow.value;
+}
+
+/**
+ * Run `fn` with energy units converting at `jPerTh` (null or missing:
+ * none stated, so energy units show hashes): for amounts at another mine,
+ * or work delivered at the efficiency of the rigs that mined it.
+ */
+export function atEfficiency<T>(jPerTh: unknown, fn: () => T): T {
+  const prev = jPerThOverride;
+  jPerThOverride = { jPerTh: statedJPerTh(jPerTh) };
+  try {
+    return fn();
+  } finally {
+    jPerThOverride = prev;
+  }
+}
+
+/** J in one TiH (2^40 hashes) at `jPerTh` J per TH (10^12 hashes). */
+export function joulesPerTih(jPerTh: number): number {
+  return (jPerTh * HASHES_PER_TIH) / 1e12;
+}
+
 /** Units the wallet can show TiH amounts in, as TiH per display unit. */
 export const DISPLAY_UNITS = {
   TiH: 1,
@@ -128,25 +202,36 @@ export const DISPLAY_UNITS = {
  * EHASH, Hashpool's ehash, whose size in TiH is whatever today's Hashpool
  * day says (see {@link ehashTih}).
  */
-export type DisplayUnit = keyof typeof DISPLAY_UNITS | "EHASH";
+export type DisplayUnit =
+  | keyof typeof DISPLAY_UNITS
+  | EnergyDisplayUnit
+  | "EHASH";
 
 export const ALL_DISPLAY_UNITS: DisplayUnit[] = [
   ...(Object.keys(DISPLAY_UNITS) as DisplayUnit[]),
+  ...(Object.keys(J_PER_ENERGY_UNIT) as DisplayUnit[]),
   "EHASH",
 ];
 
 /**
  * The unit amounts are really shown in: `unit`, except EHASH while today's
- * ehash size is unknown, which shows TiH rather than a guessed size.
+ * ehash size is unknown, and energy units while no efficiency is stated
+ * (see {@link energyJPerTh}), which show TiH rather than a guessed size.
  */
 export function usableDisplayUnit(unit: DisplayUnit): DisplayUnit {
-  return unit === "EHASH" && ehashTih() === null ? "TiH" : unit;
+  if (unit === "EHASH" && ehashTih() === null) return "TiH";
+  if (isEnergyDisplayUnit(unit) && energyJPerTh() === null) return "TiH";
+  return unit;
 }
 
 /** TiH in one of `unit` (as {@link usableDisplayUnit} resolves it). */
 export function tihPerDisplayUnit(unit: DisplayUnit): number {
   const u = usableDisplayUnit(unit);
-  return u === "EHASH" ? (ehashTih() as number) : DISPLAY_UNITS[u];
+  if (u === "EHASH") return ehashTih() as number;
+  if (isEnergyDisplayUnit(u)) {
+    return J_PER_ENERGY_UNIT[u] / joulesPerTih(energyJPerTh() as number);
+  }
+  return DISPLAY_UNITS[u];
 }
 
 /**
@@ -167,6 +252,15 @@ export const DISPLAY_UNIT_LABELS: Record<DisplayUnit, string> = {
   THSD: "TH/s/Day",
   PHSD: "PH/s/Day",
   EHSD: "EH/s/Day",
+  WH: "Wh",
+  KWH: "kWh",
+  MWH: "MWh",
+  GWH: "GWh",
+  J: "J",
+  KJ: "kJ",
+  MJ: "MJ",
+  GJ: "GJ",
+  TJ: "TJ",
   EHASH: "ehash",
 };
 
@@ -218,6 +312,8 @@ const DISPLAY_UNIT_FAMILIES: DisplayUnit[][] = [
   ["THH", "PHH", "EHH"],
   ["THD", "PHD", "EHD"],
   ["THSD", "PHSD", "EHSD"],
+  ["WH", "KWH", "MWH", "GWH"],
+  ["J", "KJ", "MJ", "GJ", "TJ"],
   ["EHASH"],
 ];
 
@@ -265,6 +361,10 @@ export function formatTih(
   locale?: string,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
 ): string {
+  // An energy unit with no stated efficiency: hashes, at a fitting size.
+  if (isEnergyDisplayUnit(unit) && energyJPerTh() === null) {
+    unit = autoScaleDisplayUnit("TiH", value);
+  }
   unit = usableDisplayUnit(unit);
   if (unit === "TiH") {
     return `${new Intl.NumberFormat(locale).format(value)} ${UNIT_TIH_LABEL}`;

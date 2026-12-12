@@ -81,21 +81,19 @@
     >
       <span data-testid="share-transfer-left">{{
         $t("ShareTransferBar.remaining", {
-          amount: formatCurrency(model.left, "tih"),
+          amount: atMine(() => formatCurrency(model.left, "tih")),
         })
       }}</span>
-      <span data-testid="share-transfer-right">{{
-        $t("ShareTransferBar.delivered", {
-          filled: formatCurrency(model.right, "tih"),
-          amount: formatCurrency(model.total, "tih"),
-        })
-      }}</span>
+      <span data-testid="share-transfer-right">{{ deliveredText }}</span>
     </div>
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent } from "vue";
+import { atEfficiency, isEnergyDisplayUnit } from "src/js/hashu";
+import { deliveredParts } from "src/js/energy";
+import { useSettingsStore } from "src/stores/settings";
 import {
   BIT,
   FLIGHT_MS,
@@ -137,6 +135,12 @@ export default defineComponent({
     height: { type: Number, default: 18 },
     /** The redemption's progress URL: listen to its share stream. */
     progressUrl: { type: String, default: "" },
+    /** Energy units: J/TH the mine states for its rigs now (null: none),
+     * for what's left. Not given: the active mine's. */
+    mineJPerTh: { type: Number, default: undefined },
+    /** Energy units: J/TH of the rigs that mined the delivered work
+     * (null: not stated). Not given: as mineJPerTh. */
+    deliveredJPerTh: { type: Number, default: undefined },
   },
   data() {
     const model = new ShareTransfer();
@@ -164,6 +168,24 @@ export default defineComponent({
         0,
         this.width - this.gapStart - this.frame.right.length * SLOT
       );
+    },
+    /** "6 PiH of 20 PiH delivered"; with energy units, see
+     * deliveredParts (src/js/energy.ts). */
+    deliveredText(): string {
+      const m = this.model as any;
+      const parts = deliveredParts(
+        (tih) => this.formatCurrency(tih, "tih"),
+        m.right,
+        m.total,
+        isEnergyDisplayUnit(useSettingsStore().hashuUnit),
+        this.mineJPerTh,
+        this.deliveredJPerTh
+      );
+      return (
+        parts.amount === null
+          ? this.$t("ShareTransferBar.delivered_only", { filled: parts.filled })
+          : this.$t("ShareTransferBar.delivered", parts)
+      ) as string;
     },
     ariaLabel(): string {
       return this.$t("ShareTransferBar.aria", {
@@ -198,6 +220,12 @@ export default defineComponent({
     this.unwatch = null;
   },
   methods: {
+    /** Run a formatter at the mine's stated J/TH, when one was given. */
+    atMine(fn: () => string): string {
+      return this.mineJPerTh === undefined
+        ? fn()
+        : atEfficiency(this.mineJPerTh, fn);
+    },
     listen() {
       this.unwatch?.();
       this.unwatch = this.progressUrl

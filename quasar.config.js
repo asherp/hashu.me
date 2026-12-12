@@ -61,7 +61,14 @@ module.exports = configure(function (/* ctx */) {
     // app boot file (/src/boot)
     // --> boot files are part of "main.js"
     // https://v2.quasar.dev/quasar-cli/boot-files
-    boot: ["base", "global-components", "i18n", "hashpool", "mine-routes"],
+    boot: [
+      "base",
+      "global-components",
+      "i18n",
+      "hashpool",
+      "energy",
+      "mine-routes",
+    ],
 
     // index.html: the installed app's name (Hashu or Hashu Operator).
     htmlVariables: OPERATOR

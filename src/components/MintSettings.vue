@@ -190,14 +190,7 @@
                           <PickaxeIcon
                             :size="14"
                             class="q-mr-xs hashrate-icon"
-                          />{{
-                            formatHashrate(
-                              mintHashrate(mint.url),
-                              hashuRateUnit,
-                              $i18n.locale,
-                              hashuAutoScaleSpeed
-                            )
-                          }}
+                          />{{ mintHashrateText(mint.url) }}
                         </span>
                         <q-tooltip>
                           {{ $t("MintSettings.hashrate_tooltip") }}
@@ -771,7 +764,7 @@ import {
 
 /** A mine URL compared without trailing slashes or case. */
 const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
-import { UNIT_TIH, formatHashprice } from "src/js/hashu";
+import { UNIT_TIH, atEfficiency, formatHashprice } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
 import { mintSupportsPaymentMethod } from "src/js/mint-payment-methods";
@@ -932,7 +925,11 @@ export default defineComponent({
     ...mapWritableState(useMintsStore, ["addMintData", "showAddMintDialog"]),
     ...mapState(useUiStore, ["tickerShort", "hideBalance"]),
     ...mapState(useSwapStore, ["swapAmountData"]),
-    ...mapState(usePriceStore, ["hashuDelivery", "hashuPrices"]),
+    ...mapState(usePriceStore, [
+      "hashuDelivery",
+      "hashuPrices",
+      "hashuEfficiency",
+    ]),
     ...mapWritableState(useSwapStore, ["swapBlocking"]),
     discoverList() {
       return this.recommendations.filter((r) => !this.isExistingMint(r.url));
@@ -980,6 +977,27 @@ export default defineComponent({
      * in the Monetary unit setting, like sat.
      */
     balanceChips(mint) {
+      // Energy units convert at this mine's own stated efficiency.
+      return atEfficiency(this.mineJPerTh(mint.url), () =>
+        this.balanceChipsHere(mint)
+      );
+    },
+    /** J/TH a mine states for its rigs now; null if none. */
+    mineJPerTh(url: string): number | null {
+      return this.hashuEfficiency[url]?.jPerTh ?? null;
+    },
+    /** A mine's hashrate in the speed unit (power at its own J/TH). */
+    mintHashrateText(url: string): string {
+      return atEfficiency(this.mineJPerTh(url), () =>
+        formatHashrate(
+          this.mintHashrate(url) ?? 0,
+          this.hashuRateUnit,
+          this.$i18n.locale,
+          this.hashuAutoScaleSpeed
+        )
+      );
+    },
+    balanceChipsHere(mint) {
       const mc = this.mintClass(mint);
       const chips: {
         key: string;
@@ -1134,14 +1152,15 @@ export default defineComponent({
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
     mintHashprice(url: string): string {
       const msat = this.hashuPrices[url]?.msatPerPih;
-      return msat
-        ? formatHashprice(
-            msat,
-            this.hashuUnit,
-            navigator.language,
-            usePriceStore().money(url)
-          )
-        : "";
+      if (!msat) return "";
+      return atEfficiency(this.mineJPerTh(url), () =>
+        formatHashprice(
+          msat,
+          this.hashuUnit,
+          navigator.language,
+          usePriceStore().money(url)
+        )
+      );
     },
     /** What a Hashu mint's rigs deliver right now, in H/s; null if it doesn't say. */
     mintHashrate(url: string): number | null {

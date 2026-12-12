@@ -473,6 +473,20 @@ describe("a redemption", () => {
       "Committed",
       "Started",
     ]);
+    // Energy figures the sheet hands its share bar: the mine's stated
+    // J/TH now, and the delivered work's.
+    expect(w.vm.sheetJPerTh).toBeNull();
+    expect(w.vm.deliveredJPerTh).toBeNull();
+    usePriceStore().hashuEfficiency = {
+      [w.vm.sheetMintUrl]: { jPerTh: 21.5, watts: 1 },
+    };
+    w.vm.progress = {
+      ...w.vm.progress,
+      delivered_efficiency: { j_per_th: 20 },
+    };
+    expect(w.vm.sheetJPerTh).toBe(21.5);
+    expect(w.vm.deliveredJPerTh).toBe(20);
+    usePriceStore().hashuEfficiency = {};
     w.vm.stopPolling();
   });
 

@@ -2,6 +2,8 @@ import {
   DEFAULT_DISPLAY_UNIT,
   autoScaleDisplayUnit,
   isDisplayUnit,
+  isEnergyDisplayUnit,
+  activeEnergyJPerTh,
   usableDisplayUnit,
   type DisplayUnit,
 } from "src/js/hashu";
@@ -189,11 +191,16 @@ export const useSettingsStore = defineStore("settings", {
      * wallet balance in TiH across mints.
      */
     hashuUnit(state): DisplayUnit {
-      const chosen = usableDisplayUnit(
-        isDisplayUnit(state.hashuDisplayUnit)
-          ? state.hashuDisplayUnit
-          : DEFAULT_DISPLAY_UNIT
-      );
+      const raw = isDisplayUnit(state.hashuDisplayUnit)
+        ? state.hashuDisplayUnit
+        : DEFAULT_DISPLAY_UNIT;
+      // An energy unit stays chosen while the active mine states no
+      // efficiency: amounts at a mine that does state one (atEfficiency)
+      // show energy, the rest show hashes (see formatTih).
+      if (isEnergyDisplayUnit(raw) && activeEnergyJPerTh() === null) {
+        return raw;
+      }
+      const chosen = usableDisplayUnit(raw);
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },
@@ -203,6 +210,8 @@ export const useSettingsStore = defineStore("settings", {
     hashuRateUnit(): SpeedUnit {
       const chosen = this.hashuSpeedUnit;
       if (isSpeedUnit(chosen)) return chosen;
+      // Energy goes with power (shown as TH/s where none is stated).
+      if (isEnergyDisplayUnit(this.hashuUnit)) return "W";
       return hashrateUnitFor(this.hashuUnit).label as SpeedUnit;
     },
   },
