@@ -1498,6 +1498,8 @@ export default {
       "The mine's hashprice: what vouchers cost here. THd is 1 TH/s for a day.",
     hashrate_tooltip:
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
+    efficiency_tooltip:
+      "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
     add: {
       title: "Add mine",
       description:

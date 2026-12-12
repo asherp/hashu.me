@@ -196,6 +196,22 @@
                           {{ $t("MintSettings.hashrate_tooltip") }}
                         </q-tooltip>
                       </div>
+                      <!-- The efficiency the mine states for its rigs -->
+                      <div
+                        v-if="mintEfficiency(mint.url)"
+                        class="currency-unit-badge"
+                        data-testid="mint-efficiency"
+                      >
+                        <span class="currency-unit-text">
+                          <GaugeIcon
+                            :size="14"
+                            class="q-mr-xs hashrate-icon"
+                          />{{ mintEfficiency(mint.url) }}
+                        </span>
+                        <q-tooltip>
+                          {{ $t("MintSettings.efficiency_tooltip") }}
+                        </q-tooltip>
+                      </div>
                       <div
                         v-if="mintHashprice(mint.url)"
                         class="currency-unit-badge"
@@ -776,7 +792,9 @@ import {
   Tag as TagIcon,
   Route as RouteIcon,
   Timer as TimerIcon,
+  Gauge as GaugeIcon,
 } from "lucide-vue-next";
+import { formatEfficiency } from "src/js/energy";
 
 export default defineComponent({
   name: "MintSettings",
@@ -791,6 +809,7 @@ export default defineComponent({
     PoolAccountForm,
     MessageCircleIcon,
     PickaxeIcon,
+    GaugeIcon,
     TagIcon,
     RouteIcon,
     TimerIcon,
@@ -985,6 +1004,17 @@ export default defineComponent({
     /** J/TH a mine states for its rigs now; null if none. */
     mineJPerTh(url: string): number | null {
       return this.hashuEfficiency[url]?.jPerTh ?? null;
+    },
+    /** The J/TH a mine states for its rigs, per TiH or TH and in J or
+     * Wh as the hash unit goes; "" when it states none. */
+    mintEfficiency(url: string): string {
+      const j = this.mineJPerTh(url);
+      if (j === null) return "";
+      return formatEfficiency(
+        j,
+        useSettingsStore().hashuDisplayUnit,
+        this.$i18n.locale
+      );
     },
     /** A mine's hashrate in the speed unit (power at its own J/TH). */
     mintHashrateText(url: string): string {

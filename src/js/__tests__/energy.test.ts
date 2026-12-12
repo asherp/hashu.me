@@ -3,6 +3,7 @@ import { energyJPerTh, setEnergyEfficiency } from "src/js/hashu";
 import {
   deliveredJPerTh,
   deliveredParts,
+  formatEfficiency,
   noRigRunning,
   formatJPerTh,
   parseMineEfficiency,
@@ -45,6 +46,15 @@ describe("energy", () => {
     );
     expect(noRigRunning({ j_per_th: null })).toBe(false);
     expect(noRigRunning(null)).toBe(false);
+  });
+
+  it("formats efficiency per TiH or TH, in J or Wh, as the hash unit goes", () => {
+    expect(formatEfficiency(24.5, "PiH", "en-US")).toBe("26.9 J/TiH");
+    expect(formatEfficiency(24.5, "TiH", "en-US")).toBe("26.9 J/TiH");
+    expect(formatEfficiency(24.5, "THD", "en-US")).toBe("24.5 J/TH");
+    expect(formatEfficiency(24.5, "KJ", "en-US")).toBe("24.5 J/TH");
+    expect(formatEfficiency(24.5, "KWH", "en-US")).toBe("6.81 mWh/TH");
+    expect(formatEfficiency(7200, "WH", "en-US")).toBe("2 Wh/TH");
   });
 
   it("formats a J/TH figure", () => {

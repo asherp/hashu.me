@@ -6,7 +6,7 @@
  * (src/js/hashu.ts, src/js/hashu-redeem.ts) convert at these figures, and
  * only where a mine states one: never guessed.
  */
-import { activeEnergyJPerTh, atEfficiency } from "src/js/hashu";
+import { activeEnergyJPerTh, atEfficiency, joulesPerTih } from "src/js/hashu";
 
 /** A mine's stated efficiency now. */
 export type MineEfficiency = {
@@ -102,4 +102,31 @@ export function deliveredParts(
     filled: atEfficiency(deliveredJPerTh, () => fmt(filledTih)),
     amount: energy && mine !== deliveredJPerTh ? null : atMine(amountTih),
   };
+}
+
+/**
+ * A mine's efficiency in the wallet's units: energy per TiH when hashes
+ * count in TiH/PiH/EiH/ZiH ("26.9 J/TiH"), else per TH ("24.5 J/TH");
+ * in watt-hours when the hash unit is one ("6.81 mWh/TH"), else joules.
+ */
+export function formatEfficiency(
+  jPerTh: number,
+  hashUnit: string,
+  locale?: string
+): string {
+  const perTih = ["TiH", "PiH", "EiH", "ZiH"].includes(hashUnit);
+  const wh = ["WH", "KWH", "MWH", "GWH"].includes(hashUnit);
+  let v = perTih ? joulesPerTih(jPerTh) : jPerTh;
+  let unit = "J";
+  if (wh) {
+    v /= 3600;
+    unit = "Wh";
+    if (v < 1) {
+      v *= 1000;
+      unit = "mWh";
+    }
+  }
+  return `${new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 3,
+  }).format(v)} ${unit}/${perTih ? "TiH" : "TH"}`;
 }

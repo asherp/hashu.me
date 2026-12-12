@@ -301,6 +301,14 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
     expect(w.vm.mintHashprice(MINE)).toMatch(/\/Wh$/);
     expect(w.find('[data-testid="mint-hashrate"]').text()).toContain("144 W");
+    // Its stated efficiency: per TH here (Wh chosen), per TiH with TiH.
+    expect(w.vm.mintEfficiency(MINE)).toBe("5.56 mWh/TH");
+    expect(w.find('[data-testid="mint-efficiency"]').text()).toContain(
+      "mWh/TH"
+    );
+    settings.hashuDisplayUnit = "PiH";
+    expect(w.vm.mintEfficiency(MINE)).toBe("22 J/TiH");
+    expect(w.vm.mintEfficiency(CASHU)).toBe("");
     settings.hashuDisplayUnit = "TiH";
     settings.hashuAutoScaleUnit = true;
   });
