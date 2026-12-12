@@ -45,7 +45,9 @@
         </div>
       </div>
     </div>
+    <!-- While shares stream live, the "Live" chip by the rate says so. -->
     <div
+      v-if="statusText"
       class="row no-wrap items-start q-mt-xs"
       :class="statusClass"
       data-testid="redemption-shares-status"
@@ -156,13 +158,9 @@ export default defineComponent({
             seq: r.badSeq,
           });
         case "empty":
-          return this.live
-            ? this.$t("RedemptionShares.status.live")
-            : this.$t("RedemptionShares.status.empty");
+          return this.live ? "" : this.$t("RedemptionShares.status.empty");
         default:
-          return this.live
-            ? this.$t("RedemptionShares.status.live")
-            : this.$t("RedemptionShares.status.syncing");
+          return this.live ? "" : this.$t("RedemptionShares.status.syncing");
       }
     },
     statusIcon(): string {
@@ -171,8 +169,6 @@ export default defineComponent({
         ? "verified"
         : s === "mismatch" || s === "bad_share"
         ? "error_outline"
-        : this.live
-        ? "sensors"
         : "sync";
     },
     statusClass(): string {
@@ -181,8 +177,6 @@ export default defineComponent({
         ? "text-positive"
         : s === "mismatch" || s === "bad_share"
         ? "text-negative"
-        : this.live
-        ? "text-primary"
         : "text-grey-5";
     },
   },

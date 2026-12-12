@@ -1818,7 +1818,6 @@ export default {
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
-      live: "Live: each share arrives as it's mined and is checked here.",
       empty: "No shares yet. They arrive as the rigs mine.",
       verified: "Every share checked. Their root matches the mine's.",
       mismatch:
@@ -1829,6 +1828,10 @@ export default {
   },
   HelpChip: {
     label: "What's this?",
+  },
+  LiveSharesChip: {
+    label: "Live",
+    explain: "Each share arrives as it's mined and is checked here.",
   },
   RedeemPoolDialog: {
     title: "Redeem to pool",

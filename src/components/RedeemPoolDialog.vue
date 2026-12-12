@@ -252,11 +252,14 @@
           <div class="col">{{ rigWaitText }}</div>
         </div>
         <div
-          v-else-if="rateText"
-          class="text-grey-5 text-body2"
-          data-testid="redeem-rate"
+          v-else-if="rateText || sharesLive"
+          class="row no-wrap items-center text-body2"
+          data-testid="redeem-rate-row"
         >
-          {{ rateText }}
+          <div class="col text-grey-5" data-testid="redeem-rate">
+            {{ rateText }}
+          </div>
+          <LiveSharesChip v-if="sharesLive" class="q-ml-sm" />
         </div>
         <div v-else-if="progressUnavailable" class="text-grey-5 text-body2">
           {{ $t("RedeemPoolDialog.status.no_progress") }}
@@ -494,6 +497,8 @@ import { rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import RedemptionShares from "src/components/RedemptionShares.vue";
+import LiveSharesChip from "src/components/LiveSharesChip.vue";
+import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import PoolLogo from "src/components/PoolLogo.vue";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
@@ -547,6 +552,7 @@ export default defineComponent({
     HashuAmountSlider,
     HashAmountInput,
     RedemptionShares,
+    LiveSharesChip,
     ShareTransferBar,
     PoolLogo,
     HashuLogoIcon,
@@ -943,6 +949,14 @@ export default defineComponent({
             time: formatStartIn(p.start_in_s),
           })
         : this.$t("RedeemPoolDialog.status.rig_wait_unknown");
+    },
+    /** Shares arrive over the mine's open stream right now (not polled). */
+    sharesLive(): boolean {
+      return (
+        !!this.progressUrl &&
+        !this.settled &&
+        useRedemptionSharesStore().isLive(this.progressUrl)
+      );
     },
     rateText(): string {
       const p = this.progress;

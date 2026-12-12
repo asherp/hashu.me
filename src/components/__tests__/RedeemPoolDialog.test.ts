@@ -18,6 +18,7 @@ import { useProofsStore } from "src/stores/proofs";
 import { cashuDb } from "src/stores/dexie";
 import { MINT_LOCKED } from "src/stores/walletMelt";
 import { useAutoMineStore } from "src/stores/autoMine";
+import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
@@ -449,6 +450,23 @@ describe("a redemption", () => {
     useSettingsStore().hashuSpeedUnit = "TH/s";
     expect(w.vm.rateText).toMatch(/TH\/s · about .* left$/);
     useSettingsStore().hashuSpeedUnit = "auto";
+    // "Live" sits at the end of the rate line only while the mine's share
+    // stream is open; polled shares show no chip.
+    const chip = () =>
+      document.querySelector(
+        '[data-testid="redeem-rate-row"] [data-testid="live-shares-chip"]'
+      );
+    expect(w.vm.sharesLive).toBe(false);
+    expect(chip()).toBeNull();
+    const shares = useRedemptionSharesStore();
+    shares.streams[w.vm.progressUrl] = "live";
+    await settle();
+    expect(w.vm.sharesLive).toBe(true);
+    expect(chip()?.textContent).toMatch(/Live/);
+    shares.streams[w.vm.progressUrl] = "unavailable";
+    await settle();
+    expect(chip()).toBeNull();
+    delete shares.streams[w.vm.progressUrl];
     expect(w.vm.detailRows.map((r: any) => r.label)).toEqual([
       "Pool",
       "Worker",

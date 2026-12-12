@@ -190,20 +190,23 @@ describe("RedemptionShares", () => {
     expect(formatDifficulty(1e30)).toMatch(/ E$/);
   });
 
-  it("says live while the mine streams shares, and doesn't poll them", async () => {
+  it("leaves live to the rate line's chip, and doesn't poll streamed shares", async () => {
     const { w, sync, store } = await mountWith({ status: "pending", held: 3 });
+    const st = () => w.find('[data-testid="redemption-shares-status"]');
+    expect(st().text()).toContain("Fetching");
     store.streams[URL_] = "live";
     await settle();
-    const st = w.find('[data-testid="redemption-shares-status"]');
-    expect(st.text()).toMatch(/Live: each share/);
-    expect(st.classes()).toContain("text-primary");
+    expect(st().exists()).toBe(false);
     sync.mockClear();
     vi.spyOn(Date, "now").mockReturnValue(Date.now() + SYNC_EVERY_MS * 2);
     await w.setProps({ deliveredTih: 50 });
     expect(sync).not.toHaveBeenCalled();
     store.records[URL_] = { ...store.records[URL_], status: "empty", held: 0 };
     await settle();
-    expect(st.text()).toMatch(/Live: each share/);
+    expect(st().exists()).toBe(false);
+    store.records[URL_] = { ...store.records[URL_], status: "verified" };
+    await settle();
+    expect(st().text()).toContain("Every share checked");
     delete store.streams[URL_];
   });
 });
