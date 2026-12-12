@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "fake-indexeddb/auto";
 import {
   finalizeEvent,
   generateSecretKey,
@@ -125,9 +124,12 @@ describe("a saved mine that moved", () => {
       PENDING_MINT_MOVES_KEY,
       JSON.stringify([{ from: OLD, to: NEW }])
     );
+    // No IndexedDB here: the history part warns, storage still moves.
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await (bootMintMove as any)({});
     log.mockRestore();
+    warn.mockRestore();
     expect(localStorage.getItem("cashu.activeMintUrl")).toBe(NEW);
     expect(JSON.parse(localStorage.getItem(MINT_MOVES_KEY)!)).toEqual({
       [OLD]: NEW,
