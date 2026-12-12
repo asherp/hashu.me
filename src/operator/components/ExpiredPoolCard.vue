@@ -170,6 +170,8 @@ type Sealed = {
   claimed_tih: number;
   mined?: boolean;
   settled: boolean;
+  /** TiH mined on top of what is owed because the pool paid short. */
+  topup_tih?: number;
   /** Ehash held for the epoch, by pool unit. */
   ehash?: Record<string, number>;
   /** The pool mint of each unit not at the main pool's mint. */
@@ -261,6 +263,8 @@ export default defineComponent({
               ? "Claims open"
               : p.mined
               ? "Collecting ehash"
+              : p.topup_tih
+              ? `Topping up ${p.topup_tih.toLocaleString()} TiH`
               : "Mining",
             owed: p.owed_tih.toLocaleString(),
             claimed: p.claimed_tih.toLocaleString(),
