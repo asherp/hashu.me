@@ -160,7 +160,7 @@ describe("EpochBalances", () => {
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
     expect(w.text()).toContain("Expired. Convert to the current epoch");
-    expect(w.text()).toMatch(/Spendable from [A-Z][a-z]{2} \d+/);
+    expect(w.text()).toMatch(/Begins [A-Z][a-z]{2} \d+/);
     expect(w.text()).toMatch(/Not dated to an epoch/);
     expect(w.vm.icon("future")).toBe("schedule");
     // No Buy or per-row Send: the wallet's own buttons do both.
@@ -177,14 +177,33 @@ describe("EpochBalances", () => {
       await settle();
       return w.find('[data-testid="epoch-row-future"]').text();
     };
-    expect(await caption(5 * 3600 + 100)).toContain("Spendable in 5 hours");
-    expect(await caption(3600)).toContain("Spendable in 1 hour");
-    expect(await caption(43 * 60)).toContain("Spendable in 40 min");
-    expect(await caption(2 * 60)).toContain("Spendable in 10 min");
-    expect(await caption(2 * 86400)).toMatch(/Spendable from [A-Z]/);
+    expect(await caption(5 * 3600 + 100)).toContain("Begins in 5 hours");
+    expect(await caption(3600)).toContain("Begins in 1 hour");
+    expect(await caption(43 * 60)).toContain("Begins in 40 min");
+    expect(await caption(2 * 60)).toContain("Begins in 10 min");
+    expect(await caption(2 * 86400)).toMatch(/Begins [A-Z]/);
     // Nothing held: the on-sale caption counts down the same way.
     useProofsStore().proofs = [];
     expect(await caption(3 * 3600)).toContain("On sale, starts in 3 hours.");
+  });
+
+  it("counts down the current epoch's end the same way", async () => {
+    const w = await mountWith([{ id: "k470", amount: 4 }]);
+    const end = NOW + 516 * 600;
+    const store = useEpochsStore();
+    const caption = async (leftS: number) => {
+      store.clock = (end - leftS) * 1000;
+      await settle();
+      return w.find('[data-testid="epoch-row-current"]').text();
+    };
+    expect(await caption(5 * 3600 + 100)).toContain(
+      "Current epoch, ends in 5 hours"
+    );
+    expect(await caption(57 * 60)).toContain("Current epoch, ends in 1 hour");
+    expect(await caption(43 * 60)).toContain("Current epoch, ends in 40 min");
+    expect(await caption(2 * 86400)).toMatch(
+      /Current epoch, ends [A-Z][a-z]{2} \d+/
+    );
   });
 
   it("lists future epochs on sale even with nothing held in them", async () => {

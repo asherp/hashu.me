@@ -220,8 +220,13 @@ export default defineComponent({
     subtitle(row: EpochBalanceRow): string {
       const date = formatEpochDate(row.at);
       switch (row.status) {
-        case "current":
-          return this.$t("Epochs.status.current", { date });
+        case "current": {
+          // Same countdown as future rows: date a day or more out,
+          // then hours, then minutes.
+          const when = this.startsIn(row);
+          if (!when) return this.$t("Epochs.status.current", { date });
+          return this.$t("Epochs.status.current_soon", { when });
+        }
         case "future": {
           // Nothing held yet: on sale, picked to buy it.
           const key = row.amount > 0 ? "future" : "on_sale";
@@ -247,8 +252,9 @@ export default defineComponent({
           return this.$t("Epochs.status.perpetual");
       }
     },
-    /** "in 5 hours" / "in 40 min" when a future epoch starts within a
-     * day; "" when it is further off (the caption shows its date). */
+    /** "in 5 hours" / "in 40 min" when a future epoch starts (or the
+     * current one ends) within a day; "" when it is further off (the
+     * caption shows its date). */
     startsIn(row: EpochBalanceRow): string {
       if (!row.at) return "";
       const now = useEpochsStore().clock / 1000;
