@@ -72,7 +72,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     addedWorkers: useLocalStorage<WorkerUse[]>("hashu.addedWorkers", []),
     /** Stratum URLs of pools the user added by hand (Add pool > Custom). */
     customPools: useLocalStorage<string[]>("hashu.customPools", []),
-    /** Card keys in the order the user last dragged them to (see
+    /** Card keys in the order the user last moved them to (see
      * src/js/pool-order.ts); the settings decide the top cards. */
     cardOrder: useLocalStorage<string[]>("hashu.poolCardOrder", []),
     byId: {} as Record<string, Entry>,

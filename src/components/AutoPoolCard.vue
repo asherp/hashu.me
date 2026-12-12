@@ -14,19 +14,35 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- Drag to reorder: the top card is where redemptions go, the
-           next ones are its backups -->
+      <!-- The primary pool's chip sits where the other cards' up arrow
+           does: it is the top of the order -->
+      <div
+        v-if="isDefault"
+        class="currency-unit-badge self-center primary-spot"
+        data-testid="auto-pool-default"
+      >
+        <span class="currency-unit-text text-primary">
+          <q-icon name="check" size="14px" class="q-mr-xs" />{{
+            $t("PoolAccounts.default.badge")
+          }}
+        </span>
+        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
+      </div>
+      <!-- Up arrow: moves the card up one place. The top card is where
+           redemptions go, the next ones are its backups; the top card has
+           no arrow -->
       <q-btn
+        v-else-if="!top"
         flat
         round
-        icon="drag_indicator"
+        icon="arrow_upward"
         color="grey-6"
-        class="more-vert-btn pool-drag-handle"
-        data-testid="auto-pool-drag"
-        :aria-label="$t('PoolAccounts.order.drag')"
-        @click.stop
+        class="more-vert-btn"
+        data-testid="auto-pool-up"
+        :aria-label="$t('PoolAccounts.order.up')"
+        @click.stop="$emit('move-up')"
       >
-        <q-tooltip>{{ $t("PoolAccounts.order.drag") }}</q-tooltip>
+        <q-tooltip>{{ $t("PoolAccounts.order.up") }}</q-tooltip>
       </q-btn>
       <!-- Pools the wallet can read: opens the stats setup -->
       <q-btn
@@ -58,7 +74,9 @@
 
     <div
       class="row items-center no-wrap q-pa-md"
-      :style="{ paddingRight: card.setup ? '144px' : '96px' }"
+      :style="{
+        paddingRight: `${(card.setup ? 48 : 0) + (isDefault ? 144 : 96)}px`,
+      }"
     >
       <PoolLogo
         :provider="card.provider"
@@ -82,18 +100,6 @@
     </div>
 
     <div class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md">
-      <div
-        v-if="isDefault"
-        class="currency-unit-badge"
-        data-testid="auto-pool-default"
-      >
-        <span class="currency-unit-text text-primary">
-          <q-icon name="check" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.default.badge")
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
-      </div>
       <div
         v-if="backup > 0"
         class="currency-unit-badge"
@@ -135,7 +141,7 @@
       </div>
     </div>
     <!-- A tap selects the card and opens its workers (like a mine
-         card); it doesn't change the primary pool, only dragging does -->
+         card); it doesn't change the primary pool, only the up arrow does -->
     <PoolCardWorkers
       v-if="selected"
       :rows="card.sent"
@@ -197,7 +203,7 @@ import PoolLogo from "src/components/PoolLogo.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
-  emits: ["select", "pick-worker"],
+  emits: ["select", "pick-worker", "move-up"],
   components: {
     HashpoolEpochShares,
     HourglassIcon,
@@ -212,6 +218,8 @@ export default defineComponent({
     backup: { type: Number, default: 0 },
     /** The card the user tapped last: open, with an orange border. */
     selected: { type: Boolean, default: false },
+    /** The top card (the primary pool) has no up arrow. */
+    top: { type: Boolean, default: false },
   },
   computed: {
     ...mapState(useSettingsStore, [
@@ -278,16 +286,14 @@ export default defineComponent({
 .redeem-badge {
   outline: 1px solid var(--q-primary);
 }
+.primary-spot {
+  margin-right: 4px;
+}
 .pool-account-card.is-selected {
   border-color: var(--q-primary);
 }
 .pool-card-expand {
   margin-top: -12px;
   padding-bottom: 2px;
-}
-/* the handle drags on touch screens instead of scrolling the page */
-.pool-drag-handle {
-  touch-action: none;
-  cursor: grab;
 }
 </style>

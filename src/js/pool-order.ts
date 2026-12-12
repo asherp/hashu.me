@@ -1,6 +1,6 @@
 /**
  * hashu.me: the order of the pool cards under Accounts > Pools is where
- * redemptions go, and only dragging changes it (a tap just selects a
+ * redemptions go, and only a card's up arrow changes it (a tap just selects a
  * card). The top card is the pool Redeem to pool sends to
  * ("Primary"); the next MAX_FALLBACK_POOLS cards are its backups,
  * in order. The settings (hashuPool* + hashuFallbackPools) stay the one
@@ -137,7 +137,7 @@ export function applyCardOrder(cards: OrderCard[], s: PoolSetting): void {
   s.hashuFallbackPools = [...rest, ...cardless].slice(0, MAX_FALLBACK_POOLS);
 }
 
-/** The order after dragging the card at `from` to `to`. */
+/** The order after moving the card at `from` to `to`. */
 export function moveCard<T>(cards: T[], from: number, to: number): T[] {
   const next = [...cards];
   const [c] = next.splice(from, 1);
