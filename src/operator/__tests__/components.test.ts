@@ -185,6 +185,7 @@ beforeAll(async () => {
     "SupplierDashboard",
     "AddWorkerDialog",
     "HashrateChart",
+    "RigEfficiencyCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -219,7 +220,6 @@ describe("OverviewTab", () => {
     expect(text).toContain("Hashrate now");
     expect(text).toContain("1 rig online");
     expect(text).toContain("Live stock, 6 h horizon");
-    expect(text).toContain("0.21 kW");
     expect(text).toContain("600 msat per PiH");
     expect(text).toContain("lightning, onchain");
     expect(text).toContain("1,200 (3 rejected)");
@@ -460,7 +460,7 @@ describe("StockTab", () => {
 });
 
 describe("ControlsTab", () => {
-  it("saves markup, heat and price source", async () => {
+  it("saves markup and price source", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     expect(w.vm.priceNote).toContain("Following MiningRigRentals");
     expect(w.vm.dirty).toBe(false);
@@ -471,7 +471,6 @@ describe("ControlsTab", () => {
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
       body: expect.objectContaining({
         markup_bps: 1000,
-        heat_j_per_th: 30,
         price_source: "market",
       }),
     });
@@ -1438,5 +1437,195 @@ describe("EhashMintsCard", () => {
     call.mockRejectedValueOnce(new Error("the mine holds 990 there"));
     await w.vm.pay("https://mint.hashpool.dev");
     expect(w.vm.invoices["https://mint.hashpool.dev"]).toBe("lnbc2");
+  });
+});
+
+describe("RigEfficiencyCard", () => {
+  const eff = (extra: any = {}) => ({
+    rigs: [
+      { worker: "op.magicbg02", j_per_th: 24.5, hashrate_hs: 7e12 },
+      { worker: "op.bitaxe", j_per_th: null, hashrate_hs: 1e12 },
+      { worker: "op.old", j_per_th: 30, hashrate_hs: null },
+    ],
+    current: { j_per_th: null, watts: null, rigs: 2, rigs_stated: 1 },
+    j_per_th_min: 0.1,
+    j_per_th_max: 1000,
+    ...extra,
+  });
+
+  it("lists rigs with stated J/TH and shows nothing for an unstated mine", async () => {
+    call.mockResolvedValue(eff());
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-efficiency");
+    const rows = w.findAll('[data-testid="eff-rig"]');
+    expect(rows).toHaveLength(3);
+    // 7 TH/s at 24.5 J/TH; no watts for an unstated or idle rig.
+    expect(rows[0].text()).toContain("172 W");
+    expect(rows[1].text()).not.toContain(" W");
+    expect(rows[2].text()).toContain("Not mining now");
+    expect(w.find('[data-testid="eff-now"]').text()).toContain("–");
+    expect(w.find('[data-testid="eff-watts"]').text()).toContain("–");
+    expect(w.find('[data-testid="eff-status"]').text()).toContain(
+      "1 of 2 rigs"
+    );
+    expect(w.vm.draft["op.magicbg02"]).toBe(24.5);
+    expect(w.vm.draft["op.bitaxe"]).toBe("");
+    expect(w.vm.changed).toBe(false);
+    expect(w.emitted("current")![0][0]).toMatchObject({ watts: null });
+  });
+
+  it("shows the mine's efficiency and power once every rig is stated", async () => {
+    call.mockResolvedValue(
+      eff({ current: { j_per_th: 21.3, watts: 2130, rigs: 2, rigs_stated: 2 } })
+    );
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    expect(w.find('[data-testid="eff-now"]').text()).toContain("21.3 J/TH");
+    expect(w.find('[data-testid="eff-watts"]').text()).toContain("2.13 kW");
+    expect(w.find('[data-testid="eff-status"]').text()).toContain("Every rig");
+  });
+
+  it("says so when no rig is mining, and when none is seen", async () => {
+    call.mockResolvedValue({
+      rigs: [],
+      current: { j_per_th: null, watts: null, rigs: 0, rigs_stated: 0 },
+    });
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    expect(w.find('[data-testid="eff-none"]').exists()).toBe(true);
+    expect(w.vm.status).toContain("No rig is mining");
+  });
+
+  it("saves only the changed rigs, null for a cleared one", async () => {
+    call.mockResolvedValue(eff());
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.draft["op.bitaxe"] = "20";
+    w.vm.draft["op.old"] = "";
+    await settle();
+    expect(w.vm.changes).toEqual({ "op.bitaxe": 20, "op.old": null });
+    // A poll while typing keeps what's typed.
+    await w.vm.load();
+    expect(w.vm.draft["op.bitaxe"]).toBe("20");
+    call.mockResolvedValueOnce(
+      eff({
+        rigs: [
+          { worker: "op.magicbg02", j_per_th: 24.5, hashrate_hs: 7e12 },
+          { worker: "op.bitaxe", j_per_th: 20, hashrate_hs: 1e12 },
+        ],
+      })
+    );
+    await w.vm.save();
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-efficiency", {
+      body: { set: { "op.bitaxe": 20, "op.old": null } },
+    });
+    expect(w.vm.draft).toEqual({ "op.magicbg02": 24.5, "op.bitaxe": 20 });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Efficiency saved" })
+    );
+    // Nothing changed: no call.
+    call.mockClear();
+    await w.vm.save();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("refuses a value that isn't a number, and shows the mine's error", async () => {
+    call.mockResolvedValue(eff());
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockClear();
+    expect(await w.vm.post({ "op.bitaxe": NaN }, "save")).toBe(false);
+    expect(call).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "J/TH for op.bitaxe must be a number",
+      })
+    );
+    call.mockRejectedValueOnce(new ApiError(400, "J/TH must be 0.1 to 1000"));
+    w.vm.draft["op.bitaxe"] = "5000";
+    await w.vm.save();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "J/TH must be 0.1 to 1000" })
+    );
+    expect(w.vm.busy).toBe("");
+  });
+
+  it("adds another worker by name", async () => {
+    call.mockResolvedValue(eff());
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    // Blank fields: nothing sent.
+    call.mockClear();
+    await w.vm.add();
+    expect(call).not.toHaveBeenCalled();
+    w.vm.addWorker = " op.s19 ";
+    w.vm.addJ = "29.5";
+    await w.vm.add();
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-efficiency", {
+      body: { set: { "op.s19": 29.5 } },
+    });
+    expect(w.vm.addWorker).toBe("");
+    expect(w.vm.addJ).toBe("");
+    // A refused add keeps what was typed.
+    call.mockRejectedValueOnce(new ApiError(400, "no"));
+    w.vm.addWorker = "op.x";
+    w.vm.addJ = "1";
+    await w.vm.add();
+    expect(w.vm.addWorker).toBe("op.x");
+  });
+
+  it("hides itself on a mine without rig efficiency", async () => {
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    expect(w.find('[data-testid="rig-efficiency"]').exists()).toBe(false);
+    expect(w.emitted("current")![0][0]).toEqual({
+      j_per_th: null,
+      watts: null,
+    });
+  });
+
+  it("keeps what it shows when a poll fails, and skips hidden pages", async () => {
+    call.mockResolvedValue(eff());
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    call.mockRejectedValueOnce(new ApiError(0, "offline"));
+    await w.vm.load();
+    expect(w.vm.state).toBe("ready");
+    expect(w.findAll('[data-testid="eff-rig"]')).toHaveLength(3);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    call.mockClear();
+    try {
+      await w.vm.load();
+      expect(call).not.toHaveBeenCalled();
+    } finally {
+      delete (document as any).visibilityState;
+    }
+  });
+
+  it("shows stated power as the overview's Heat tile", async () => {
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/rig-efficiency"
+        ? eff({
+            current: { j_per_th: 24.5, watts: 171.5, rigs: 1, rigs_stated: 1 },
+          })
+        : { samples: [] }
+    );
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    const tile = w.find('[data-testid="tile-heat"]');
+    expect(tile.text()).toContain("172 W");
+    // 171.5 W × 3.412 = 585 BTU/h; the mine's model-name estimate is unused.
+    expect(tile.text()).toContain("585 BTU/h at 24.5 J/TH");
+    expect(tile.text()).not.toContain("kW");
+  });
+
+  it("shows no heat when the mine reports no power", async () => {
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/rig-efficiency" ? eff() : { samples: [] }
+    );
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    const tile = w.find('[data-testid="tile-heat"]');
+    expect(tile.text()).toContain("–");
+    expect(tile.text()).toContain("No J/TH stated");
+    expect(tile.text()).not.toContain("0.21 kW");
+    expect(w.find('[data-testid="rig-efficiency"]').exists()).toBe(true);
   });
 });

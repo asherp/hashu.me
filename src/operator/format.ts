@@ -138,3 +138,14 @@ export function poolPasswordFor(
   const pw = s ? `pw=${s}` : "pw=<rig secret>";
   return { value: own ? `${own},${pw}` : pw, placeholder: !s };
 }
+
+/** "24.5 J/TH"; a dash when not stated. */
+export function fmtJ(j: number | null | undefined): string {
+  return j == null || !isFinite(j) ? "–" : `${Number(j.toPrecision(4))} J/TH`;
+}
+
+/** "172 W", "1.25 kW"; a dash when unknown. */
+export function fmtW(w: number | null | undefined): string {
+  if (w == null || !isFinite(w)) return "–";
+  return w >= 1000 ? `${(w / 1000).toFixed(2)} kW` : `${w.toFixed(0)} W`;
+}

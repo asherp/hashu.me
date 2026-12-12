@@ -4,7 +4,9 @@ import {
   fmtAgo,
   fmtDuration,
   fmtHashes,
+  fmtJ,
   fmtRate,
+  fmtW,
   fmtSats,
   fmtThs,
   fmtTime,
@@ -89,5 +91,17 @@ describe("operator redemptions", () => {
     expect(stateLabel({ state: "completed" })).toBe("Delivered");
     expect(stateLabel({ state: "settled" })).toBe("Stopped");
     expect(stateLabel({ state: "odd" })).toBe("odd");
+  });
+});
+
+describe("fmtJ / fmtW", () => {
+  it("writes stated efficiency and power, a dash when unknown", () => {
+    expect(fmtJ(null)).toBe("–");
+    expect(fmtJ(NaN)).toBe("–");
+    expect(fmtJ(24.5)).toBe("24.5 J/TH");
+    expect(fmtJ(21.33333)).toBe("21.33 J/TH");
+    expect(fmtW(undefined)).toBe("–");
+    expect(fmtW(171.5)).toBe("172 W");
+    expect(fmtW(2130)).toBe("2.13 kW");
   });
 });

@@ -71,6 +71,8 @@
       Rate per rig over the last 5 min, from accepted shares.
     </div>
 
+    <RigEfficiencyCard :mint="mint" @current="(c) => (energy = c)" />
+
     <div class="op-section-title">Mine</div>
     <q-list class="op-card" dense separator>
       <q-item
@@ -106,6 +108,7 @@ import { defineComponent, type PropType } from "vue";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import HashrateChart from "./HashrateChart.vue";
 import AddWorkerDialog, { type WorkerRules } from "./AddWorkerDialog.vue";
+import RigEfficiencyCard, { type EffNow } from "./RigEfficiencyCard.vue";
 import type { OperatorMint } from "../api";
 import { call } from "../api";
 import type { MintSnapshot } from "../store";
@@ -114,7 +117,9 @@ import {
   fmtAgo,
   fmtDuration,
   fmtHashes,
+  fmtJ,
   fmtRate,
+  fmtW,
   fmtSats,
   rigName,
 } from "../format";
@@ -130,12 +135,20 @@ interface Fact {
   copy?: string;
 }
 
+/** 1 W of heat in BTU per hour. */
+const BTU_PER_H_PER_W = 3.412142;
+
 /** Samples the chart keeps: an hour at one a second. */
 const KEEP_MS = 60 * 60_000;
 
 export default defineComponent({
   name: "OverviewTab",
-  components: { HashuLogoIcon, HashrateChart, AddWorkerDialog },
+  components: {
+    HashuLogoIcon,
+    HashrateChart,
+    AddWorkerDialog,
+    RigEfficiencyCard,
+  },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
@@ -146,6 +159,8 @@ export default defineComponent({
       timer: 0 as number,
       busy: false,
       addWorker: false,
+      /** The mine's current efficiency; null fields: not stated. */
+      energy: null as EffNow | null,
     };
   },
   computed: {
@@ -178,6 +193,8 @@ export default defineComponent({
       const cap = op?.capacity || {};
       const price = op?.mint?.price || {};
       const online = this.rigs.filter((r) => r.online).length;
+      // Heat only from the operator's stated J/TH; nothing when unstated.
+      const watts = this.energy?.watts;
       return [
         {
           key: "hashrate",
@@ -237,10 +254,13 @@ export default defineComponent({
         {
           key: "heat",
           label: "Heat",
-          value: op?.heat ? `${(op.heat.now_kw ?? 0).toFixed(2)} kW` : "–",
-          sub: op?.heat
-            ? `${Math.round(op.heat.now_btu_per_h ?? 0).toLocaleString()} BTU/h`
-            : undefined,
+          value: fmtW(watts),
+          sub:
+            watts != null
+              ? `${Math.round(
+                  watts * BTU_PER_H_PER_W
+                ).toLocaleString()} BTU/h at ${fmtJ(this.energy?.j_per_th)}`
+              : "No J/TH stated for every rig",
         },
       ];
     },
