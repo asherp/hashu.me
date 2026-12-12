@@ -25,6 +25,33 @@
       >
         {{ status }}
       </div>
+      <div v-if="pots.length" class="q-mb-md" data-testid="expired-pool-pots">
+        <div
+          v-for="p in pots"
+          :key="p.epoch"
+          class="q-py-sm"
+          data-testid="expired-pool-pot"
+        >
+          <div class="row items-baseline no-wrap">
+            <div class="col text-body2">Epoch {{ p.epoch }}</div>
+            <div class="text-caption op-muted">{{ p.state }}</div>
+          </div>
+          <div class="text-caption op-muted">
+            {{ p.owed }} TiH unredeemed · {{ p.claimed }} TiH claimed
+          </div>
+          <div
+            v-for="h in p.held"
+            :key="h.mint"
+            class="text-caption"
+            style="word-break: break-all"
+          >
+            {{ h.amount }} ehash held at {{ h.host }}
+          </div>
+          <div v-if="!p.held.length" class="text-caption op-muted">
+            No ehash yet
+          </div>
+        </div>
+      </div>
       <q-input
         v-model="form.mint"
         outlined
@@ -141,8 +168,21 @@ type Sealed = {
   epoch: number;
   owed_tih: number;
   claimed_tih: number;
+  mined?: boolean;
   settled: boolean;
+  /** Ehash held for the epoch, by pool unit. */
+  ehash?: Record<string, number>;
+  /** The pool mint of each unit not at the main pool's mint. */
+  pools?: Record<string, string>;
 };
+
+function host(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
 /** `GET /api/expired-pool` (hashu #228 designated pool). */
 export type ExpiredPool = {
   /** Epochs on: the mine can have a pool. */
@@ -196,6 +236,41 @@ export default defineComponent({
   computed: {
     sealed(): Sealed[] {
       return Object.values(this.pool?.sealed || {});
+    },
+    /** Sealed epochs, newest first: TiH left unredeemed and claimed, and
+     * the ehash held for each, summed by pool mint. */
+    pots(): {
+      epoch: number;
+      state: string;
+      owed: string;
+      claimed: string;
+      held: { mint: string; host: string; amount: string }[];
+    }[] {
+      const main = this.pool?.mint || "";
+      return [...this.sealed]
+        .sort((a, b) => b.epoch - a.epoch)
+        .map((p) => {
+          const by: Record<string, number> = {};
+          for (const [unit, n] of Object.entries(p.ehash || {})) {
+            const m = p.pools?.[unit] || main;
+            by[m] = (by[m] || 0) + n;
+          }
+          return {
+            epoch: p.epoch,
+            state: p.settled
+              ? "Claims open"
+              : p.mined
+              ? "Collecting ehash"
+              : "Mining",
+            owed: p.owed_tih.toLocaleString(),
+            claimed: p.claimed_tih.toLocaleString(),
+            held: Object.entries(by).map(([m, n]) => ({
+              mint: m,
+              host: host(m),
+              amount: n.toLocaleString(),
+            })),
+          };
+        });
     },
     /** The current epoch and when it ends, as words. */
     current(): string {
