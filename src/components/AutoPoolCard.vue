@@ -126,16 +126,18 @@
         </span>
         <q-tooltip>{{ $t("PoolAccounts.pending_tooltip") }}</q-tooltip>
       </div>
+      <!-- Accepted work: right-aligned bare amount, no chip border; the
+           pickaxe and the tooltip say what it is -->
       <div
         v-if="card.tih > 0 || !card.mintUrl"
-        class="currency-unit-badge redeem-badge"
+        class="currency-unit-badge accepted-amount"
         data-testid="auto-pool-sent"
+        :aria-label="`${$t('PoolAccounts.sent')} ${tih(card.tih)}`"
       >
         <span class="currency-unit-text">
           <PickaxeIcon :size="14" class="q-mr-xs hashrate-icon" />{{
-            $t("PoolAccounts.sent")
+            tih(card.tih)
           }}
-          {{ tih(card.tih) }}
         </span>
         <q-tooltip>{{ $t("PoolAccounts.auto.sent_tooltip") }}</q-tooltip>
       </div>
@@ -283,8 +285,10 @@ export default defineComponent({
   border-radius: 10px;
   border: 1px solid rgba(128, 128, 128, 0.2);
 }
-.redeem-badge {
-  outline: 1px solid var(--q-primary);
+.accepted-amount {
+  margin-left: auto !important;
+  background-color: transparent;
+  padding-right: 0;
 }
 .primary-spot {
   margin-right: 4px;

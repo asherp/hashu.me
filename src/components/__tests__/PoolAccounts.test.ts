@@ -215,6 +215,16 @@ describe("pool cards", () => {
     expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
       "3,024"
     );
+    // accepted work is a bare right-aligned amount: no word, no border
+    const sent = card.find('[data-testid="pool-account-sent"]');
+    expect(sent.text()).not.toContain("Accepted");
+    expect(sent.classes()).toContain("accepted-amount");
+    expect(sent.classes()).not.toContain("redeem-badge");
+    expect(sent.attributes("aria-label")).toContain("Accepted");
+    const chips = card.findAll(".row > .currency-unit-badge");
+    expect(chips[chips.length - 1].attributes("data-testid")).toBe(
+      "pool-account-sent"
+    );
     expect(card.find('[data-testid="pool-account-rate"]').exists()).toBe(true);
     // the details moved to the detailed view
     for (const id of [
@@ -656,6 +666,12 @@ describe("auto pool cards", () => {
       "and 1 more"
     );
     expect(ck.find('[data-testid="auto-pool-sent"]').text()).toContain("3,000");
+    expect(ck.find('[data-testid="auto-pool-sent"]').text()).not.toContain(
+      "Accepted"
+    );
+    expect(ck.find('[data-testid="auto-pool-sent"]').classes()).toContain(
+      "accepted-amount"
+    );
     // same compact card as a pool card: nothing but Sent (no stats icon
     // for a pool the wallet can't read)
     expect(ck.find('[data-testid="auto-pool-setup"]').exists()).toBe(false);
