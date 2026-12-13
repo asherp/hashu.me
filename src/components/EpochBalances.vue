@@ -116,9 +116,6 @@
     >
       <q-item-section class="text-left">
         <q-item-label>{{ $t("Epochs.mode.label") }}</q-item-label>
-        <q-item-label caption class="text-grey-6">{{
-          $t(`Epochs.mode.caption.${hashuExpiredMode}`)
-        }}</q-item-label>
       </q-item-section>
       <q-item-section side>
         <q-select

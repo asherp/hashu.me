@@ -901,13 +901,8 @@ export default {
       label: "Expired epochs",
       option: {
         later: "Decide later",
-        ehash: "Claim ehash",
-        roll: "Roll forward",
-      },
-      caption: {
-        later: "Claim ehash or refresh to the current epoch by hand",
-        ehash: "Claimed as the pool's ehash automatically",
-        roll: "Refreshed 1:1 into the current epoch automatically",
+        ehash: "Auto-claim ehash",
+        roll: "Auto roll forward 1:1",
       },
     },
     buy: {

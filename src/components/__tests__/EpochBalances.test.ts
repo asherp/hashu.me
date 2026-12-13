@@ -469,14 +469,12 @@ describe("EpochBalances", () => {
     expect(item.text()).toContain("Decide later");
     expect(w.vm.modeOptions.map((o: any) => o.label)).toEqual([
       "Decide later",
-      "Claim ehash",
-      "Roll forward",
+      "Auto-claim ehash",
+      "Auto roll forward 1:1",
     ]);
     useSettingsStore().hashuExpiredMode = "roll";
     await settle();
-    expect(item.text()).toContain(
-      "Refreshed 1:1 into the current epoch automatically"
-    );
+    expect(item.text()).toContain("Auto roll forward 1:1");
   });
 
   it("hides the automatic choice's button unless its run failed", async () => {
