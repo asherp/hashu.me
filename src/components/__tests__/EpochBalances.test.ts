@@ -13,6 +13,7 @@ import { useEpochsStore } from "src/stores/epochs";
 import { useMintsStore } from "src/stores/mints";
 import { useProofsStore } from "src/stores/proofs";
 import { useUiStore } from "src/stores/ui";
+import { useSettingsStore } from "src/stores/settings";
 import type { HashuEpochIndex } from "src/js/hashu-epochs";
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), apiError: vi.fn() }));
@@ -110,6 +111,8 @@ beforeEach(() => {
   ];
 });
 afterEach(() => {
+  useSettingsStore().hashuAutoClaimExpired = false;
+  useEpochsStore().autoClaimFailed = [];
   wrapper?.unmount();
   wrapper = null;
   vi.unstubAllGlobals();
@@ -444,5 +447,45 @@ describe("EpochBalances", () => {
     await w.vm.claim({ ...row, epoch: 400 });
     await w.vm.claim({ ...row, epoch: null });
     expect(epochs.claim).toHaveBeenCalledTimes(1);
+  });
+  it("puts an expired epoch's buttons on their own line under it", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }]);
+    const actions = w.find('[data-testid="epoch-actions-469"]');
+    expect(actions.exists()).toBe(true);
+    const btn = actions.find('[data-testid="epoch-convert-469"]');
+    expect(btn.text()).toBe("Convert 1:1");
+    // Not inside the row itself (tapping the row picks epochs).
+    const row = w.find('[data-testid="epoch-row-expired"]');
+    expect(row.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
+  });
+
+  it("shows Auto-claim expired epochs at the bottom of a mine card", async () => {
+    let w = await mountWith([{ id: "k469", amount: 16 }]);
+    expect(w.find('[data-testid="epoch-autoclaim"]').exists()).toBe(false);
+    w.unmount();
+    w = await mountWith([{ id: "k469", amount: 16 }], { embedded: true });
+    const item = w.find('[data-testid="epoch-autoclaim"]');
+    expect(item.text()).toContain("Auto-claim expired epochs");
+    await w.find('[data-testid="epoch-autoclaim-toggle"]').trigger("click");
+    await settle();
+    expect(useSettingsStore().hashuAutoClaimExpired).toBe(true);
+  });
+
+  it("hides the buttons while auto-claim is on, unless its run failed", async () => {
+    useSettingsStore().hashuAutoClaimExpired = true;
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
+    expect(w.find('[data-testid="epoch-actions-469"]').exists()).toBe(false);
+    useEpochsStore().autoClaimFailed = [`${MINT}#469`];
+    await settle();
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(true);
+  });
+
+  it("holds both buttons while one of them is working", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }]);
+    expect(w.vm.busy).toBe(false);
+    w.vm.converting = 469;
+    await settle();
+    expect(w.vm.busy).toBe(true);
   });
 });

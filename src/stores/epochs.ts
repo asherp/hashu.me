@@ -11,6 +11,7 @@ import {
 import { useMintsStore, type WalletProof } from "./mints";
 import { useProofsStore } from "./proofs";
 import { useTokensStore } from "./tokens";
+import { useSettingsStore } from "./settings";
 
 // proofs.ts imports this store, and wallet.ts pulls in modules that call
 // useProofsStore() at load time, so load the wallet store lazily.
@@ -23,6 +24,8 @@ import {
   CLAIM_METHOD,
   EPOCH_METHOD,
   type HashuEpochIndex,
+  canClaim,
+  canConvert,
   claimAmount,
   claimRequest,
   convertRequest,
@@ -122,6 +125,25 @@ async function postJson(url: string, body: unknown): Promise<any> {
   return data;
 }
 
+/** What one automatic run did to an expired epoch. */
+export type AutoClaimResult =
+  | {
+      mint: string;
+      epoch: number;
+      kind: "claim";
+      ehash: Record<string, number>;
+    }
+  | {
+      mint: string;
+      epoch: number;
+      kind: "convert";
+      amount: number;
+      to: number;
+    };
+
+/** How often auto-claim may look at one mine (unless forced). */
+export const AUTO_CLAIM_MS = 10 * 60 * 1000;
+
 export const useEpochsStore = defineStore("hashuEpochs", {
   state: () => ({
     indexes: useLocalStorage<Record<string, StoredIndex>>(
@@ -150,6 +172,13 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     /** Bumped every minute so time-based states (future -> current) update. */
     clock: Date.now(),
     showEpochsDialog: false,
+    /** Last auto-claim run per mine (ms), to space runs out. */
+    lastAutoClaim: {} as Record<string, number>,
+    /**
+     * Expired epochs (`<mint>#<epoch>`) whose automatic claim or conversion
+     * failed: their buttons show again while auto-claim is on.
+     */
+    autoClaimFailed: [] as string[],
   }),
   getters: {
     index:
@@ -603,6 +632,83 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       this.pendingClaims = this.pendingClaims.filter((p) => p.quote !== quote);
       await this.refresh(c.mint, true);
       return got;
+    },
+    // ---- auto-claim ------------------------------------------------------
+
+    /**
+     * Claim expired epoch `epoch` of `mintUrl`: its pool's ehash when the
+     * mine has it to pay, or 1:1 into the current epoch when the mine
+     * converts instead. Null when there is nothing to do (nothing held,
+     * or the epoch is still being mined).
+     */
+    async settleExpired(
+      mintUrl: string,
+      epoch: number
+    ): Promise<AutoClaimResult | null> {
+      const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
+      if (sealed && canClaim(sealed)) {
+        const proofs = this.sealedProofs(mintUrl, epoch);
+        if (!proofs.length) return null;
+        const ehash = await this.claim(mintUrl, proofs, epoch);
+        return { mint: mintUrl, epoch, kind: "claim", ehash };
+      }
+      if (!canConvert(sealed)) return null;
+      const proofs = this.expiredProofs(mintUrl, epoch);
+      if (!proofs.length) return null;
+      const res = await this.convert(mintUrl, proofs, "auto");
+      return {
+        mint: mintUrl,
+        epoch,
+        kind: "convert",
+        amount: res.amount,
+        to: res.epoch,
+      };
+    },
+    /** Did the last automatic run on this expired epoch fail? */
+    autoClaimFailedFor(mintUrl: string, epoch: number | null): boolean {
+      return this.autoClaimFailed.includes(`${mintUrl}#${epoch}`);
+    },
+    /**
+     * Auto-claim, app-wide: every mine in the wallet with epochs gets its
+     * expired epochs claimed (or converted 1:1 where the mine does that),
+     * whatever tab or card is showing. At most every 10 minutes per mine
+     * unless `force` (the toggle was just turned on). Failures are kept so
+     * the card shows that epoch's buttons again. Returns what was done.
+     */
+    async autoClaimAll(force = false): Promise<AutoClaimResult[]> {
+      if (!useSettingsStore().hashuAutoClaimExpired) return [];
+      const done: AutoClaimResult[] = [];
+      const mints = useMintsStore().mints.map((m) => m.url);
+      for (const url of mints.filter((u) => this.indexes[u])) {
+        const last = this.lastAutoClaim[url] ?? 0;
+        if (!force && Date.now() - last < AUTO_CLAIM_MS) continue;
+        this.lastAutoClaim = { ...this.lastAutoClaim, [url]: Date.now() };
+        try {
+          await this.refresh(url, true);
+        } catch (e) {
+          console.warn("epochs: auto-claim could not refresh", url, e);
+          continue;
+        }
+        const expired = this.rows(url).filter(
+          (r) => r.status === "expired" && r.epoch !== null && r.amount > 0
+        );
+        for (const row of expired) {
+          const key = `${url}#${row.epoch}`;
+          try {
+            const res = await this.settleExpired(url, row.epoch!);
+            this.autoClaimFailed = this.autoClaimFailed.filter(
+              (k) => k !== key
+            );
+            if (res) done.push(res);
+          } catch (e) {
+            console.error("epochs: auto-claim failed", key, e);
+            if (!this.autoClaimFailed.includes(key)) {
+              this.autoClaimFailed = [...this.autoClaimFailed, key];
+            }
+          }
+        }
+      }
+      return done;
     },
     /** Unreserved proofs of sealed epoch `epoch` at `mintUrl`. */
     sealedProofs(mintUrl: string, epoch: number): WalletProof[] {

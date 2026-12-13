@@ -66,6 +66,7 @@ module.exports = configure(function (/* ctx */) {
       "global-components",
       "i18n",
       "hashpool",
+      "epochs",
       "energy",
       "mine-routes",
     ],

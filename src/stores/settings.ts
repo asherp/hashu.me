@@ -142,6 +142,13 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.hashpoolAutoConvert",
         true
       ),
+      // hashu.me: claim expired epochs on their own while the app is open:
+      // ehash from the mine's pool, or 1:1 into the current epoch when the
+      // mine converts instead. Off by default (a claim can't be undone).
+      hashuAutoClaimExpired: useLocalStorage<boolean>(
+        "hashu.settings.autoClaimExpired",
+        false
+      ),
       // hashu.me: the pool and worker that redemptions send hashrate to.
       // Set during onboarding or in Settings > Pool, used by Redeem to pool.
       hashuPoolId: useLocalStorage<string>(

@@ -893,9 +893,14 @@ export default {
       failed: "Could not claim",
     },
     convert: {
-      action: "Convert",
+      action: "Convert 1:1",
       done: "Converted {amount} to epoch {epoch}",
       failed: "Could not convert",
+    },
+    autoclaim: {
+      label: "Auto-claim expired epochs",
+      caption:
+        "Expired hashes become the pool's ehash, or convert 1:1 when the mine offers that",
     },
     buy: {
       action: "Buy a future epoch",
