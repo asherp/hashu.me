@@ -1271,13 +1271,25 @@ describe("ExpiredPoolCard", () => {
           mined: false,
           settled: false,
         },
+        d: {
+          epoch: 446,
+          owed_tih: 4096,
+          claimed_tih: 0,
+          mined: false,
+          settled: false,
+          topup_tih: 1024,
+          ehash: { u5: 96 },
+        },
       },
     });
     const w = await mountIt(C.ExpiredPoolCard, { mint });
     const rows = w
       .findAll('[data-testid="expired-pool-pot"]')
       .map((r) => r.text());
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain("Epoch 446");
+    expect(rows[0]).toContain("Topping up 1,024 TiH");
+    rows.shift();
     expect(rows[0]).toContain("Epoch 445");
     expect(rows[0]).toContain("Mining");
     expect(rows[0]).toContain("3,072 TiH unredeemed · 0 TiH claimed");
