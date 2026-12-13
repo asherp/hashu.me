@@ -69,6 +69,12 @@ const MAX_SWAP_OUTPUTS = 64;
  * as proofs, and swap paid epochs for msat, on the user's say-so or
  * automatically per Settings (see hashpool-miner.ts).
  */
+/** Is `unit` ehash at `poolUrl` waiting to be swapped back for a refresh? */
+async function refreshing(poolUrl: string, unit: string): Promise<boolean> {
+  const { useEpochsStore } = await import("./epochs");
+  return useEpochsStore().refreshPending(poolUrl, unit);
+}
+
 export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
   state: () => ({
     settings: useLocalStorage<Record<string, MinerSettings>>(
@@ -250,7 +256,9 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     async swapForTih(
       poolUrl: string,
       unit: string,
-      mineUrl: string
+      mineUrl: string,
+      /** At most this much ehash (default: all held of `unit`). */
+      maxEhash?: number
     ): Promise<number> {
       const mints = useMintsStore();
       const hashpool = useHashpoolStore();
@@ -263,7 +271,10 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         .mintUnitProofs(mint, unit)
         .filter((p: any) => !p.reserved);
       if (!held.length) throw new Error("no ehash to swap");
-      const ehashHeld = sumProofAmounts(held);
+      const ehashHeld = Math.min(
+        sumProofAmounts(held),
+        maxEhash ?? Number.MAX_SAFE_INTEGER
+      );
       const per = tihForEhash(1, scale);
       if (per === null) {
         throw new Error(
@@ -293,7 +304,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         );
       }
       let proofs = held;
-      if (ehash < ehashHeld) {
+      if (ehash < sumProofAmounts(held)) {
         // Split off just that much at the pool; the rest stays here.
         const { useWalletStore } = await import("./wallet");
         const wallet = useWalletStore();
@@ -372,6 +383,9 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         const epoch = hashpool.epoch(mintUrl, unit);
         if (!epoch || epochStage(epoch) !== "paid") continue;
         if (!mints.mintUnitProofs(mint, unit).length) continue;
+        // Ehash claimed to refresh an expired Hashu epoch goes back to
+        // that mine as TiH, never to sats.
+        if (await refreshing(mintUrl, unit)) continue;
         try {
           result.msat += await this.convertEpoch(mintUrl, unit);
           result.epochs += 1;

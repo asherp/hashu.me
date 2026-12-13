@@ -11,6 +11,7 @@ import {
 import { useMintsStore, type WalletProof } from "./mints";
 import { useProofsStore } from "./proofs";
 import { useTokensStore } from "./tokens";
+import { useSettingsStore } from "./settings";
 
 // proofs.ts imports this store, and wallet.ts pulls in modules that call
 // useProofsStore() at load time, so load the wallet store lazily.
@@ -19,13 +20,17 @@ async function walletStore() {
   return useWalletStore();
 }
 import { UNIT_TIH } from "src/js/hashu";
+import { minesTaking, sameMint } from "src/js/ehash-swap";
 import {
   CLAIM_METHOD,
   EPOCH_METHOD,
   type HashuEpochIndex,
+  canClaim,
+  canConvert,
   claimAmount,
   claimRequest,
   convertRequest,
+  hostOf,
   sealedEpoch,
   epochBalances,
   epochStatus,
@@ -99,6 +104,19 @@ export type PendingClaim = {
   amount: number;
 };
 
+/**
+ * Ehash claimed to refresh an expired epoch, still to be swapped back for
+ * TiH at the mine it came from. Kept until the swap goes through, so a
+ * refused or interrupted swap is retried and Auto-convert leaves it be.
+ */
+export type PendingRefresh = {
+  mine: string;
+  pool: string;
+  unit: string;
+  ehash: number;
+  epoch: number;
+};
+
 function base(url: string): string {
   return url.replace(/\/+$/, "");
 }
@@ -122,6 +140,27 @@ async function postJson(url: string, body: unknown): Promise<any> {
   return data;
 }
 
+/** What one automatic run did to an expired epoch. */
+export type AutoClaimResult =
+  | {
+      mint: string;
+      epoch: number;
+      kind: "claim";
+      ehash: Record<string, number>;
+    }
+  | {
+      mint: string;
+      epoch: number;
+      kind: "convert";
+      amount: number;
+      to: number;
+      /** The current epoch then (`to` is later when it was sold out). */
+      current?: number;
+    };
+
+/** How often auto-claim may look at one mine (unless forced). */
+export const AUTO_CLAIM_MS = 10 * 60 * 1000;
+
 export const useEpochsStore = defineStore("hashuEpochs", {
   state: () => ({
     indexes: useLocalStorage<Record<string, StoredIndex>>(
@@ -140,6 +179,10 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       "hashu.epochs.pendingClaims",
       []
     ),
+    pendingRefreshes: useLocalStorage<PendingRefresh[]>(
+      "hashu.epochs.pendingRefreshes",
+      []
+    ),
     /**
      * The future epoch picked on a mine's card: the wallet's balance, Send
      * and Receive (buy) then work in that epoch. Not kept across reloads.
@@ -150,6 +193,13 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     /** Bumped every minute so time-based states (future -> current) update. */
     clock: Date.now(),
     showEpochsDialog: false,
+    /** Last auto-claim run per mine (ms), to space runs out. */
+    lastAutoClaim: {} as Record<string, number>,
+    /**
+     * Expired epochs (`<mint>#<epoch>`) whose automatic claim or conversion
+     * failed: their buttons show again while auto-claim is on.
+     */
+    autoClaimFailed: [] as string[],
   }),
   getters: {
     index:
@@ -603,6 +653,238 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       this.pendingClaims = this.pendingClaims.filter((p) => p.quote !== quote);
       await this.refresh(c.mint, true);
       return got;
+    },
+    // ---- auto-claim ------------------------------------------------------
+
+    /**
+     * Refresh expired epoch `epoch` of `mintUrl` into the current epoch:
+     * 1:1 where the mine converts it, else (a pot with ehash to pay) claim
+     * its ehash and swap that back for TiH at the same mine. Before
+     * claiming, the mine's live info is read: it must take that pool's
+     * ehash, and only as many vouchers are claimed as its stock can swap
+     * back (at least its minimum), so nothing is claimed that can't come
+     * back. Null when there is nothing to do.
+     */
+    async refreshExpired(
+      mintUrl: string,
+      epoch: number
+    ): Promise<{ amount: number; to: number; current?: number } | null> {
+      const found = sealedEpoch(this.index(mintUrl), epoch);
+      const sealed = found?.sealed;
+      const current = this.index(mintUrl)?.epoch;
+      if (canConvert(sealed)) {
+        const proofs = this.expiredProofs(mintUrl, epoch);
+        if (!proofs.length) return null;
+        const res = await this.convert(mintUrl, proofs, "auto");
+        return { amount: res.amount, to: res.epoch, current };
+      }
+      if (!found || !canClaim(sealed)) return null;
+      const held = this.sealedProofs(mintUrl, epoch);
+      if (!held.length) return null;
+      const pool = base(found.pool.mint);
+      const proofs = await this.swappableProofs(mintUrl, pool, held);
+      const got = await this.claim(mintUrl, proofs, epoch);
+      const added = Object.entries(got)
+        .filter(([, ehash]) => ehash > 0)
+        .map(([unit, ehash]) => ({ mine: mintUrl, pool, unit, ehash, epoch }));
+      this.pendingRefreshes = [...this.pendingRefreshes, ...added];
+      // Swapped TiH are sold like a purchase: in the current epoch.
+      const amount = await this.swapBack(added);
+      return { amount, to: current ?? epoch, current };
+    },
+    /**
+     * The vouchers of `held` that `mintUrl` can swap back as TiH after
+     * they are claimed as `pool` ehash: the largest first, up to its
+     * stock. Throws (nothing claimed) when the mine doesn't take that
+     * pool's ehash, can't be reached, or can't swap its minimum.
+     */
+    async swappableProofs(
+      mintUrl: string,
+      pool: string,
+      held: WalletProof[]
+    ): Promise<WalletProof[]> {
+      const { usePriceStore } = await import("./price");
+      const price = usePriceStore();
+      // A fresh answer replaces the mine's stock entry.
+      const before = price.hashuStock[mintUrl];
+      await price.fetchHashuInfo(mintUrl);
+      const host = mintUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      const stock = price.hashuStock[mintUrl];
+      if (!stock || stock === before) {
+        throw new Error(`Could not reach ${host}. Nothing was claimed.`);
+      }
+      const takes = minesTaking(price.hashuEhashMints, pool).some((m) =>
+        sameMint(m, mintUrl)
+      );
+      if (!takes) {
+        throw new Error(
+          `${host} doesn't take ehash from ${hostOf(
+            pool
+          )} now, so it can't be swapped back. Nothing was claimed.`
+        );
+      }
+      const room = Math.min(
+        stock.availableTih ?? Number.MAX_SAFE_INTEGER,
+        stock.maxTih ?? Number.MAX_SAFE_INTEGER
+      );
+      const picked: WalletProof[] = [];
+      let total = 0;
+      for (const p of [...held].sort((a, b) => b.amount - a.amount)) {
+        if (total + p.amount <= room) {
+          picked.push(p);
+          total += p.amount;
+        }
+      }
+      const min = stock.minBuyTih ?? 0;
+      if (!picked.length || total < min) {
+        throw new Error(
+          room >= min
+            ? `${host} swaps at least ${min.toLocaleString()} TiH. Nothing was claimed.`
+            : `${host} has only ${room.toLocaleString()} TiH for sale now. Nothing was claimed.`
+        );
+      }
+      return picked;
+    },
+    /**
+     * Swap ehash claimed for a refresh back for TiH at its mine. Done
+     * entries are dropped; a refusal for stock (or a lost connection)
+     * keeps them for the next try; any other refusal hands the ehash to
+     * the wallet as ordinary ehash (its pool card can swap or convert it).
+     * Throws the first error after trying them all.
+     */
+    async swapBack(entries: PendingRefresh[]): Promise<number> {
+      const { useHashpoolMinerStore } = await import("./hashpoolMiner");
+      const miner = useHashpoolMinerStore();
+      let amount = 0;
+      let failure: unknown = null;
+      for (const e of entries) {
+        try {
+          amount += await miner.swapForTih(e.pool, e.unit, e.mine, e.ehash);
+          this.dropRefresh(e);
+        } catch (err: any) {
+          failure = failure ?? err;
+          const msg = String(err?.message ?? err);
+          if (/swaps at least|no ehash to swap|no share scale/i.test(msg)) {
+            this.dropRefresh(e);
+          }
+        }
+      }
+      if (failure) throw failure;
+      return amount;
+    },
+    dropRefresh(e: PendingRefresh) {
+      this.pendingRefreshes = this.pendingRefreshes.filter(
+        (p) =>
+          !(
+            p.mine === e.mine &&
+            p.pool === e.pool &&
+            p.unit === e.unit &&
+            p.epoch === e.epoch
+          )
+      );
+    },
+    /** Is `unit` ehash at `poolUrl` waiting to go back to a mine? */
+    refreshPending(poolUrl: string, unit: string): boolean {
+      return this.pendingRefreshes.some(
+        (p) => p.unit === unit && sameMint(p.pool, poolUrl)
+      );
+    },
+    /**
+     * Settle expired epoch `epoch` of `mintUrl` the way `mode` says:
+     * "ehash" claims its pool's ehash (never refreshes), "roll" refreshes
+     * it into the current epoch (see refreshExpired). Null when there is
+     * nothing to do: nothing held, or still being mined.
+     */
+    async settleExpired(
+      mintUrl: string,
+      epoch: number,
+      mode: "ehash" | "roll"
+    ): Promise<AutoClaimResult | null> {
+      if (mode === "roll") {
+        const res = await this.refreshExpired(mintUrl, epoch);
+        return res && { mint: mintUrl, epoch, kind: "convert", ...res };
+      }
+      const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
+      if (!sealed || !canClaim(sealed)) return null;
+      const proofs = this.sealedProofs(mintUrl, epoch);
+      if (!proofs.length) return null;
+      const ehash = await this.claim(mintUrl, proofs, epoch);
+      return { mint: mintUrl, epoch, kind: "claim", ehash };
+    },
+    /** Did the last automatic run on this expired epoch fail? */
+    autoClaimFailedFor(mintUrl: string, epoch: number | null): boolean {
+      return this.autoClaimFailed.includes(`${mintUrl}#${epoch}`);
+    },
+    /**
+     * Auto-settle, app-wide: every mine in the wallet with epochs gets its
+     * expired epochs claimed as ehash or refreshed (the chosen mode),
+     * whatever tab or card is showing; with "Decide later", only ehash an
+     * earlier refresh claimed is swapped back. At most every 10 minutes
+     * per mine unless `force` (the choice was just made). Failures are
+     * kept so the card shows that epoch's buttons again. Returns what was
+     * done.
+     */
+    async autoClaimAll(force = false): Promise<AutoClaimResult[]> {
+      const m = useSettingsStore().hashuExpiredMode;
+      const mode = m === "ehash" || m === "roll" ? m : null;
+      // Decide later: only ehash an earlier refresh left to swap back.
+      if (!mode && !this.pendingRefreshes.length) return [];
+      const done: AutoClaimResult[] = [];
+      const mints = useMintsStore().mints.map((m) => m.url);
+      for (const url of mints.filter((u) => this.indexes[u])) {
+        if (!mode && !this.pendingRefreshes.some((p) => p.mine === url)) {
+          continue;
+        }
+        const last = this.lastAutoClaim[url] ?? 0;
+        if (!force && Date.now() - last < AUTO_CLAIM_MS) continue;
+        this.lastAutoClaim = { ...this.lastAutoClaim, [url]: Date.now() };
+        try {
+          await this.refresh(url, true);
+        } catch (e) {
+          console.warn("epochs: auto-claim could not refresh", url, e);
+          continue;
+        }
+        // Ehash claimed for an earlier refresh that didn't swap back yet.
+        const waiting = this.pendingRefreshes.filter((p) => p.mine === url);
+        if (waiting.length) {
+          try {
+            const amount = await this.swapBack(waiting);
+            if (amount > 0) {
+              const current = this.index(url)?.epoch;
+              done.push({
+                mint: url,
+                epoch: waiting[0].epoch,
+                kind: "convert",
+                amount,
+                to: current ?? waiting[0].epoch,
+                current,
+              });
+            }
+          } catch (e) {
+            console.warn("epochs: ehash still not swapped back", url, e);
+          }
+        }
+        if (!mode) continue;
+        const expired = this.rows(url).filter(
+          (r) => r.status === "expired" && r.epoch !== null && r.amount > 0
+        );
+        for (const row of expired) {
+          const key = `${url}#${row.epoch}`;
+          try {
+            const res = await this.settleExpired(url, row.epoch!, mode);
+            this.autoClaimFailed = this.autoClaimFailed.filter(
+              (k) => k !== key
+            );
+            if (res) done.push(res);
+          } catch (e) {
+            console.error("epochs: auto-claim failed", key, e);
+            if (!this.autoClaimFailed.includes(key)) {
+              this.autoClaimFailed = [...this.autoClaimFailed, key];
+            }
+          }
+        }
+      }
+      return done;
     },
     /** Unreserved proofs of sealed epoch `epoch` at `mintUrl`. */
     sealedProofs(mintUrl: string, epoch: number): WalletProof[] {

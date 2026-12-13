@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OutputData } from "@cashu/cashu-ts";
-import { useEpochsStore } from "src/stores/epochs";
+import { AUTO_CLAIM_MS, useEpochsStore } from "src/stores/epochs";
+import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import type { HashuEpochIndex } from "src/js/hashu-epochs";
 
@@ -69,6 +70,39 @@ vi.mock("src/stores/wallet", () => ({
     send: w.send,
     sendToLock: w.sendToLock,
     redeem: w.redeem,
+  }),
+}));
+
+// Hashpool ehash swapped back for TiH at the mine (roll forward).
+const hp = vi.hoisted(() => ({
+  swapForTih: vi.fn(async (..._a: any[]): Promise<number> => 1024),
+}));
+vi.mock("src/stores/hashpoolMiner", () => ({
+  useHashpoolMinerStore: () => ({ swapForTih: hp.swapForTih }),
+}));
+
+// The mine's live info: stock and the ehash pools it takes.
+const pr = vi.hoisted(() => ({
+  reach: true,
+  stock: { availableTih: 100000, minBuyTih: 1024 } as any,
+  pools: ["https://pool.example"],
+  state: { hashuStock: {} as any, hashuEhashMints: {} as any },
+}));
+vi.mock("src/stores/price", () => ({
+  usePriceStore: () => ({
+    get hashuStock() {
+      return pr.state.hashuStock;
+    },
+    get hashuEhashMints() {
+      return pr.state.hashuEhashMints;
+    },
+    fetchHashuInfo: vi.fn(async (url: string) => {
+      if (!pr.reach) return;
+      pr.state.hashuStock = {
+        [url]: { ...pr.stock, updated: Date.now() },
+      };
+      pr.state.hashuEhashMints = { [url]: pr.pools };
+    }),
   }),
 }));
 
@@ -926,5 +960,317 @@ describe("claiming sealed epochs", () => {
         epochs.claim(MINT, [{ id: "k469", amount: 4 }] as any, 469)
       ).rejects.toThrow("used up");
     });
+  });
+});
+
+describe("auto-claim", () => {
+  const POOL = "https://pool.example";
+  const sealedAt = (extra: Record<string, unknown>): HashuEpochIndex => ({
+    ...index,
+    expired_pool: {
+      mint: POOL,
+      stratum: "stratum+tcp://pool.example:3333",
+      sealed: {
+        k469: {
+          epoch: 469,
+          owed_tih: 24,
+          claimed_tih: 0,
+          mining_tih: 24,
+          mined: true,
+          settled: true,
+          ehash: { hash_u_1: 96 },
+          ...extra,
+        },
+      },
+    },
+  });
+
+  function setup(
+    idx: HashuEpochIndex = index,
+    mode: "later" | "ehash" | "roll" = "roll"
+  ) {
+    addMint();
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index: idx, fetchedAt: Date.now() } };
+    epochs.lastAutoClaim = {};
+    epochs.autoClaimFailed = [];
+    useSettingsStore().hashuExpiredMode = mode;
+    const refresh = vi.spyOn(epochs, "refresh").mockResolvedValue(idx);
+    const claim = vi
+      .spyOn(epochs, "claim")
+      .mockResolvedValue({ hash_u_1: 32 } as any);
+    const convert = vi
+      .spyOn(epochs, "convert")
+      .mockResolvedValue({ epoch: 470, amount: 16 });
+    p.proofs = [
+      { id: "k469", amount: 16, secret: "a" },
+      { id: "k470", amount: 4, secret: "b" },
+    ];
+    return { epochs, refresh, claim, convert };
+  }
+
+  afterEach(() => {
+    useSettingsStore().hashuExpiredMode = "later";
+  });
+
+  it("does nothing with Decide later", async () => {
+    const { epochs, refresh } = setup(index, "later");
+    expect(await epochs.autoClaimAll()).toEqual([]);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("rolls an expired epoch forward 1:1", async () => {
+    const { epochs, refresh, convert, claim } = setup();
+    const done = await epochs.autoClaimAll();
+    expect(refresh).toHaveBeenCalledWith(MINT, true);
+    expect(convert).toHaveBeenCalledWith(
+      MINT,
+      [expect.objectContaining({ id: "k469" })],
+      "auto"
+    );
+    expect(claim).not.toHaveBeenCalled();
+    expect(done).toEqual([
+      {
+        mint: MINT,
+        epoch: 469,
+        kind: "convert",
+        amount: 16,
+        to: 470,
+        current: 470,
+      },
+    ]);
+  });
+
+  it("claims a mined epoch's ehash with Claim ehash", async () => {
+    const { epochs, claim, convert } = setup(sealedAt({}), "ehash");
+    const done = await epochs.autoClaimAll();
+    expect(claim).toHaveBeenCalledWith(
+      MINT,
+      [expect.objectContaining({ id: "k469" })],
+      469
+    );
+    expect(convert).not.toHaveBeenCalled();
+    expect(done[0]).toMatchObject({ kind: "claim", ehash: { hash_u_1: 32 } });
+  });
+
+  describe("refreshing through ehash", () => {
+    const pot = () => sealedAt({ ehash: { hash_u_1: 96, hash_u_2: 0 } });
+    beforeEach(() => {
+      hp.swapForTih.mockClear();
+      hp.swapForTih.mockResolvedValue(1024);
+      pr.reach = true;
+      pr.stock = { availableTih: 100000, minBuyTih: 1024 };
+      pr.pools = [POOL];
+      pr.state = { hashuStock: {}, hashuEhashMints: {} };
+    });
+
+    it("claims the pot's ehash and swaps exactly that back", async () => {
+      const { epochs, claim, convert } = setup(pot(), "roll");
+      p.proofs = [{ id: "k469", amount: 2048, secret: "a" }];
+      claim.mockResolvedValueOnce({ hash_u_1: 32, hash_u_2: 0 } as any);
+      const done = await epochs.autoClaimAll();
+      expect(claim).toHaveBeenCalledWith(
+        MINT,
+        [expect.objectContaining({ id: "k469" })],
+        469
+      );
+      expect(convert).not.toHaveBeenCalled();
+      expect(hp.swapForTih).toHaveBeenCalledTimes(1);
+      expect(hp.swapForTih).toHaveBeenCalledWith(POOL, "hash_u_1", MINT, 32);
+      expect(done).toEqual([
+        {
+          mint: MINT,
+          epoch: 469,
+          kind: "convert",
+          amount: 1024,
+          to: 470,
+          current: 470,
+        },
+      ]);
+      expect(epochs.pendingRefreshes).toEqual([]);
+    });
+
+    it("claims only what the mine's stock can swap back", async () => {
+      const { epochs, claim } = setup(pot(), "roll");
+      pr.stock = { availableTih: 3000, maxTih: 2500, minBuyTih: 1024 };
+      p.proofs = [
+        { id: "k469", amount: 2048, secret: "a" },
+        { id: "k469", amount: 1024, secret: "b" },
+        { id: "k469", amount: 256, secret: "c" },
+      ];
+      await epochs.refreshExpired(MINT, 469);
+      expect(claim).toHaveBeenCalledWith(
+        MINT,
+        [
+          expect.objectContaining({ amount: 2048 }),
+          expect.objectContaining({ amount: 256 }),
+        ],
+        469
+      );
+    });
+
+    it("claims nothing the mine can't take back", async () => {
+      const { epochs, claim } = setup(pot(), "roll");
+      p.proofs = [{ id: "k469", amount: 512, secret: "a" }];
+      // Under its minimum.
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "mine.example swaps at least 1,024 TiH. Nothing was claimed."
+      );
+      // Sold out.
+      p.proofs = [{ id: "k469", amount: 2048, secret: "a" }];
+      pr.stock = { availableTih: 100, minBuyTih: 1024 };
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "mine.example has only 100 TiH for sale now. Nothing was claimed."
+      );
+      // That pool's ehash switched off at the mine.
+      pr.stock = { availableTih: 100000 };
+      pr.pools = ["https://other.example"];
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "doesn't take ehash from pool.example now"
+      );
+      // Unreachable.
+      pr.reach = false;
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "Could not reach mine.example. Nothing was claimed."
+      );
+      expect(claim).not.toHaveBeenCalled();
+    });
+
+    it("keeps refused ehash, away from auto-convert, and retries it", async () => {
+      const { epochs, claim } = setup(pot(), "roll");
+      p.proofs = [{ id: "k469", amount: 2048, secret: "a" }];
+      claim.mockResolvedValueOnce({ hash_u_1: 64 } as any);
+      hp.swapForTih.mockRejectedValueOnce(
+        new Error("mine.example has only 0 TiH for sale now")
+      );
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "for sale now"
+      );
+      expect(epochs.pendingRefreshes).toEqual([
+        { mine: MINT, pool: POOL, unit: "hash_u_1", ehash: 64, epoch: 469 },
+      ]);
+      expect(epochs.refreshPending("https://pool.example/", "hash_u_1")).toBe(
+        true
+      );
+      expect(epochs.refreshPending(POOL, "hash_u_2")).toBe(false);
+      // Still refused on the next run: kept.
+      useSettingsStore().hashuExpiredMode = "later";
+      hp.swapForTih.mockRejectedValueOnce(new Error("offline"));
+      expect(await epochs.autoClaimAll(true)).toEqual([]);
+      expect(epochs.pendingRefreshes).toHaveLength(1);
+      // Goes through even with Decide later; nothing else is settled.
+      hp.swapForTih.mockResolvedValueOnce(2048);
+      const done = await epochs.autoClaimAll(true);
+      expect(done).toEqual([
+        {
+          mint: MINT,
+          epoch: 469,
+          kind: "convert",
+          amount: 2048,
+          to: 470,
+          current: 470,
+        },
+      ]);
+      expect(epochs.pendingRefreshes).toEqual([]);
+      expect(claim).toHaveBeenCalledTimes(1);
+      // Nothing waiting and nothing chosen: no run at all.
+      expect(await epochs.autoClaimAll(true)).toEqual([]);
+    });
+
+    it("hands ehash under the swap minimum back as plain ehash", async () => {
+      const { epochs, claim } = setup(pot(), "roll");
+      p.proofs = [{ id: "k469", amount: 1024, secret: "a" }];
+      claim.mockResolvedValueOnce({ hash_u_1: 31 } as any);
+      hp.swapForTih.mockRejectedValueOnce(
+        new Error("mine.example swaps at least 1,024 TiH. Nothing was spent.")
+      );
+      await expect(epochs.refreshExpired(MINT, 469)).rejects.toThrow(
+        "swaps at least"
+      );
+      expect(epochs.pendingRefreshes).toEqual([]);
+    });
+
+    it("lands in the current epoch, like a purchase", async () => {
+      const { epochs, claim } = setup(pot(), "roll");
+      p.proofs = [{ id: "k469", amount: 2048, secret: "a" }];
+      claim.mockResolvedValueOnce({ hash_u_1: 64 } as any);
+      hp.swapForTih.mockResolvedValueOnce(2048);
+      expect(await epochs.refreshExpired(MINT, 469)).toEqual({
+        amount: 2048,
+        to: 470,
+        current: 470,
+      });
+    });
+  });
+
+  it("never rolls forward when claiming ehash", async () => {
+    let s = setup(index, "ehash");
+    expect(await s.epochs.autoClaimAll()).toEqual([]);
+    vi.restoreAllMocks();
+    s = setup(sealedAt({ rolls_forward: true }), "ehash");
+    expect(await s.epochs.autoClaimAll()).toEqual([]);
+    expect(s.convert).not.toHaveBeenCalled();
+  });
+
+  it("waits while a sealed epoch is still being mined", async () => {
+    for (const mode of ["ehash", "roll"] as const) {
+      const { epochs, claim, convert } = setup(
+        sealedAt({ settled: false, mined: false }),
+        mode
+      );
+      expect(await epochs.autoClaimAll()).toEqual([]);
+      expect(claim).not.toHaveBeenCalled();
+      expect(convert).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("settles nothing when no vouchers are held", async () => {
+    const { epochs } = setup(sealedAt({}));
+    expect(await epochs.settleExpired(MINT, 400, "roll")).toBeNull();
+    p.proofs = [];
+    expect(await epochs.settleExpired(MINT, 469, "ehash")).toBeNull();
+    epochs.indexes = { [MINT]: { index, fetchedAt: Date.now() } };
+    expect(await epochs.settleExpired(MINT, 469, "roll")).toBeNull();
+    // Sealed with ehash, but nothing held of it.
+    epochs.indexes = { [MINT]: { index: sealedAt({}), fetchedAt: Date.now() } };
+    expect(await epochs.refreshExpired(MINT, 469)).toBeNull();
+    // Still being mined: neither way.
+    p.proofs = [{ id: "k469", amount: 16, secret: "a" }];
+    epochs.indexes = {
+      [MINT]: { index: sealedAt({ settled: false }), fetchedAt: Date.now() },
+    };
+    expect(await epochs.refreshExpired(MINT, 469)).toBeNull();
+  });
+
+  it("looks at a mine at most every 10 minutes unless forced", async () => {
+    const { epochs, refresh } = setup();
+    await epochs.autoClaimAll();
+    await epochs.autoClaimAll();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await epochs.autoClaimAll(true);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    epochs.lastAutoClaim = { [MINT]: Date.now() - AUTO_CLAIM_MS - 1 };
+    await epochs.autoClaimAll();
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it("remembers a failed epoch until a later run works", async () => {
+    const { epochs, convert } = setup();
+    convert.mockRejectedValueOnce(new Error("mine down"));
+    expect(await epochs.autoClaimAll()).toEqual([]);
+    expect(epochs.autoClaimFailedFor(MINT, 469)).toBe(true);
+    convert.mockRejectedValueOnce(new Error("still down"));
+    await epochs.autoClaimAll(true);
+    expect(epochs.autoClaimFailed).toEqual([`${MINT}#469`]);
+    await epochs.autoClaimAll(true);
+    expect(epochs.autoClaimFailedFor(MINT, 469)).toBe(false);
+  });
+
+  it("skips a mine it can't refresh", async () => {
+    const { epochs, refresh, convert } = setup();
+    refresh.mockRejectedValueOnce(new Error("offline"));
+    expect(await epochs.autoClaimAll()).toEqual([]);
+    expect(convert).not.toHaveBeenCalled();
   });
 });

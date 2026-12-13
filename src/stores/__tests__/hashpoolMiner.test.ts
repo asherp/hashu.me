@@ -105,8 +105,12 @@ vi.mock("src/stores/hashpool", () => ({
     epoch: (_u: string, unit: string) => epochs.find((e) => e.unit === unit),
   }),
 }));
+// Ehash claimed to refresh an expired Hashu epoch, by unit.
+const refreshing = vi.hoisted(() => ({ units: [] as string[] }));
 vi.mock("src/stores/epochs", () => ({
   useEpochsStore: () => ({
+    refreshPending: (_pool: string, unit: string) =>
+      refreshing.units.includes(unit),
     outputsFor: vi.fn(async (_k: any, amount: number) => ({
       outputs: [
         {
@@ -251,6 +255,22 @@ describe("hashpool miner store", () => {
     const s = useHashpoolMinerStore();
     await expect(s.convertEpoch(MINT, OPEN)).rejects.toThrow(/paid/);
     expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves ehash claimed for an epoch refresh to the mine, not sats", async () => {
+    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    refreshing.units = [PAID];
+    const s = useHashpoolMinerStore();
+    expect(await s.convertPaid(MINT)).toEqual({
+      msat: 0,
+      epochs: 0,
+      failed: 0,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    refreshing.units = [];
     vi.unstubAllGlobals();
   });
 
@@ -520,6 +540,17 @@ describe("hashpool miner store", () => {
       ).rejects.toThrow("mint down");
       expect(receive.showReceiveTokens).toBe(true);
       expect(receive.receiveData.tokensBase64).toBe("cashuBtih");
+      vi.unstubAllGlobals();
+    });
+
+    it("swaps no more than asked for, the rest stays held", async () => {
+      const s = useHashpoolMinerStore();
+      price.hashuStock[MINE] = { availableTih: 100000, minBuyTih: 1024 };
+      const f = answer(200, { token: "cashuBtih", amount_tih: 1024 });
+      vi.stubGlobal("fetch", f);
+      expect(await s.swapForTih(MINT, OPEN, MINE, 32)).toBe(1024);
+      expect(wallet.send).toHaveBeenCalledWith(held, shareWallet, 32);
+      expect(JSON.parse(f.mock.calls[0][1].body).expect_tih).toBe(1024);
       vi.unstubAllGlobals();
     });
 

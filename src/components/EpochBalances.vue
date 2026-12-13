@@ -5,96 +5,138 @@
     :class="embedded ? 'epoch-balances--embedded' : 'q-mt-md'"
     data-testid="epoch-balances"
   >
-    <div
-      v-for="row in rows"
-      :key="`${row.status}:${row.epoch}`"
-      class="epoch-row row items-center no-wrap q-px-md q-py-xs"
-      :class="[
-        `epoch-row--${row.status}`,
-        {
-          'epoch-row--selectable': selectable(row),
-          'epoch-row--selected': isSelected(row),
-        },
-      ]"
-      :data-testid="`epoch-row-${row.status}`"
-      :data-epoch="row.epoch ?? 'perpetual'"
-      :data-selected="isSelected(row) ? 'true' : undefined"
-      :role="selectable(row) ? 'button' : undefined"
-      :aria-pressed="selectable(row) ? isSelected(row) : undefined"
-      :tabindex="selectable(row) ? 0 : undefined"
-      @click="pick(row)"
-      @keydown.enter="pick(row)"
-    >
-      <HashuLogoIcon
-        v-if="row.status === 'current'"
-        :size="18"
-        class="q-mr-sm text-grey-6"
-      />
-      <q-icon
-        v-else
-        :name="icon(row.status)"
-        size="xs"
-        class="q-mr-sm"
-        :color="row.status === 'expired' ? 'warning' : 'grey-6'"
-      />
-      <div class="col text-left">
-        <div class="text-weight-medium row items-center epoch-head">
-          <span class="epoch-title q-mr-sm">{{ title(row) }}</span>
-          <!-- hashu.me: hashes held in this epoch, whole TiH as bits, highest first -->
-          <span
-            v-if="pixels(row).length"
-            class="epoch-pixels"
-            data-testid="epoch-pixels"
-            :data-tih="row.amount"
-          >
+    <div v-for="row in rows" :key="`${row.status}:${row.epoch}`">
+      <div
+        class="epoch-row row items-center no-wrap q-px-md q-py-xs"
+        :class="[
+          `epoch-row--${row.status}`,
+          {
+            'epoch-row--selectable': selectable(row),
+            'epoch-row--selected': isSelected(row),
+          },
+        ]"
+        :data-testid="`epoch-row-${row.status}`"
+        :data-epoch="row.epoch ?? 'perpetual'"
+        :data-selected="isSelected(row) ? 'true' : undefined"
+        :role="selectable(row) ? 'button' : undefined"
+        :aria-pressed="selectable(row) ? isSelected(row) : undefined"
+        :tabindex="selectable(row) ? 0 : undefined"
+        @click="pick(row)"
+        @keydown.enter="pick(row)"
+      >
+        <HashuLogoIcon
+          v-if="row.status === 'current'"
+          :size="18"
+          class="q-mr-sm text-grey-6"
+        />
+        <q-icon
+          v-else
+          :name="icon(row.status)"
+          size="xs"
+          class="q-mr-sm"
+          :color="row.status === 'expired' ? 'warning' : 'grey-6'"
+        />
+        <div class="col text-left">
+          <div class="text-weight-medium row items-center epoch-head">
+            <span class="epoch-title q-mr-sm">{{ title(row) }}</span>
+            <!-- hashu.me: hashes held in this epoch, whole TiH as bits, highest first -->
             <span
-              v-for="(bit, i) in pixels(row)"
-              :key="i"
-              class="epoch-pixel"
-              :class="{ 'epoch-pixel--on': bit }"
-            />
-            <q-tooltip>{{
-              $t("Epochs.pixels", {
-                amount: amount(row.amount),
-                tih: Math.floor(row.amount).toLocaleString(),
-              })
-            }}</q-tooltip>
-          </span>
+              v-if="pixels(row).length"
+              class="epoch-pixels"
+              data-testid="epoch-pixels"
+              :data-tih="row.amount"
+            >
+              <span
+                v-for="(bit, i) in pixels(row)"
+                :key="i"
+                class="epoch-pixel"
+                :class="{ 'epoch-pixel--on': bit }"
+              />
+              <q-tooltip>{{
+                $t("Epochs.pixels", {
+                  amount: amount(row.amount),
+                  tih: Math.floor(row.amount).toLocaleString(),
+                })
+              }}</q-tooltip>
+            </span>
+          </div>
+          <div class="text-caption text-grey-6">{{ subtitle(row) }}</div>
         </div>
-        <div class="text-caption text-grey-6">{{ subtitle(row) }}</div>
+        <div class="text-right q-ml-sm">
+          <div class="text-weight-bold">{{ amount(row.amount) }}</div>
+        </div>
       </div>
-      <div class="text-right q-ml-sm">
-        <div class="text-weight-bold">{{ amount(row.amount) }}</div>
+      <!-- An expired epoch's actions: real buttons, centered under it (as a
+         Hashpool day's are). Hidden while auto-claim is on, unless its
+         automatic run failed. -->
+      <div
+        v-if="showClaim(row) || showConvert(row)"
+        class="row justify-center no-wrap q-gutter-x-sm q-mt-xs q-mb-xs"
+        :data-testid="`epoch-actions-${row.epoch}`"
+      >
         <q-btn
-          v-if="row.status === 'expired' && claimable(row)"
-          flat
+          v-if="showClaim(row)"
+          outline
+          rounded
           dense
           no-caps
           size="sm"
           color="primary"
+          class="q-px-sm"
           :loading="claiming === row.epoch"
+          :disable="busy"
           :label="$t('Epochs.claim.action')"
           :data-testid="`epoch-claim-${row.epoch}`"
           @click="claim(row)"
         />
         <q-btn
-          v-if="row.status === 'expired' && convertible(row)"
-          flat
+          v-if="showConvert(row)"
+          outline
+          rounded
           dense
           no-caps
           size="sm"
           color="primary"
+          class="q-px-sm"
           :loading="converting === row.epoch"
+          :disable="busy"
           :label="$t('Epochs.convert.action')"
           :data-testid="`epoch-convert-${row.epoch}`"
           @click="convert(row)"
         />
       </div>
     </div>
+    <!-- What happens to expired epochs: app-wide (every mine), the same
+         setting on every mine card -->
+    <q-item
+      v-if="embedded"
+      dense
+      class="q-px-md q-py-xs"
+      data-testid="epoch-expired-mode"
+    >
+      <q-item-section class="text-left">
+        <q-item-label>{{ $t("Epochs.mode.label") }}</q-item-label>
+      </q-item-section>
+      <q-item-section side>
+        <q-select
+          v-model="hashuExpiredMode"
+          :options="modeOptions"
+          emit-value
+          map-options
+          dense
+          borderless
+          options-dense
+          color="primary"
+          class="epoch-mode-select"
+          data-testid="epoch-expired-mode-select"
+        />
+      </q-item-section>
+    </q-item>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
+import { mapWritableState } from "pinia";
 import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
@@ -105,6 +147,8 @@ import {
   formatEpochDate,
   epochCountdown,
   sealedEpoch,
+  canClaim,
+  canConvert,
   expectedShare,
   claimAmount,
   fullValue,
@@ -132,6 +176,16 @@ export default defineComponent({
     };
   },
   computed: {
+    ...mapWritableState(useSettingsStore, ["hashuExpiredMode"]),
+    modeOptions(): { label: string; value: string }[] {
+      return ["later", "ehash", "roll"].map((value) => ({
+        value,
+        label: this.$t(`Epochs.mode.option.${value}`),
+      }));
+    },
+    busy(): boolean {
+      return this.claiming !== null || this.converting !== null;
+    },
     index() {
       return useEpochsStore().index(this.mintUrl);
     },
@@ -237,9 +291,17 @@ export default defineComponent({
           return this.$t(`Epochs.status.${key}_soon`, { when });
         }
         case "expired": {
+          // Refreshed by the wallet on its own (Auto roll forward 1:1).
+          if (this.convertible(row) && this.auto(row, "roll")) {
+            return this.$t("Epochs.status.refreshing");
+          }
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
           const pool = hostOf(sealed.pool.mint);
+          // Refreshed through its ehash (Auto roll forward 1:1).
+          if (this.claimable(row) && this.auto(row, "roll")) {
+            return this.$t("Epochs.status.refreshing_ehash", { pool });
+          }
           if (sealed.sealed.rolling) {
             return this.$t("Epochs.status.used_up", { pool });
           }
@@ -249,10 +311,12 @@ export default defineComponent({
           if (!sealed.sealed.settled) {
             return this.$t("Epochs.status.mining", { pool });
           }
+          // Claimed by the wallet on its own (Auto-claim ehash).
+          const auto = this.auto(row, "ehash") ? "_auto" : "";
           const share = expectedShare(sealed.sealed, row.amount);
           const ehash = Object.values(share).reduce((a, b) => a + b, 0);
           if (!fullValue(sealed.sealed)) {
-            return this.$t("Epochs.status.claimable", {
+            return this.$t(`Epochs.status.claimable${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
@@ -261,12 +325,12 @@ export default defineComponent({
           // Released by the mine: only part of it was mined.
           const kind = sealed.sealed.released ? "released_claim" : "claimable";
           if (rest <= 0) {
-            return this.$t(`Epochs.status.${kind}_full`, {
+            return this.$t(`Epochs.status.${kind}_full${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
           }
-          return this.$t(`Epochs.status.${kind}_part`, {
+          return this.$t(`Epochs.status.${kind}_part${auto}`, {
             pool,
             ehash: ehash.toLocaleString(),
             rest: this.amount(rest),
@@ -297,15 +361,35 @@ export default defineComponent({
     /** A sealed epoch with ehash to claim now. */
     claimable(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !!s && s.settled && !s.rolling && !s.rolls_forward;
+      return !!s && canClaim(s);
     },
-    /** An expired row that converts 1:1: not sealed, or sealed with no
-     * ehash to pay from (used up, or released with none). A sealed
-     * epoch being mined waits for its ehash, even if its pool stalls:
-     * neither button. */
+    /** An expired row that converts 1:1 (see canConvert). */
     convertible(row: EpochBalanceRow): boolean {
-      const s = this.sealedOf(row)?.sealed;
-      return !s || !!s.rolling || !!s.rolls_forward;
+      return canConvert(this.sealedOf(row)?.sealed);
+    },
+    /** Refreshable to the current epoch: 1:1, or through its ehash
+     * (claimed, then swapped back at this mine). */
+    refreshable(row: EpochBalanceRow): boolean {
+      return this.convertible(row) || this.claimable(row);
+    },
+    /** Did this epoch's automatic run fail? Its button shows again. */
+    failed(row: EpochBalanceRow): boolean {
+      return useEpochsStore().autoClaimFailedFor(this.mintUrl, row.epoch);
+    },
+    /** Is the wallet settling this row on its own in `mode` (not failed)? */
+    auto(row: EpochBalanceRow, mode: "ehash" | "roll"): boolean {
+      return this.hashuExpiredMode === mode && !this.failed(row);
+    },
+    /** Claim ehash: hidden while the wallet claims on its own. */
+    showClaim(row: EpochBalanceRow): boolean {
+      if (row.status !== "expired" || !this.claimable(row)) return false;
+      return !this.auto(row, "ehash") && !this.auto(row, "roll");
+    },
+    /** Refresh to current epoch: hidden while the wallet rolls forward on
+     * its own. */
+    showConvert(row: EpochBalanceRow): boolean {
+      if (row.status !== "expired" || !this.refreshable(row)) return false;
+      return !this.auto(row, "roll");
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;
@@ -328,17 +412,23 @@ export default defineComponent({
         this.claiming = null;
       }
     },
+    /** Refresh to current epoch: 1:1, or claim ehash and swap it back. */
     async convert(row: EpochBalanceRow) {
-      const store = useEpochsStore();
-      const proofs = store.expiredProofs(this.mintUrl, row.epoch ?? undefined);
-      if (!proofs.length) return;
+      if (row.epoch === null) return;
       this.converting = row.epoch;
       try {
-        const res = await store.convert(this.mintUrl, proofs, "auto");
+        const res = await useEpochsStore().refreshExpired(
+          this.mintUrl,
+          row.epoch
+        );
+        if (!res) return;
+        // Say so when it landed past the current epoch (sold out).
+        const next = res.current != null && res.to > res.current;
         notifySuccess(
-          this.$t("Epochs.convert.done", {
+          this.$t(next ? "Epochs.convert.done_next" : "Epochs.convert.done", {
             amount: this.amount(res.amount),
-            epoch: res.epoch,
+            epoch: res.to,
+            current: res.current,
           })
         );
       } catch (e) {
@@ -387,6 +477,9 @@ export default defineComponent({
 .epoch-pixel--on {
   background: var(--q-primary);
   border-color: var(--q-primary);
+}
+.epoch-mode-select {
+  min-width: 140px;
 }
 .epoch-row--future {
   opacity: 0.8;

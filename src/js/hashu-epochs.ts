@@ -418,6 +418,20 @@ export function claimAmount(
   return Math.min(totalTih, Math.max(sealed!.claimable_tih ?? 0, 0));
 }
 
+/** A sealed epoch with ehash to claim now. */
+export function canClaim(sealed: SealedEpoch | undefined): boolean {
+  return !!sealed && sealed.settled && !sealed.rolling && !sealed.rolls_forward;
+}
+
+/**
+ * An expired epoch that converts 1:1: not sealed (`sealed` undefined), or
+ * sealed with no ehash to pay from (used up, or released with none). A
+ * sealed epoch being mined waits for its ehash, even if its pool stalls.
+ */
+export function canConvert(sealed: SealedEpoch | undefined): boolean {
+  return !sealed || !!sealed.rolling || !!sealed.rolls_forward;
+}
+
 /** Host of a URL, for short labels ("mint.hashpool.dev"). */
 export function hostOf(url: string): string {
   try {
