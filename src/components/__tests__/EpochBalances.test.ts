@@ -166,7 +166,7 @@ describe("EpochBalances", () => {
     ).toEqual([true, false, false]);
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
-    expect(w.text()).toContain("Expired. Convert to the current epoch");
+    expect(w.text()).toContain("Expired. Refresh to the current epoch");
     expect(w.text()).toMatch(/Begins [A-Z][a-z]{2} \d+/);
     expect(w.text()).toMatch(/Not dated to an epoch/);
     expect(w.vm.icon("future")).toBe("schedule");
@@ -336,7 +336,7 @@ describe("EpochBalances", () => {
     const idx = sealed(true, { released: true, rolls_forward: true });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. The mine released it with no ehash: convert 1:1 to the current epoch"
+      "Expired. The mine released it with no ehash: refresh 1:1 to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
@@ -381,7 +381,7 @@ describe("EpochBalances", () => {
     });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. pool.example's ehash for it is used up: convert to the current epoch"
+      "Expired. pool.example's ehash for it is used up: refresh to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
@@ -509,5 +509,49 @@ describe("EpochBalances", () => {
     w.vm.converting = 469;
     await settle();
     expect(w.vm.busy).toBe(true);
+  });
+  it("says the wallet is claiming or refreshing on its own", async () => {
+    useSettingsStore().hashuExpiredMode = "ehash";
+    let w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    expect(w.text()).toContain(
+      "Expired. Mined into pool.example: claiming about 24 ehash automatically"
+    );
+    // A failed run goes back to the plain ask, with its button.
+    useEpochsStore().autoClaimFailed = [`${MINT}#469`];
+    await settle();
+    expect(w.text()).toContain("claim about 24 ehash");
+    useEpochsStore().autoClaimFailed = [];
+    wrapper?.unmount();
+    const full = sealed(true, {
+      released: true,
+      short: true,
+      claimable_tih: 192,
+      tih_per: { hash_u_1: 2 },
+    });
+    w = await mountWith([{ id: "k469", amount: 16 }], {}, full);
+    expect(w.text()).toContain(
+      "Expired. The mine released it: claiming 8 ehash from pool.example automatically"
+    );
+    wrapper?.unmount();
+    const part = sealed(true, {
+      short: true,
+      claimable_tih: 10,
+      tih_per: { hash_u_1: 2 },
+      ehash: { hash_u_1: 5 },
+    });
+    w = await mountWith([{ id: "k469", amount: 16 }], {}, part);
+    expect(w.text()).toMatch(
+      /claiming 5 ehash automatically, .* back in the current epoch/
+    );
+    wrapper?.unmount();
+    useSettingsStore().hashuExpiredMode = "roll";
+    w = await mountWith([{ id: "k469", amount: 16 }]);
+    expect(w.text()).toContain(
+      "Expired. Refreshing 1:1 to the current epoch automatically"
+    );
+    // Rolling forward leaves a pot with ehash as it was.
+    wrapper?.unmount();
+    w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    expect(w.text()).toContain("claim about 24 ehash");
   });
 });

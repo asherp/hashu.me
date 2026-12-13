@@ -291,6 +291,10 @@ export default defineComponent({
           return this.$t(`Epochs.status.${key}_soon`, { when });
         }
         case "expired": {
+          // Refreshed by the wallet on its own (Auto roll forward 1:1).
+          if (this.convertible(row) && this.auto(row, "roll")) {
+            return this.$t("Epochs.status.refreshing");
+          }
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
           const pool = hostOf(sealed.pool.mint);
@@ -303,10 +307,12 @@ export default defineComponent({
           if (!sealed.sealed.settled) {
             return this.$t("Epochs.status.mining", { pool });
           }
+          // Claimed by the wallet on its own (Auto-claim ehash).
+          const auto = this.auto(row, "ehash") ? "_auto" : "";
           const share = expectedShare(sealed.sealed, row.amount);
           const ehash = Object.values(share).reduce((a, b) => a + b, 0);
           if (!fullValue(sealed.sealed)) {
-            return this.$t("Epochs.status.claimable", {
+            return this.$t(`Epochs.status.claimable${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
@@ -315,12 +321,12 @@ export default defineComponent({
           // Released by the mine: only part of it was mined.
           const kind = sealed.sealed.released ? "released_claim" : "claimable";
           if (rest <= 0) {
-            return this.$t(`Epochs.status.${kind}_full`, {
+            return this.$t(`Epochs.status.${kind}_full${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
           }
-          return this.$t(`Epochs.status.${kind}_part`, {
+          return this.$t(`Epochs.status.${kind}_part${auto}`, {
             pool,
             ehash: ehash.toLocaleString(),
             rest: this.amount(rest),
@@ -361,16 +367,20 @@ export default defineComponent({
     failed(row: EpochBalanceRow): boolean {
       return useEpochsStore().autoClaimFailedFor(this.mintUrl, row.epoch);
     },
+    /** Is the wallet settling this row on its own in `mode` (not failed)? */
+    auto(row: EpochBalanceRow, mode: "ehash" | "roll"): boolean {
+      return this.hashuExpiredMode === mode && !this.failed(row);
+    },
     /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {
       if (row.status !== "expired" || !this.claimable(row)) return false;
-      return this.hashuExpiredMode !== "ehash" || this.failed(row);
+      return !this.auto(row, "ehash");
     },
     /** Refresh to current epoch: hidden while the wallet rolls forward on
      * its own. */
     showConvert(row: EpochBalanceRow): boolean {
       if (row.status !== "expired" || !this.convertible(row)) return false;
-      return this.hashuExpiredMode !== "roll" || this.failed(row);
+      return !this.auto(row, "roll");
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;
