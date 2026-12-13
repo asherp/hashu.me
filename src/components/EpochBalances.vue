@@ -243,7 +243,7 @@ export default defineComponent({
           if (sealed.sealed.rolling) {
             return this.$t("Epochs.status.used_up", { pool });
           }
-          if (sealed.sealed.released || sealed.sealed.rolls_forward) {
+          if (sealed.sealed.rolls_forward) {
             return this.$t("Epochs.status.released");
           }
           if (!sealed.sealed.settled) {
@@ -258,13 +258,15 @@ export default defineComponent({
             });
           }
           const rest = row.amount - claimAmount(sealed.sealed, row.amount);
+          // Released by the mine: only part of it was mined.
+          const kind = sealed.sealed.released ? "released_claim" : "claimable";
           if (rest <= 0) {
-            return this.$t("Epochs.status.claimable_full", {
+            return this.$t(`Epochs.status.${kind}_full`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
           }
-          return this.$t("Epochs.status.claimable_part", {
+          return this.$t(`Epochs.status.${kind}_part`, {
             pool,
             ehash: ehash.toLocaleString(),
             rest: this.amount(rest),
@@ -295,15 +297,15 @@ export default defineComponent({
     /** A sealed epoch with ehash to claim now. */
     claimable(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !!s && s.settled && !s.rolling && !s.rolls_forward && !s.released;
+      return !!s && s.settled && !s.rolling && !s.rolls_forward;
     },
     /** An expired row that converts 1:1: not sealed, or sealed with no
-     * ehash to pay from (used up, or the mine released it). A sealed
+     * ehash to pay from (used up, or released with none). A sealed
      * epoch being mined waits for its ehash, even if its pool stalls:
      * neither button. */
     convertible(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !s || !!s.rolling || !!s.rolls_forward || !!s.released;
+      return !s || !!s.rolling || !!s.rolls_forward;
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;

@@ -329,14 +329,43 @@ describe("EpochBalances", () => {
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
   });
 
-  it("converts 1:1 once the mine has released the epoch", async () => {
+  it("converts 1:1 once the mine has released the epoch with no ehash", async () => {
     const idx = sealed(true, { released: true, rolls_forward: true });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. The mine released it: convert 1:1 to the current epoch"
+      "Expired. The mine released it with no ehash: convert 1:1 to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
+  });
+
+  it("lets holders claim a released epoch's ehash before converting", async () => {
+    // Released with 96 ehash at 2 TiH each: 16 TiH claims 8 ehash in full.
+    const full = sealed(true, {
+      released: true,
+      short: true,
+      claimable_tih: 192,
+      tih_per: { hash_u_1: 2 },
+    });
+    let w = await mountWith([{ id: "k469", amount: 16 }], {}, full);
+    expect(w.text()).toContain(
+      "Expired. The mine released it: claim 8 ehash from pool.example"
+    );
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(true);
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
+    wrapper?.unmount();
+    const part = sealed(true, {
+      released: true,
+      short: true,
+      claimable_tih: 10,
+      tih_per: { hash_u_1: 2 },
+      ehash: { hash_u_1: 5 },
+    });
+    w = await mountWith([{ id: "k469", amount: 16 }], {}, part);
+    expect(w.text()).toContain(
+      "Expired. The mine released it: claim 5 ehash from pool.example, "
+    );
+    expect(w.text()).toContain("back in the current epoch");
   });
 
   it("converts once a short pot's ehash is used up", async () => {

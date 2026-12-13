@@ -122,7 +122,7 @@ export function expiredStalledAlert(
     id: `expired-stalled:${stalled.since_ms}`,
     level: "error",
     title: "Expired epochs are stuck",
-    detail: `${what} Holders can't claim ehash or convert until it's mined. Add another ehash pool, or as a last resort release an epoch to 1:1.`,
+    detail: `${what} Holders can't claim ehash or convert until it's mined. Add another ehash pool, or as a last resort release an epoch: holders claim the ehash it earned and the rest converts 1:1.`,
     tab: "controls",
   };
 }

@@ -874,11 +874,15 @@ export default {
       expired: "Expired. Convert to the current epoch",
       mining: "Expired. Being mined into {pool} for its holders",
       released:
-        "Expired. The mine released it: convert 1:1 to the current epoch",
+        "Expired. The mine released it with no ehash: convert 1:1 to the current epoch",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
       claimable_full: "Expired. Mined into {pool}: claim {ehash} ehash",
       claimable_part:
         "Expired. Mined into {pool}: claim {ehash} ehash, {rest} back in the current epoch",
+      released_claim_full:
+        "Expired. The mine released it: claim {ehash} ehash from {pool}",
+      released_claim_part:
+        "Expired. The mine released it: claim {ehash} ehash from {pool}, {rest} back in the current epoch",
       used_up:
         "Expired. {pool}'s ehash for it is used up: convert to the current epoch",
       perpetual: "Not dated to an epoch",

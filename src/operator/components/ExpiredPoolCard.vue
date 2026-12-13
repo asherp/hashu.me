@@ -69,7 +69,7 @@
             dense
             no-caps
             color="negative"
-            label="Release to 1:1"
+            label="Release"
             :loading="busy === `release:${p.epoch}`"
             @click="release(p.epoch, p.owed)"
             data-testid="expired-pool-release"
@@ -197,8 +197,13 @@ type Sealed = {
   settled: boolean;
   /** TiH mined on top of what is owed because the pool paid short. */
   topup_tih?: number;
-  /** The operator released it: its vouchers convert 1:1. */
+  /** The operator released it: its ehash is claimed first, the rest
+   * converts 1:1. */
   released?: boolean;
+  /** Settled short: claims get full value (released pots with ehash). */
+  short?: boolean;
+  /** TiH a claim can take now. */
+  claimable_tih?: number;
   /** Its ehash is used up: the vouchers left convert 1:1. */
   rolling?: boolean;
   /** Ehash held for the epoch, by pool unit. */
@@ -294,10 +299,14 @@ export default defineComponent({
           }
           return {
             epoch: p.epoch,
-            state: p.released
-              ? "Released: converts 1:1"
-              : p.rolling
+            state: p.rolling
               ? "Ehash used up: converts 1:1"
+              : p.released
+              ? p.short
+                ? `Released: ${(
+                    p.claimable_tih ?? 0
+                  ).toLocaleString()} TiH to claim, then 1:1`
+                : "Released: converts 1:1"
               : p.settled
               ? "Claims open"
               : p.mined
@@ -462,8 +471,8 @@ export default defineComponent({
     release(epoch: number, owed: string) {
       this.$q
         .dialog({
-          title: `Release epoch ${epoch} to 1:1?`,
-          message: `Mining it stops now and its holders can no longer claim ehash for it: they convert its ${owed} TiH unredeemed to the current epoch instead, and the mine owes that hashrate again. Ehash already earned for it stays with the mine. This can't be undone.`,
+          title: `Release epoch ${epoch}?`,
+          message: `Mining it stops now. Its holders claim the ehash already earned for it at full value; what that doesn't cover of its ${owed} TiH unredeemed converts 1:1 to the current epoch on demand, and the mine owes that hashrate again. This can't be undone.`,
           cancel: { flat: true, noCaps: true },
           ok: { label: "Release", flat: true, noCaps: true, color: "negative" },
         })
@@ -471,7 +480,7 @@ export default defineComponent({
           this.post(
             { epoch },
             `release:${epoch}`,
-            `Epoch ${epoch} released: its vouchers convert 1:1`,
+            `Epoch ${epoch} released: ehash claimed first, the rest 1:1`,
             "/api/expired-pool/release"
           )
         );

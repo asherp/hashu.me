@@ -1319,7 +1319,7 @@ describe("ExpiredPoolCard", () => {
     );
   });
 
-  it("alerts when mining is stuck and releases an epoch to 1:1", async () => {
+  it("alerts when mining is stuck and releases an epoch", async () => {
     call.mockResolvedValue({
       ...on,
       running_mint: "https://mint.hashpool.dev",
@@ -1362,8 +1362,10 @@ describe("ExpiredPoolCard", () => {
       return { onOk: (f: any) => (ok = f) } as any;
     });
     await btns[0].trigger("click");
-    expect(opts.title).toBe("Release epoch 445 to 1:1?");
-    expect(opts.message).toContain("convert its 3,072 TiH unredeemed");
+    expect(opts.title).toBe("Release epoch 445?");
+    expect(opts.message).toContain(
+      "what that doesn't cover of its 3,072 TiH unredeemed converts 1:1"
+    );
     expect(opts.message).toContain("can't be undone");
     call.mockResolvedValueOnce({
       ...on,
@@ -1375,6 +1377,9 @@ describe("ExpiredPoolCard", () => {
           claimed_tih: 0,
           settled: true,
           released: true,
+          short: true,
+          claimable_tih: 1280,
+          ehash: { u: 40 },
         },
       },
     });
@@ -1385,9 +1390,19 @@ describe("ExpiredPoolCard", () => {
     });
     expect(w.find('[data-testid="expired-pool-stalled"]').exists()).toBe(false);
     expect(w.find('[data-testid="expired-pool-pot"]').text()).toContain(
-      "Released: converts 1:1"
+      "Released: 1,280 TiH to claim, then 1:1"
     );
     expect(w.find('[data-testid="expired-pool-release"]').exists()).toBe(false);
+    w.vm.pool = {
+      ...w.vm.pool,
+      sealed: {
+        ks: { ...w.vm.pool.sealed.ks, claimable_tih: undefined },
+      },
+    };
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="expired-pool-pot"]').text()).toContain(
+      "Released: 0 TiH to claim"
+    );
   });
 
   it("warns before turning on that ended epochs get sealed", async () => {
