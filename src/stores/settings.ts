@@ -26,6 +26,9 @@ const defaultNostrRelays = [
   "wss://relay.primal.net",
 ];
 
+/** What the wallet does with expired epochs (see hashuExpiredMode). */
+export type ExpiredMode = "later" | "ehash" | "roll";
+
 export const useSettingsStore = defineStore("settings", {
   state: () => {
     return {
@@ -142,12 +145,13 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.hashpoolAutoConvert",
         true
       ),
-      // hashu.me: claim expired epochs on their own while the app is open:
-      // ehash from the mine's pool, or 1:1 into the current epoch when the
-      // mine converts instead. Off by default (a claim can't be undone).
-      hashuAutoClaimExpired: useLocalStorage<boolean>(
-        "hashu.settings.autoClaimExpired",
-        false
+      // hashu.me: what happens to expired epochs while the app is open:
+      // "ehash" claims the pool's ehash, "roll" refreshes them 1:1 into the
+      // current epoch, "later" leaves both buttons on the mine card.
+      // Decide later by default (neither can be undone).
+      hashuExpiredMode: useLocalStorage<ExpiredMode>(
+        "hashu.settings.expiredEpochs",
+        "later"
       ),
       // hashu.me: the pool and worker that redemptions send hashrate to.
       // Set during onboarding or in Settings > Pool, used by Redeem to pool.

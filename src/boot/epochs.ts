@@ -33,10 +33,10 @@ export function autoClaimMessage(res: AutoClaimResult): string {
 }
 
 /**
- * hashu.me: Auto-claim expired epochs runs whenever the app is open, not
+ * hashu.me: the expired-epochs choice (claim ehash / roll forward) runs whenever the app is open, not
  * only when a mine's card is open: shortly after start, when the app comes
- * back to the foreground, every 10 minutes, and right away when the toggle
- * is turned on. Each claim or conversion gets the same toast as a tap.
+ * back to the foreground, every 10 minutes, and right away when it is
+ * picked. Each claim or conversion gets the same toast as a tap.
  * Returns a stop function (tests).
  */
 export function startAutoClaim(store?: any, startDelayMs = 4000) {
@@ -50,9 +50,9 @@ export function startAutoClaim(store?: any, startDelayMs = 4000) {
         console.error("epochs: auto-claim failed", e);
       });
   const stopWatch = watch(
-    () => settings.hashuAutoClaimExpired,
-    (on) => {
-      if (on) run(true);
+    () => settings.hashuExpiredMode,
+    (mode) => {
+      if (mode !== "later") run(true);
     }
   );
   const onVisible = () => {

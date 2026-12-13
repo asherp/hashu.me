@@ -111,7 +111,7 @@ beforeEach(() => {
   ];
 });
 afterEach(() => {
-  useSettingsStore().hashuAutoClaimExpired = false;
+  useSettingsStore().hashuExpiredMode = "later";
   useEpochsStore().autoClaimFailed = [];
   wrapper?.unmount();
   wrapper = null;
@@ -453,32 +453,56 @@ describe("EpochBalances", () => {
     const actions = w.find('[data-testid="epoch-actions-469"]');
     expect(actions.exists()).toBe(true);
     const btn = actions.find('[data-testid="epoch-convert-469"]');
-    expect(btn.text()).toBe("Convert 1:1");
+    expect(btn.text()).toBe("Refresh to current epoch");
     // Not inside the row itself (tapping the row picks epochs).
     const row = w.find('[data-testid="epoch-row-expired"]');
     expect(row.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
   });
 
-  it("shows Auto-claim expired epochs at the bottom of a mine card", async () => {
+  it("asks what happens to expired epochs at the bottom of a mine card", async () => {
     let w = await mountWith([{ id: "k469", amount: 16 }]);
-    expect(w.find('[data-testid="epoch-autoclaim"]').exists()).toBe(false);
+    expect(w.find('[data-testid="epoch-expired-mode"]').exists()).toBe(false);
     w.unmount();
     w = await mountWith([{ id: "k469", amount: 16 }], { embedded: true });
-    const item = w.find('[data-testid="epoch-autoclaim"]');
-    expect(item.text()).toContain("Auto-claim expired epochs");
-    await w.find('[data-testid="epoch-autoclaim-toggle"]').trigger("click");
+    const item = w.find('[data-testid="epoch-expired-mode"]');
+    expect(item.text()).toContain("Expired epochs");
+    expect(item.text()).toContain("Decide later");
+    expect(w.vm.modeOptions.map((o: any) => o.label)).toEqual([
+      "Decide later",
+      "Claim ehash",
+      "Roll forward",
+    ]);
+    useSettingsStore().hashuExpiredMode = "roll";
     await settle();
-    expect(useSettingsStore().hashuAutoClaimExpired).toBe(true);
+    expect(item.text()).toContain(
+      "Refreshed 1:1 into the current epoch automatically"
+    );
   });
 
-  it("hides the buttons while auto-claim is on, unless its run failed", async () => {
-    useSettingsStore().hashuAutoClaimExpired = true;
+  it("hides the automatic choice's button unless its run failed", async () => {
+    useSettingsStore().hashuExpiredMode = "ehash";
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
     expect(w.find('[data-testid="epoch-actions-469"]').exists()).toBe(false);
     useEpochsStore().autoClaimFailed = [`${MINT}#469`];
     await settle();
+    expect(w.find('[data-testid="epoch-claim-469"]').text()).toBe(
+      "Claim ehash"
+    );
+    // Rolling forward instead: Claim ehash stays for this pot.
+    useEpochsStore().autoClaimFailed = [];
+    useSettingsStore().hashuExpiredMode = "roll";
+    await settle();
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(true);
+  });
+
+  it("keeps Refresh while claiming ehash, hides it while rolling", async () => {
+    useSettingsStore().hashuExpiredMode = "ehash";
+    const w = await mountWith([{ id: "k469", amount: 16 }]);
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
+    useSettingsStore().hashuExpiredMode = "roll";
+    await settle();
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
   });
 
   it("holds both buttons while one of them is working", async () => {

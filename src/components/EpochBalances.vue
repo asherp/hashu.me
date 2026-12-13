@@ -106,27 +106,32 @@
         />
       </div>
     </div>
-    <!-- Auto-claim expired epochs: app-wide (every mine), same setting on
-         every mine card -->
+    <!-- What happens to expired epochs: app-wide (every mine), the same
+         setting on every mine card -->
     <q-item
       v-if="embedded"
-      tag="label"
       dense
       class="q-px-md q-py-xs"
-      data-testid="epoch-autoclaim"
+      data-testid="epoch-expired-mode"
     >
       <q-item-section class="text-left">
-        <q-item-label>{{ $t("Epochs.autoclaim.label") }}</q-item-label>
+        <q-item-label>{{ $t("Epochs.mode.label") }}</q-item-label>
         <q-item-label caption class="text-grey-6">{{
-          $t("Epochs.autoclaim.caption")
+          $t(`Epochs.mode.caption.${hashuExpiredMode}`)
         }}</q-item-label>
       </q-item-section>
       <q-item-section side>
-        <q-toggle
-          v-model="hashuAutoClaimExpired"
-          color="primary"
+        <q-select
+          v-model="hashuExpiredMode"
+          :options="modeOptions"
+          emit-value
+          map-options
           dense
-          data-testid="epoch-autoclaim-toggle"
+          borderless
+          options-dense
+          color="primary"
+          class="epoch-mode-select"
+          data-testid="epoch-expired-mode-select"
         />
       </q-item-section>
     </q-item>
@@ -174,7 +179,13 @@ export default defineComponent({
     };
   },
   computed: {
-    ...mapWritableState(useSettingsStore, ["hashuAutoClaimExpired"]),
+    ...mapWritableState(useSettingsStore, ["hashuExpiredMode"]),
+    modeOptions(): { label: string; value: string }[] {
+      return ["later", "ehash", "roll"].map((value) => ({
+        value,
+        label: this.$t(`Epochs.mode.option.${value}`),
+      }));
+    },
     busy(): boolean {
       return this.claiming !== null || this.converting !== null;
     },
@@ -349,20 +360,20 @@ export default defineComponent({
     convertible(row: EpochBalanceRow): boolean {
       return canConvert(this.sealedOf(row)?.sealed);
     },
-    /** While auto-claim is on, buttons only where its run failed. */
-    manual(row: EpochBalanceRow): boolean {
-      if (!this.hashuAutoClaimExpired) return true;
+    /** Did this epoch's automatic run fail? Its button shows again. */
+    failed(row: EpochBalanceRow): boolean {
       return useEpochsStore().autoClaimFailedFor(this.mintUrl, row.epoch);
     },
+    /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {
-      return (
-        row.status === "expired" && this.claimable(row) && this.manual(row)
-      );
+      if (row.status !== "expired" || !this.claimable(row)) return false;
+      return this.hashuExpiredMode !== "ehash" || this.failed(row);
     },
+    /** Refresh to current epoch: hidden while the wallet rolls forward on
+     * its own. */
     showConvert(row: EpochBalanceRow): boolean {
-      return (
-        row.status === "expired" && this.convertible(row) && this.manual(row)
-      );
+      if (row.status !== "expired" || !this.convertible(row)) return false;
+      return this.hashuExpiredMode !== "roll" || this.failed(row);
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;
@@ -444,6 +455,9 @@ export default defineComponent({
 .epoch-pixel--on {
   background: var(--q-primary);
   border-color: var(--q-primary);
+}
+.epoch-mode-select {
+  min-width: 140px;
 }
 .epoch-row--future {
   opacity: 0.8;

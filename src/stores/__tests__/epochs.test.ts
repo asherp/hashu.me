@@ -952,13 +952,16 @@ describe("auto-claim", () => {
     },
   });
 
-  function setup(idx: HashuEpochIndex = index, on = true) {
+  function setup(
+    idx: HashuEpochIndex = index,
+    mode: "later" | "ehash" | "roll" = "roll"
+  ) {
     addMint();
     const epochs = useEpochsStore();
     epochs.indexes = { [MINT]: { index: idx, fetchedAt: Date.now() } };
     epochs.lastAutoClaim = {};
     epochs.autoClaimFailed = [];
-    useSettingsStore().hashuAutoClaimExpired = on;
+    useSettingsStore().hashuExpiredMode = mode;
     const refresh = vi.spyOn(epochs, "refresh").mockResolvedValue(idx);
     const claim = vi
       .spyOn(epochs, "claim")
@@ -974,16 +977,16 @@ describe("auto-claim", () => {
   }
 
   afterEach(() => {
-    useSettingsStore().hashuAutoClaimExpired = false;
+    useSettingsStore().hashuExpiredMode = "later";
   });
 
-  it("does nothing while the toggle is off", async () => {
-    const { epochs, refresh } = setup(index, false);
+  it("does nothing with Decide later", async () => {
+    const { epochs, refresh } = setup(index, "later");
     expect(await epochs.autoClaimAll()).toEqual([]);
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("converts an unsealed expired epoch 1:1", async () => {
+  it("rolls an expired epoch forward 1:1", async () => {
     const { epochs, refresh, convert, claim } = setup();
     const done = await epochs.autoClaimAll();
     expect(refresh).toHaveBeenCalledWith(MINT, true);
@@ -998,8 +1001,8 @@ describe("auto-claim", () => {
     ]);
   });
 
-  it("claims a mined epoch's ehash", async () => {
-    const { epochs, claim, convert } = setup(sealedAt({}));
+  it("claims a mined epoch's ehash with Claim ehash", async () => {
+    const { epochs, claim, convert } = setup(sealedAt({}), "ehash");
     const done = await epochs.autoClaimAll();
     expect(claim).toHaveBeenCalledWith(
       MINT,
@@ -1010,22 +1013,42 @@ describe("auto-claim", () => {
     expect(done[0]).toMatchObject({ kind: "claim", ehash: { hash_u_1: 32 } });
   });
 
+  it("never claims when rolling forward, nor rolls when claiming", async () => {
+    // Roll forward: a pot with ehash waits (the mine doesn't refresh it).
+    let s = setup(sealedAt({}), "roll");
+    expect(await s.epochs.autoClaimAll()).toEqual([]);
+    expect(s.claim).not.toHaveBeenCalled();
+    expect(s.convert).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    // Claim ehash: an unsealed epoch, or a used-up pot, is left alone.
+    s = setup(index, "ehash");
+    expect(await s.epochs.autoClaimAll()).toEqual([]);
+    vi.restoreAllMocks();
+    s = setup(sealedAt({ rolls_forward: true }), "ehash");
+    expect(await s.epochs.autoClaimAll()).toEqual([]);
+    expect(s.convert).not.toHaveBeenCalled();
+  });
+
   it("waits while a sealed epoch is still being mined", async () => {
-    const { epochs, claim, convert } = setup(
-      sealedAt({ settled: false, mined: false })
-    );
-    expect(await epochs.autoClaimAll()).toEqual([]);
-    expect(claim).not.toHaveBeenCalled();
-    expect(convert).not.toHaveBeenCalled();
+    for (const mode of ["ehash", "roll"] as const) {
+      const { epochs, claim, convert } = setup(
+        sealedAt({ settled: false, mined: false }),
+        mode
+      );
+      expect(await epochs.autoClaimAll()).toEqual([]);
+      expect(claim).not.toHaveBeenCalled();
+      expect(convert).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    }
   });
 
   it("settles nothing when no vouchers are held", async () => {
     const { epochs } = setup(sealedAt({}));
-    expect(await epochs.settleExpired(MINT, 400)).toBeNull();
+    expect(await epochs.settleExpired(MINT, 400, "roll")).toBeNull();
     p.proofs = [];
-    expect(await epochs.settleExpired(MINT, 469)).toBeNull();
+    expect(await epochs.settleExpired(MINT, 469, "ehash")).toBeNull();
     epochs.indexes = { [MINT]: { index, fetchedAt: Date.now() } };
-    expect(await epochs.settleExpired(MINT, 469)).toBeNull();
+    expect(await epochs.settleExpired(MINT, 469, "roll")).toBeNull();
   });
 
   it("looks at a mine at most every 10 minutes unless forced", async () => {

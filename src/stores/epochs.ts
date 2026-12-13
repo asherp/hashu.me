@@ -636,17 +636,19 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     // ---- auto-claim ------------------------------------------------------
 
     /**
-     * Claim expired epoch `epoch` of `mintUrl`: its pool's ehash when the
-     * mine has it to pay, or 1:1 into the current epoch when the mine
-     * converts instead. Null when there is nothing to do (nothing held,
-     * or the epoch is still being mined).
+     * Settle expired epoch `epoch` of `mintUrl` the way `mode` says:
+     * "ehash" claims its pool's ehash (never refreshes), "roll" refreshes
+     * it 1:1 into the current epoch (never claims). Null when there is
+     * nothing to do: nothing held, or the mine doesn't offer that now.
      */
     async settleExpired(
       mintUrl: string,
-      epoch: number
+      epoch: number,
+      mode: "ehash" | "roll"
     ): Promise<AutoClaimResult | null> {
       const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
-      if (sealed && canClaim(sealed)) {
+      if (mode === "ehash") {
+        if (!sealed || !canClaim(sealed)) return null;
         const proofs = this.sealedProofs(mintUrl, epoch);
         if (!proofs.length) return null;
         const ehash = await this.claim(mintUrl, proofs, epoch);
@@ -669,14 +671,15 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       return this.autoClaimFailed.includes(`${mintUrl}#${epoch}`);
     },
     /**
-     * Auto-claim, app-wide: every mine in the wallet with epochs gets its
-     * expired epochs claimed (or converted 1:1 where the mine does that),
-     * whatever tab or card is showing. At most every 10 minutes per mine
+     * Auto-settle, app-wide: every mine in the wallet with epochs gets its
+     * expired epochs claimed as ehash or refreshed 1:1 (the chosen mode),
+     * whatever tab or card is showing. Nothing with "Decide later". At most every 10 minutes per mine
      * unless `force` (the toggle was just turned on). Failures are kept so
      * the card shows that epoch's buttons again. Returns what was done.
      */
     async autoClaimAll(force = false): Promise<AutoClaimResult[]> {
-      if (!useSettingsStore().hashuAutoClaimExpired) return [];
+      const mode = useSettingsStore().hashuExpiredMode;
+      if (mode !== "ehash" && mode !== "roll") return [];
       const done: AutoClaimResult[] = [];
       const mints = useMintsStore().mints.map((m) => m.url);
       for (const url of mints.filter((u) => this.indexes[u])) {
@@ -695,7 +698,7 @@ export const useEpochsStore = defineStore("hashuEpochs", {
         for (const row of expired) {
           const key = `${url}#${row.epoch}`;
           try {
-            const res = await this.settleExpired(url, row.epoch!);
+            const res = await this.settleExpired(url, row.epoch!, mode);
             this.autoClaimFailed = this.autoClaimFailed.filter(
               (k) => k !== key
             );

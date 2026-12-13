@@ -55,7 +55,7 @@ describe("auto-claim while the app is open", () => {
         { mint: MINT, epoch: 469, kind: "claim", ehash: { a: 3 } },
       ]);
     const settings = useSettingsStore();
-    settings.hashuAutoClaimExpired = false;
+    settings.hashuExpiredMode = "later";
     stop = startAutoClaim(undefined, 100);
     expect(spy).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
@@ -72,11 +72,11 @@ describe("auto-claim while the app is open", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockClear();
-    settings.hashuAutoClaimExpired = true;
+    settings.hashuExpiredMode = "ehash";
     await nextTick();
     expect(spy).toHaveBeenCalledWith(true);
     spy.mockClear();
-    settings.hashuAutoClaimExpired = false;
+    settings.hashuExpiredMode = "later";
     await nextTick();
     expect(spy).not.toHaveBeenCalled();
   });
