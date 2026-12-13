@@ -839,4 +839,92 @@ describe("claiming sealed epochs", () => {
     );
     expect(epochs.pendingClaims).toEqual([]);
   });
+
+  describe("a short pot", () => {
+    const shortIndex = (claimable: number): HashuEpochIndex => ({
+      ...sealedIndex,
+      expired_pool: {
+        ...sealedIndex.expired_pool!,
+        sealed: {
+          k469: {
+            ...sealedIndex.expired_pool!.sealed.k469,
+            short: true,
+            claimable_tih: claimable,
+            tih_per: { hash_u_1: 1 },
+          },
+        },
+      },
+    });
+
+    it("claims the last of its ehash and keeps the rest as change", async () => {
+      addMint();
+      useMintsStore().mints.push({ url: POOL, keys: [], keysets: [] } as any);
+      const mint = scriptedMint(async () => ({
+        quote: { state: "PAID" },
+        change: [{ id: "k470", amount: 4, secret: "chg" }],
+      }));
+      claimRoutes();
+      const epochs = useEpochsStore();
+      epochs.indexes = {
+        [MINT]: { index: shortIndex(8), fetchedAt: NOW * 1000 },
+      };
+      const old = [
+        { id: "k469", amount: 8, secret: "a" },
+        { id: "k469", amount: 4, secret: "b" },
+      ];
+      p.proofs = [...old];
+      await epochs.claim(MINT, old as any, 469);
+      expect(
+        JSON.parse(mint.createMeltQuote.mock.calls[0][1].request)
+      ).toMatchObject({ amount_tih: 8 });
+      expect(mint.prepareMelt.mock.calls[0][3]).toMatchObject({
+        keysetId: "k470",
+        nut08Change: true,
+      });
+      expect(p.proofs).toEqual([{ id: "k470", amount: 4, secret: "chg" }]);
+    });
+
+    it("rebuilds the change when the answer is lost", async () => {
+      addMint();
+      useMintsStore().mints.push({ url: POOL, keys: [], keysets: [] } as any);
+      const mint = scriptedMint(async () => {
+        throw new Error("connection dropped");
+      }, "PAID");
+      const outputData = [{ o: 1 }, { o: 2 }];
+      mint.prepareMelt = vi.fn(async () => ({ outputData }));
+      mint.mint.checkMeltQuote = vi.fn(async () => ({
+        state: "PAID",
+        change: [{ id: "k470", amount: 4 }],
+      }));
+      claimRoutes();
+      const epochs = useEpochsStore();
+      epochs.indexes = {
+        [MINT]: { index: shortIndex(8), fetchedAt: NOW * 1000 },
+      };
+      const keys = { id: "k470", keys: {} };
+      vi.spyOn(epochs, "keysFor").mockResolvedValue(keys as any);
+      const toProofs = vi
+        .spyOn(epochs, "toProofs")
+        .mockReturnValue([{ id: "k470", amount: 4, secret: "r" }] as any);
+      const old = [{ id: "k469", amount: 12, secret: "a" }];
+      p.proofs = [...old];
+      await epochs.claim(MINT, old as any, 469);
+      expect(toProofs).toHaveBeenCalledWith(
+        [{ o: 1 }],
+        expect.any(Array),
+        keys
+      );
+      expect(p.proofs).toEqual([{ id: "k470", amount: 4, secret: "r" }]);
+    });
+
+    it("refuses once its ehash is used up", async () => {
+      const epochs = useEpochsStore();
+      epochs.indexes = {
+        [MINT]: { index: shortIndex(0), fetchedAt: NOW * 1000 },
+      };
+      await expect(
+        epochs.claim(MINT, [{ id: "k469", amount: 4 }] as any, 469)
+      ).rejects.toThrow("used up");
+    });
+  });
 });

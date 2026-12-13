@@ -23,8 +23,10 @@ import {
   CLAIM_METHOD,
   EPOCH_METHOD,
   type HashuEpochIndex,
+  claimAmount,
   claimRequest,
   convertRequest,
+  sealedEpoch,
   epochBalances,
   epochStatus,
   fetchEpochIndex,
@@ -492,6 +494,11 @@ export const useEpochsStore = defineStore("hashuEpochs", {
      * Claim the designated pool's pay for `proofs` (all of them, every one
      * from sealed epoch `epoch`): melt them with method `expired`, then
      * receive the pool's tokens. Returns the ehash received, by unit.
+     *
+     * A short pot (the pool never paid in full) pays full value until its
+     * ehash runs out: when `proofs` are worth more than the ehash left, the
+     * claim takes all of it and the rest comes back 1:1 as change in the
+     * current epoch.
      */
     async claim(
       mintUrl: string,
@@ -499,8 +506,12 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       epoch: number
     ): Promise<Record<string, number>> {
       const proofsStore = useProofsStore();
-      const amount = proofsStore.sumProofs(proofs);
-      if (amount <= 0) throw new Error("nothing to claim");
+      const total = proofsStore.sumProofs(proofs);
+      if (total <= 0) throw new Error("nothing to claim");
+      const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
+      const amount = claimAmount(sealed, total);
+      if (amount <= 0) throw new Error("the pool's ehash is used up: convert");
+      const withChange = amount < total;
       const mintWallet: Wallet = await (
         await walletStore()
       ).mintWallet(mintUrl, UNIT_TIH, true);
@@ -512,8 +523,10 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       } as any);
       await proofsStore.setReserved(proofs, true, quote.quote);
       let state: MeltQuoteState | string = MeltQuoteState.UNPAID;
+      let preview: any;
+      let change: any[] = [];
       try {
-        const preview = await mintWallet.prepareMelt(
+        preview = await mintWallet.prepareMelt(
           CLAIM_METHOD,
           {
             ...quote,
@@ -521,10 +534,11 @@ export const useEpochsStore = defineStore("hashuEpochs", {
             fee_reserve: Amount.from(quote.fee_reserve ?? 0),
           } as any,
           proofs as any,
-          { keysetId: mintWallet.keysetId, nut08Change: false }
+          { keysetId: mintWallet.keysetId, nut08Change: withChange }
         );
         const res = await mintWallet.completeMelt(preview);
         state = res.quote.state;
+        change = (res as any).change ?? [];
       } catch (e) {
         // The mine may have taken the inputs anyway; ask.
         const latest: any = await mintWallet.mint.checkMeltQuote(
@@ -536,11 +550,22 @@ export const useEpochsStore = defineStore("hashuEpochs", {
           await proofsStore.setReserved(proofs, false);
           throw e;
         }
+        // Rebuild the change from the blank outputs sent.
+        const sigs = latest.change ?? [];
+        if (withChange && sigs.length && preview?.outputData) {
+          const keys = await this.keysFor(mintUrl, sigs[0].id);
+          change = this.toProofs(
+            preview.outputData.slice(0, sigs.length),
+            sigs,
+            keys
+          );
+        }
       }
       if (state !== MeltQuoteState.PAID) {
         await proofsStore.setReserved(proofs, false);
         throw new Error(`claim not settled (${state})`);
       }
+      if (change.length) await proofsStore.addProofs(change);
       // Spent: record the claim first so it can be finished after a failure.
       this.pendingClaims = [
         ...this.pendingClaims,

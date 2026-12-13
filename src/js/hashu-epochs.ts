@@ -68,6 +68,22 @@ export type SealedEpoch = {
   settled: boolean;
   /** Ehash the pot holds, by pool unit. */
   ehash: Record<string, number>;
+  /** Settled short: the pool never paid in full, so claims get full value
+   * until the ehash runs out. */
+  short?: boolean;
+  /** TiH a claim can take now. */
+  claimable_tih?: number;
+  /** A short pot whose ehash ran out: its vouchers convert 1:1. */
+  rolling?: boolean;
+  /** The mine's operator released it (no ehash pool would mine it): it
+   * settles short, so its ehash is claimed at full value first and the
+   * rest converts 1:1. */
+  released?: boolean;
+  /** No ehash to pay its vouchers from (ehash used up, or released with
+   * none): they convert 1:1. */
+  rolls_forward?: boolean;
+  /** TiH per ehash of each unit (short pots). */
+  tih_per?: Record<string, number>;
 };
 
 /** Where a mine mines expired epochs (hashu #228). */
@@ -357,6 +373,21 @@ export function expectedShare(
   sealed: SealedEpoch,
   amountTih: number
 ): Record<string, number> {
+  if (fullValue(sealed)) {
+    // Full value, oldest unit first, up to what is left.
+    let left = claimAmount(sealed, amountTih);
+    const out: Record<string, number> = {};
+    for (const unit of Object.keys(sealed.ehash ?? {}).sort()) {
+      const rate = sealed.tih_per?.[unit];
+      if (!rate) continue;
+      const n = Math.min(Math.floor(left / rate), sealed.ehash[unit]);
+      if (n > 0) {
+        out[unit] = n;
+        left -= n * rate;
+      }
+    }
+    return out;
+  }
   const left = Math.max(sealed.owed_tih - sealed.claimed_tih, 0);
   const out: Record<string, number> = {};
   for (const [unit, held] of Object.entries(sealed.ehash ?? {})) {
@@ -367,6 +398,24 @@ export function expectedShare(
     if (n > 0) out[unit] = n;
   }
   return out;
+}
+
+/** Claims on `sealed` are paid full value (it settled short). */
+export function fullValue(sealed: SealedEpoch | undefined): boolean {
+  return !!sealed?.short && Object.keys(sealed.tih_per ?? {}).length > 0;
+}
+
+/**
+ * TiH a claim spending `totalTih` asks for: all of it, except on a short
+ * pot, where it is capped at the ehash left (the rest comes back as change
+ * in the current epoch).
+ */
+export function claimAmount(
+  sealed: SealedEpoch | undefined,
+  totalTih: number
+): number {
+  if (!fullValue(sealed)) return totalTih;
+  return Math.min(totalTih, Math.max(sealed!.claimable_tih ?? 0, 0));
 }
 
 /** Host of a URL, for short labels ("mint.hashpool.dev"). */

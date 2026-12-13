@@ -2,6 +2,19 @@
   <div v-if="pool && pool.available" data-testid="expired-pool">
     <div class="op-section-title">Expired epochs</div>
     <div class="op-card q-pa-md">
+      <q-banner
+        v-if="stall"
+        dense
+        rounded
+        class="op-alert op-alert-error q-mb-md"
+        data-testid="expired-pool-stalled"
+      >
+        <template #avatar>
+          <q-icon name="error" size="20px" />
+        </template>
+        <div class="text-weight-medium">{{ stall.title }}</div>
+        <div class="text-caption op-muted">{{ stall.detail }}</div>
+      </q-banner>
       <div class="row items-center no-wrap q-mb-sm">
         <div class="col text-body2">
           {{
@@ -52,6 +65,17 @@
           <div v-if="!p.held.length" class="text-caption op-muted">
             No ehash yet
           </div>
+          <q-btn
+            v-if="p.releasable"
+            flat
+            dense
+            no-caps
+            color="negative"
+            label="Release"
+            :loading="busy === `release:${p.epoch}`"
+            @click="release(p.epoch, p.owed)"
+            data-testid="expired-pool-release"
+          />
         </div>
       </div>
       <q-input
@@ -165,6 +189,7 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import { call, type OperatorMint } from "../api";
+import { expiredStalledAlert, type Alert } from "../alerts";
 
 type Sealed = {
   epoch: number;
@@ -174,6 +199,17 @@ type Sealed = {
   settled: boolean;
   /** TiH mined on top of what is owed because the pool paid short. */
   topup_tih?: number;
+  /** The operator released it: its ehash is claimed first, the rest
+   * converts 1:1. */
+  released?: boolean;
+  /** Settled short: claims get full value (released pots with ehash). */
+  short?: boolean;
+  /** TiH a claim can take now. */
+  claimable_tih?: number;
+  /** TiH of its vouchers converted 1:1 into a later epoch. */
+  rolled_tih?: number;
+  /** Its ehash is used up: the vouchers left convert 1:1. */
+  rolling?: boolean;
   /** Ehash held for the epoch, by pool unit. */
   ehash?: Record<string, number>;
   /** The pool mint of each unit not at the main pool's mint. */
@@ -187,7 +223,8 @@ type Sealed = {
  * for, and how much of the epoch's TiH not claimed yet it covers. */
 function work(tih: number | null, p: Sealed): string {
   if (tih == null) return "";
-  const left = p.owed_tih - p.claimed_tih;
+  // Vouchers converted 1:1 (rolled forward) aren't owed ehash either.
+  const left = p.owed_tih - p.claimed_tih - (p.rolled_tih ?? 0);
   const pct = (100 * tih) / left;
   const share =
     left > 0
@@ -225,6 +262,11 @@ export type ExpiredPool = {
   /** Unix seconds the current epoch is expected to end. */
   ends_at?: number | null;
   sealed?: Record<string, Sealed>;
+  /** Mining sealed epochs has made no progress for an hour: why
+   * (`mint`: its mint isn't answering, `work`: no work reaches it). */
+  stalled?: { since_ms: number; why: string } | null;
+  /** The pool the mine runs now. */
+  running_mint?: string | null;
 };
 
 function when(s: number): string {
@@ -268,6 +310,7 @@ export default defineComponent({
       claimed: string;
       held: { mint: string; host: string; amount: string; work: string }[];
       total: string;
+      releasable: boolean;
     }[] {
       const main = this.pool?.running_mint || this.pool?.mint || "";
       return [...this.sealed]
@@ -288,7 +331,15 @@ export default defineComponent({
               : null;
           return {
             epoch: p.epoch,
-            state: p.settled
+            state: p.rolling
+              ? "Ehash used up: converts 1:1"
+              : p.released
+              ? p.short
+                ? `Released: ${(
+                    p.claimable_tih ?? 0
+                  ).toLocaleString()} TiH to claim, then 1:1`
+                : "Released: converts 1:1"
+              : p.settled
               ? "Claims open"
               : p.mined
               ? "Collecting ehash"
@@ -304,8 +355,14 @@ export default defineComponent({
               work: work(b.tih, p),
             })),
             total: all == null ? "" : `In all ${work(all, p)}`,
+            releasable: !p.settled,
           };
         });
+    },
+    /** The operator's alert when mining sealed epochs is stuck. */
+    stall(): Alert | null {
+      const st = this.pool?.stalled;
+      return st ? expiredStalledAlert(st, this.pool?.running_mint) : null;
     },
     /** The current epoch and when it ends, as words. */
     current(): string {
@@ -375,11 +432,16 @@ export default defineComponent({
         // An older mine without the setting: the card stays hidden.
       }
     },
-    async post(body: any, busy: string, done: string): Promise<boolean> {
+    async post(
+      body: any,
+      busy: string,
+      done: string,
+      path = "/api/expired-pool"
+    ): Promise<boolean> {
       if (this.busy) return false;
       this.busy = busy;
       try {
-        this.show(await call(this.mint, "/api/expired-pool", { body }));
+        this.show(await call(this.mint, path, { body }));
         this.$q.notify({ message: done, position: "top" });
         return true;
       } catch (e: any) {
@@ -438,6 +500,24 @@ export default defineComponent({
     },
     save() {
       return this.post(this.body(), "save", "Saved");
+    },
+    /** The last resort for an epoch no ehash pool will mine. */
+    release(epoch: number, owed: string) {
+      this.$q
+        .dialog({
+          title: `Release epoch ${epoch}?`,
+          message: `Mining it stops now. Its holders claim the ehash already earned for it at full value; what that doesn't cover of its ${owed} TiH unredeemed converts 1:1 to the current epoch on demand, and the mine owes that hashrate again. This can't be undone.`,
+          cancel: { flat: true, noCaps: true },
+          ok: { label: "Release", flat: true, noCaps: true, color: "negative" },
+        })
+        .onOk(() =>
+          this.post(
+            { epoch },
+            `release:${epoch}`,
+            `Epoch ${epoch} released: ehash claimed first, the rest 1:1`,
+            "/api/expired-pool/release"
+          )
+        );
     },
   },
 });

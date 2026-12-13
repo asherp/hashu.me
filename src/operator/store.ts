@@ -17,6 +17,7 @@ export type MintSnapshot = {
   op?: any; // operator: GET /api/operator
   inbox?: any; // operator: GET /api/inbox
   hashrate?: any; // operator: GET /api/hashrate
+  expired?: any; // operator: GET /api/expired-pool (older mines: none)
   supplier?: any; // supplier: GET /api/supplier
   settings?: any; // supplier: GET /api/settings
   error?: string;
@@ -126,15 +127,17 @@ export const useOperatorStore = defineStore("operator", {
       try {
         if (m.kind === "operator") {
           if (!m.token) throw new ApiError(401, "signed out");
-          const [op, inbox, hashrate] = await Promise.all([
+          const [op, inbox, hashrate, expired] = await Promise.all([
             call(m, "/api/operator"),
             call(m, "/api/inbox").catch(() => undefined),
             // Enough for each rig's 5 min rate; the chart keeps its own.
             call(m, `/api/hashrate?since=${Date.now() - 6 * 60_000}`),
+            call(m, "/api/expired-pool").catch(() => undefined),
           ]);
           snap.op = op;
           snap.inbox = inbox;
           snap.hashrate = hashrate;
+          snap.expired = expired;
           const name = op?.mint?.name;
           if (name && m.label !== name) {
             m.label = name;
