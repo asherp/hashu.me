@@ -59,7 +59,9 @@
             style="word-break: break-all"
           >
             {{ h.amount }} ehash held at {{ h.host }}
+            <div v-if="h.work" class="op-muted">{{ h.work }}</div>
           </div>
+          <div v-if="p.total" class="text-caption">{{ p.total }}</div>
           <div v-if="!p.held.length" class="text-caption op-muted">
             No ehash yet
           </div>
@@ -204,13 +206,32 @@ type Sealed = {
   short?: boolean;
   /** TiH a claim can take now. */
   claimable_tih?: number;
+  /** TiH of its vouchers converted 1:1 into a later epoch. */
+  rolled_tih?: number;
   /** Its ehash is used up: the vouchers left convert 1:1. */
   rolling?: boolean;
   /** Ehash held for the epoch, by pool unit. */
   ehash?: Record<string, number>;
   /** The pool mint of each unit not at the main pool's mint. */
   pools?: Record<string, string>;
+  /** TiH each unit's ehash stands for at its pool's share scale; null
+   * when unknown (pool didn't answer, or no fixed work per ehash). */
+  ehash_tih?: Record<string, number | null>;
 };
+
+/** "≈ 49,376 TiH · 96% of unclaimed": the work an amount of ehash stands
+ * for, and how much of the epoch's TiH not claimed yet it covers. */
+function work(tih: number | null, p: Sealed): string {
+  if (tih == null) return "";
+  // Vouchers converted 1:1 (rolled forward) aren't owed ehash either.
+  const left = p.owed_tih - p.claimed_tih - (p.rolled_tih ?? 0);
+  const pct = (100 * tih) / left;
+  const share =
+    left > 0
+      ? ` · ${pct >= 10 ? Math.round(pct) : pct.toFixed(1)}% of unclaimed`
+      : "";
+  return `≈ ${tih.toLocaleString()} TiH${share}`;
+}
 
 function host(url: string): string {
   try {
@@ -229,6 +250,8 @@ export type ExpiredPool = {
   worker: string | null;
   /** Where the setting comes from: the operator's or the environment's. */
   source: "settings" | "env" | null;
+  /** The pool mint the mine runs now. */
+  running_mint?: string | null;
   default_worker?: string;
   /** Backup ehash pools, in order. */
   backups?: { mint: string; stratum: string }[];
@@ -285,18 +308,27 @@ export default defineComponent({
       state: string;
       owed: string;
       claimed: string;
-      held: { mint: string; host: string; amount: string }[];
+      held: { mint: string; host: string; amount: string; work: string }[];
+      total: string;
       releasable: boolean;
     }[] {
-      const main = this.pool?.mint || "";
+      const main = this.pool?.running_mint || this.pool?.mint || "";
       return [...this.sealed]
         .sort((a, b) => b.epoch - a.epoch)
         .map((p) => {
-          const by: Record<string, number> = {};
+          const by: Record<string, { ehash: number; tih: number | null }> = {};
           for (const [unit, n] of Object.entries(p.ehash || {})) {
             const m = p.pools?.[unit] || main;
-            by[m] = (by[m] || 0) + n;
+            const b = (by[m] ||= { ehash: 0, tih: 0 });
+            b.ehash += n;
+            const t = p.ehash_tih?.[unit];
+            b.tih = b.tih == null || t == null ? null : b.tih + t;
           }
+          const pools = Object.values(by);
+          const all =
+            pools.length > 1 && pools.every((b) => b.tih != null)
+              ? pools.reduce((a, b) => a + (b.tih as number), 0)
+              : null;
           return {
             epoch: p.epoch,
             state: p.rolling
@@ -316,11 +348,13 @@ export default defineComponent({
               : "Mining",
             owed: p.owed_tih.toLocaleString(),
             claimed: p.claimed_tih.toLocaleString(),
-            held: Object.entries(by).map(([m, n]) => ({
+            held: Object.entries(by).map(([m, b]) => ({
               mint: m,
               host: host(m),
-              amount: n.toLocaleString(),
+              amount: b.ehash.toLocaleString(),
+              work: work(b.tih, p),
             })),
+            total: all == null ? "" : `In all ${work(all, p)}`,
             releasable: !p.settled,
           };
         });
