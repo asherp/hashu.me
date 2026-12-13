@@ -45,6 +45,16 @@ describe("auto-claim while the app is open", () => {
         to: 470,
       })
     ).toMatch(/^Converted .* to epoch 470$/);
+    expect(
+      autoClaimMessage({
+        mint: MINT,
+        epoch: 469,
+        kind: "convert",
+        amount: 16,
+        to: 471,
+        current: 470,
+      })
+    ).toMatch(/^Converted .* to epoch 471 \(epoch 470 is sold out\)$/);
   });
 
   it("runs at start, every 10 minutes, on foreground, and when turned on", async () => {

@@ -908,6 +908,8 @@ export default {
     convert: {
       action: "Refresh to current epoch",
       done: "Converted {amount} to epoch {epoch}",
+      done_next:
+        "Converted {amount} to epoch {epoch} (epoch {current} is sold out)",
       failed: "Could not convert",
     },
     mode: {

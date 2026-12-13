@@ -22,13 +22,15 @@ export function autoClaimMessage(res: AutoClaimResult): string {
       epoch: res.epoch,
     });
   }
-  return t("Epochs.convert.done", {
+  const next = res.current != null && res.to > res.current;
+  return t(next ? "Epochs.convert.done_next" : "Epochs.convert.done", {
     amount: formatTih(
       res.amount,
       navigator.language,
       useSettingsStore().hashuUnit
     ),
     epoch: res.to,
+    current: res.current,
   });
 }
 

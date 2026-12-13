@@ -312,7 +312,8 @@ describe("EpochBalances", () => {
     const epochs = useEpochsStore();
     const spy = vi
       .spyOn(epochs, "refreshExpired")
-      .mockResolvedValueOnce({ amount: 16, to: 470 })
+      .mockResolvedValueOnce({ amount: 16, to: 470, current: 470 })
+      .mockResolvedValueOnce({ amount: 16, to: 471, current: 470 })
       .mockResolvedValueOnce(null);
     await w.find('[data-testid="epoch-convert-469"]').trigger("click");
     await settle();
@@ -322,9 +323,15 @@ describe("EpochBalances", () => {
     );
     notify.success.mockClear();
     const row = w.vm.rows.find((r: any) => r.status === "expired");
+    // Landed past a sold-out current epoch: it says so.
+    await w.vm.convert(row);
+    expect(notify.success.mock.calls[0][0]).toMatch(
+      /^Converted .* to epoch 471 \(epoch 470 is sold out\)$/
+    );
+    notify.success.mockClear();
     await w.vm.convert(row);
     await w.vm.convert({ ...row, epoch: null });
-    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledTimes(3);
     expect(notify.success).not.toHaveBeenCalled();
     expect(w.vm.converting).toBeNull();
   });

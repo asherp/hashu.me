@@ -422,10 +422,13 @@ export default defineComponent({
           row.epoch
         );
         if (!res) return;
+        // Say so when it landed past the current epoch (sold out).
+        const next = res.current != null && res.to > res.current;
         notifySuccess(
-          this.$t("Epochs.convert.done", {
+          this.$t(next ? "Epochs.convert.done_next" : "Epochs.convert.done", {
             amount: this.amount(res.amount),
             epoch: res.to,
+            current: res.current,
           })
         );
       } catch (e) {
