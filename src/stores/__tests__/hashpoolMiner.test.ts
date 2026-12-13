@@ -523,6 +523,17 @@ describe("hashpool miner store", () => {
       vi.unstubAllGlobals();
     });
 
+    it("swaps no more than asked for, the rest stays held", async () => {
+      const s = useHashpoolMinerStore();
+      price.hashuStock[MINE] = { availableTih: 100000, minBuyTih: 1024 };
+      const f = answer(200, { token: "cashuBtih", amount_tih: 1024 });
+      vi.stubGlobal("fetch", f);
+      expect(await s.swapForTih(MINT, OPEN, MINE, 32)).toBe(1024);
+      expect(wallet.send).toHaveBeenCalledWith(held, shareWallet, 32);
+      expect(JSON.parse(f.mock.calls[0][1].body).expect_tih).toBe(1024);
+      vi.unstubAllGlobals();
+    });
+
     it("swaps no more than the mine has for sale", async () => {
       const s = useHashpoolMinerStore();
       // 1024 TiH in stock: 32 of the 64 ehash, split off at the pool.

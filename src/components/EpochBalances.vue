@@ -298,6 +298,10 @@ export default defineComponent({
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
           const pool = hostOf(sealed.pool.mint);
+          // Refreshed through its ehash (Auto roll forward 1:1).
+          if (this.claimable(row) && this.auto(row, "roll")) {
+            return this.$t("Epochs.status.refreshing_ehash", { pool });
+          }
           if (sealed.sealed.rolling) {
             return this.$t("Epochs.status.used_up", { pool });
           }
@@ -363,6 +367,11 @@ export default defineComponent({
     convertible(row: EpochBalanceRow): boolean {
       return canConvert(this.sealedOf(row)?.sealed);
     },
+    /** Refreshable to the current epoch: 1:1, or through its ehash
+     * (claimed, then swapped back at this mine). */
+    refreshable(row: EpochBalanceRow): boolean {
+      return this.convertible(row) || this.claimable(row);
+    },
     /** Did this epoch's automatic run fail? Its button shows again. */
     failed(row: EpochBalanceRow): boolean {
       return useEpochsStore().autoClaimFailedFor(this.mintUrl, row.epoch);
@@ -374,12 +383,12 @@ export default defineComponent({
     /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {
       if (row.status !== "expired" || !this.claimable(row)) return false;
-      return !this.auto(row, "ehash");
+      return !this.auto(row, "ehash") && !this.auto(row, "roll");
     },
     /** Refresh to current epoch: hidden while the wallet rolls forward on
      * its own. */
     showConvert(row: EpochBalanceRow): boolean {
-      if (row.status !== "expired" || !this.convertible(row)) return false;
+      if (row.status !== "expired" || !this.refreshable(row)) return false;
       return !this.auto(row, "roll");
     },
     async claim(row: EpochBalanceRow) {
@@ -403,17 +412,20 @@ export default defineComponent({
         this.claiming = null;
       }
     },
+    /** Refresh to current epoch: 1:1, or claim ehash and swap it back. */
     async convert(row: EpochBalanceRow) {
-      const store = useEpochsStore();
-      const proofs = store.expiredProofs(this.mintUrl, row.epoch ?? undefined);
-      if (!proofs.length) return;
+      if (row.epoch === null) return;
       this.converting = row.epoch;
       try {
-        const res = await store.convert(this.mintUrl, proofs, "auto");
+        const res = await useEpochsStore().refreshExpired(
+          this.mintUrl,
+          row.epoch
+        );
+        if (!res) return;
         notifySuccess(
           this.$t("Epochs.convert.done", {
             amount: this.amount(res.amount),
-            epoch: res.epoch,
+            epoch: res.to,
           })
         );
       } catch (e) {

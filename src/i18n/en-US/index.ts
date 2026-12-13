@@ -873,6 +873,8 @@ export default {
       on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
       expired: "Expired. Refresh to the current epoch",
       refreshing: "Expired. Refreshing 1:1 to the current epoch automatically",
+      refreshing_ehash:
+        "Expired. Mined into {pool}: refreshing to the current epoch automatically, through its ehash",
       mining: "Expired. Being mined into {pool} for its holders",
       released:
         "Expired. The mine released it with no ehash: refresh 1:1 to the current epoch",

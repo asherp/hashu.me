@@ -250,7 +250,9 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     async swapForTih(
       poolUrl: string,
       unit: string,
-      mineUrl: string
+      mineUrl: string,
+      /** At most this much ehash (default: all held of `unit`). */
+      maxEhash?: number
     ): Promise<number> {
       const mints = useMintsStore();
       const hashpool = useHashpoolStore();
@@ -263,7 +265,10 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         .mintUnitProofs(mint, unit)
         .filter((p: any) => !p.reserved);
       if (!held.length) throw new Error("no ehash to swap");
-      const ehashHeld = sumProofAmounts(held);
+      const ehashHeld = Math.min(
+        sumProofAmounts(held),
+        maxEhash ?? Number.MAX_SAFE_INTEGER
+      );
       const per = tihForEhash(1, scale);
       if (per === null) {
         throw new Error(
@@ -293,7 +298,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         );
       }
       let proofs = held;
-      if (ehash < ehashHeld) {
+      if (ehash < sumProofAmounts(held)) {
         // Split off just that much at the pool; the rest stays here.
         const { useWalletStore } = await import("./wallet");
         const wallet = useWalletStore();

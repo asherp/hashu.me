@@ -73,6 +73,12 @@ vi.mock("src/stores/wallet", () => ({
   }),
 }));
 
+// Hashpool ehash swapped back for TiH at the mine (roll forward).
+const hp = vi.hoisted(() => ({ swapForTih: vi.fn(async () => 32) }));
+vi.mock("src/stores/hashpoolMiner", () => ({
+  useHashpoolMinerStore: () => ({ swapForTih: hp.swapForTih }),
+}));
+
 const MINT = "https://mine.example/";
 const NOW = 1_800_000_000;
 
@@ -1013,15 +1019,30 @@ describe("auto-claim", () => {
     expect(done[0]).toMatchObject({ kind: "claim", ehash: { hash_u_1: 32 } });
   });
 
-  it("never claims when rolling forward, nor rolls when claiming", async () => {
-    // Roll forward: a pot with ehash waits (the mine doesn't refresh it).
-    let s = setup(sealedAt({}), "roll");
-    expect(await s.epochs.autoClaimAll()).toEqual([]);
-    expect(s.claim).not.toHaveBeenCalled();
-    expect(s.convert).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
-    // Claim ehash: an unsealed epoch, or a used-up pot, is left alone.
-    s = setup(index, "ehash");
+  it("rolls a pot with ehash forward by claiming it and swapping it back", async () => {
+    hp.swapForTih.mockClear();
+    const { epochs, claim, convert } = setup(
+      sealedAt({ ehash: { hash_u_1: 96, hash_u_2: 0 } }),
+      "roll"
+    );
+    claim.mockResolvedValueOnce({ hash_u_1: 32, hash_u_2: 0 } as any);
+    const done = await epochs.autoClaimAll();
+    expect(claim).toHaveBeenCalledWith(
+      MINT,
+      [expect.objectContaining({ id: "k469" })],
+      469
+    );
+    expect(convert).not.toHaveBeenCalled();
+    // Only the ehash just claimed, at the pool's mint, swapped at this mine.
+    expect(hp.swapForTih).toHaveBeenCalledTimes(1);
+    expect(hp.swapForTih).toHaveBeenCalledWith(POOL, "hash_u_1", MINT, 32);
+    expect(done).toEqual([
+      { mint: MINT, epoch: 469, kind: "convert", amount: 32, to: 470 },
+    ]);
+  });
+
+  it("never rolls forward when claiming ehash", async () => {
+    let s = setup(index, "ehash");
     expect(await s.epochs.autoClaimAll()).toEqual([]);
     vi.restoreAllMocks();
     s = setup(sealedAt({ rolls_forward: true }), "ehash");
@@ -1049,6 +1070,15 @@ describe("auto-claim", () => {
     expect(await epochs.settleExpired(MINT, 469, "ehash")).toBeNull();
     epochs.indexes = { [MINT]: { index, fetchedAt: Date.now() } };
     expect(await epochs.settleExpired(MINT, 469, "roll")).toBeNull();
+    // Sealed with ehash, but nothing held of it.
+    epochs.indexes = { [MINT]: { index: sealedAt({}), fetchedAt: Date.now() } };
+    expect(await epochs.refreshExpired(MINT, 469)).toBeNull();
+    // Still being mined: neither way.
+    p.proofs = [{ id: "k469", amount: 16, secret: "a" }];
+    epochs.indexes = {
+      [MINT]: { index: sealedAt({ settled: false }), fetchedAt: Date.now() },
+    };
+    expect(await epochs.refreshExpired(MINT, 469)).toBeNull();
   });
 
   it("looks at a mine at most every 10 minutes unless forced", async () => {

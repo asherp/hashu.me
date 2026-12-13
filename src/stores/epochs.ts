@@ -636,35 +636,59 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     // ---- auto-claim ------------------------------------------------------
 
     /**
+     * Refresh expired epoch `epoch` of `mintUrl` into the current epoch:
+     * 1:1 where the mine converts it, else (a pot with ehash to pay) claim
+     * its ehash and swap that back for TiH at the same mine. Null when
+     * there is nothing to do (nothing held, or still being mined).
+     */
+    async refreshExpired(
+      mintUrl: string,
+      epoch: number
+    ): Promise<{ amount: number; to: number } | null> {
+      const found = sealedEpoch(this.index(mintUrl), epoch);
+      const sealed = found?.sealed;
+      if (canConvert(sealed)) {
+        const proofs = this.expiredProofs(mintUrl, epoch);
+        if (!proofs.length) return null;
+        const res = await this.convert(mintUrl, proofs, "auto");
+        return { amount: res.amount, to: res.epoch };
+      }
+      if (!found || !canClaim(sealed)) return null;
+      const proofs = this.sealedProofs(mintUrl, epoch);
+      if (!proofs.length) return null;
+      const got = await this.claim(mintUrl, proofs, epoch);
+      const pool = found.pool.mint.replace(/\/+$/, "");
+      const { useHashpoolMinerStore } = await import("./hashpoolMiner");
+      const miner = useHashpoolMinerStore();
+      let amount = 0;
+      for (const [unit, ehash] of Object.entries(got)) {
+        if (ehash > 0) {
+          amount += await miner.swapForTih(pool, unit, mintUrl, ehash);
+        }
+      }
+      return { amount, to: this.index(mintUrl)?.epoch ?? epoch };
+    },
+    /**
      * Settle expired epoch `epoch` of `mintUrl` the way `mode` says:
      * "ehash" claims its pool's ehash (never refreshes), "roll" refreshes
-     * it 1:1 into the current epoch (never claims). Null when there is
-     * nothing to do: nothing held, or the mine doesn't offer that now.
+     * it into the current epoch (see refreshExpired). Null when there is
+     * nothing to do: nothing held, or still being mined.
      */
     async settleExpired(
       mintUrl: string,
       epoch: number,
       mode: "ehash" | "roll"
     ): Promise<AutoClaimResult | null> {
-      const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
-      if (mode === "ehash") {
-        if (!sealed || !canClaim(sealed)) return null;
-        const proofs = this.sealedProofs(mintUrl, epoch);
-        if (!proofs.length) return null;
-        const ehash = await this.claim(mintUrl, proofs, epoch);
-        return { mint: mintUrl, epoch, kind: "claim", ehash };
+      if (mode === "roll") {
+        const res = await this.refreshExpired(mintUrl, epoch);
+        return res && { mint: mintUrl, epoch, kind: "convert", ...res };
       }
-      if (!canConvert(sealed)) return null;
-      const proofs = this.expiredProofs(mintUrl, epoch);
+      const sealed = sealedEpoch(this.index(mintUrl), epoch)?.sealed;
+      if (!sealed || !canClaim(sealed)) return null;
+      const proofs = this.sealedProofs(mintUrl, epoch);
       if (!proofs.length) return null;
-      const res = await this.convert(mintUrl, proofs, "auto");
-      return {
-        mint: mintUrl,
-        epoch,
-        kind: "convert",
-        amount: res.amount,
-        to: res.epoch,
-      };
+      const ehash = await this.claim(mintUrl, proofs, epoch);
+      return { mint: mintUrl, epoch, kind: "claim", ehash };
     },
     /** Did the last automatic run on this expired epoch fail? */
     autoClaimFailedFor(mintUrl: string, epoch: number | null): boolean {
