@@ -1,7 +1,7 @@
 // Alerts an operator should see: worked out from what the mint reports.
 import type { OperatorMint } from "./api";
 import type { MintSnapshot } from "./store";
-import { fmtAgo, fmtHashes, rigName } from "./format";
+import { fmtAgo, fmtDuration, fmtHashes, rigName } from "./format";
 
 export type Alert = {
   id: string;
@@ -91,6 +91,40 @@ export function rigStatus(
     .sort(
       (a, b) => Number(b.online) - Number(a.online) || (b.hs ?? 0) - (a.hs ?? 0)
     );
+}
+
+function host(url?: string | null): string {
+  try {
+    return new URL(url || "").host;
+  } catch {
+    return url || "";
+  }
+}
+
+/**
+ * Mining sealed (expired) epochs into the ehash pool has made no progress
+ * for an hour: their holders can neither claim nor convert, so the operator
+ * has to find another ehash pool (or, as a last resort, release an epoch).
+ */
+export function expiredStalledAlert(
+  stalled: { since_ms: number; why: string },
+  mint?: string | null,
+  now = Date.now()
+): Alert {
+  const since = fmtDuration(Math.max(0, now - stalled.since_ms) / 1000);
+  const what =
+    stalled.why === "mint"
+      ? `The ehash pool's mint${
+          mint ? ` (${host(mint)})` : ""
+        } hasn't answered for ${since}.`
+      : `No work has reached the ehash pool for ${since}: the pool is refusing it, or no rigs are mining.`;
+  return {
+    id: `expired-stalled:${stalled.since_ms}`,
+    level: "error",
+    title: "Expired epochs are stuck",
+    detail: `${what} Holders can't claim ehash or convert until it's mined. Add another ehash pool, or as a last resort release an epoch to 1:1.`,
+    tab: "controls",
+  };
 }
 
 export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
@@ -224,6 +258,10 @@ export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
       title: unread === 1 ? "1 unread message" : `${unread} unread messages`,
       tab: "messages",
     });
+  }
+  const stalled = s.expired?.stalled;
+  if (stalled) {
+    out.push(expiredStalledAlert(stalled, s.expired?.running_mint, now));
   }
   if (op.capacity?.mrr_error) {
     out.push({

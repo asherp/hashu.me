@@ -243,8 +243,8 @@ export default defineComponent({
           if (sealed.sealed.rolling) {
             return this.$t("Epochs.status.used_up", { pool });
           }
-          if (sealed.sealed.rolls_forward) {
-            return this.$t("Epochs.status.pool_failed", { pool });
+          if (sealed.sealed.released || sealed.sealed.rolls_forward) {
+            return this.$t("Epochs.status.released");
           }
           if (!sealed.sealed.settled) {
             return this.$t("Epochs.status.mining", { pool });
@@ -295,14 +295,15 @@ export default defineComponent({
     /** A sealed epoch with ehash to claim now. */
     claimable(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !!s && s.settled && !s.rolling && !s.rolls_forward;
+      return !!s && s.settled && !s.rolling && !s.rolls_forward && !s.released;
     },
     /** An expired row that converts 1:1: not sealed, or sealed with no
-     * ehash to pay from (used up, or the pool failed). A sealed epoch
-     * being mined waits for its ehash: neither button. */
+     * ehash to pay from (used up, or the mine released it). A sealed
+     * epoch being mined waits for its ehash, even if its pool stalls:
+     * neither button. */
     convertible(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !s || !!s.rolling || !!s.rolls_forward;
+      return !s || !!s.rolling || !!s.rolls_forward || !!s.released;
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;

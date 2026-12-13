@@ -75,8 +75,11 @@ export type SealedEpoch = {
   claimable_tih?: number;
   /** A short pot whose ehash ran out: its vouchers convert 1:1. */
   rolling?: boolean;
-  /** No ehash to pay its vouchers from (ehash used up, or the pool failed
-   * while it was mined): they convert 1:1. */
+  /** The mine's operator released it (no ehash pool would mine it): its
+   * vouchers convert 1:1 and claims are closed. */
+  released?: boolean;
+  /** No ehash to pay its vouchers from (ehash used up, or released by the
+   * operator): they convert 1:1. */
   rolls_forward?: boolean;
   /** TiH per ehash of each unit (short pots). */
   tih_per?: Record<string, number>;

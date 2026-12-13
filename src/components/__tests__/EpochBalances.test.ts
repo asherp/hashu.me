@@ -329,11 +329,11 @@ describe("EpochBalances", () => {
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
   });
 
-  it("converts 1:1 once the pool has failed", async () => {
-    const idx = sealed(false, { rolls_forward: true });
+  it("converts 1:1 once the mine has released the epoch", async () => {
+    const idx = sealed(true, { released: true, rolls_forward: true });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. pool.example isn't paying for it: convert 1:1 to the current epoch"
+      "Expired. The mine released it: convert 1:1 to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);

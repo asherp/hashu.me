@@ -1319,6 +1319,77 @@ describe("ExpiredPoolCard", () => {
     );
   });
 
+  it("alerts when mining is stuck and releases an epoch to 1:1", async () => {
+    call.mockResolvedValue({
+      ...on,
+      running_mint: "https://mint.hashpool.dev",
+      stalled: { since_ms: NOW - 2 * 3600_000, why: "mint" },
+      sealed: {
+        ks: { epoch: 445, owed_tih: 3072, claimed_tih: 0, settled: false },
+        r: {
+          epoch: 443,
+          owed_tih: 1024,
+          claimed_tih: 0,
+          settled: true,
+          released: true,
+        },
+        u: {
+          epoch: 444,
+          owed_tih: 2048,
+          claimed_tih: 1024,
+          settled: true,
+          rolling: true,
+        },
+      },
+    });
+    const w = await mountIt(C.ExpiredPoolCard, { mint });
+    const alert = w.find('[data-testid="expired-pool-stalled"]').text();
+    expect(alert).toContain("Expired epochs are stuck");
+    expect(alert).toContain(
+      "The ehash pool's mint (mint.hashpool.dev) hasn't answered for 2 h"
+    );
+    const rows = w
+      .findAll('[data-testid="expired-pool-pot"]')
+      .map((r) => r.text());
+    expect(rows[1]).toContain("Ehash used up: converts 1:1");
+    expect(rows[2]).toContain("Released: converts 1:1");
+    // Only the epoch still being mined can be released.
+    const btns = w.findAll('[data-testid="expired-pool-release"]');
+    expect(btns).toHaveLength(1);
+    let ok: any, opts: any;
+    vi.spyOn(w.vm.$q, "dialog").mockImplementation((o: any) => {
+      opts = o;
+      return { onOk: (f: any) => (ok = f) } as any;
+    });
+    await btns[0].trigger("click");
+    expect(opts.title).toBe("Release epoch 445 to 1:1?");
+    expect(opts.message).toContain("convert its 3,072 TiH unredeemed");
+    expect(opts.message).toContain("can't be undone");
+    call.mockResolvedValueOnce({
+      ...on,
+      stalled: null,
+      sealed: {
+        ks: {
+          epoch: 445,
+          owed_tih: 3072,
+          claimed_tih: 0,
+          settled: true,
+          released: true,
+        },
+      },
+    });
+    await ok();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/expired-pool/release", {
+      body: { epoch: 445 },
+    });
+    expect(w.find('[data-testid="expired-pool-stalled"]').exists()).toBe(false);
+    expect(w.find('[data-testid="expired-pool-pot"]').text()).toContain(
+      "Released: converts 1:1"
+    );
+    expect(w.find('[data-testid="expired-pool-release"]').exists()).toBe(false);
+  });
+
   it("warns before turning on that ended epochs get sealed", async () => {
     call.mockResolvedValue(off);
     const w = await mountIt(C.ExpiredPoolCard, { mint });

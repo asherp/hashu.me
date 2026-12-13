@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { alertsFor, rigStatus } from "../alerts";
+import { alertsFor, expiredStalledAlert, rigStatus } from "../alerts";
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -175,6 +175,46 @@ describe("operator alerts", () => {
       ["mrr", "MiningRigRentals sync failed"],
     ]);
     expect(alerts[1].detail).toBe("Point rigs at stratum+tcp://m:3333.");
+  });
+
+  it("says when mining expired epochs is stuck, and why", () => {
+    const base = {
+      op: { proxy: { metrics: { connections_accepted: 1 } } },
+    };
+    expect(alertsFor(op(), { ...base, expired: { stalled: null } })).toEqual(
+      []
+    );
+    const alerts = alertsFor(op(), {
+      ...base,
+      expired: {
+        running_mint: "https://mint.hashpool.dev",
+        stalled: { since_ms: NOW - 65 * MIN, why: "mint" },
+      },
+    });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      id: `expired-stalled:${NOW - 65 * MIN}`,
+      level: "error",
+      title: "Expired epochs are stuck",
+      tab: "controls",
+    });
+    expect(alerts[0].detail).toContain(
+      "The ehash pool's mint (mint.hashpool.dev) hasn't answered for 1 h 5 min."
+    );
+    expect(alerts[0].detail).toContain("release an epoch to 1:1");
+    const work = expiredStalledAlert(
+      { since_ms: NOW - 61 * MIN, why: "work" },
+      null
+    );
+    expect(work.detail).toContain(
+      "No work has reached the ehash pool for 1 h 1 min: the pool is refusing it, or no rigs are mining."
+    );
+    expect(
+      expiredStalledAlert({ since_ms: NOW, why: "mint" }, "not a url").detail
+    ).toContain("mint (not a url) hasn't answered for 0 s");
+    expect(
+      expiredStalledAlert({ since_ms: NOW, why: "mint" }).detail
+    ).toContain("The ehash pool's mint hasn't answered");
   });
 
   it("says when sales are paused instead of out of stock", () => {

@@ -41,6 +41,7 @@ describe("operator mints", () => {
       "/operator/api/operator": { mint: { name: "Hashu" } },
       "/operator/api/inbox": new Response("", { status: 500 }),
       "/operator/api/hashrate": { samples: [] },
+      "/operator/api/expired-pool": { available: true, stalled: null },
     });
     const store = useOperatorStore();
     const m = await store.addOperatorMint("mint.example", "admin", "pw");
@@ -59,6 +60,7 @@ describe("operator mints", () => {
       updatedMs: NOW,
     });
     expect(snap.inbox).toBeUndefined();
+    expect(snap.expired).toEqual({ available: true, stalled: null });
     const hr = calls.find((c) => c.url.includes("/api/hashrate"))!;
     expect(hr.url).toContain(`since=${NOW - 6 * 60_000}`);
     expect(store.byId(m.id)).toEqual(m);

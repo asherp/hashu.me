@@ -873,8 +873,8 @@ export default {
       on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
       expired: "Expired. Convert to the current epoch",
       mining: "Expired. Being mined into {pool} for its holders",
-      pool_failed:
-        "Expired. {pool} isn't paying for it: convert 1:1 to the current epoch",
+      released:
+        "Expired. The mine released it: convert 1:1 to the current epoch",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
       claimable_full: "Expired. Mined into {pool}: claim {ehash} ehash",
       claimable_part:
