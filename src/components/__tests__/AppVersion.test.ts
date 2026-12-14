@@ -56,6 +56,21 @@ describe("AppVersionItem", () => {
     expect(find(w, "app-version-built").text()).toMatch(/^Built .*2026/);
   });
 
+  it("leads with the calendar version, linked to its commit", async () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.14.3");
+    vi.stubGlobal("GIT_COMMIT", "cfcb972");
+    vi.stubGlobal("BUILD_TIME", "2026-12-14T01:28:00.000Z");
+    const w = await mountIt(AppVersionItem);
+    const a = find(w, "app-version-commit");
+    expect(a.text()).toBe("2026.12.14.3");
+    expect(a.attributes("href")).toBe(
+      "https://github.com/asherp/hashu.me/commit/cfcb972"
+    );
+    expect(find(w, "app-version-built").text()).toMatch(
+      /^cfcb972 · Built .*2026/
+    );
+  });
+
   it("says when the build recorded neither", async () => {
     const w = await mountIt(AppVersionItem);
     expect(find(w, "app-version-commit").text()).toBe("development build");

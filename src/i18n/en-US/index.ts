@@ -2477,6 +2477,7 @@ export default {
     title: "Version",
     dev: "development build",
     built: "Built { time }",
+    built_commit: "{ commit } · Built { time }",
     built_unknown: "Build time not recorded",
     reload: "Reload",
     badge: "Update ready",

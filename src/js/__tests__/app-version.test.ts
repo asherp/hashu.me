@@ -3,6 +3,7 @@ import {
   appUpdate,
   appCommit,
   appBuildTime,
+  appVersion,
   applyUpdate,
   commitUrl,
   formatBuildTime,
@@ -31,6 +32,18 @@ describe("build info", () => {
     vi.stubGlobal("BUILD_TIME", "not a date");
     expect(appCommit()).toBeNull();
     expect(appBuildTime()).toBeNull();
+  });
+
+  it("reads the calendar version, with or without a day counter", () => {
+    expect(appVersion()).toBeNull();
+    vi.stubGlobal("APP_VERSION", "2026.12.14.3");
+    expect(appVersion()).toBe("2026.12.14.3");
+    vi.stubGlobal("APP_VERSION", "2026.12.14");
+    expect(appVersion()).toBe("2026.12.14");
+    vi.stubGlobal("APP_VERSION", "");
+    expect(appVersion()).toBeNull();
+    vi.stubGlobal("APP_VERSION", "cfcb972");
+    expect(appVersion()).toBeNull();
   });
 
   it("links only clean commit hashes", () => {

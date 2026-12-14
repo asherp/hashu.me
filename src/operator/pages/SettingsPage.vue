@@ -47,7 +47,9 @@
     <q-list class="op-card" dense>
       <q-item>
         <q-item-section class="op-muted">Version</q-item-section>
-        <q-item-section side class="op-mono">{{ commit }}</q-item-section>
+        <q-item-section side class="op-mono" data-testid="op-version">{{
+          version ? `${version} (${commit})` : commit
+        }}</q-item-section>
       </q-item>
       <q-item>
         <q-item-section class="op-muted">Signed into</q-item-section>
@@ -76,6 +78,8 @@ import {
 } from "src/js/hashu";
 import { useOperatorStore } from "../store";
 
+import { appVersion } from "src/js/app-version";
+
 declare const GIT_COMMIT: string;
 
 export default defineComponent({
@@ -94,12 +98,15 @@ export default defineComponent({
       // ehash only once its size is known (it never is without a
       // Hashpool mine, so the operator app leaves it out).
       const units = ALL_DISPLAY_UNITS.filter(
-        (u: DisplayUnit) => u !== "EHASH" || ehashTih() !== null
+        (u: DisplayUnit) => u !== "EHASH" || ehashTih() !== null,
       );
       return units.map((u) => ({
         label: displayUnitLabel(u),
         value: u,
       }));
+    },
+    version(): string | null {
+      return appVersion();
     },
     commit(): string {
       return typeof GIT_COMMIT !== "undefined" ? GIT_COMMIT : "dev";

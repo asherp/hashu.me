@@ -124,6 +124,10 @@ module.exports = configure(function (/* ctx */) {
       extendViteConf(viteConf) {
         viteConf.define = viteConf.define || {};
         viteConf.define.GIT_COMMIT = JSON.stringify(resolveGitCommit());
+        // Calendar version, YYYY.MM.DD.N (scripts/calver.cjs).
+        viteConf.define.APP_VERSION = JSON.stringify(
+          require("./scripts/calver.cjs").resolveCalVer(__dirname)
+        );
         // Shown in Settings > About and the menu as when this build was made.
         viteConf.define.BUILD_TIME = JSON.stringify(new Date().toISOString());
         if (OPERATOR) viteConf.publicDir = operatorPublicDir();
