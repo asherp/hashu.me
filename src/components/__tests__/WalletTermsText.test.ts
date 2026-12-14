@@ -43,3 +43,11 @@ describe("WalletTermsText", () => {
     expect(link.attributes("rel")).toContain("noopener");
   });
 });
+
+describe("WalletTermsText placeholders", () => {
+  it("has no bracketed blanks left", () => {
+    const t = mount(WalletTermsText).text();
+    expect(t).not.toMatch(/\[[A-Z$][^\]]*\]/);
+    expect(t).toContain("limited to US$100");
+  });
+});

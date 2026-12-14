@@ -2,14 +2,11 @@
   Hashu.me's own wallet terms. Shown on the first onboarding screen (Terms
   of Service sheet) and at /terms (Settings > About > Terms). The drafting
   copy is the "Wallet terms" tab of the Hashu terms doc; keep them in step.
-  Bracketed text is still to be decided.
--->
+  -->
 <template>
   <div class="wallet-terms" data-testid="wallet-terms">
     <h2 class="wallet-terms-title">Hashu.me Wallet Terms of Use</h2>
-    <p class="wallet-terms-updated">
-      <strong>Draft.</strong> Last updated {{ lastUpdated }}.
-    </p>
+    <p class="wallet-terms-updated">Last updated {{ lastUpdated }}.</p>
     <h3>1. What the wallet is</h3>
     <p>
       The Hashu.me wallet at app.hashu.io is free, open-source software
@@ -159,7 +156,7 @@
       liable for lost tokens or vouchers, a mine's, mint's, or pool's failure,
       bugs, automatic features that run or fail to run, or any indirect or
       consequential loss. Because the wallet is free, our total liability for
-      any claim is limited to [US$50].
+      any claim is limited to US$100.
     </p>
     <h3>10. Licence, changes, and disputes</h3>
     <p>
@@ -173,8 +170,7 @@
     <h3>11. Contact</h3>
     <p>
       Questions about these terms, and arbitration opt-outs: terms@hashu.io.
-      Security reports: security@hashu.io. Everything else: hello@hashu.io. Last
-      updated [DATE] (draft).
+      Security reports: security@hashu.io. Everything else: hello@hashu.io.
     </p>
   </div>
 </template>
@@ -183,7 +179,7 @@
 import { defineComponent } from "vue";
 
 /** Date these terms last changed; shown at the top. */
-export const WALLET_TERMS_UPDATED = "[DATE]";
+export const WALLET_TERMS_UPDATED = "2026-12-13";
 
 export default defineComponent({
   name: "WalletTermsText",
