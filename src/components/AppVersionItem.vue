@@ -16,14 +16,17 @@
           rel="noopener"
           class="text-primary"
           data-testid="app-version-commit"
-          >{{ commit }}</a
+          >{{ label }}</a
         >
         <span v-else data-testid="app-version-commit">{{
-          commit || $t("AppVersion.dev")
+          label || $t("AppVersion.dev")
         }}</span>
       </q-item-label>
       <q-item-label caption data-testid="app-version-built">
-        <template v-if="built">{{
+        <template v-if="built && version && commit">{{
+          $t("AppVersion.built_commit", { commit, time: built })
+        }}</template>
+        <template v-else-if="built">{{
           $t("AppVersion.built", { time: built })
         }}</template>
         <template v-else>{{ $t("AppVersion.built_unknown") }}</template>
@@ -56,13 +59,15 @@ import {
   appUpdate,
   appCommit,
   appBuildTime,
+  appVersion,
   applyUpdate,
   commitUrl,
   formatBuildTime,
 } from "src/js/app-version";
 
 /**
- * Which build is running (commit links to GitHub, build time). The service
+ * Which build is running: calendar version linking to its commit on
+ * GitHub, then the short commit and build time. The service
  * worker looks for new builds in the background; only once one is installed
  * does the row offer Reload. Settings > About and the menu.
  */
@@ -78,6 +83,13 @@ export default defineComponent({
   computed: {
     commit(): string | null {
       return appCommit();
+    },
+    version(): string | null {
+      return appVersion();
+    },
+    /** Calendar version (links to its commit); the commit without one. */
+    label(): string | null {
+      return this.version || this.commit;
     },
     url(): string | null {
       return commitUrl(this.commit);

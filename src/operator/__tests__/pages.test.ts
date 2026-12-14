@@ -224,6 +224,16 @@ describe("SettingsPage", () => {
     expect(useOperatorStore().notify).toBe(false);
     vi.unstubAllGlobals();
   });
+
+  it("shows the calendar version with its commit", async () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.14.3");
+    vi.stubGlobal("GIT_COMMIT", "cfcb972");
+    const w = await mountAt(P.SettingsPage, "/settings");
+    expect(w.find('[data-testid="op-version"]').text()).toBe(
+      "2026.12.14.3 (cfcb972)"
+    );
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("MintPage", () => {
