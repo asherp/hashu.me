@@ -199,17 +199,16 @@ type Sealed = {
   settled: boolean;
   /** TiH mined on top of what is owed because the pool paid short. */
   topup_tih?: number;
-  /** The operator released it: its ehash is claimed first, the rest
-   * converts 1:1. */
+  /** The operator opened claims early on the ehash it held. */
   released?: boolean;
-  /** Settled short: claims get full value (released pots with ehash). */
+  /** Claims get full value (released pots). */
   short?: boolean;
   /** TiH a claim can take now. */
   claimable_tih?: number;
-  /** TiH of its vouchers converted 1:1 into a later epoch. */
+  /** TiH of its vouchers converted 1:1 before roll forward was removed. */
   rolled_tih?: number;
-  /** Its ehash is used up: the vouchers left convert 1:1. */
-  rolling?: boolean;
+  /** More ehash is being mined for what is still unclaimed. */
+  mining_more?: boolean;
   /** Ehash held for the epoch, by pool unit. */
   ehash?: Record<string, number>;
   /** The pool mint of each unit not at the main pool's mint. */
@@ -331,14 +330,10 @@ export default defineComponent({
               : null;
           return {
             epoch: p.epoch,
-            state: p.rolling
-              ? "Ehash used up: converts 1:1"
-              : p.released
-              ? p.short
-                ? `Released: ${(
-                    p.claimable_tih ?? 0
-                  ).toLocaleString()} TiH to claim, then 1:1`
-                : "Released: converts 1:1"
+            state: p.mining_more
+              ? `${(
+                  p.claimable_tih ?? 0
+                ).toLocaleString()} TiH to claim, mining the rest`
               : p.settled
               ? "Claims open"
               : p.mined
@@ -355,7 +350,7 @@ export default defineComponent({
               work: work(b.tih, p),
             })),
             total: all == null ? "" : `In all ${work(all, p)}`,
-            releasable: !p.settled,
+            releasable: !p.settled && pools.length > 0,
           };
         });
     },
@@ -501,12 +496,12 @@ export default defineComponent({
     save() {
       return this.post(this.body(), "save", "Saved");
     },
-    /** The last resort for an epoch no ehash pool will mine. */
+    /** Open claims early on the ehash an epoch already earned. */
     release(epoch: number, owed: string) {
       this.$q
         .dialog({
           title: `Release epoch ${epoch}?`,
-          message: `Mining it stops now. Its holders claim the ehash already earned for it at full value; what that doesn't cover of its ${owed} TiH unredeemed converts 1:1 to the current epoch on demand, and the mine owes that hashrate again. This can't be undone.`,
+          message: `Holders claim its ehash now, at full value. The rest of its ${owed} TiH keeps being mined. Can't be undone.`,
           cancel: { flat: true, noCaps: true },
           ok: { label: "Release", flat: true, noCaps: true, color: "negative" },
         })
@@ -514,7 +509,7 @@ export default defineComponent({
           this.post(
             { epoch },
             `release:${epoch}`,
-            `Epoch ${epoch} released: ehash claimed first, the rest 1:1`,
+            `Epoch ${epoch} released`,
             "/api/expired-pool/release"
           )
         );

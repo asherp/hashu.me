@@ -881,32 +881,17 @@ export default {
       on_sale: "On sale, starts {date}. Tap, then Receive to buy",
       on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
       expired: "Expired. Swap to the current epoch",
-      refreshing: "Expired. Swapping 1:1 to the current epoch automatically",
-      refreshing_ehash:
-        "Expired. Mined into {pool}: swapping to the current epoch automatically, through its ehash",
       mining: "Expired. Being mined into {pool} for its holders",
-      released:
-        "Expired. The mine released it with no ehash: swap 1:1 to the current epoch",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
       claimable_auto:
         "Expired. Mined into {pool}: claiming about {ehash} ehash automatically",
+      claimable_full: "Expired. Mined into {pool}: claim {ehash} ehash",
       claimable_full_auto:
         "Expired. Mined into {pool}: claiming {ehash} ehash automatically",
-      claimable_part_auto:
-        "Expired. Mined into {pool}: claiming {ehash} ehash automatically, {rest} back in the current epoch",
-      released_claim_full_auto:
-        "Expired. The mine released it: claiming {ehash} ehash from {pool} automatically",
-      released_claim_part_auto:
-        "Expired. The mine released it: claiming {ehash} ehash from {pool} automatically, {rest} back in the current epoch",
-      claimable_full: "Expired. Mined into {pool}: claim {ehash} ehash",
       claimable_part:
-        "Expired. Mined into {pool}: claim {ehash} ehash, {rest} back in the current epoch",
-      released_claim_full:
-        "Expired. The mine released it: claim {ehash} ehash from {pool}",
-      released_claim_part:
-        "Expired. The mine released it: claim {ehash} ehash from {pool}, {rest} back in the current epoch",
-      used_up:
-        "Expired. {pool}'s ehash for it is used up: swap to the current epoch",
+        "Expired. Mined into {pool}: claim {ehash} ehash now, {rest} still being mined",
+      claimable_part_auto:
+        "Expired. Mined into {pool}: claiming {ehash} ehash automatically, {rest} still being mined",
       perpetual: "Not dated to an epoch",
     },
     claim: {
@@ -926,7 +911,6 @@ export default {
       option: {
         later: "Decide later",
         ehash: "Auto-claim ehash",
-        roll: "Auto roll forward 1:1",
       },
     },
     buy: {

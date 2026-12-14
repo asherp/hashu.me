@@ -99,12 +99,11 @@ describe("card settings page", () => {
     expect(w.vm.modeOptions.map((o: any) => o.label)).toEqual([
       "Decide later",
       "Auto-claim ehash",
-      "Auto roll forward 1:1",
     ]);
-    w.vm.expiredMode = "roll";
+    w.vm.expiredMode = "ehash";
     await settle();
-    expect(item.text()).toContain("Auto roll forward 1:1");
-    expect(settings.hashuExpiredModes).toEqual({ [MINT_KEY]: "roll" });
+    expect(item.text()).toContain("Auto-claim ehash");
+    expect(settings.hashuExpiredModes).toEqual({ [MINT_KEY]: "ehash" });
     // other mines and the old app-wide choice are untouched
     expect(settings.expiredModeFor("https://other.example")).toBe("later");
     expect(settings.hashuExpiredMode).toBe("later");

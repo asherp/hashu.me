@@ -124,7 +124,7 @@ import {
   canClaim,
   canConvert,
   expectedShare,
-  claimAmount,
+  claimProofs,
   fullValue,
   hostOf,
   type EpochBalanceRow,
@@ -259,46 +259,37 @@ export default defineComponent({
           return this.$t(`Epochs.status.${key}_soon`, { when });
         }
         case "expired": {
-          // Refreshed by the wallet on its own (Auto roll forward 1:1).
-          if (this.convertible(row) && this.auto(row, "roll")) {
-            return this.$t("Epochs.status.refreshing");
-          }
           const sealed = this.sealedOf(row);
           if (!sealed) return this.$t("Epochs.status.expired");
           const pool = hostOf(sealed.pool.mint);
-          // Refreshed through its ehash (Auto roll forward 1:1).
-          if (this.claimable(row) && this.auto(row, "roll")) {
-            return this.$t("Epochs.status.refreshing_ehash", { pool });
-          }
-          if (sealed.sealed.rolling) {
-            return this.$t("Epochs.status.used_up", { pool });
-          }
-          if (sealed.sealed.rolls_forward) {
-            return this.$t("Epochs.status.released");
-          }
-          if (!sealed.sealed.settled) {
+          // Still mined, or more ehash mined for a released one.
+          if (!this.claimable(row)) {
             return this.$t("Epochs.status.mining", { pool });
           }
           // Claimed by the wallet on its own (Auto-claim ehash).
-          const auto = this.auto(row, "ehash") ? "_auto" : "";
-          const share = expectedShare(sealed.sealed, row.amount);
-          const ehash = Object.values(share).reduce((a, b) => a + b, 0);
+          const auto = this.auto(row) ? "_auto" : "";
           if (!fullValue(sealed.sealed)) {
+            const share = expectedShare(sealed.sealed, row.amount);
+            const ehash = Object.values(share).reduce((a, b) => a + b, 0);
             return this.$t(`Epochs.status.claimable${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
           }
-          const rest = row.amount - claimAmount(sealed.sealed, row.amount);
-          // Released by the mine: only part of it was mined.
-          const kind = sealed.sealed.released ? "released_claim" : "claimable";
+          // Full value: the vouchers that fit the ehash held now.
+          const now = this.claimNow(row);
+          const ehash = Object.values(expectedShare(sealed.sealed, now)).reduce(
+            (a, b) => a + b,
+            0
+          );
+          const rest = row.amount - now;
           if (rest <= 0) {
-            return this.$t(`Epochs.status.${kind}_full${auto}`, {
+            return this.$t(`Epochs.status.claimable_full${auto}`, {
               pool,
               ehash: ehash.toLocaleString(),
             });
           }
-          return this.$t(`Epochs.status.${kind}_part${auto}`, {
+          return this.$t(`Epochs.status.claimable_part${auto}`, {
             pool,
             ehash: ehash.toLocaleString(),
             rest: this.amount(rest),
@@ -326,38 +317,40 @@ export default defineComponent({
     sealedOf(row: EpochBalanceRow) {
       return sealedEpoch(this.index, row.epoch);
     },
-    /** A sealed epoch with ehash to claim now. */
+    /** A sealed epoch with ehash to claim now, for vouchers held. */
     claimable(row: EpochBalanceRow): boolean {
       const s = this.sealedOf(row)?.sealed;
-      return !!s && canClaim(s);
+      if (!s || !canClaim(s)) return false;
+      return !fullValue(s) || this.claimNow(row) > 0;
     },
-    /** An expired row that converts 1:1 (see canConvert). */
+    /** TiH of this row's vouchers a full-value claim takes now. */
+    claimNow(row: EpochBalanceRow): number {
+      if (row.epoch === null) return 0;
+      return claimProofs(
+        this.sealedOf(row)?.sealed,
+        useEpochsStore().sealedProofs(this.mintUrl, row.epoch)
+      ).reduce((a, p) => a + p.amount, 0);
+    },
+    /** An expired row the mine converts 1:1: one it didn't seal. */
     convertible(row: EpochBalanceRow): boolean {
       return canConvert(this.sealedOf(row)?.sealed);
-    },
-    /** Refreshable to the current epoch: 1:1, or through its ehash
-     * (claimed, then swapped back at this mine). */
-    refreshable(row: EpochBalanceRow): boolean {
-      return this.convertible(row) || this.claimable(row);
     },
     /** Did this epoch's automatic run fail? Its button shows again. */
     failed(row: EpochBalanceRow): boolean {
       return useEpochsStore().autoClaimFailedFor(this.mintUrl, row.epoch);
     },
-    /** Is the wallet settling this row on its own in `mode` (not failed)? */
-    auto(row: EpochBalanceRow, mode: "ehash" | "roll"): boolean {
-      return this.expiredModeFor(this.mintUrl) === mode && !this.failed(row);
+    /** Is the wallet claiming this row on its own (and it didn't fail)? */
+    auto(row: EpochBalanceRow): boolean {
+      return this.expiredModeFor(this.mintUrl) === "ehash" && !this.failed(row);
     },
     /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {
       if (row.status !== "expired" || !this.claimable(row)) return false;
-      return !this.auto(row, "ehash") && !this.auto(row, "roll");
+      return !this.auto(row);
     },
-    /** Swap to current epoch: hidden while the wallet rolls forward on
-     * its own. */
+    /** Swap to current epoch, 1:1: only an epoch the mine didn't seal. */
     showConvert(row: EpochBalanceRow): boolean {
-      if (row.status !== "expired" || !this.refreshable(row)) return false;
-      return !this.auto(row, "roll");
+      return row.status === "expired" && this.convertible(row);
     },
     async claim(row: EpochBalanceRow) {
       if (row.epoch === null) return;
@@ -380,7 +373,7 @@ export default defineComponent({
         this.claiming = null;
       }
     },
-    /** Swap to current epoch: 1:1, or claim ehash and swap it back. */
+    /** Swap to current epoch, 1:1 (an epoch the mine didn't seal). */
     async convert(row: EpochBalanceRow) {
       if (row.epoch === null) return;
       this.converting = row.epoch;

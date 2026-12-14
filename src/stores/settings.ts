@@ -27,7 +27,7 @@ const defaultNostrRelays = [
 ];
 
 /** What the wallet does with expired epochs (see hashuExpiredMode). */
-export type ExpiredMode = "later" | "ehash" | "roll";
+export type ExpiredMode = "later" | "ehash";
 
 export const useSettingsStore = defineStore("settings", {
   state: () => {
@@ -146,9 +146,10 @@ export const useSettingsStore = defineStore("settings", {
         true
       ),
       // hashu.me: what happens to expired epochs while the app is open:
-      // "ehash" claims the pool's ehash, "roll" refreshes them 1:1 into the
-      // current epoch, "later" leaves both buttons on the mine card.
-      // Decide later by default (neither can be undone).
+      // "ehash" claims the pool's ehash, "later" leaves the Claim button on
+      // the mine card. Decide later by default. (A former "roll" choice,
+      // 1:1 into the current epoch, reads as "later": sealed epochs pay
+      // ehash only.)
       // Each mine has its own choice (hashuExpiredModes, set on the mine
       // card's settings page); this one is only what a mine with no choice
       // of its own follows: the app-wide choice wallets made before.
@@ -209,9 +210,9 @@ export const useSettingsStore = defineStore("settings", {
     expiredModeFor(state): (mintUrl: string) => ExpiredMode {
       return (mintUrl) => {
         const own = state.hashuExpiredModes?.[mintUrl];
-        if (own === "later" || own === "ehash" || own === "roll") return own;
-        const m = state.hashuExpiredMode;
-        return m === "ehash" || m === "roll" ? m : "later";
+        if (own === "later" || own === "ehash") return own;
+        if (own) return "later";
+        return state.hashuExpiredMode === "ehash" ? "ehash" : "later";
       };
     },
     /**

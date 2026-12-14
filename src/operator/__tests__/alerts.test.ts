@@ -201,7 +201,10 @@ describe("operator alerts", () => {
     expect(alerts[0].detail).toContain(
       "The ehash pool's mint (mint.hashpool.dev) hasn't answered for 1 h 5 min."
     );
-    expect(alerts[0].detail).toContain("release an epoch: holders claim");
+    expect(alerts[0].detail).toContain(
+      "Releasing an epoch lets holders claim the ehash it already earned."
+    );
+    expect(alerts[0].detail).not.toContain("1:1");
     const work = expiredStalledAlert(
       { since_ms: NOW - 61 * MIN, why: "work" },
       null

@@ -3,7 +3,9 @@ import {
   CLAIM_METHOD,
   claimRequest,
   expectedShare,
-  claimAmount,
+  canClaim,
+  canConvert,
+  claimProofs,
   fullValue,
   hostOf,
   sealedEpoch,
@@ -251,7 +253,7 @@ describe("sealed epochs (hashu #228)", () => {
     expect(expectedShare({ ...s, ehash: undefined as any }, 1)).toEqual({});
   });
 
-  it("pays a short pot full value until its ehash runs out", () => {
+  it("pays a released pot full value from the ehash it holds", () => {
     const s = {
       ...pool.sealed.k1,
       ehash: { a: 3, b: 10, c: 5 },
@@ -264,11 +266,20 @@ describe("sealed epochs (hashu #228)", () => {
     expect(fullValue(undefined)).toBe(false);
     // 10 TiH: 2 of a (8 TiH), then 1 of b; c has no rate.
     expect(expectedShare(s, 10)).toEqual({ a: 2, b: 1 });
-    // Capped at what is left: 40 TiH.
-    expect(claimAmount(s, 100)).toBe(40);
+    // Capped at what is held: 40 TiH.
     expect(expectedShare(s, 100)).toEqual({ a: 3, b: 10 });
-    expect(claimAmount({ ...s, claimable_tih: undefined }, 5)).toBe(0);
-    expect(claimAmount(pool.sealed.k1, 7)).toBe(7);
+    // Only vouchers that fit 40 TiH, largest first; no change.
+    const v = [{ amount: 32 }, { amount: 16 }, { amount: 8 }, { amount: 1 }];
+    expect(claimProofs(s, v)).toEqual([{ amount: 32 }, { amount: 8 }]);
+    expect(claimProofs({ ...s, claimable_tih: undefined }, v)).toEqual([]);
+    expect(claimProofs(pool.sealed.k1, v)).toEqual(v);
+    // Claimable once settled, and while it holds ehash; never 1:1.
+    expect(canClaim(s)).toBe(!!s.settled);
+    expect(canClaim({ ...s, settled: true, claimable_tih: 0 })).toBe(false);
+    expect(canClaim({ ...s, settled: true })).toBe(true);
+    expect(canClaim(undefined)).toBe(false);
+    expect(canConvert(s)).toBe(false);
+    expect(canConvert(undefined)).toBe(true);
   });
 
   it("builds the claim request and short pool labels", () => {
