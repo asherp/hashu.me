@@ -31,7 +31,7 @@
         {{ record.badCount!.toLocaleString() }}
       </div>
     </div>
-    <div v-if="bestDifficulty" class="row no-wrap items-start">
+    <div v-if="bestDiff" class="row no-wrap items-start">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.best") }}
       </div>
@@ -41,7 +41,7 @@
           class="text-caption text-grey-6"
           data-testid="redemption-shares-best-caption"
         >
-          {{ $t("RedemptionShares.best_caption", { d: bestDifficulty }) }}
+          {{ bestCaption }}
         </div>
       </div>
     </div>
@@ -72,6 +72,8 @@ import {
   isDisplayUnit,
 } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
+import { HASHES_PER_TIH } from "src/js/hashu";
+import { formatDuration } from "src/js/hashu-redeem";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -98,6 +100,9 @@ export default defineComponent({
     progressUrl: { type: String, required: true },
     /** Delivered TiH as the mine last reported; a rise triggers a sync. */
     deliveredTih: { type: Number, default: 0 },
+    /** Hashes per second the redemption is getting now; 0 when unknown
+     * (paused, finished, or not reported). */
+    rateHs: { type: Number, default: 0 },
   },
   data() {
     return { lastSync: 0 };
@@ -130,8 +135,19 @@ export default defineComponent({
       const h = this.record?.bestHash;
       return h ? difficultyOf(BigInt("0x" + h)) : 0;
     },
-    bestDifficulty(): string {
-      return formatDifficulty(this.bestDiff);
+    /** How often a share this hard turns up at the current speed: its
+     * expected work over the hashrate. Without a speed, says what the
+     * number means instead. */
+    bestCaption(): string {
+      if (this.rateHs > 0) {
+        const secs =
+          (difficultyTih(this.bestDiff) * HASHES_PER_TIH) / this.rateHs;
+        return this.$t("RedemptionShares.best_every", {
+          // Keep "3 min" on one line.
+          time: formatDuration(secs).replace(/ /g, "\u00a0"),
+        });
+      }
+      return this.$t("RedemptionShares.best_caption");
     },
     /** The hardest share as the work it takes on average to find one
      * that hard, in the wallet's hash unit; with auto scale on, scaled to

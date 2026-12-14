@@ -24,7 +24,11 @@ beforeEach(() => {
 });
 
 /** Mounts with the store's sync stubbed to set `rec`. */
-async function mountWith(rec: Partial<ShareRecord> | null, delivered = 0) {
+async function mountWith(
+  rec: Partial<ShareRecord> | null,
+  delivered = 0,
+  rateHs = 0
+) {
   const store = useRedemptionSharesStore();
   vi.spyOn(store, "load").mockImplementation(async (key: string) => {
     store.records[key] = emptyRecord(key);
@@ -50,7 +54,7 @@ async function mountWith(rec: Partial<ShareRecord> | null, delivered = 0) {
       return store.records[key];
     });
   const w = await mountApp(RedemptionShares, {
-    props: { progressUrl: URL_, deliveredTih: delivered },
+    props: { progressUrl: URL_, deliveredTih: delivered, rateHs },
   });
   await settle(5);
   return { w, sync, store };
@@ -77,12 +81,28 @@ describe("RedemptionShares", () => {
     // Genesis-block hash: difficulty ~2.54 k, ~9.91 TiH of expected work.
     const bestEl = w.find('[data-testid="redemption-shares-best"]');
     expect(bestEl.text()).toMatch(/^≈ 9\.91 TiH/);
-    expect(
-      w.find('[data-testid="redemption-shares-best-caption"]').text()
-    ).toContain("difficulty 2.54 k");
+    const caption = w
+      .find('[data-testid="redemption-shares-best-caption"]')
+      .text();
+    expect(caption).toBe("Average work to find one");
+    expect(caption).not.toContain("difficulty");
     const status = w.find('[data-testid="redemption-shares-status"]');
     expect(status.classes()).toContain("text-positive");
     expect(status.text()).toContain("root matches");
+    w.unmount();
+  });
+
+  it("says how often a share that hard turns up at the current speed", async () => {
+    // Genesis-block hash: ~9.91 TiH of expected work; at 100 GH/s that's
+    // ~109 s, so about one every 2 min.
+    const { w } = await mountWith(
+      { held: 3, mineLeafCount: 3, bestHash: best },
+      0,
+      1e11
+    );
+    expect(
+      w.find('[data-testid="redemption-shares-best-caption"]').text()
+    ).toBe("~1 every 2\u00a0min at this speed");
     w.unmount();
   });
 

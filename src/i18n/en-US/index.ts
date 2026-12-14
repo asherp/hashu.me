@@ -1880,9 +1880,9 @@ export default {
     title: "Shares in this wallet",
     count_of: "{held} of {total}",
     work: "Work they prove",
-    best: "Hardest share",
-    best_caption:
-      "Work it takes on average to find a share this hard (difficulty {d})",
+    best: "Luckiest share",
+    best_caption: "Average work to find one",
+    best_every: "~1 every { time } at this speed",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
@@ -2019,7 +2019,6 @@ export default {
         "This mine doesn't offer stop or pause yet. Redemptions from it run to the end.",
     },
     status: {
-      opened: "Redemption open. Hashrate is going to { worker }.",
       settled: "Redemption finished.",
       delivered: "Delivered { delivered } to { pool }.",
       stopped_change:
@@ -2032,8 +2031,6 @@ export default {
         "Waiting for a rig. Every rig is busy with earlier redemptions; this starts once one frees up.",
       no_progress:
         "Progress isn't available from this mine. The wallet checks the redemption in the background and adds the change when it ends.",
-      background:
-        "You can close this. The wallet keeps checking and adds the change when delivery ends.",
     },
   },
   SendTokenDialog: {

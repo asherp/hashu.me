@@ -190,19 +190,21 @@
             >
           </div>
         </div>
-        <div class="text-body1" data-testid="redeem-status">
+        <!-- While it runs, the Worker row already says where the hashrate
+             goes, so the status line only speaks when finished or paused. -->
+        <div
+          v-if="settled || paused"
+          class="text-body1"
+          data-testid="redeem-status"
+        >
           {{
             settled
               ? settledText
-              : paused
-              ? $t(
+              : $t(
                   pausedByOperator
                     ? "RedeemPoolDialog.controls.paused_operator"
                     : "RedeemPoolDialog.controls.paused"
                 )
-              : $t("RedeemPoolDialog.status.opened", {
-                  worker: currentWorker || workerName,
-                })
           }}
         </div>
         <div
@@ -317,6 +319,7 @@
           :key="progressUrl"
           :progress-url="progressUrl"
           :delivered-tih="progress ? progress.filled_tih : 0"
+          :rate-hs="sharesRateHs"
         />
         <!-- redeemer controls -->
         <template v-if="showControls">
@@ -469,9 +472,6 @@
           data-testid="redeem-controls-unsupported"
         >
           {{ $t("RedeemPoolDialog.controls.unsupported") }}
-        </div>
-        <div v-if="!settled" class="text-grey-6 text-caption">
-          {{ $t("RedeemPoolDialog.status.background") }}
         </div>
         <q-btn
           rounded
@@ -992,6 +992,13 @@ export default defineComponent({
         !this.settled &&
         useRedemptionSharesStore().isLive(this.progressUrl)
       );
+    },
+    /** Hashes per second going to the pool now, for "about one every"
+     * on the luckiest share; 0 while paused or finished. */
+    sharesRateHs(): number {
+      const p = this.progress;
+      if (!p || this.settled || this.paused) return 0;
+      return redemptionRate(p);
     },
     rateText(): string {
       const p = this.progress;
