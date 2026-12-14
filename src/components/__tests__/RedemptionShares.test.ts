@@ -24,7 +24,11 @@ beforeEach(() => {
 });
 
 /** Mounts with the store's sync stubbed to set `rec`. */
-async function mountWith(rec: Partial<ShareRecord> | null, delivered = 0) {
+async function mountWith(
+  rec: Partial<ShareRecord> | null,
+  delivered = 0,
+  rateHs = 0
+) {
   const store = useRedemptionSharesStore();
   vi.spyOn(store, "load").mockImplementation(async (key: string) => {
     store.records[key] = emptyRecord(key);
@@ -50,7 +54,7 @@ async function mountWith(rec: Partial<ShareRecord> | null, delivered = 0) {
       return store.records[key];
     });
   const w = await mountApp(RedemptionShares, {
-    props: { progressUrl: URL_, deliveredTih: delivered },
+    props: { progressUrl: URL_, deliveredTih: delivered, rateHs },
   });
   await settle(5);
   return { w, sync, store };
@@ -85,6 +89,20 @@ describe("RedemptionShares", () => {
     const status = w.find('[data-testid="redemption-shares-status"]');
     expect(status.classes()).toContain("text-positive");
     expect(status.text()).toContain("root matches");
+    w.unmount();
+  });
+
+  it("says how often a share that hard turns up at the current speed", async () => {
+    // Genesis-block hash: ~9.91 TiH of expected work; at 100 GH/s that's
+    // ~109 s, so about one every 2 min.
+    const { w } = await mountWith(
+      { held: 3, mineLeafCount: 3, bestHash: best },
+      0,
+      1e11
+    );
+    expect(
+      w.find('[data-testid="redemption-shares-best-caption"]').text()
+    ).toBe("At the current speed, about one every 2\u00a0min.");
     w.unmount();
   });
 

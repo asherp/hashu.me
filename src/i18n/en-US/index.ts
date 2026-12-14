@@ -1878,6 +1878,7 @@ export default {
     best: "Luckiest share",
     best_caption:
       "On average, finding a share this hard takes this much hashing.",
+    best_every: "At the current speed, about one every { time }.",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
