@@ -31,7 +31,7 @@
         {{ record.badCount!.toLocaleString() }}
       </div>
     </div>
-    <div v-if="bestDifficulty" class="row no-wrap items-start">
+    <div v-if="bestDiff" class="row no-wrap items-start">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.best") }}
       </div>
@@ -41,7 +41,7 @@
           class="text-caption text-grey-6"
           data-testid="redemption-shares-best-caption"
         >
-          {{ $t("RedemptionShares.best_caption", { d: bestDifficulty }) }}
+          {{ $t("RedemptionShares.best_caption") }}
         </div>
       </div>
     </div>
@@ -129,9 +129,6 @@ export default defineComponent({
     bestDiff(): number {
       const h = this.record?.bestHash;
       return h ? difficultyOf(BigInt("0x" + h)) : 0;
-    },
-    bestDifficulty(): string {
-      return formatDifficulty(this.bestDiff);
     },
     /** The hardest share as the work it takes on average to find one
      * that hard, in the wallet's hash unit; with auto scale on, scaled to

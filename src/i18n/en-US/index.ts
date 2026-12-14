@@ -1875,9 +1875,9 @@ export default {
     title: "Shares in this wallet",
     count_of: "{held} of {total}",
     work: "Work they prove",
-    best: "Hardest share",
+    best: "Luckiest share",
     best_caption:
-      "Work it takes on average to find a share this hard (difficulty {d})",
+      "On average, finding a share this hard takes this much hashing.",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
