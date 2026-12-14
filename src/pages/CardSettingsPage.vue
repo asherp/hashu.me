@@ -200,7 +200,7 @@ export default defineComponent({
       return !!this.autoCard?.mintUrl;
     },
     modeOptions(): { label: string; value: string }[] {
-      return ["later", "ehash", "roll"].map((value) => ({
+      return ["later", "ehash"].map((value) => ({
         value,
         label: this.$t(`Epochs.mode.option.${value}`),
       }));

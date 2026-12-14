@@ -11,8 +11,10 @@
  * - future epochs inside the seller's horizon have keysets listed as
  *   inactive. They are bought through Hashu's own quote API and can't be
  *   swapped, sent or redeemed until their epoch starts.
- * - past epochs' vouchers have expired but stay valid. The `epoch` melt
- *   converts them 1:1 to the current epoch (or the next with room).
+ * - past epochs' vouchers have expired but stay valid. A mine with a
+ *   designated pool seals them: they pay that pool's ehash only. On a mine
+ *   without one, the `epoch` melt converts them 1:1 to the current epoch
+ *   (or the next with room).
  * - keysets from before epochs were turned on are perpetual.
  */
 
@@ -68,20 +70,14 @@ export type SealedEpoch = {
   settled: boolean;
   /** Ehash the pot holds, by pool unit. */
   ehash: Record<string, number>;
-  /** Settled short: the pool never paid in full, so claims get full value
-   * until the ehash runs out. */
+  /** Released early: claims get full value from the ehash held now. */
   short?: boolean;
   /** TiH a claim can take now. */
   claimable_tih?: number;
-  /** A short pot whose ehash ran out: its vouchers convert 1:1. */
-  rolling?: boolean;
-  /** The mine's operator released it (no ehash pool would mine it): it
-   * settles short, so its ehash is claimed at full value first and the
-   * rest converts 1:1. */
+  /** The mine's operator opened claims early (see `short`). */
   released?: boolean;
-  /** No ehash to pay its vouchers from (ehash used up, or released with
-   * none): they convert 1:1. */
-  rolls_forward?: boolean;
+  /** More ehash is being mined for what is still unclaimed. */
+  mining_more?: boolean;
   /** TiH per ehash of each unit (short pots). */
   tih_per?: Record<string, number>;
 };
@@ -387,8 +383,8 @@ export function expectedShare(
   amountTih: number
 ): Record<string, number> {
   if (fullValue(sealed)) {
-    // Full value, oldest unit first, up to what is left.
-    let left = claimAmount(sealed, amountTih);
+    // Full value, oldest unit first, up to what is held now.
+    let left = Math.min(amountTih, Math.max(sealed.claimable_tih ?? 0, 0));
     const out: Record<string, number> = {};
     for (const unit of Object.keys(sealed.ehash ?? {}).sort()) {
       const rate = sealed.tih_per?.[unit];
@@ -419,30 +415,38 @@ export function fullValue(sealed: SealedEpoch | undefined): boolean {
 }
 
 /**
- * TiH a claim spending `totalTih` asks for: all of it, except on a short
- * pot, where it is capped at the ehash left (the rest comes back as change
- * in the current epoch).
+ * The vouchers of `proofs` a claim spends now: all of them, except on a
+ * full-value pot, where only the largest that fit the ehash it holds now
+ * (`claimable_tih`) are taken. A claim gives no change.
  */
-export function claimAmount(
+export function claimProofs<P extends { amount: number }>(
   sealed: SealedEpoch | undefined,
-  totalTih: number
-): number {
-  if (!fullValue(sealed)) return totalTih;
-  return Math.min(totalTih, Math.max(sealed!.claimable_tih ?? 0, 0));
+  proofs: P[]
+): P[] {
+  if (!fullValue(sealed)) return proofs;
+  let room = Math.max(sealed!.claimable_tih ?? 0, 0);
+  const picked: P[] = [];
+  for (const p of [...proofs].sort((a, b) => b.amount - a.amount)) {
+    if (p.amount <= room) {
+      picked.push(p);
+      room -= p.amount;
+    }
+  }
+  return picked;
 }
 
 /** A sealed epoch with ehash to claim now. */
 export function canClaim(sealed: SealedEpoch | undefined): boolean {
-  return !!sealed && sealed.settled && !sealed.rolling && !sealed.rolls_forward;
+  if (!sealed?.settled) return false;
+  return !fullValue(sealed) || (sealed.claimable_tih ?? 0) > 0;
 }
 
 /**
- * An expired epoch that converts 1:1: not sealed (`sealed` undefined), or
- * sealed with no ehash to pay from (used up, or released with none). A
- * sealed epoch being mined waits for its ehash, even if its pool stalls.
+ * An expired epoch that converts 1:1: one the mine didn't seal (`sealed`
+ * undefined). A sealed epoch pays its pool's ehash only.
  */
 export function canConvert(sealed: SealedEpoch | undefined): boolean {
-  return !sealed || !!sealed.rolling || !!sealed.rolls_forward;
+  return !sealed;
 }
 
 /** Host of a URL, for short labels ("mint.hashpool.dev"). */

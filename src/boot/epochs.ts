@@ -35,7 +35,7 @@ export function autoClaimMessage(res: AutoClaimResult): string {
 }
 
 /**
- * hashu.me: the expired-epochs choice (claim ehash / roll forward) runs whenever the app is open, not
+ * hashu.me: the expired-epochs choice (Auto-claim ehash) runs whenever the app is open, not
  * only when a mine's card is open: shortly after start, when the app comes
  * back to the foreground, every 10 minutes, and right away when it is
  * picked. Each claim or conversion gets the same toast as a tap.

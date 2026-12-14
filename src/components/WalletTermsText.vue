@@ -65,14 +65,14 @@
     <p>
       A mine may date its vouchers to an epoch. Once an epoch ends, the wallet
       no longer counts that epoch's vouchers as redeemable. What an ended-epoch
-      voucher is still worth is set by the mine's terms: for Hashu's mine, it
-      can be swapped 1:1 for current-epoch vouchers, or exchanged for a share of
-      the ehash the mine earned by mining those hashes into a pool.
+      voucher is still worth is set by the mine's terms: for Hashu's mine, it is
+      exchanged for a share of the ehash the mine earned by mining those hashes
+      into a pool.
     </p>
     <p>
-      The wallet's "Expired epochs" setting (Decide later, Auto-claim ehash, or
-      Auto roll forward 1:1) only decides which of those requests the wallet
-      sends for you, and when. Results depend on the mine and the pool.
+      The wallet's "Expired epochs" setting (Decide later or Auto-claim ehash)
+      only decides whether the wallet sends that request for you, and when.
+      Results depend on the mine and the pool.
     </p>
     <h3>5. Hashpool, pools, and sat mints</h3>
     <ul>

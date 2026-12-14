@@ -105,12 +105,8 @@ vi.mock("src/stores/hashpool", () => ({
     epoch: (_u: string, unit: string) => epochs.find((e) => e.unit === unit),
   }),
 }));
-// Ehash claimed to refresh an expired Hashu epoch, by unit.
-const refreshing = vi.hoisted(() => ({ units: [] as string[] }));
 vi.mock("src/stores/epochs", () => ({
   useEpochsStore: () => ({
-    refreshPending: (_pool: string, unit: string) =>
-      refreshing.units.includes(unit),
     outputsFor: vi.fn(async (_k: any, amount: number) => ({
       outputs: [
         {
@@ -255,22 +251,6 @@ describe("hashpool miner store", () => {
     const s = useHashpoolMinerStore();
     await expect(s.convertEpoch(MINT, OPEN)).rejects.toThrow(/paid/);
     expect(fetchMock).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
-  });
-
-  it("leaves ehash claimed for an epoch refresh to the mine, not sats", async () => {
-    held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    refreshing.units = [PAID];
-    const s = useHashpoolMinerStore();
-    expect(await s.convertPaid(MINT)).toEqual({
-      msat: 0,
-      epochs: 0,
-      failed: 0,
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-    refreshing.units = [];
     vi.unstubAllGlobals();
   });
 

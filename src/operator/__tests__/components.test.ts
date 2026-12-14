@@ -1375,20 +1375,23 @@ describe("ExpiredPoolCard", () => {
       running_mint: "https://mint.hashpool.dev",
       stalled: { since_ms: NOW - 2 * 3600_000, why: "mint" },
       sealed: {
-        ks: { epoch: 445, owed_tih: 3072, claimed_tih: 0, settled: false },
-        r: {
-          epoch: 443,
-          owed_tih: 1024,
+        ks: {
+          epoch: 445,
+          owed_tih: 3072,
           claimed_tih: 0,
-          settled: true,
-          released: true,
+          settled: false,
+          ehash: { u: 40 },
         },
+        n: { epoch: 446, owed_tih: 512, claimed_tih: 0, settled: false },
         u: {
           epoch: 444,
           owed_tih: 2048,
           claimed_tih: 1024,
           settled: true,
-          rolling: true,
+          released: true,
+          short: true,
+          mining_more: true,
+          claimable_tih: 256,
         },
       },
     });
@@ -1401,9 +1404,9 @@ describe("ExpiredPoolCard", () => {
     const rows = w
       .findAll('[data-testid="expired-pool-pot"]')
       .map((r) => r.text());
-    expect(rows[1]).toContain("Ehash used up: converts 1:1");
-    expect(rows[2]).toContain("Released: converts 1:1");
-    // Only the epoch still being mined can be released.
+    expect(rows[2]).toContain("256 TiH to claim, mining the rest");
+    // Only an epoch still being mined, holding ehash, can be released.
+    expect(rows[0]).toContain("Mining");
     const btns = w.findAll('[data-testid="expired-pool-release"]');
     expect(btns).toHaveLength(1);
     let ok: any, opts: any;
@@ -1414,9 +1417,10 @@ describe("ExpiredPoolCard", () => {
     await btns[0].trigger("click");
     expect(opts.title).toBe("Release epoch 445?");
     expect(opts.message).toContain(
-      "what that doesn't cover of its 3,072 TiH unredeemed converts 1:1"
+      "The rest of its 3,072 TiH keeps being mined"
     );
-    expect(opts.message).toContain("can't be undone");
+    expect(opts.message).not.toContain("1:1");
+    expect(opts.message).toContain("Can't be undone");
     call.mockResolvedValueOnce({
       ...on,
       stalled: null,
@@ -1428,6 +1432,7 @@ describe("ExpiredPoolCard", () => {
           settled: true,
           released: true,
           short: true,
+          mining_more: true,
           claimable_tih: 1280,
           ehash: { u: 40 },
         },
@@ -1440,10 +1445,10 @@ describe("ExpiredPoolCard", () => {
     });
     expect(w.find('[data-testid="expired-pool-stalled"]').exists()).toBe(false);
     expect(w.find('[data-testid="expired-pool-pot"]').text()).toContain(
-      "Released: 1,280 TiH to claim, then 1:1"
+      "1,280 TiH to claim, mining the rest"
     );
     expect(w.find('[data-testid="expired-pool-release"]').exists()).toBe(false);
-    // Converted vouchers don't count as waiting for ehash.
+    // Vouchers rolled 1:1 before that was removed aren't owed ehash.
     w.vm.pool = {
       ...w.vm.pool,
       sealed: {
@@ -1468,7 +1473,7 @@ describe("ExpiredPoolCard", () => {
     };
     await w.vm.$nextTick();
     expect(w.find('[data-testid="expired-pool-pot"]').text()).toContain(
-      "Released: 0 TiH to claim"
+      "0 TiH to claim, mining the rest"
     );
   });
 
