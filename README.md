@@ -257,7 +257,7 @@ Changes that aren't Hashu-specific are better sent upstream to [cashubtc/cashu.m
 
 ## Security
 
-To report a vulnerability, email **asherp.nostr@gmail.com**. See [SECURITY.md](SECURITY.md).
+To report a vulnerability, email **security@hashu.io**. See [SECURITY.md](SECURITY.md).
 
 ## Credits and license
 

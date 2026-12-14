@@ -90,6 +90,11 @@ describe("welcome slides", () => {
     vm.changeLanguage("en-US");
     vm.showTermsSheet();
     await settle();
+    // Hashu.me's own terms, not the Cashu.me text the fork started with.
+    const sheet = wrapper!.find('[data-testid="wallet-terms"]');
+    expect(sheet.exists()).toBe(true);
+    expect(sheet.text()).toContain("Hashu.me Wallet Terms of Use");
+    expect(sheet.text()).not.toMatch(/CASHU\.ME DOES NOT HOLD/i);
     vm.closeTermsSheet();
     vm.goToNext();
     expect(wrapper!.html().length).toBeGreaterThan(100);

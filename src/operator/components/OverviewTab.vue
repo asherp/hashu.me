@@ -73,6 +73,8 @@
 
     <RigEfficiencyCard :mint="mint" @current="(c) => (energy = c)" />
 
+    <RigRecordsCard :mint="mint" />
+
     <div class="op-section-title">Mine</div>
     <q-list class="op-card" dense separator>
       <q-item
@@ -109,6 +111,7 @@ import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import HashrateChart from "./HashrateChart.vue";
 import AddWorkerDialog, { type WorkerRules } from "./AddWorkerDialog.vue";
 import RigEfficiencyCard, { type EffNow } from "./RigEfficiencyCard.vue";
+import RigRecordsCard from "./RigRecordsCard.vue";
 import type { OperatorMint } from "../api";
 import { call } from "../api";
 import type { MintSnapshot } from "../store";
@@ -148,6 +151,7 @@ export default defineComponent({
     HashrateChart,
     AddWorkerDialog,
     RigEfficiencyCard,
+    RigRecordsCard,
   },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },

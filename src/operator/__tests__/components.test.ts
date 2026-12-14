@@ -187,6 +187,7 @@ beforeAll(async () => {
     "AddWorkerDialog",
     "HashrateChart",
     "RigEfficiencyCard",
+    "RigRecordsCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -1820,6 +1821,87 @@ describe("EhashMintsCard", () => {
     call.mockRejectedValueOnce(new Error("the mine holds 990 there"));
     await w.vm.pay("https://mint.hashpool.dev");
     expect(w.vm.invoices["https://mint.hashpool.dev"]).toBe("lnbc2");
+  });
+});
+
+describe("RigRecordsCard", () => {
+  const rs = (keep = 90) => ({
+    keep_days: keep,
+    default_days: 90,
+    min_days: 1,
+    max_days: 3650,
+  });
+
+  it("shows the period, 90 days by default", async () => {
+    call.mockResolvedValue(rs());
+    const w = await mountIt(C.RigRecordsCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-sessions");
+    expect(w.vm.draft).toBe(90);
+    expect(w.vm.changed).toBe(false);
+    expect(w.find('[data-testid="rigrec-note"]').text()).toContain(
+      "90-day default"
+    );
+  });
+
+  it("saves a new period and says the terms state the default", async () => {
+    call.mockResolvedValue(rs());
+    const w = await mountIt(C.RigRecordsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.draft = "30";
+    await settle();
+    expect(w.vm.changed).toBe(true);
+    call.mockResolvedValueOnce(rs(30));
+    await w.vm.save();
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-sessions", {
+      body: { keep_days: 30 },
+    });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Rig sessions kept 30 days" })
+    );
+    expect(w.find('[data-testid="rigrec-note"]').text()).toContain(
+      "tell your miners"
+    );
+    // Nothing changed: no call.
+    call.mockClear();
+    await w.vm.save();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("refuses a fraction and shows the mine's error", async () => {
+    call.mockResolvedValue(rs());
+    const w = await mountIt(C.RigRecordsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockClear();
+    w.vm.draft = "1.5";
+    await w.vm.save();
+    expect(call).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Enter a whole number of days." })
+    );
+    call.mockRejectedValueOnce(
+      new ApiError(400, "keep rig sessions between 1 and 3650 days")
+    );
+    w.vm.draft = "5000";
+    await w.vm.save();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "keep rig sessions between 1 and 3650 days",
+      })
+    );
+    expect(w.vm.busy).toBe(false);
+    expect(w.vm.keepDays).toBe(90);
+  });
+
+  it("hides itself on an older mine, keeps showing on other errors", async () => {
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    let w = await mountIt(C.RigRecordsCard, { mint });
+    expect(w.find('[data-testid="rig-records"]').exists()).toBe(false);
+    wrapper?.unmount();
+    call.mockRejectedValue(new ApiError(0, "offline"));
+    w = await mountIt(C.RigRecordsCard, { mint });
+    expect(w.vm.state).toBe("loading");
+    expect(w.find('[data-testid="rig-records"]').exists()).toBe(true);
   });
 });
 
