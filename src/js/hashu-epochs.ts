@@ -218,6 +218,19 @@ export function lockedKeysetIds(
   return [...ids].filter((id) => epochStatus(index, id, nowS) === "future");
 }
 
+/** Keyset ids whose epoch has ended: their vouchers are claimed or
+ * refreshed from the mine card, not spent, so balances leave them out. */
+export function endedKeysetIds(
+  index: HashuEpochIndex,
+  nowS: number = Date.now() / 1000
+): string[] {
+  const ids = new Set<string>([
+    ...Object.keys(index.keysets ?? {}),
+    ...index.epochs.map((e) => e.keyset_id).filter((k): k is string => !!k),
+  ]);
+  return [...ids].filter((id) => epochStatus(index, id, nowS) === "expired");
+}
+
 /**
  * Group proofs by epoch, in display order: current, future (soonest
  * first), expired (newest first), perpetual. Proofs whose keyset the

@@ -166,7 +166,7 @@ describe("EpochBalances", () => {
     ).toEqual([true, false, false]);
     expect(w.text()).toContain("Epoch 470");
     expect(w.text()).toContain("Perpetual");
-    expect(w.text()).toContain("Expired. Refresh to the current epoch");
+    expect(w.text()).toContain("Expired. Swap to the current epoch");
     expect(w.text()).toMatch(/Begins [A-Z][a-z]{2} \d+/);
     expect(w.text()).toMatch(/Not dated to an epoch/);
     expect(w.vm.icon("future")).toBe("schedule");
@@ -365,7 +365,7 @@ describe("EpochBalances", () => {
     const idx = sealed(true, { released: true, rolls_forward: true });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. The mine released it with no ehash: refresh 1:1 to the current epoch"
+      "Expired. The mine released it with no ehash: swap 1:1 to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
@@ -411,7 +411,7 @@ describe("EpochBalances", () => {
     });
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, idx);
     expect(w.text()).toContain(
-      "Expired. pool.example's ehash for it is used up: refresh to the current epoch"
+      "Expired. pool.example's ehash for it is used up: swap to the current epoch"
     );
     expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
     expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
@@ -483,7 +483,7 @@ describe("EpochBalances", () => {
     const actions = w.find('[data-testid="epoch-actions-469"]');
     expect(actions.exists()).toBe(true);
     const btn = actions.find('[data-testid="epoch-convert-469"]');
-    expect(btn.text()).toBe("Refresh to current epoch");
+    expect(btn.text()).toBe("Swap to current epoch");
     // Not inside the row itself (tapping the row picks epochs).
     const row = w.find('[data-testid="epoch-row-expired"]');
     expect(row.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
@@ -542,7 +542,7 @@ describe("EpochBalances", () => {
     await settle();
     expect(w.vm.busy).toBe(true);
   });
-  it("says the wallet is claiming or refreshing on its own", async () => {
+  it("says the wallet is claiming or swapping on its own", async () => {
     useSettingsStore().hashuExpiredMode = "ehash";
     let w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
     expect(w.text()).toContain(
@@ -579,13 +579,13 @@ describe("EpochBalances", () => {
     useSettingsStore().hashuExpiredMode = "roll";
     w = await mountWith([{ id: "k469", amount: 16 }]);
     expect(w.text()).toContain(
-      "Expired. Refreshing 1:1 to the current epoch automatically"
+      "Expired. Swapping 1:1 to the current epoch automatically"
     );
     // A pot with ehash rolls forward through it.
     wrapper?.unmount();
     w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
     expect(w.text()).toContain(
-      "Expired. Mined into pool.example: refreshing to the current epoch automatically, through its ehash"
+      "Expired. Mined into pool.example: swapping to the current epoch automatically, through its ehash"
     );
   });
 });

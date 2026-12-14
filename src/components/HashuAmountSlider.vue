@@ -11,9 +11,24 @@
       thumb-size="22px"
       :aria-label="ariaText"
     />
-    <div class="row justify-between text-caption text-grey-6 slider-ends">
-      <span :data-testid="`${testid}-min`">{{ minLabel }}</span>
-      <span :data-testid="`${testid}-max`">{{ maxLabel }}</span>
+    <div class="row justify-between items-center text-caption slider-ends">
+      <span class="text-grey-6" :data-testid="`${testid}-min`">{{
+        minLabel
+      }}</span>
+      <q-btn
+        outline
+        rounded
+        dense
+        no-caps
+        size="sm"
+        color="primary"
+        class="max-btn"
+        :disable="disable"
+        :label="maxLabel"
+        :aria-label="`Use ${maxLabel}`"
+        :data-testid="`${testid}-max`"
+        @click="$emit('update:modelValue', max)"
+      />
     </div>
   </div>
 </template>
@@ -106,5 +121,8 @@ export default defineComponent({
 }
 .slider-ends {
   margin-top: -4px;
+}
+.max-btn {
+  padding: 0 10px;
 }
 </style>

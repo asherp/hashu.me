@@ -36,6 +36,7 @@ import {
   epochStatus,
   fetchEpochIndex,
   lockedKeysetIds,
+  endedKeysetIds,
   withBuyableRows,
   type EpochBalanceRow,
 } from "src/js/hashu-epochs";
@@ -215,16 +216,30 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       }
       return ids;
     },
+    /** Keyset ids, across mints, whose epoch has ended. */
+    endedIds(state): Set<string> {
+      const now = state.clock / 1000;
+      const ids = new Set<string>();
+      for (const { index } of Object.values(state.indexes)) {
+        endedKeysetIds(index, now).forEach((id) => ids.add(id));
+      }
+      return ids;
+    },
   },
   actions: {
     tick() {
       this.clock = Date.now();
     },
-    /** Proofs that can be spent now (not dated to a future epoch). */
+    /**
+     * Proofs that can be spent (redeemed, sent) now: not dated to a future
+     * epoch, nor to an ended one (those are claimed or refreshed from the
+     * mine card). Balances count only these.
+     */
     spendable<T extends { id: string }>(proofs: T[]): T[] {
       const locked = this.lockedIds;
-      if (locked.size === 0) return proofs;
-      return proofs.filter((p) => !locked.has(p.id));
+      const ended = this.endedIds;
+      if (locked.size === 0 && ended.size === 0) return proofs;
+      return proofs.filter((p) => !locked.has(p.id) && !ended.has(p.id));
     },
     isLocked(keysetId: string): boolean {
       return this.lockedIds.has(keysetId);

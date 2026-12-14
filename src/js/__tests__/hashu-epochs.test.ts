@@ -18,6 +18,7 @@ import {
   fetchEpochIndex,
   keysetEpoch,
   lockedKeysetIds,
+  endedKeysetIds,
   type HashuEpochIndex,
   epochCountdown,
 } from "src/js/hashu-epochs";
@@ -78,6 +79,13 @@ describe("hashu epochs", () => {
 
   it("locks only future-epoch keysets", () => {
     expect(lockedKeysetIds(index, NOW).sort()).toEqual(["k471", "k472"]);
+  });
+
+  it("lists ended epochs' keysets", () => {
+    expect(endedKeysetIds(index, NOW)).toEqual(["k469"]);
+    // Once 471 starts, 470 has ended too.
+    const later = NOW + 600 * 600;
+    expect(endedKeysetIds(index, later).sort()).toEqual(["k469", "k470"]);
   });
 
   it("moves on when a later epoch's estimated start has passed", () => {

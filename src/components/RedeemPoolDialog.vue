@@ -57,6 +57,20 @@
             }}
           </div>
         </div>
+        <div
+          v-if="expiredLeftOut > 0"
+          class="row no-wrap items-start text-grey-5 text-caption"
+          data-testid="redeem-expired-left-out"
+        >
+          <q-icon name="history" size="16px" class="q-mr-xs" />
+          <div class="col">
+            {{
+              $t("RedeemPoolDialog.expired_left_out", {
+                amount: formatCurrency(expiredLeftOut, "tih"),
+              })
+            }}
+          </div>
+        </div>
         <PoolSettingsForm :mint-url="activeMintUrl" />
         <q-expansion-item
           dense
@@ -489,6 +503,7 @@ import {
 } from "lucide-vue-next";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
+import { useEpochsStore } from "src/stores/epochs";
 import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
@@ -825,8 +840,16 @@ export default defineComponent({
     minTih(): number {
       return this.hashuPrices[this.activeMintUrl]?.minRedeemTih || TIH_PER_PIH;
     },
+    /** Only spendable vouchers: not from a future or an ended epoch. */
     balance(): number {
       return Number(this.activeBalance) || 0;
+    },
+    /** TiH this mine holds in ended epochs, left out of the balance. */
+    expiredLeftOut(): number {
+      return useEpochsStore()
+        .rows(this.activeMintUrl)
+        .filter((r) => r.status === "expired")
+        .reduce((sum, r) => sum + r.amount, 0);
     },
     /** Vouchers the mint holds for a redemption the wallet lost track of
      * (set aside after a "Token Pending"); not part of the balance. */

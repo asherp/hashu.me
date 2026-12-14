@@ -49,3 +49,37 @@ describe("HashuAmountSlider mapping", () => {
     expect(positionOfTih(1024, 1024, 1024)).toBe(0);
   });
 });
+
+describe("HashuAmountSlider max button", () => {
+  it("sets the amount to the max when tapped", async () => {
+    const { mountApp } = await import("app/test/vitest/helpers/mountApp");
+    const Slider = (await import("src/components/HashuAmountSlider.vue"))
+      .default;
+    const w = await mountApp(Slider, {
+      props: { modelValue: 1024, min: 1024, max: 5509, testid: "s" },
+    });
+    const btn = w.find('[data-testid="s-max"]');
+    expect(btn.text()).toContain("(max)");
+    await btn.trigger("click");
+    expect(w.emitted("update:modelValue")?.at(-1)).toEqual([5509]);
+    w.unmount();
+  });
+
+  it("is off when the slider is", async () => {
+    const { mountApp } = await import("app/test/vitest/helpers/mountApp");
+    const Slider = (await import("src/components/HashuAmountSlider.vue"))
+      .default;
+    const w = await mountApp(Slider, {
+      props: {
+        modelValue: 500,
+        min: 1024,
+        max: 500,
+        disable: true,
+        testid: "s",
+      },
+    });
+    await w.find('[data-testid="s-max"]').trigger("click");
+    expect(w.emitted("update:modelValue")).toBeUndefined();
+    w.unmount();
+  });
+});

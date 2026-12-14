@@ -19,6 +19,7 @@ import { cashuDb } from "src/stores/dexie";
 import { MINT_LOCKED } from "src/stores/walletMelt";
 import { useAutoMineStore } from "src/stores/autoMine";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
+import { useEpochsStore } from "src/stores/epochs";
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
@@ -241,6 +242,58 @@ describe("redeem form", () => {
     expect(w.vm.backupLabel).toMatch(/1/);
     usePriceStore().hashuMaxFallbackPools = { [MINT]: 2 };
     expect(w.vm.sentFallbacks).toHaveLength(1);
+  });
+});
+
+describe("ended epochs", () => {
+  it("leaves their vouchers out of what's available and says so", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    useMintsStore().mints[0].keysets = [
+      { id: "kt", unit: "tih", active: true },
+      { id: "k485", unit: "tih", active: false },
+    ] as any;
+    const epochs = useEpochsStore();
+    epochs.clock = now * 1000;
+    epochs.indexes = {
+      [MINT]: {
+        fetchedAt: Date.now(),
+        index: {
+          tip_height: 0,
+          epoch: 486,
+          blocks_left: 100,
+          ends_at: now + 60_000,
+          epochs: [],
+          keysets: {
+            k485: { epoch: 485, perpetual: false, active: false },
+            kt: { epoch: 486, perpetual: false, active: true },
+          },
+        },
+      },
+    } as any;
+    const w = await open();
+    const proofs = useProofsStore();
+    proofs.proofs = [
+      { ...VOUCHER, reserved: false } as any,
+      { id: "k485", amount: 32768, secret: "old", C: "c", reserved: false },
+    ] as any;
+    proofs.updateActiveProofs();
+    await settle();
+    expect(w.vm.balance).toBe(8192);
+    expect(w.vm.expiredLeftOut).toBe(32768);
+    const note = document.querySelector(
+      '[data-testid="redeem-expired-left-out"]'
+    );
+    expect(note?.textContent).toContain("ended epochs");
+    // Typing more than the current epoch holds is refused.
+    w.vm.amountTih = 16384;
+    expect(w.vm.amountError).not.toBe("");
+  });
+
+  it("says nothing when there are none", async () => {
+    await open();
+    expect(
+      document.querySelector('[data-testid="redeem-expired-left-out"]')
+    ).toBeNull();
   });
 });
 

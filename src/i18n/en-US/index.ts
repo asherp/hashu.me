@@ -873,13 +873,13 @@ export default {
       future_soon: "Begins {when}",
       on_sale: "On sale, starts {date}. Tap, then Receive to buy",
       on_sale_soon: "On sale, starts {when}. Tap, then Receive to buy",
-      expired: "Expired. Refresh to the current epoch",
-      refreshing: "Expired. Refreshing 1:1 to the current epoch automatically",
+      expired: "Expired. Swap to the current epoch",
+      refreshing: "Expired. Swapping 1:1 to the current epoch automatically",
       refreshing_ehash:
-        "Expired. Mined into {pool}: refreshing to the current epoch automatically, through its ehash",
+        "Expired. Mined into {pool}: swapping to the current epoch automatically, through its ehash",
       mining: "Expired. Being mined into {pool} for its holders",
       released:
-        "Expired. The mine released it with no ehash: refresh 1:1 to the current epoch",
+        "Expired. The mine released it with no ehash: swap 1:1 to the current epoch",
       claimable: "Expired. Mined into {pool}: claim about {ehash} ehash",
       claimable_auto:
         "Expired. Mined into {pool}: claiming about {ehash} ehash automatically",
@@ -899,7 +899,7 @@ export default {
       released_claim_part:
         "Expired. The mine released it: claim {ehash} ehash from {pool}, {rest} back in the current epoch",
       used_up:
-        "Expired. {pool}'s ehash for it is used up: refresh to the current epoch",
+        "Expired. {pool}'s ehash for it is used up: swap to the current epoch",
       perpetual: "Not dated to an epoch",
     },
     claim: {
@@ -908,7 +908,7 @@ export default {
       failed: "Could not claim",
     },
     convert: {
-      action: "Refresh to current epoch",
+      action: "Swap to current epoch",
       done: "Converted {amount} to epoch {epoch}",
       done_next:
         "Converted {amount} to epoch {epoch} (epoch {current} is sold out)",
@@ -1898,6 +1898,8 @@ export default {
     title: "Redeem to pool",
     held_by_mint:
       "{amount} more is held by the mine for a redemption still running. It comes back, or is used up, when that ends.",
+    expired_left_out:
+      "{amount} from ended epochs isn't included. Claim or swap it on the mine's card.",
     started_closed:
       "Redemption started. Follow it in the Redemptions tab; its change comes back when it ends.",
     from: "From",
