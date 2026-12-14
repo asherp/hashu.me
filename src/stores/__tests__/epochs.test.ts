@@ -244,6 +244,17 @@ describe("epoch index", () => {
     expect(epochs.spendable(proofs)).toEqual([{ id: "k470" }, { id: "kperp" }]);
   });
 
+  it("leaves ended epochs' vouchers out of what can be spent", () => {
+    const epochs = useEpochsStore();
+    epochs.indexes = { [MINT]: { index, fetchedAt: NOW * 1000 } };
+    epochs.tick();
+    expect([...epochs.endedIds]).toEqual(["k469"]);
+    // Ended epochs don't count as locked (that is future epochs only).
+    expect(epochs.isLocked("k469")).toBe(false);
+    const proofs = [{ id: "k469" }, { id: "k470" }, { id: "kperp" }];
+    expect(epochs.spendable(proofs)).toEqual([{ id: "k470" }, { id: "kperp" }]);
+  });
+
   it("spends everything when no mint has epochs", () => {
     const epochs = useEpochsStore();
     const proofs = [{ id: "a" }];

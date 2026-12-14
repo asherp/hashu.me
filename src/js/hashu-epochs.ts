@@ -218,22 +218,17 @@ export function lockedKeysetIds(
   return [...ids].filter((id) => epochStatus(index, id, nowS) === "future");
 }
 
-/**
- * The vouchers a redemption to a pool may spend: all but those of an
- * ended epoch (claimed or refreshed from the mine card instead) and of a
- * future one (not started). Perpetual vouchers, and any whose keyset the
- * index doesn't know, stay in. Without an index, all of them.
- */
-export function redeemableProofs<T extends { id: string }>(
-  index: HashuEpochIndex | undefined,
-  proofs: T[],
+/** Keyset ids whose epoch has ended: their vouchers are claimed or
+ * refreshed from the mine card, not spent, so balances leave them out. */
+export function endedKeysetIds(
+  index: HashuEpochIndex,
   nowS: number = Date.now() / 1000
-): T[] {
-  if (!index) return proofs;
-  return proofs.filter((p) => {
-    const s = epochStatus(index, p.id, nowS);
-    return s !== "expired" && s !== "future";
-  });
+): string[] {
+  const ids = new Set<string>([
+    ...Object.keys(index.keysets ?? {}),
+    ...index.epochs.map((e) => e.keyset_id).filter((k): k is string => !!k),
+  ]);
+  return [...ids].filter((id) => epochStatus(index, id, nowS) === "expired");
 }
 
 /**

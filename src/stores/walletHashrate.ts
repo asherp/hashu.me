@@ -1,7 +1,6 @@
 import type { Wallet } from "@cashu/cashu-ts";
 import { MeltQuoteState } from "@cashu/cashu-ts";
 import { useMintsStore, type WalletProof } from "./mints";
-import { useEpochsStore } from "./epochs";
 import { type MutexPriority } from "src/stores/ui";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { notifyApiError } from "src/js/notify";
@@ -113,13 +112,7 @@ export async function redeemToPool(
     mintWallet.mint.checkMeltQuote(HASHRATE_METHOD, id) as any;
   try {
     await this.meltGeneric(
-      // Ended epochs' vouchers no longer redeem as hashrate (they are
-      // claimed or refreshed from the mine card), nor do future ones.
-      input.proofs ??
-        useEpochsStore().redeemable(
-          input.mintUrl || mintStore.activeMintUrl,
-          mintStore.activeProofs
-        ),
+      input.proofs ?? mintStore.activeProofs,
       quote,
       mintWallet,
       true,

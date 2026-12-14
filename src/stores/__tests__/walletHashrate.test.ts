@@ -2,9 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { MeltQuoteState } from "@cashu/cashu-ts";
 import { meltQuoteHashrate, redeemToPool } from "src/stores/walletHashrate";
 import { PaymentMethod } from "src/stores/walletTypes";
-import { createPinia, setActivePinia } from "pinia";
-import { useMintsStore } from "src/stores/mints";
-import { useEpochsStore } from "src/stores/epochs";
 
 function fakeWallet(state: MeltQuoteState, meltError?: Error) {
   const quote = { quote: "q1", amount: 1024, fee_reserve: 3072, state };
@@ -55,39 +52,6 @@ describe("redeemToPool", () => {
     const proofs = [{ id: "k", amount: 4096, secret: "s" }] as any;
     await redeemToPool.call(self, { ...input, mintUrl: "https://m", proofs });
     expect(self.meltGeneric.mock.calls[0][0]).toBe(proofs);
-  });
-
-  it("leaves ended epochs' vouchers out of the active mine's", async () => {
-    setActivePinia(createPinia());
-    const mints = useMintsStore();
-    mints.activeMintUrl = "https://m";
-    const now = Math.floor(Date.now() / 1000);
-    const epochs = useEpochsStore();
-    epochs.clock = now * 1000;
-    epochs.indexes = {
-      "https://m": {
-        fetchedAt: Date.now(),
-        index: {
-          tip_height: 0,
-          epoch: 486,
-          blocks_left: 100,
-          ends_at: now + 60_000,
-          epochs: [],
-          keysets: {
-            k485: { epoch: 485, perpetual: false, active: false },
-            k486: { epoch: 486, perpetual: false, active: true },
-          },
-        },
-      },
-    };
-    const current = { id: "k486", amount: 4096, secret: "a" };
-    const ended = { id: "k485", amount: 8192, secret: "b" };
-    // Let the proofs store's watchers settle before setting the vouchers.
-    await new Promise((r) => setTimeout(r, 0));
-    mints.activeProofs = [ended, current] as any;
-    const { self } = fakeWallet(MeltQuoteState.PAID);
-    await redeemToPool.call(self, input);
-    expect(self.meltGeneric.mock.calls[0][0]).toEqual([current]);
   });
 
   it("rethrows when the melt failed", async () => {

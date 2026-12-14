@@ -502,9 +502,8 @@ import {
   Square as SquareIcon,
 } from "lucide-vue-next";
 import { useUiStore } from "src/stores/ui";
-import { useMintsStore, type WalletProof } from "src/stores/mints";
+import { useMintsStore } from "src/stores/mints";
 import { useEpochsStore } from "src/stores/epochs";
-import { sumProofAmounts } from "src/js/proofs";
 import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
@@ -610,12 +609,7 @@ export default defineComponent({
       "redeemPoolQuote",
     ]),
     ...mapState(useUiStore, ["hideBalance"]),
-    ...mapState(useMintsStore, [
-      "activeMintUrl",
-      "activeBalance",
-      "activeProofs",
-      "mints",
-    ]),
+    ...mapState(useMintsStore, ["activeMintUrl", "activeBalance", "mints"]),
     /** The mint this sheet redeems from: the redemption's own when
      * reopened from the Redemptions tab, else the active mint. */
     /** This redemption as the wallet's history has it (updates when it
@@ -846,20 +840,16 @@ export default defineComponent({
     minTih(): number {
       return this.hashuPrices[this.activeMintUrl]?.minRedeemTih || TIH_PER_PIH;
     },
-    /** Vouchers a redemption may spend: the active ones, less any from an
-     * ended epoch (claimed or refreshed on the mine card) or a future one. */
-    redeemableProofs(): WalletProof[] {
-      return useEpochsStore().redeemable(
-        this.activeMintUrl,
-        this.activeProofs as WalletProof[]
-      );
-    },
+    /** Only spendable vouchers: not from a future or an ended epoch. */
     balance(): number {
-      return sumProofAmounts(this.redeemableProofs);
+      return Number(this.activeBalance) || 0;
     },
-    /** TiH from ended epochs, left out of the balance above. */
+    /** TiH this mine holds in ended epochs, left out of the balance. */
     expiredLeftOut(): number {
-      return (Number(this.activeBalance) || 0) - this.balance;
+      return useEpochsStore()
+        .rows(this.activeMintUrl)
+        .filter((r) => r.status === "expired")
+        .reduce((sum, r) => sum + r.amount, 0);
     },
     /** Vouchers the mint holds for a redemption the wallet lost track of
      * (set aside after a "Token Pending"); not part of the balance. */

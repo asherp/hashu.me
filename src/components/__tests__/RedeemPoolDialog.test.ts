@@ -271,10 +271,12 @@ describe("ended epochs", () => {
       },
     } as any;
     const w = await open();
-    useMintsStore().activeProofs = [
-      { ...VOUCHER } as any,
-      { id: "k485", amount: 32768, secret: "old", C: "c" } as any,
-    ];
+    const proofs = useProofsStore();
+    proofs.proofs = [
+      { ...VOUCHER, reserved: false } as any,
+      { id: "k485", amount: 32768, secret: "old", C: "c", reserved: false },
+    ] as any;
+    proofs.updateActiveProofs();
     await settle();
     expect(w.vm.balance).toBe(8192);
     expect(w.vm.expiredLeftOut).toBe(32768);
