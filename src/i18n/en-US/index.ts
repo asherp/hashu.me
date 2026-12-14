@@ -2491,7 +2491,7 @@ export default {
     },
     expired: {
       title: "Epochs",
-      caption: "The same for every mine",
+      caption: "For this mine only",
     },
     workers: {
       title: "Workers",

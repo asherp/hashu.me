@@ -23,6 +23,7 @@ import {
 const MINE = "https://mine.hashu.example";
 const HASHPOOL = "https://mint.hashpool.dev";
 const SATS = "https://sats.example";
+const MINT_KEY = MINE;
 
 let Page: any;
 let CardMenu: any;
@@ -82,25 +83,31 @@ afterEach(() => {
   wrapper = null;
   useMintsStore().mints = [];
   useEpochsStore().indexes = {};
+  useSettingsStore().hashuExpiredModes = {};
 });
 
 describe("card settings page", () => {
-  it("sets what happens to expired epochs on a mine's page, app-wide", async () => {
+  it("sets what happens to this mine's expired epochs, for it alone", async () => {
+    const settings = useSettingsStore();
     const w = await mountPage({ mint: MINE });
     expect(w.text()).toContain("Hashu");
     expect(w.text()).toContain("mine.hashu.example");
     const item = w.find('[data-testid="epoch-expired-mode"]');
     expect(item.text()).toContain("Expired epochs");
     expect(item.text()).toContain("Decide later");
-    expect(w.text()).toContain("The same for every mine");
+    expect(w.text()).toContain("For this mine only");
     expect(w.vm.modeOptions.map((o: any) => o.label)).toEqual([
       "Decide later",
       "Auto-claim ehash",
       "Auto roll forward 1:1",
     ]);
-    useSettingsStore().hashuExpiredMode = "roll";
+    w.vm.expiredMode = "roll";
     await settle();
     expect(item.text()).toContain("Auto roll forward 1:1");
+    expect(settings.hashuExpiredModes).toEqual({ [MINT_KEY]: "roll" });
+    // other mines and the old app-wide choice are untouched
+    expect(settings.expiredModeFor("https://other.example")).toBe("later");
+    expect(settings.hashuExpiredMode).toBe("later");
     // no pool sections on a mine
     expect(w.find('[data-testid="card-settings-workers"]').exists()).toBe(
       false
@@ -117,6 +124,13 @@ describe("card settings page", () => {
     (useMintsStore().mints[0] as any).info = {};
     w = await mountPage({ mint: MINE });
     expect(w.find(".text-h5").text()).toBe("mine.hashu.example");
+  });
+
+  it("shows Decide later where there is no mine", async () => {
+    const w = await mountPage({ pool: "nope" });
+    expect(w.vm.expiredMode).toBe("later");
+    w.vm.expiredMode = "roll";
+    expect(useSettingsStore().hashuExpiredModes).toEqual({});
   });
 
   it("puts Hashpool's auto-convert on its mint's page: the Settings > Pool one", async () => {

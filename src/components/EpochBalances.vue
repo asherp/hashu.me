@@ -110,7 +110,7 @@
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
+import { mapState } from "pinia";
 import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
@@ -150,7 +150,7 @@ export default defineComponent({
     };
   },
   computed: {
-    ...mapWritableState(useSettingsStore, ["hashuExpiredMode"]),
+    ...mapState(useSettingsStore, ["expiredModeFor"]),
     busy(): boolean {
       return this.claiming !== null || this.converting !== null;
     },
@@ -346,7 +346,7 @@ export default defineComponent({
     },
     /** Is the wallet settling this row on its own in `mode` (not failed)? */
     auto(row: EpochBalanceRow, mode: "ehash" | "roll"): boolean {
-      return this.hashuExpiredMode === mode && !this.failed(row);
+      return this.expiredModeFor(this.mintUrl) === mode && !this.failed(row);
     },
     /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {

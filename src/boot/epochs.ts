@@ -51,10 +51,15 @@ export function startAutoClaim(store?: any, startDelayMs = 4000) {
       .catch((e) => {
         console.error("epochs: auto-claim failed", e);
       });
+  // A mine's choice (or the old app-wide one) just set to an automatic
+  // one: run now.
   const stopWatch = watch(
-    () => settings.hashuExpiredMode,
-    (mode) => {
-      if (mode !== "later") run(true);
+    () => [
+      settings.hashuExpiredMode,
+      ...Object.values(settings.hashuExpiredModes ?? {}),
+    ],
+    (modes, old) => {
+      if (modes.some((m, i) => m !== "later" && m !== old?.[i])) run(true);
     }
   );
   const onVisible = () => {

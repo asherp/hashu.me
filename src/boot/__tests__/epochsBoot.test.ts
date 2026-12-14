@@ -89,6 +89,15 @@ describe("auto-claim while the app is open", () => {
     settings.hashuExpiredMode = "later";
     await nextTick();
     expect(spy).not.toHaveBeenCalled();
+    // one mine's own choice, set to an automatic one, runs at once too
+    settings.setExpiredMode(MINT, "roll");
+    await nextTick();
+    expect(spy).toHaveBeenCalledWith(true);
+    spy.mockClear();
+    settings.setExpiredMode(MINT, "later");
+    await nextTick();
+    expect(spy).not.toHaveBeenCalled();
+    settings.hashuExpiredModes = {};
   });
 
   it("skips the timer while hidden and logs a failed run", async () => {

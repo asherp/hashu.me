@@ -12,8 +12,8 @@
       {{ $t("CardSettings.missing") }}
     </div>
 
-    <!-- A Hashu mine with epochs: what happens to expired epochs. The
-         choice is app-wide, so every mine's page shows the same one. -->
+    <!-- A Hashu mine with epochs: what happens to its expired epochs,
+         this mine's own choice -->
     <SettingsSection
       v-if="hasEpochs"
       :title="$t('CardSettings.expired.title')"
@@ -25,7 +25,7 @@
         </q-item-section>
         <q-item-section side>
           <q-select
-            v-model="hashuExpiredMode"
+            v-model="expiredMode"
             :options="modeOptions"
             emit-value
             map-options
@@ -111,7 +111,7 @@ import { mapWritableState } from "pinia";
 import SettingsPageShell from "src/pages/settings/SettingsPageShell.vue";
 import SettingsSection from "src/pages/settings/SettingsSection.vue";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
-import { useSettingsStore } from "src/stores/settings";
+import { type ExpiredMode, useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { useEpochsStore } from "src/stores/epochs";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
@@ -132,10 +132,18 @@ export default defineComponent({
   name: "CardSettingsPage",
   components: { SettingsPageShell, SettingsSection, PoolCardWorkers },
   computed: {
-    ...mapWritableState(useSettingsStore, [
-      "hashuExpiredMode",
-      "hashpoolAutoConvert",
-    ]),
+    ...mapWritableState(useSettingsStore, ["hashpoolAutoConvert"]),
+    /** This mine's expired epochs choice. */
+    expiredMode: {
+      get(): string {
+        return this.mint
+          ? useSettingsStore().expiredModeFor(this.mint.url)
+          : "later";
+      },
+      set(mode: ExpiredMode) {
+        if (this.mint) useSettingsStore().setExpiredMode(this.mint.url, mode);
+      },
+    },
     mint(): any {
       const url = String(this.$route.query.mint ?? "");
       if (!url) return undefined;

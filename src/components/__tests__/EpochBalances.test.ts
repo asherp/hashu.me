@@ -495,6 +495,20 @@ describe("EpochBalances", () => {
     expect(w.text()).not.toContain("Expired epochs");
   });
 
+  it("follows this mine's own choice", async () => {
+    const settings = useSettingsStore();
+    settings.hashuExpiredMode = "ehash";
+    settings.setExpiredMode(MINT, "later");
+    const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
+    // Decide later here: both buttons, though the old app-wide choice is ehash
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(true);
+    expect(w.find('[data-testid="epoch-convert-469"]').exists()).toBe(true);
+    settings.setExpiredMode(MINT, "ehash");
+    await settle();
+    expect(w.find('[data-testid="epoch-claim-469"]').exists()).toBe(false);
+    settings.hashuExpiredModes = {};
+  });
+
   it("hides the automatic choice's button unless its run failed", async () => {
     useSettingsStore().hashuExpiredMode = "ehash";
     const w = await mountWith([{ id: "k469", amount: 16 }], {}, sealed(true));
