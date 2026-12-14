@@ -385,7 +385,7 @@ export default defineComponent({
       if (row.status !== "expired" || !this.claimable(row)) return false;
       return !this.auto(row, "ehash") && !this.auto(row, "roll");
     },
-    /** Refresh to current epoch: hidden while the wallet rolls forward on
+    /** Swap to current epoch: hidden while the wallet rolls forward on
      * its own. */
     showConvert(row: EpochBalanceRow): boolean {
       if (row.status !== "expired" || !this.refreshable(row)) return false;
@@ -412,7 +412,7 @@ export default defineComponent({
         this.claiming = null;
       }
     },
-    /** Refresh to current epoch: 1:1, or claim ehash and swap it back. */
+    /** Swap to current epoch: 1:1, or claim ehash and swap it back. */
     async convert(row: EpochBalanceRow) {
       if (row.epoch === null) return;
       this.converting = row.epoch;
