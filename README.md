@@ -53,7 +53,7 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
 ### Accounts
 
 - An **Accounts** tab with three sections, **Mines**, **Pools** and **Mints**, each with its own Add and Discover
-- Mines are named by their domain (e.g. `mint.hashu.io`), with the self-reported name only as a secondary label, so a mine can't pass itself off as another
+- Mines are named by their domain (e.g. `mine.hashu.io`), with the self-reported name only as a secondary label, so a mine can't pass itself off as another
 - A mine card with a Message button, ETA, and a per-epoch breakdown
 - **Sat and msat combined**: when one mint holds both, they show as one sats balance, exact to the msat, with fiat; Send spends from whichever holds more
 

@@ -16,6 +16,7 @@ import { useNostrStore } from "./nostr";
 import { useTokensStore } from "./tokens";
 import type { HistoryToken } from "./tokens";
 import token from "src/js/token";
+import { resolveMintUrl } from "src/js/mint-move";
 import { notifySuccess, notifyWarning } from "src/js/notify";
 import { useLocalStorage } from "@vueuse/core";
 import { v4 as uuidv4 } from "uuid";
@@ -192,6 +193,8 @@ export const usePRStore = defineStore("payment-request", {
       // activate the mint in the payment request
       if (request.mints && request.mints.length > 0) {
         let foundMint = false;
+        // hashu.me: a request naming a mine's old address is paid from it.
+        request.mints = request.mints.map((m) => resolveMintUrl(m));
         for (const mint of request.mints) {
           if (mintsStore.mints.find((m) => m.url == mint)) {
             // await mintsStore.activateMintUrl(mint, false, false, request.unit);

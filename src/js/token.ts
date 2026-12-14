@@ -9,6 +9,7 @@ import {
 } from "@cashu/cashu-ts";
 import { useMintsStore, WalletProof } from "src/stores/mints";
 import { useProofsStore } from "src/stores/proofs";
+import { resolveMintUrl } from "src/js/mint-move";
 export default {
   decode: decodeMeta,
   decodeMeta,
@@ -87,7 +88,8 @@ function getProofs(decoded_token: Token): WalletProof[] {
 
 function getMint(decoded_token: { mint: string; proofs: unknown[] }) {
   if (decoded_token.proofs.length > 0) {
-    return decoded_token.mint;
+    // hashu.me: a token naming a mine's old address is that mine's.
+    return resolveMintUrl(decoded_token.mint);
   } else {
     return "";
   }

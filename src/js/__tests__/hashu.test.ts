@@ -54,7 +54,7 @@ describe("hashu.me defaults", () => {
   });
 
   it("suggests Hashu's own mint", () => {
-    expect(DEFAULT_MINT_URL).toBe("https://mint.hashu.io");
+    expect(DEFAULT_MINT_URL).toBe("https://mine.hashu.io");
   });
 });
 

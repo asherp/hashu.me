@@ -28,6 +28,15 @@ import { PaymentMethod } from "src/stores/walletTypes";
 import { sumProofAmounts } from "src/js/proofs";
 import { primarySatUnit } from "src/js/sat-units";
 import { HASHPOOL_MINT_URL } from "src/js/pool-accounts";
+import {
+  normalizeMintUrl,
+  proposedPrimary,
+  queueMintMove,
+  verifyMintMove,
+} from "src/js/mint-move";
+
+// hashu.me: saved mines whose move was looked at this session.
+const moveChecked = new Set<string>();
 
 export type StoredMint = {
   url: string;
@@ -618,6 +627,32 @@ export const useMintsStore = defineStore("mints", {
         )}`;
       }
     },
+    /**
+     * hashu.me: when the saved mine at `url` lists another address first,
+     * check the move (src/js/mint-move.ts) against the info saved before,
+     * and queue it for the next start. Once per mine and session.
+     */
+    checkMintMove: async function (
+      url: string,
+      before: any,
+      now: any,
+      fetcher: typeof fetch = fetch
+    ): Promise<string | null> {
+      if (!before || moveChecked.has(url)) return null;
+      if (proposedPrimary(url, now) === null) return null;
+      moveChecked.add(url);
+      const to = await verifyMintMove(url, before, fetcher);
+      if (!to) return null;
+      if (queueMintMove({ from: normalizeMintUrl(url), to })) {
+        await notifySuccess(
+          this.t("wallet.mint.notifications.moved", {
+            from: url.replace(/^https?:\/\//, ""),
+            to: to.replace(/^https?:\/\//, ""),
+          })
+        );
+      }
+      return to;
+    },
     fetchMintInfo: async function (mint: StoredMint) {
       try {
         const mintClass = new MintClass(mint);
@@ -626,8 +661,11 @@ export const useMintsStore = defineStore("mints", {
         // if we have this mint in localstorage, update it
         const storedMint = this.mints.find((m) => m.url === mint.url);
         if (storedMint) {
+          const before = storedMint.info;
           storedMint.info = data;
           storedMint.lastInfoUpdated = new Date().toISOString();
+          // hashu.me: a mine listing a new address first may have moved.
+          void this.checkMintMove(storedMint.url, before, data);
         }
         return data;
       } catch (error: any) {

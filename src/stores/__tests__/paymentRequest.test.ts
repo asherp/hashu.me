@@ -182,6 +182,19 @@ describe("paying someone's request", () => {
     );
   });
 
+  it("pays a request naming a mine's old address from the mine", async () => {
+    localStorage.setItem(
+      "hashu.mintMoves",
+      JSON.stringify({ "https://old.example": MINT })
+    );
+    const pr = usePRStore();
+    useMintsStore().activeMintUrl = "";
+    await pr.decodePaymentRequest(
+      request({ mints: ["https://old.example"] }).toEncodedRequest()
+    );
+    expect(useMintsStore().activeMintUrl).toBe(MINT);
+  });
+
   it("refuses a request for a mint we don't have or an unknown transport", async () => {
     const pr = usePRStore();
     await expect(
