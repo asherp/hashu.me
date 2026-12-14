@@ -84,7 +84,7 @@ describe("RedemptionShares", () => {
     const caption = w
       .find('[data-testid="redemption-shares-best-caption"]')
       .text();
-    expect(caption).toContain("finding a share this hard");
+    expect(caption).toBe("Average work to find one");
     expect(caption).not.toContain("difficulty");
     const status = w.find('[data-testid="redemption-shares-status"]');
     expect(status.classes()).toContain("text-positive");
@@ -102,7 +102,7 @@ describe("RedemptionShares", () => {
     );
     expect(
       w.find('[data-testid="redemption-shares-best-caption"]').text()
-    ).toBe("At the current speed, about one every 2\u00a0min.");
+    ).toBe("~1 every 2\u00a0min at this speed");
     w.unmount();
   });
 

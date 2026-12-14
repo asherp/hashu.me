@@ -1876,9 +1876,8 @@ export default {
     count_of: "{held} of {total}",
     work: "Work they prove",
     best: "Luckiest share",
-    best_caption:
-      "On average, finding a share this hard takes this much hashing.",
-    best_every: "At the current speed, about one every { time }.",
+    best_caption: "Average work to find one",
+    best_every: "~1 every { time } at this speed",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
