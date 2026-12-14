@@ -172,7 +172,8 @@
     </p>
     <h3>11. Contact</h3>
     <p>
-      Security reports: asherp.nostr@gmail.com. Everything else: [CONTACT]. Last
+      Questions about these terms, and arbitration opt-outs: terms@hashu.io.
+      Security reports: security@hashu.io. Everything else: hello@hashu.io. Last
       updated [DATE] (draft).
     </p>
   </div>

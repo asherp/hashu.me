@@ -1,6 +1,6 @@
 # Reporting a Vulnerability
 
-To report security issues send an email to **asherp.nostr@gmail.com**
+To report security issues send an email to **security@hashu.io**
 
 ## Coordinating a fix and disclosure
 

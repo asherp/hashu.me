@@ -31,7 +31,8 @@ describe("WalletTermsText", () => {
     expect(t).toContain("Expired epochs");
     expect(t).toContain("mint.hashpool.dev");
     expect(t).toContain("mempool.space");
-    expect(t).toContain("asherp.nostr@gmail.com");
+    expect(t).toContain("terms@hashu.io");
+    expect(t).toContain("security@hashu.io");
   });
 
   it("links the mine's own terms", () => {
