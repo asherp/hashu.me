@@ -106,37 +106,11 @@
         />
       </div>
     </div>
-    <!-- What happens to expired epochs: app-wide (every mine), the same
-         setting on every mine card -->
-    <q-item
-      v-if="embedded"
-      dense
-      class="q-px-md q-py-xs"
-      data-testid="epoch-expired-mode"
-    >
-      <q-item-section class="text-left">
-        <q-item-label>{{ $t("Epochs.mode.label") }}</q-item-label>
-      </q-item-section>
-      <q-item-section side>
-        <q-select
-          v-model="hashuExpiredMode"
-          :options="modeOptions"
-          emit-value
-          map-options
-          dense
-          borderless
-          options-dense
-          color="primary"
-          class="epoch-mode-select"
-          data-testid="epoch-expired-mode-select"
-        />
-      </q-item-section>
-    </q-item>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapWritableState } from "pinia";
+import { mapState } from "pinia";
 import { useEpochsStore } from "src/stores/epochs";
 import { useUiStore } from "src/stores/ui";
 import { useSettingsStore } from "src/stores/settings";
@@ -176,13 +150,7 @@ export default defineComponent({
     };
   },
   computed: {
-    ...mapWritableState(useSettingsStore, ["hashuExpiredMode"]),
-    modeOptions(): { label: string; value: string }[] {
-      return ["later", "ehash", "roll"].map((value) => ({
-        value,
-        label: this.$t(`Epochs.mode.option.${value}`),
-      }));
-    },
+    ...mapState(useSettingsStore, ["expiredModeFor"]),
     busy(): boolean {
       return this.claiming !== null || this.converting !== null;
     },
@@ -378,7 +346,7 @@ export default defineComponent({
     },
     /** Is the wallet settling this row on its own in `mode` (not failed)? */
     auto(row: EpochBalanceRow, mode: "ehash" | "roll"): boolean {
-      return this.hashuExpiredMode === mode && !this.failed(row);
+      return this.expiredModeFor(this.mintUrl) === mode && !this.failed(row);
     },
     /** Claim ehash: hidden while the wallet claims on its own. */
     showClaim(row: EpochBalanceRow): boolean {
@@ -477,9 +445,6 @@ export default defineComponent({
 .epoch-pixel--on {
   background: var(--q-primary);
   border-color: var(--q-primary);
-}
-.epoch-mode-select {
-  min-width: 140px;
 }
 .epoch-row--future {
   opacity: 0.8;

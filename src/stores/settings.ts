@@ -149,9 +149,17 @@ export const useSettingsStore = defineStore("settings", {
       // "ehash" claims the pool's ehash, "roll" refreshes them 1:1 into the
       // current epoch, "later" leaves both buttons on the mine card.
       // Decide later by default (neither can be undone).
+      // Each mine has its own choice (hashuExpiredModes, set on the mine
+      // card's settings page); this one is only what a mine with no choice
+      // of its own follows: the app-wide choice wallets made before.
       hashuExpiredMode: useLocalStorage<ExpiredMode>(
         "hashu.settings.expiredEpochs",
         "later"
+      ),
+      // hashu.me: each mine's own expired epochs choice, by mine URL.
+      hashuExpiredModes: useLocalStorage<Record<string, ExpiredMode>>(
+        "hashu.settings.expiredEpochsByMine",
+        {}
       ),
       // hashu.me: the pool and worker that redemptions send hashrate to.
       // Set during onboarding or in Settings > Pool, used by Redeem to pool.
@@ -196,6 +204,16 @@ export const useSettingsStore = defineStore("settings", {
     };
   },
   getters: {
+    /** hashu.me: what happens to this mine's expired epochs: its own
+     * choice, else the earlier app-wide one. */
+    expiredModeFor(state): (mintUrl: string) => ExpiredMode {
+      return (mintUrl) => {
+        const own = state.hashuExpiredModes?.[mintUrl];
+        if (own === "later" || own === "ehash" || own === "roll") return own;
+        const m = state.hashuExpiredMode;
+        return m === "ehash" || m === "roll" ? m : "later";
+      };
+    },
     /**
      * hashu.me: the unit to show hashes in right now. The chosen display
      * unit, or with auto scale on, its family member that suits the
@@ -224,6 +242,12 @@ export const useSettingsStore = defineStore("settings", {
       // Energy goes with power (shown as TH/s where none is stated).
       if (isEnergyDisplayUnit(this.hashuUnit)) return "W";
       return hashrateUnitFor(this.hashuUnit).label as SpeedUnit;
+    },
+  },
+  actions: {
+    /** hashu.me: set one mine's expired epochs choice. */
+    setExpiredMode(mintUrl: string, mode: ExpiredMode) {
+      this.hashuExpiredModes = { ...this.hashuExpiredModes, [mintUrl]: mode };
     },
   },
 });

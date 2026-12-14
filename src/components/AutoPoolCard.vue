@@ -54,21 +54,17 @@
         class="more-vert-btn"
         data-testid="auto-pool-setup"
         :aria-label="$t('PoolAccounts.auto.setup', { pool: card.name })"
-        @click.stop="openDetails(true)"
+        @click.stop="openSetup"
       >
         <q-tooltip>{{
           $t("PoolAccounts.auto.setup", { pool: card.name })
         }}</q-tooltip>
       </q-btn>
-      <q-btn
-        flat
-        round
-        icon="more_vert"
-        color="white"
-        class="more-vert-btn"
-        data-testid="auto-pool-menu"
-        :aria-label="$t('PoolAccounts.open_details')"
-        @click.stop="openDetails(false)"
+      <CardMenu
+        testid="auto-pool-menu"
+        :label="$t('PoolAccounts.open_details')"
+        :details="{ path: '/pooldetails', query: { auto: card.key } }"
+        :settings="settingsRoute"
       />
     </div>
 
@@ -150,7 +146,6 @@
       :owner="card.owner"
       :pool-url="card.poolUrl"
       editable
-      addable
       :kind="kind"
       :payout-pool="card.provider || ''"
       :mint-url="card.mintUrl || ''"
@@ -198,6 +193,8 @@ import {
   poolChoiceFor,
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import CardMenu from "src/components/CardMenu.vue";
+import { autoPoolSettingsRoute } from "src/js/card-settings";
 import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { formatTih } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
@@ -207,6 +204,7 @@ export default defineComponent({
   name: "AutoPoolCard",
   emits: ["select", "pick-worker", "move-up"],
   components: {
+    CardMenu,
     HashpoolEpochShares,
     HourglassIcon,
     PickaxeIcon,
@@ -249,6 +247,10 @@ export default defineComponent({
         return "rigly";
       return "";
     },
+    /** Its settings page (workers, Hashpool's auto-convert). */
+    settingsRoute() {
+      return autoPoolSettingsRoute(this.card.key);
+    },
     /** Hashpool: unconverted ehash held for work here; "" when none. */
     pendingText(): string {
       if (!this.card.mintUrl) return "";
@@ -264,12 +266,10 @@ export default defineComponent({
     },
   },
   methods: {
-    openDetails(setup: boolean) {
+    openSetup() {
       this.$router.push({
         path: "/pooldetails",
-        query: setup
-          ? { auto: this.card.key, setup: "1" }
-          : { auto: this.card.key },
+        query: { auto: this.card.key, setup: "1" },
       });
     },
     tih(n: number): string {

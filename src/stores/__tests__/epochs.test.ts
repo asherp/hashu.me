@@ -1022,12 +1022,37 @@ describe("auto-claim", () => {
 
   afterEach(() => {
     useSettingsStore().hashuExpiredMode = "later";
+    useSettingsStore().hashuExpiredModes = {};
   });
 
   it("does nothing with Decide later", async () => {
     const { epochs, refresh } = setup(index, "later");
     expect(await epochs.autoClaimAll()).toEqual([]);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("follows each mine's own choice over the old app-wide one", async () => {
+    const { epochs, refresh, convert } = setup(index, "later");
+    const settings = useSettingsStore();
+    settings.setExpiredMode(MINT, "roll");
+    expect(settings.expiredModeFor(MINT)).toBe("roll");
+    expect(settings.expiredModeFor("https://other.example")).toBe("later");
+    const done = await epochs.autoClaimAll();
+    expect(refresh).toHaveBeenCalled();
+    expect(convert).toHaveBeenCalled();
+    expect(done.map((r) => r.kind)).toEqual(["convert"]);
+    // this mine's Decide later wins over an app-wide automatic choice
+    refresh.mockClear();
+    settings.hashuExpiredMode = "ehash";
+    settings.setExpiredMode(MINT, "later");
+    epochs.lastAutoClaim = {};
+    expect(await epochs.autoClaimAll()).toEqual([]);
+    expect(refresh).not.toHaveBeenCalled();
+    // an unknown stored value falls back to the app-wide choice
+    settings.hashuExpiredModes = { [MINT]: "bogus" as any };
+    expect(settings.expiredModeFor(MINT)).toBe("ehash");
+    settings.hashuExpiredMode = "bogus" as any;
+    expect(settings.expiredModeFor(MINT)).toBe("later");
   });
 
   it("rolls an expired epoch forward 1:1", async () => {

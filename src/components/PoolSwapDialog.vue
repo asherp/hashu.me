@@ -30,7 +30,7 @@
         >
           {{ $t("PoolSwapDialog.no_mine", { pool: name }) }}
         </div>
-        <HashpoolEpochShares v-if="mintUrl" :mint-url="mintUrl" />
+        <HashpoolEpochShares v-if="mintUrl" :mint-url="mintUrl" autoswap />
       </q-card-section>
     </q-card>
   </q-dialog>

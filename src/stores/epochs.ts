@@ -832,7 +832,7 @@ export const useEpochsStore = defineStore("hashuEpochs", {
     },
     /**
      * Auto-settle, app-wide: every mine in the wallet with epochs gets its
-     * expired epochs claimed as ehash or refreshed (the chosen mode),
+     * expired epochs claimed as ehash or refreshed (that mine's choice),
      * whatever tab or card is showing; with "Decide later", only ehash an
      * earlier refresh claimed is swapped back. At most every 10 minutes
      * per mine unless `force` (the choice was just made). Failures are
@@ -840,13 +840,17 @@ export const useEpochsStore = defineStore("hashuEpochs", {
      * done.
      */
     async autoClaimAll(force = false): Promise<AutoClaimResult[]> {
-      const m = useSettingsStore().hashuExpiredMode;
-      const mode = m === "ehash" || m === "roll" ? m : null;
-      // Decide later: only ehash an earlier refresh left to swap back.
-      if (!mode && !this.pendingRefreshes.length) return [];
+      const settings = useSettingsStore();
+      // Each mine's own choice (Decide later: null).
+      const modeOf = (url: string) => {
+        const m = settings.expiredModeFor(url);
+        return m === "ehash" || m === "roll" ? m : null;
+      };
       const done: AutoClaimResult[] = [];
       const mints = useMintsStore().mints.map((m) => m.url);
       for (const url of mints.filter((u) => this.indexes[u])) {
+        const mode = modeOf(url);
+        // Decide later: only ehash an earlier refresh left to swap back.
         if (!mode && !this.pendingRefreshes.some((p) => p.mine === url)) {
           continue;
         }

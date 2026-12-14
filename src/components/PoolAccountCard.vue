@@ -2,8 +2,9 @@
   <!-- hashu.me: a pool card. Compact: the pool, the account, what this
        wallet sent there and the pool's hashrate, and the workers this
        wallet redeemed to. Tapping the card selects it; its up arrow moves it
-       up one place (the top card is the primary pool). The vertical dots open the pool's detailed view
-       (PoolDetailsPage), like a mine's. -->
+       up one place (the top card is the primary pool). The vertical dots
+       open Settings (add/remove workers, CardSettingsPage) or the pool's
+       detailed view (PoolDetailsPage), like a mine's. -->
   <div
     class="pool-account-card q-mb-md cursor-pointer"
     :class="{ 'is-selected': selected }"
@@ -44,15 +45,11 @@
       >
         <q-tooltip>{{ $t("PoolAccounts.order.up") }}</q-tooltip>
       </q-btn>
-      <q-btn
-        flat
-        round
-        icon="more_vert"
-        color="white"
-        class="more-vert-btn"
-        data-testid="pool-account-menu"
-        :aria-label="$t('PoolAccounts.open_details')"
-        @click.stop="openDetails"
+      <CardMenu
+        testid="pool-account-menu"
+        :label="$t('PoolAccounts.open_details')"
+        :details="{ path: '/pooldetails', query: { id: account.id } }"
+        :settings="settingsRoute"
       />
     </div>
 
@@ -140,7 +137,6 @@
       :owner="owner"
       :pool-url="poolUrl"
       editable
-      addable
       :kind="account.provider === 'rigly' ? 'rigly' : ''"
       :payout-pool="account.provider"
       :pickable="isDefault || backup > 0"
@@ -179,6 +175,8 @@ import {
   shortAddress,
 } from "src/js/pool-accounts";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import CardMenu from "src/components/CardMenu.vue";
+import { poolSettingsRoute } from "src/js/card-settings";
 import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { formatHashrate } from "src/js/hashu-redeem";
 import { formatTih } from "src/js/hashu";
@@ -190,6 +188,7 @@ export default defineComponent({
   name: "PoolAccountCard",
   emits: ["select", "pick-worker", "move-up"],
   components: {
+    CardMenu,
     GaugeIcon,
     PickaxeIcon,
     PoolCardRedemptions,
@@ -240,6 +239,10 @@ export default defineComponent({
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
     },
+    /** Its settings page (workers), from the vertical dots. */
+    settingsRoute() {
+      return poolSettingsRoute(this.account.id);
+    },
     /** The stratum URL workers added on this card go to. */
     poolUrl(): string {
       return accountPoolUrl(this.account);
@@ -262,12 +265,6 @@ export default defineComponent({
     },
   },
   methods: {
-    openDetails() {
-      this.$router.push({
-        path: "/pooldetails",
-        query: { id: this.account.id },
-      });
-    },
     rate(hs: number): string {
       return formatHashrate(
         hs,

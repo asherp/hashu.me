@@ -84,6 +84,13 @@ export class WalletUi extends WalletPage {
   async details(url: string) {
     await this.showCard(url);
     await this.mintCard(url).getByTestId("mint-details").click();
+    // A card with settings of its own opens a menu: Settings, Details
+    const item = this.page.getByTestId("card-menu-details");
+    const menu = await item
+      .waitFor({ state: "visible", timeout: 1500 })
+      .then(() => true)
+      .catch(() => false);
+    if (menu) await item.click();
     await expect(this.page).toHaveURL(/mintdetails/);
   }
 

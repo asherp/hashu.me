@@ -94,18 +94,14 @@
               <!-- A 48px button, not a bare 21px icon: near misses used to land
                  on the card, which activates the mint / toggles epochs. -->
               <div class="more-vert-icon">
-                <q-btn
-                  flat
-                  round
-                  icon="more_vert"
-                  data-testid="mint-details"
-                  aria-label="Mint details"
-                  color="white"
-                  class="more-vert-btn"
-                  @click.stop="showMintInfo(mint)"
-                  @mousedown.stop
-                  @touchstart.stop
-                  @keydown.enter.stop
+                <CardMenu
+                  testid="mint-details"
+                  label="Mint details"
+                  :details="{
+                    path: '/mintdetails',
+                    query: { mintUrl: mint.url },
+                  }"
+                  :settings="settingsRoute(mint)"
                 />
               </div>
               <div class="full-width" style="position: relative">
@@ -765,7 +761,9 @@ import EpochBalances from "src/components/EpochBalances.vue";
 import { useEpochsStore } from "src/stores/epochs";
 import { formatEpochDate } from "src/js/hashu-epochs";
 import { useHashpoolStore } from "src/stores/hashpool";
-import { isShareUnit } from "src/js/hashpool";
+import { isHashpoolMintInfo, isShareUnit } from "src/js/hashpool";
+import CardMenu from "src/components/CardMenu.vue";
+import { mintSettingsRoute } from "src/js/card-settings";
 import {
   ACCOUNT_KINDS,
   mintAccountKind,
@@ -824,6 +822,7 @@ export default defineComponent({
   mixins: [windowMixin],
   components: {
     ActiveRedemptions,
+    CardMenu,
     AddMintDialog,
     MintInfoContainer,
     MintMessagesDialog,
@@ -1160,6 +1159,14 @@ export default defineComponent({
       if (r === undefined) return null;
       return mintMessageTarget(mint.info, r);
     },
+    /** The card's settings page (expired epochs, Hashpool's auto-convert),
+     * or null when the mint has nothing to set. */
+    settingsRoute(mint) {
+      return mintSettingsRoute(mint.url, {
+        epochs: this.hasEpochs(mint),
+        hashpool: isHashpoolMintInfo(mint.info),
+      });
+    },
     /** A Hashu mint with difficulty epochs (it serves an epoch index). */
     hasEpochs(mint): boolean {
       return !!useEpochsStore().index(mint.url);
@@ -1423,13 +1430,6 @@ export default defineComponent({
       } finally {
         this.discoveringMints = false;
       }
-    },
-    showMintInfo: async function (mint) {
-      // Navigate to mint details page with mint URL as query parameter
-      this.$router.push({
-        path: "/mintdetails",
-        query: { mintUrl: mint.url },
-      });
     },
     getMintIconUrl: function (mint) {
       // hashu.me: a known mine's bundled logo (Hashpool) when its info has

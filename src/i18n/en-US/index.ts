@@ -2482,6 +2482,30 @@ export default {
     badge: "Update ready",
     ready: "New version ready.",
   },
+  CardSettings: {
+    title: "Card settings",
+    missing: "This card is no longer in the wallet.",
+    menu: {
+      settings: "Settings",
+      details: "Details",
+    },
+    expired: {
+      title: "Epochs",
+      caption: "For this mine only",
+    },
+    workers: {
+      title: "Workers",
+      caption:
+        "Workers you add lead the worker list when redeeming. A removed worker keeps its history.",
+    },
+    hashpool: {
+      title: "Hashpool",
+    },
+    all_pools: {
+      label: "All pool settings",
+      caption: "Unencrypted pools, backups, payout xpub",
+    },
+  },
   Accounting: {
     title: "Accounting",
     realized: {

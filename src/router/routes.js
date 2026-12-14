@@ -99,6 +99,13 @@ const walletRoutes = [
     ],
   },
   {
+    path: "/cardsettings",
+    component: () => import("layouts/FullscreenLayout.vue"),
+    children: [
+      { path: "", component: () => import("src/pages/CardSettingsPage.vue") },
+    ],
+  },
+  {
     path: "/accounting",
     component: () => import("layouts/FullscreenLayout.vue"),
     children: [
