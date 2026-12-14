@@ -188,6 +188,7 @@ beforeAll(async () => {
     "HashrateChart",
     "RigEfficiencyCard",
     "RigRecordsCard",
+    "TermsCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -519,14 +520,15 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sat mints, ehash pools and expired epochs cards load theirs;
-    // nothing else.
-    expect(call).toHaveBeenCalledTimes(3);
+    // The sat mints, ehash pools, expired epochs and terms cards load
+    // theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(4);
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
+    expect(call).toHaveBeenCalledWith(mint, "/api/terms");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(3);
+    expect(call).toHaveBeenCalledTimes(4);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -1821,6 +1823,145 @@ describe("EhashMintsCard", () => {
     call.mockRejectedValueOnce(new Error("the mine holds 990 there"));
     await w.vm.pay("https://mint.hashpool.dev");
     expect(w.vm.invoices["https://mint.hashpool.dev"]).toBe("lnbc2");
+  });
+});
+
+describe("TermsCard", () => {
+  const field = (key: string, extra: any = {}) => ({
+    key,
+    label: key,
+    env: `HASHU_${key}`,
+    env_value: `env ${key}`,
+    saved: null,
+    value: `env ${key}`,
+    source: "env",
+    used: true,
+    ...extra,
+  });
+  const terms = (fields: any[]) => ({
+    served: true,
+    terms_url: "/terms/",
+    fields,
+  });
+
+  it("lists values the terms use, saved ones in the inputs", async () => {
+    call.mockResolvedValue(
+      terms([
+        field("SELLER_NAME", {
+          saved: "Saved Co",
+          value: "Saved Co",
+          source: "saved",
+        }),
+        field("CONTACT"),
+        field("SELLER_ENTITY", {
+          used: false,
+          env_value: null,
+          value: null,
+          source: "unset",
+        }),
+      ])
+    );
+    const w = await mountIt(C.TermsCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/terms");
+    expect(w.vm.shown.map((f: any) => f.key)).toEqual([
+      "SELLER_NAME",
+      "CONTACT",
+    ]);
+    expect(w.vm.draft).toEqual({
+      SELLER_NAME: "Saved Co",
+      CONTACT: "",
+      SELLER_ENTITY: "",
+    });
+    expect(w.vm.changed).toBe(false);
+    expect(w.text()).toContain("Set here. HASHU_SELLER_NAME: env SELLER_NAME");
+    expect(w.text()).toContain("From HASHU_CONTACT");
+    expect(w.vm.hint(field("X", { source: "unset" }))).toBe("Unset (HASHU_X)");
+  });
+
+  it("saves changed values, null for a cleared one, and clears with ×", async () => {
+    call.mockResolvedValue(
+      terms([
+        field("SELLER_NAME", {
+          saved: "Saved Co",
+          value: "Saved Co",
+          source: "saved",
+        }),
+        field("CONTACT"),
+      ])
+    );
+    const w = await mountIt(C.TermsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.draft.SELLER_NAME = " ";
+    w.vm.draft.CONTACT = " new@example.com ";
+    await settle();
+    call.mockResolvedValueOnce(terms([field("SELLER_NAME"), field("CONTACT")]));
+    await w.vm.save();
+    expect(call).toHaveBeenCalledWith(mint, "/api/terms", {
+      body: { set: { SELLER_NAME: null, CONTACT: "new@example.com" } },
+    });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Terms values saved" })
+    );
+    // × on an unsaved value just empties the box; on a saved one, clears it.
+    call.mockClear();
+    w.vm.draft.CONTACT = "typed";
+    await w.vm.clear("CONTACT");
+    expect(w.vm.draft.CONTACT).toBe("");
+    expect(call).not.toHaveBeenCalled();
+    w.vm.fields[0].saved = "Saved Co";
+    call.mockResolvedValueOnce(terms([field("SELLER_NAME"), field("CONTACT")]));
+    await w.vm.clear("SELLER_NAME");
+    expect(call).toHaveBeenCalledWith(mint, "/api/terms", {
+      body: { set: { SELLER_NAME: null } },
+    });
+    // Nothing changed: no call.
+    call.mockClear();
+    await w.vm.save();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("shows the mine's refusal and keeps what was typed", async () => {
+    call.mockResolvedValue(terms([field("CONTACT")]));
+    const w = await mountIt(C.TermsCard, { mint });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.draft.CONTACT = "x";
+    call.mockRejectedValueOnce(
+      new ApiError(400, "the terms use Terms contact: it can't be blank")
+    );
+    await w.vm.save();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "the terms use Terms contact: it can't be blank",
+      })
+    );
+    expect(w.vm.draft.CONTACT).toBe("x");
+    expect(w.vm.busy).toBe(false);
+  });
+
+  it("hides on an older mine or one with no terms", async () => {
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    let w = await mountIt(C.TermsCard, { mint });
+    expect(w.vm.state).toBe("missing");
+    expect(w.find('[data-testid="terms-card"]').exists()).toBe(false);
+    wrapper?.unmount();
+    call.mockReset();
+    call.mockResolvedValue(
+      terms([
+        field("CONTACT", {
+          used: false,
+          env_value: null,
+          value: null,
+          source: "unset",
+        }),
+      ])
+    );
+    w = await mountIt(C.TermsCard, { mint });
+    expect(w.find('[data-testid="terms-card"]').exists()).toBe(false);
+    wrapper?.unmount();
+    call.mockReset();
+    call.mockRejectedValue(new ApiError(0, "offline"));
+    w = await mountIt(C.TermsCard, { mint });
+    expect(w.vm.state).toBe("loading");
   });
 });
 
