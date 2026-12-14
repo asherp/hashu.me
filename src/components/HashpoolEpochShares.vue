@@ -100,8 +100,11 @@
         }}
       </div>
     </div>
-    <!-- Auto-convert to sats: the same setting as Settings > Pool's auto-convert -->
+    <!-- Auto-convert to sats: the same setting as Settings > Pool's
+         auto-convert. Not on the pool card (its settings page has it),
+         only where the caller asks (the Shares dialog). -->
     <q-item
+      v-if="autoswap"
       tag="label"
       dense
       class="q-px-md q-py-xs"
@@ -164,6 +167,8 @@ export default defineComponent({
   components: { PickaxeIcon },
   props: {
     mintUrl: { type: String, required: true },
+    /** Show the Auto-convert to sats toggle. */
+    autoswap: { type: Boolean, default: false },
   },
   data() {
     return { converting: "", swapping: "" };

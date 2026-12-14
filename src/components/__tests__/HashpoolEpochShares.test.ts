@@ -125,8 +125,12 @@ async function mountAccounting() {
   return wrapper;
 }
 
-async function mountShares(url = POOL) {
-  wrapper = await mountApp(Shares, { props: { mintUrl: url } });
+async function mountShares(
+  url: string | Record<string, unknown> = POOL,
+  extra: Record<string, unknown> = {}
+) {
+  if (typeof url !== "string") return mountShares(POOL, url);
+  wrapper = await mountApp(Shares, { props: { mintUrl: url, ...extra } });
   await settle();
   return wrapper;
 }
@@ -304,8 +308,11 @@ describe("HashpoolEpochShares auto-convert toggle", () => {
     expect(paid().find('[data-testid="hashpool-convert"]').exists()).toBe(true);
   });
 
-  it("is labelled as converting to sats", async () => {
-    const w = await mountShares();
+  it("is labelled as converting to sats, only where asked", async () => {
+    let w = await mountShares();
+    expect(w.find('[data-testid="hashpool-autoswap"]').exists()).toBe(false);
+    w.unmount();
+    w = await mountShares({ autoswap: true });
     expect(w.find('[data-testid="hashpool-autoswap"]').text()).toContain(
       "Auto-convert to sats"
     );
@@ -314,7 +321,7 @@ describe("HashpoolEpochShares auto-convert toggle", () => {
   it("is the same setting as Settings > Pool's auto-convert", async () => {
     const s = useSettingsStore();
     s.hashpoolAutoConvert = true;
-    const w = await mountShares();
+    const w = await mountShares({ autoswap: true });
     const toggle = w.find('[data-testid="hashpool-autoswap-toggle"]');
     expect(toggle.attributes("aria-checked")).toBe("true");
     await toggle.trigger("click");

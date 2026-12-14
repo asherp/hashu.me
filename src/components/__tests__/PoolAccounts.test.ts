@@ -101,12 +101,14 @@ let push: ReturnType<typeof vi.fn>;
 let wrapper: VueWrapper<any> | null = null;
 
 let AccountingPage: any;
+let CardSettingsPage: any;
 beforeAll(async () => {
   await bootApp();
   PoolAccountsSection = (await import("../PoolAccountsSection.vue")).default;
   PoolAccountForm = (await import("../PoolAccountForm.vue")).default;
   PoolDetailsPage = (await import("src/pages/PoolDetailsPage.vue")).default;
   AccountingPage = (await import("src/pages/AccountingPage.vue")).default;
+  CardSettingsPage = (await import("src/pages/CardSettingsPage.vue")).default;
 });
 
 beforeEach(() => {
@@ -236,10 +238,15 @@ describe("pool cards", () => {
       expect(card.find(`[data-testid="${id}"]`).exists()).toBe(false);
     }
     expect(wrapper.text()).not.toContain("sent to pools");
-    await card.find('[data-testid="pool-account-menu"]').trigger("click");
-    expect(push).toHaveBeenCalledWith({
+    // the dots offer Settings (workers) and Details
+    const menu = card.findComponent({ name: "CardMenu" });
+    expect(menu.props("details")).toEqual({
       path: "/pooldetails",
       query: { id: a.id },
+    });
+    expect(menu.props("settings")).toEqual({
+      path: "/cardsettings",
+      query: { pool: a.id },
     });
   });
 
@@ -681,9 +688,13 @@ describe("auto pool cards", () => {
     expect(ocean.find('[data-testid="auto-pool-who"]').text()).toBe(
       `${ADDR.slice(0, 8)}…${ADDR.slice(-6)}`
     );
-    await ocean.find('[data-testid="auto-pool-menu"]').trigger("click");
-    expect(push).toHaveBeenCalledWith({
+    const menu = ocean.findComponent({ name: "CardMenu" });
+    expect(menu.props("details")).toEqual({
       path: "/pooldetails",
+      query: { auto: `ocean:${ADDR}` },
+    });
+    expect(menu.props("settings")).toEqual({
+      path: "/cardsettings",
       query: { auto: `ocean:${ADDR}` },
     });
     // the stats icon beside the dots opens it with the setup form open
@@ -1416,6 +1427,15 @@ describe("adding and removing workers on a pool card", () => {
     await settle(6);
     return wrapper;
   };
+  /** A card's settings page (its vertical dots > Settings). */
+  const mountSettings = async (query: Record<string, string>) => {
+    wrapper?.unmount();
+    wrapper = await mountApp(CardSettingsPage, {
+      global: { mocks: { $route: { query }, $router: { push } } },
+    });
+    await settle(6);
+    return wrapper;
+  };
   beforeEach(() => {
     const store = usePoolAccountsStore();
     store.addedWorkers = [];
@@ -1428,23 +1448,34 @@ describe("adding and removing workers on a pool card", () => {
         poolTih: [{ pool_url: OCEAN, worker_name: `${ADDR}.hashu`, tih: 2000 }],
       }),
     ];
-    addOcean();
+    const a = addOcean();
     const store = usePoolAccountsStore();
-    const w = await mountCards();
-    const card = () => w.find('[data-testid="pool-account-card"]');
-    await card().trigger("click");
+    // the open card lists its workers but adds and removes none: that's
+    // on its settings page
+    const cards = await mountCards();
+    const onCard = () => cards.find('[data-testid="pool-account-card"]');
+    await onCard().trigger("click");
     await settle(2);
-    const sentChip = card().find('[data-testid="pool-account-sent"]').text();
+    expect(onCard().findAll('[data-testid="pool-card-worker"]')).toHaveLength(
+      1
+    );
+    expect(onCard().find('[data-testid="pool-card-add-worker"]').exists()).toBe(
+      false
+    );
+    expect(
+      onCard().find('[data-testid="pool-card-worker-remove"]').exists()
+    ).toBe(false);
+    const w = await mountSettings({ pool: a.id });
+    expect(w.text()).toContain("OCEAN");
+    expect(w.find('[data-testid="card-settings-all-pools"]').exists()).toBe(
+      true
+    );
+    const card = () => w.find('[data-testid="card-settings-workers"]');
     // the add button opens a field starting with the card's account
     await card().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
     const input = () => card().find('[data-testid="pool-card-worker-input"]');
     expect((input().element as HTMLInputElement).value).toBe(`${ADDR}.`);
-    // the card stays selected while typing
-    await card()
-      .find('[data-testid="pool-card-worker-input"]')
-      .trigger("click");
-    expect(card().attributes("data-selected")).toBe("true");
     await card().find('[data-testid="pool-card-worker-save"]').trigger("click");
     await settle();
     expect(card().text()).toContain("Enter a worker name");
@@ -1471,9 +1502,6 @@ describe("adding and removing workers on a pool card", () => {
       .trigger("click");
     await settle(2);
     expect(labels()).toEqual(["rig9"]);
-    expect(card().find('[data-testid="pool-account-sent"]').text()).toBe(
-      sentChip
-    );
     expect(store.workersAt(OCEAN)).not.toContain(`${ADDR}.hashu`);
     expect(wallet.invoiceHistory).toHaveLength(1);
     // adding it again puts it back with its TiH
@@ -1542,15 +1570,9 @@ describe("adding and removing workers on a pool card", () => {
     ];
     const store = usePoolAccountsStore();
     store.addedWorkers = [{ poolUrl: HP, workerName: "02cur.hashu" }];
-    const w = await mountCards();
-    const card = (key: string) => w.find(`[data-key="${key}"]`);
-    const open = async (c: any) => {
-      await c.trigger("click");
-      await settle(3);
-    };
-
-    await open(card("host:btc.viabtc.io"));
-    const via = () => card("host:btc.viabtc.io");
+    // each card's workers are managed on its settings page
+    let w = await mountSettings({ auto: "host:btc.viabtc.io" });
+    const via = () => w.find('[data-testid="card-settings-workers"]');
     await via().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
     const viaInput = via().find('[data-testid="pool-card-worker-input"]');
@@ -1563,10 +1585,12 @@ describe("adding and removing workers on a pool card", () => {
       workerName: "alice.rig2",
     });
     expect(via().findAll('[data-testid="pool-card-worker"]')).toHaveLength(2);
+    // not Hashpool: no auto-convert here
+    expect(w.find('[data-testid="hashpool-autoswap"]').exists()).toBe(false);
 
     // Rigly: a worker is a payout address; a new one gets its own card
-    const rigly = () => w.find('[data-testid="pool-account-card"]');
-    await open(rigly());
+    w = await mountSettings({ pool: store.accounts[0].id });
+    const rigly = () => w.find('[data-testid="card-settings-workers"]');
     await rigly().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
     const rInput = () => rigly().find('[data-testid="pool-card-worker-input"]');
@@ -1580,11 +1604,15 @@ describe("adding and removing workers on a pool card", () => {
     await rInput().trigger("keyup", { key: "Enter" });
     await settle(3);
     expect(store.addedWorkers[0].workerName).toBe(`${RIGLY_PRE}.${ADDR2}`);
-    expect(card(`rigly:${ADDR2}`).exists()).toBe(true);
+    expect(store.autoCards.some((c) => c.key === `rigly:${ADDR2}`)).toBe(true);
 
     // Hashpool: adding switches to a new mining key; the current key stays
-    await open(card("host:stratum.hashpool.dev"));
-    const hp = () => card("host:stratum.hashpool.dev");
+    w = await mountSettings({ auto: "host:stratum.hashpool.dev" });
+    const hp = () => w.find('[data-testid="card-settings-workers"]');
+    // and its paid ehash auto-converts to sats from here too
+    expect(w.find('[data-testid="hashpool-autoswap"]').text()).toContain(
+      "Auto-convert to sats"
+    );
     const removeFor = (name: string) =>
       hp().find(
         `[data-worker="${name}"] [data-testid="pool-card-worker-remove"]`
@@ -1607,12 +1635,11 @@ describe("adding and removing workers on a pool card", () => {
     });
     expect(removeFor("02cur.hashu").exists()).toBe(true);
     expect(removeFor("02new.hashu").exists()).toBe(false);
-    // removing an old key keeps its TiH on the card
-    const chip = hp().find('[data-testid="auto-pool-sent"]').text();
+    // removing an old key keeps its TiH (the history stays)
     await removeFor("02old.hashu").trigger("click");
     await settle(2);
     expect(hp().find('[data-worker="02old.hashu"]').exists()).toBe(false);
-    expect(hp().find('[data-testid="auto-pool-sent"]').text()).toBe(chip);
+    expect(wallet.invoiceHistory).toHaveLength(2);
 
     // a failed switch says why
     rotate.mockRejectedValueOnce(new Error("wallet has no seed words yet"));
@@ -1627,22 +1654,10 @@ describe("adding and removing workers on a pool card", () => {
     expect(store.addedWorkers[0].workerName).toBe("02new.hashu");
     // a key that can't be read leaves every key in place
     stratum.mockRejectedValue(new Error("no seed"));
-    w.unmount();
-    wrapper = await mountApp(PoolAccountsSection, {
-      global: { mocks: { $router: { push } } },
-    });
-    await settle(6);
-    await wrapper
-      .find('[data-key="host:stratum.hashpool.dev"]')
-      .trigger("click");
-    await settle(3);
-    expect(
-      wrapper
-        .find(
-          '[data-key="host:stratum.hashpool.dev"] [data-testid="pool-card-worker-remove"]'
-        )
-        .exists()
-    ).toBe(false);
+    w = await mountSettings({ auto: "host:stratum.hashpool.dev" });
+    expect(w.find('[data-testid="pool-card-worker-remove"]').exists()).toBe(
+      false
+    );
     stratum.mockRestore();
     rotate.mockRestore();
     useMintsStore().mints = [];
@@ -1656,11 +1671,9 @@ describe("adding and removing workers on a pool card", () => {
     const own = xpub.addressFor("ocean") as string;
     addOcean({ address: own });
     usePoolAccountsStore().add({ provider: "rigly", address: ADDR });
-    const w = await mountCards();
-    const cards = () => w.findAll('[data-testid="pool-account-card"]');
-    const ocean = () => cards()[0];
-    await ocean().trigger("click");
-    await settle(2);
+    const store = usePoolAccountsStore();
+    let w = await mountSettings({ pool: store.accounts[0].id });
+    const ocean = () => w.find('[data-testid="card-settings-workers"]');
     await ocean().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
     const input = () => ocean().find('[data-testid="pool-card-worker-input"]');
@@ -1680,9 +1693,8 @@ describe("adding and removing workers on a pool card", () => {
     expect(xpub.ownsAddress(fresh)).toBe(true);
     expect(xpub.nextIndex()).toBe(2);
 
-    const rigly = () => cards()[1];
-    await rigly().trigger("click");
-    await settle(2);
+    w = await mountSettings({ pool: store.accounts[1].id });
+    const rigly = () => w.find('[data-testid="card-settings-workers"]');
     await rigly().find('[data-testid="pool-card-add-worker"]').trigger("click");
     await settle();
     const rInput = rigly().find('[data-testid="pool-card-worker-input"]');

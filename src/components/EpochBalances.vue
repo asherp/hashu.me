@@ -106,32 +106,6 @@
         />
       </div>
     </div>
-    <!-- What happens to expired epochs: app-wide (every mine), the same
-         setting on every mine card -->
-    <q-item
-      v-if="embedded"
-      dense
-      class="q-px-md q-py-xs"
-      data-testid="epoch-expired-mode"
-    >
-      <q-item-section class="text-left">
-        <q-item-label>{{ $t("Epochs.mode.label") }}</q-item-label>
-      </q-item-section>
-      <q-item-section side>
-        <q-select
-          v-model="hashuExpiredMode"
-          :options="modeOptions"
-          emit-value
-          map-options
-          dense
-          borderless
-          options-dense
-          color="primary"
-          class="epoch-mode-select"
-          data-testid="epoch-expired-mode-select"
-        />
-      </q-item-section>
-    </q-item>
   </div>
 </template>
 <script lang="ts">
@@ -177,12 +151,6 @@ export default defineComponent({
   },
   computed: {
     ...mapWritableState(useSettingsStore, ["hashuExpiredMode"]),
-    modeOptions(): { label: string; value: string }[] {
-      return ["later", "ehash", "roll"].map((value) => ({
-        value,
-        label: this.$t(`Epochs.mode.option.${value}`),
-      }));
-    },
     busy(): boolean {
       return this.claiming !== null || this.converting !== null;
     },
@@ -477,9 +445,6 @@ export default defineComponent({
 .epoch-pixel--on {
   background: var(--q-primary);
   border-color: var(--q-primary);
-}
-.epoch-mode-select {
-  min-width: 140px;
 }
 .epoch-row--future {
   opacity: 0.8;

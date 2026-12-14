@@ -5,8 +5,9 @@
        is left out when it is the card's own account (shown above).
        On the primary card or a backup, tapping a worker makes that slot
        use it; the check marks the worker each slot uses.
-       When editable, workers can be added (they lead the worker
-       suggestions when redeeming) and removed (their TiH stays). -->
+       When editable and addable (the card's settings page), workers can
+       be added (they lead the worker suggestions when redeeming) and
+       removed (their TiH stays). -->
   <div
     v-if="groups.length || canAdd"
     class="q-pb-sm q-px-md"
@@ -35,7 +36,9 @@
         :data-worker="w.workerName"
         @click.stop="pickable && $emit('pick', w)"
       >
+        <!-- The pick mark; the settings page picks nothing -->
         <q-icon
+          v-if="!canEdit"
           :name="isDefault(w) ? 'check_circle' : 'radio_button_unchecked'"
           :color="isDefault(w) ? 'primary' : 'grey-7'"
           size="16px"
@@ -62,7 +65,7 @@
           {{ tih(w.tih) }}
         </div>
         <q-btn
-          v-if="editable && removable(w)"
+          v-if="canEdit && removable(w)"
           flat
           round
           dense
@@ -178,10 +181,10 @@ export default defineComponent({
     pickable: { type: Boolean, default: false },
     /** The pool's stratum URL: workers added here go to it. */
     poolUrl: { type: String, default: "" },
-    /** Workers can be removed here (not at Hashpool: its worker is the
-     * mining key). */
+    /** The list follows the wallet's added and removed workers. */
     editable: { type: Boolean, default: false },
-    /** Workers can be added here too. */
+    /** With editable: workers can be added and removed here (the card's
+     * settings page). Not Hashpool's current key: it is the mining key. */
     addable: { type: Boolean, default: false },
     /** "rigly": a worker is a payout address. "hashpool": a worker is a
      * mining key, so adding one switches to a new key (mintUrl's). */
@@ -217,8 +220,14 @@ export default defineComponent({
     host(): string {
       return poolHost(this.poolUrl || this.rows[0]?.poolUrl || "");
     },
+    /** Adding and removing happen on the card's settings page
+     * (CardSettingsPage), which passes editable and addable; the card
+     * itself only lists workers to pick. */
+    canEdit(): boolean {
+      return this.editable && this.addable;
+    },
     canAdd(): boolean {
-      return this.editable && this.addable && !!this.host;
+      return this.canEdit && !!this.host;
     },
     groups(): CardAccount[] {
       if (!this.editable) return cardAccounts(this.rows);

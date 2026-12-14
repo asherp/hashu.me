@@ -663,12 +663,24 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(mints.addMint).toHaveBeenCalledWith({ url: CASHU }, true);
   });
 
-  it("opens a mint's details page", async () => {
+  it("dots open a mint's details, and its settings when it has any", async () => {
     const w = await mountTab();
-    await w.vm.showMintInfo(mine);
-    expect(push).toHaveBeenCalledWith({
+    const menu = w.findComponent({ name: "CardMenu" });
+    expect(menu.props("details")).toEqual({
       path: "/mintdetails",
-      query: { mintUrl: MINE },
+      query: { mintUrl: expect.any(String) },
+    });
+    // a plain sat mint has nothing to set
+    expect(w.vm.settingsRoute({ url: CASHU, info: {} })).toBeNull();
+    // Hashpool's mint: auto-convert to sats
+    expect(
+      w.vm.settingsRoute({
+        url: "https://mint.hashpool.dev",
+        info: { nuts: { 4: { methods: [{ method: "ehash", unit: "x" }] } } },
+      })
+    ).toEqual({
+      path: "/cardsettings",
+      query: { mint: "https://mint.hashpool.dev" },
     });
   });
 });

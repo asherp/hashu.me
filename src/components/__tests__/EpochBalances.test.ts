@@ -489,22 +489,10 @@ describe("EpochBalances", () => {
     expect(row.find('[data-testid="epoch-convert-469"]').exists()).toBe(false);
   });
 
-  it("asks what happens to expired epochs at the bottom of a mine card", async () => {
-    let w = await mountWith([{ id: "k469", amount: 16 }]);
+  it("leaves the expired epochs choice to the card's settings page", async () => {
+    const w = await mountWith([{ id: "k469", amount: 16 }], { embedded: true });
     expect(w.find('[data-testid="epoch-expired-mode"]').exists()).toBe(false);
-    w.unmount();
-    w = await mountWith([{ id: "k469", amount: 16 }], { embedded: true });
-    const item = w.find('[data-testid="epoch-expired-mode"]');
-    expect(item.text()).toContain("Expired epochs");
-    expect(item.text()).toContain("Decide later");
-    expect(w.vm.modeOptions.map((o: any) => o.label)).toEqual([
-      "Decide later",
-      "Auto-claim ehash",
-      "Auto roll forward 1:1",
-    ]);
-    useSettingsStore().hashuExpiredMode = "roll";
-    await settle();
-    expect(item.text()).toContain("Auto roll forward 1:1");
+    expect(w.text()).not.toContain("Expired epochs");
   });
 
   it("hides the automatic choice's button unless its run failed", async () => {
