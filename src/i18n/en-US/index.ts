@@ -191,7 +191,7 @@ export default {
       },
       pool: {
         title: "Pool",
-        caption: "Where your hashrate goes when you redeem",
+        caption: "Payout xpub, unencrypted pools, Hashpool",
       },
       lightning_address: {
         title: "Lightning Address",
@@ -281,6 +281,11 @@ export default {
       title: "Your pool",
       description:
         "Redeem to pool sends hashrate to this pool and worker. Change it any time; each redemption uses what's saved here.",
+      cards: {
+        label: "Primary and backup pools",
+        caption:
+          "Set on the Pools tab: the top pool card is primary, the next ones are its backups",
+      },
     },
     language: {
       title: "Language",
@@ -2503,7 +2508,7 @@ export default {
     },
     all_pools: {
       label: "All pool settings",
-      caption: "Unencrypted pools, backups, payout xpub",
+      caption: "Payout xpub, unencrypted pools",
     },
   },
   Accounting: {
