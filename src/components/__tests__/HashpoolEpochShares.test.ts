@@ -438,6 +438,10 @@ describe("HashpoolEpochShares swap for TiH", () => {
     await w.find('[data-testid="hashpool-swap"]').trigger("click");
     expect(dialog.mock.calls[0][0].message).toContain("5 ehash");
     expect(dialog.mock.calls[0][0].message).toContain("mine.example");
+    // One short line: no share-scale explainer.
+    expect(dialog.mock.calls[0][0].message).toMatch(
+      /^5 ehash from .+ buys .+ at mine\.example\.$/
+    );
     await ok();
     await settle();
     expect(miner.swapForTih).toHaveBeenCalledWith(POOL, OPEN, MINE);

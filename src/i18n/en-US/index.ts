@@ -1286,8 +1286,7 @@ export default {
     converted: "Converted to {amount}.",
     swap: "Swap for hashrate",
     swap_title: "Swap for hashrate?",
-    swap_message:
-      "{ehash} ehash from {day} buys {tih} at {mine}: the work it stands for at {pool}'s share scale for that day. {mine} makes this ehash fungible with any other pool that accepts SHA-256 hashes.",
+    swap_message: "{ehash} ehash from {day} buys {tih} at {mine}.",
     swap_ok: "Swap",
     swapped: "Got {tih} at {mine}.",
     swap_below_min: "Needs at least {min} to swap at {mine}.",
@@ -1728,7 +1727,7 @@ export default {
       "Mining to this wallet's key {n} from your seed words. Collecting also checks your earlier keys. Hashpool's own wallet only finds key 1.",
     new_key: "New mining key",
     new_key_confirm:
-      "Switch to a fresh username, so {mine} can't link your shares before and after. Ehash on your old keys is still collected here. Change the username in your miners. A new key earns nothing for its first 5 minutes of mining (Hashpool's withholding check). Hashpool's own wallet only finds ehash on your first key.",
+      "A fresh username keeps {mine} from linking your shares. Update your miners. The new key earns nothing for its first 5 minutes.",
     new_key_ok: "Switch key",
     new_key_done: "New mining key. Update the username in your miners.",
   },

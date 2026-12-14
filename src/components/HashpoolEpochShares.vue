@@ -296,7 +296,6 @@ export default defineComponent({
             day: row.label,
             tih: this.tihLabel(tih),
             mine: this.host(mine),
-            pool: this.host(this.mintUrl),
           }),
           cancel: { flat: true, noCaps: true },
           ok: {
