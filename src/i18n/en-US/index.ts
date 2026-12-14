@@ -1286,7 +1286,8 @@ export default {
     converted: "Converted to {amount}.",
     swap: "Swap for hashrate",
     swap_title: "Swap for hashrate?",
-    swap_message: "{ehash} ehash from {day} buys {tih} at {mine}.",
+    swap_message:
+      "{ehash} ehash from {day} buys {tih} at {mine}, matching the work done at {pool}.",
     swap_ok: "Swap",
     swapped: "Got {tih} at {mine}.",
     swap_below_min: "Needs at least {min} to swap at {mine}.",
