@@ -98,7 +98,7 @@ export default defineComponent({
       // ehash only once its size is known (it never is without a
       // Hashpool mine, so the operator app leaves it out).
       const units = ALL_DISPLAY_UNITS.filter(
-        (u: DisplayUnit) => u !== "EHASH" || ehashTih() !== null,
+        (u: DisplayUnit) => u !== "EHASH" || ehashTih() !== null
       );
       return units.map((u) => ({
         label: displayUnitLabel(u),
