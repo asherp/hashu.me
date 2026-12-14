@@ -36,6 +36,7 @@ import {
   epochStatus,
   fetchEpochIndex,
   lockedKeysetIds,
+  redeemableProofs,
   withBuyableRows,
   type EpochBalanceRow,
 } from "src/js/hashu-epochs";
@@ -225,6 +226,15 @@ export const useEpochsStore = defineStore("hashuEpochs", {
       const locked = this.lockedIds;
       if (locked.size === 0) return proofs;
       return proofs.filter((p) => !locked.has(p.id));
+    },
+    /** Of `proofs` (vouchers of `mintUrl`), those a redemption to a pool
+     * may spend now: not from an ended or a future epoch. */
+    redeemable<T extends { id: string }>(mintUrl: string, proofs: T[]): T[] {
+      return redeemableProofs(
+        this.indexes[mintUrl]?.index,
+        proofs,
+        this.clock / 1000
+      );
     },
     isLocked(keysetId: string): boolean {
       return this.lockedIds.has(keysetId);

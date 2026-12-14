@@ -57,6 +57,20 @@
             }}
           </div>
         </div>
+        <div
+          v-if="expiredLeftOut > 0"
+          class="row no-wrap items-start text-grey-5 text-caption"
+          data-testid="redeem-expired-left-out"
+        >
+          <q-icon name="history" size="16px" class="q-mr-xs" />
+          <div class="col">
+            {{
+              $t("RedeemPoolDialog.expired_left_out", {
+                amount: formatCurrency(expiredLeftOut, "tih"),
+              })
+            }}
+          </div>
+        </div>
         <PoolSettingsForm :mint-url="activeMintUrl" />
         <q-expansion-item
           dense
@@ -488,7 +502,9 @@ import {
   Square as SquareIcon,
 } from "lucide-vue-next";
 import { useUiStore } from "src/stores/ui";
-import { useMintsStore } from "src/stores/mints";
+import { useMintsStore, type WalletProof } from "src/stores/mints";
+import { useEpochsStore } from "src/stores/epochs";
+import { sumProofAmounts } from "src/js/proofs";
 import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
@@ -594,7 +610,12 @@ export default defineComponent({
       "redeemPoolQuote",
     ]),
     ...mapState(useUiStore, ["hideBalance"]),
-    ...mapState(useMintsStore, ["activeMintUrl", "activeBalance", "mints"]),
+    ...mapState(useMintsStore, [
+      "activeMintUrl",
+      "activeBalance",
+      "activeProofs",
+      "mints",
+    ]),
     /** The mint this sheet redeems from: the redemption's own when
      * reopened from the Redemptions tab, else the active mint. */
     /** This redemption as the wallet's history has it (updates when it
@@ -825,8 +846,20 @@ export default defineComponent({
     minTih(): number {
       return this.hashuPrices[this.activeMintUrl]?.minRedeemTih || TIH_PER_PIH;
     },
+    /** Vouchers a redemption may spend: the active ones, less any from an
+     * ended epoch (claimed or refreshed on the mine card) or a future one. */
+    redeemableProofs(): WalletProof[] {
+      return useEpochsStore().redeemable(
+        this.activeMintUrl,
+        this.activeProofs as WalletProof[]
+      );
+    },
     balance(): number {
-      return Number(this.activeBalance) || 0;
+      return sumProofAmounts(this.redeemableProofs);
+    },
+    /** TiH from ended epochs, left out of the balance above. */
+    expiredLeftOut(): number {
+      return (Number(this.activeBalance) || 0) - this.balance;
     },
     /** Vouchers the mint holds for a redemption the wallet lost track of
      * (set aside after a "Token Pending"); not part of the balance. */

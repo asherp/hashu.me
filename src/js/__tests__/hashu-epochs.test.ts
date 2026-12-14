@@ -18,6 +18,7 @@ import {
   fetchEpochIndex,
   keysetEpoch,
   lockedKeysetIds,
+  redeemableProofs,
   type HashuEpochIndex,
   epochCountdown,
 } from "src/js/hashu-epochs";
@@ -78,6 +79,26 @@ describe("hashu epochs", () => {
 
   it("locks only future-epoch keysets", () => {
     expect(lockedKeysetIds(index, NOW).sort()).toEqual(["k471", "k472"]);
+  });
+
+  it("redeems to pools only from the current epoch, perpetual and unknown keysets", () => {
+    const proofs = ["k470", "k469", "k471", "kperp", "other"].map((id) => ({
+      id,
+    }));
+    expect(redeemableProofs(index, proofs, NOW).map((p) => p.id)).toEqual([
+      "k470",
+      "kperp",
+      "other",
+    ]);
+    // Once 471 starts, 470's vouchers have ended.
+    const later = NOW + 600 * 600;
+    expect(redeemableProofs(index, proofs, later).map((p) => p.id)).toEqual([
+      "k471",
+      "kperp",
+      "other",
+    ]);
+    // No index (a mine without epochs): all of them.
+    expect(redeemableProofs(undefined, proofs, NOW)).toBe(proofs);
   });
 
   it("moves on when a later epoch's estimated start has passed", () => {

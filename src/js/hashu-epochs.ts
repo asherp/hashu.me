@@ -219,6 +219,24 @@ export function lockedKeysetIds(
 }
 
 /**
+ * The vouchers a redemption to a pool may spend: all but those of an
+ * ended epoch (claimed or refreshed from the mine card instead) and of a
+ * future one (not started). Perpetual vouchers, and any whose keyset the
+ * index doesn't know, stay in. Without an index, all of them.
+ */
+export function redeemableProofs<T extends { id: string }>(
+  index: HashuEpochIndex | undefined,
+  proofs: T[],
+  nowS: number = Date.now() / 1000
+): T[] {
+  if (!index) return proofs;
+  return proofs.filter((p) => {
+    const s = epochStatus(index, p.id, nowS);
+    return s !== "expired" && s !== "future";
+  });
+}
+
+/**
  * Group proofs by epoch, in display order: current, future (soonest
  * first), expired (newest first), perpetual. Proofs whose keyset the
  * index doesn't know count as perpetual.
