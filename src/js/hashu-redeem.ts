@@ -437,6 +437,9 @@ export type RedemptionProgress = {
    * backups in order; null while no rig is on it. */
   serving_pool?: number | null;
   serving_pool_url?: string | null;
+  serving_worker_name?: string | null;
+  /** Why the rigs left the pool before the serving one (newer mines). */
+  serving_pool_reason?: string | null;
   /** Whole TiH each pool got (pools it changed to and backups it failed
    * over to included), adding up to what was delivered. */
   pool_tih?: PoolTih[];
@@ -793,6 +796,9 @@ export type RedemptionEntry = {
   /** TiH per pool, as last reported by the mint and saved with the
    * history entry; empty if never reported. */
   poolTih: PoolTih[];
+  /** The backup pool its rigs were last on, as the mint last said; ""
+   * while on the main pool or never reported. */
+  backupUrl: string;
 };
 
 type HistoryLike = {
@@ -808,6 +814,7 @@ type HistoryLike = {
   method?: string;
   meltQuote?: { amount?: number; fee_reserve?: number; request?: string };
   poolTih?: unknown;
+  backupUrl?: unknown;
 };
 
 /** "Nov 21, 14:02" this year, "Nov 21 2025" before; the input as is if
@@ -842,6 +849,23 @@ export function poolHost(poolUrl: string): string {
 }
 
 /** Pool host and port, without the stratum scheme or a V2 key. */
+/** The backup pool a redemption's rigs are on now, or null while they
+ * are on its main pool (or none, or the mine doesn't say). */
+export function servingBackup(
+  p: RedemptionProgress | null | undefined
+): { pool_url: string; worker_name: string } | null {
+  const i = Number(p?.serving_pool);
+  if (!p || !(i > 0) || !p.serving_pool_url) return null;
+  return {
+    pool_url: p.serving_pool_url,
+    worker_name:
+      p.serving_worker_name ||
+      p.fallback_pools?.[i - 1]?.worker_name ||
+      p.worker_name ||
+      "",
+  };
+}
+
 export function poolLabel(poolUrl: string): string {
   const m = /^[a-z0-9+]+:\/\/([^/]+)/i.exec(poolUrl.trim());
   return m ? m[1] : poolUrl;
@@ -877,6 +901,7 @@ export function redemptionEntries(history: HistoryLike[]): RedemptionEntry[] {
       date: h.date ?? "",
       paidDate: h.paidDate,
       poolTih: poolTihOf({ pool_tih: h.poolTih }),
+      backupUrl: typeof h.backupUrl === "string" ? h.backupUrl : "",
     });
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

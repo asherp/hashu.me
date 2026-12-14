@@ -1,6 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { MeltQuoteState } from "@cashu/cashu-ts";
-import { meltQuoteHashrate, redeemToPool } from "src/stores/walletHashrate";
+import {
+  meltQuoteHashrate,
+  redeemToPool,
+  rememberBackup,
+} from "src/stores/walletHashrate";
+
+const updatePayment = vi.fn(async (..._a: any[]) => {});
+vi.mock("src/stores/paymentHistory", () => ({
+  usePaymentHistoryStore: () => ({ updatePayment }),
+}));
 import { PaymentMethod } from "src/stores/walletTypes";
 
 function fakeWallet(state: MeltQuoteState, meltError?: Error) {
@@ -101,5 +110,39 @@ describe("meltQuoteHashrate", () => {
       mintUrl: "https://other.example",
     });
     expect(self.mintWallet.mock.calls[0][0]).toBe("https://other.example");
+  });
+});
+
+describe("rememberBackup", () => {
+  const p = (serving: number | null, url?: string) =>
+    ({
+      serving_pool: serving,
+      serving_pool_url: url,
+      fallback_pools: [{ pool_url: "stratum+ssl://bk:1", worker_name: "w" }],
+    } as any);
+  it("saves the backup on a change, and the main pool as empty", async () => {
+    updatePayment.mockClear();
+    await rememberBackup("q", "", p(1, "stratum+ssl://bk:1"));
+    expect(updatePayment).toHaveBeenLastCalledWith("q", {
+      backupUrl: "stratum+ssl://bk:1",
+    });
+    await rememberBackup("q", "stratum+ssl://bk:1", p(0, "stratum+tcp://m:1"));
+    expect(updatePayment).toHaveBeenLastCalledWith("q", { backupUrl: "" });
+    expect(updatePayment).toHaveBeenCalledTimes(2);
+  });
+  it("skips no-rig reports and unchanged ones", async () => {
+    updatePayment.mockClear();
+    await rememberBackup("q", "x", p(null));
+    await rememberBackup("q", "x", undefined);
+    await rememberBackup("q", "stratum+ssl://bk:1", p(1, "stratum+ssl://bk:1"));
+    await rememberBackup("q", "", p(0, "stratum+tcp://m:1"));
+    expect(updatePayment).not.toHaveBeenCalled();
+  });
+  it("only warns when saving fails", async () => {
+    updatePayment.mockRejectedValueOnce(new Error("db"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await rememberBackup("q", "", p(1, "stratum+ssl://bk:1"));
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

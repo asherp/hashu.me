@@ -247,7 +247,7 @@
             </template>
             <template #end>
               <PoolLogo
-                :pool-url="currentPoolUrl"
+                :pool-url="servingPoolUrl"
                 :size="24"
                 class="q-ml-sm"
                 data-testid="redeem-pool-logo"
@@ -510,7 +510,7 @@ import { useSettingsStore } from "src/stores/settings";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
-import { rememberPoolTih } from "src/stores/walletHashrate";
+import { rememberBackup, rememberPoolTih } from "src/stores/walletHashrate";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import HashAmountInput from "src/components/HashAmountInput.vue";
 import RedemptionShares from "src/components/RedemptionShares.vue";
@@ -544,6 +544,7 @@ import {
   type RedeemerAction,
   poolHost,
   poolLabel,
+  servingBackup,
   poolTihOf,
   type PoolTih,
   shortDate,
@@ -669,8 +670,8 @@ export default defineComponent({
       if (!e) return [];
       const t = (k: string) => this.$t(`RedeemPoolDialog.details.${k}`);
       const rows = [
-        { label: t("pool"), value: poolLabel(this.currentPoolUrl) },
-        { label: t("worker"), value: this.currentWorker },
+        { label: t("pool"), value: poolLabel(this.servingPoolUrl) },
+        { label: t("worker"), value: this.servingWorker },
         { label: t("amount"), value: this.formatCurrency(e.amountTih, "tih") },
       ];
       if (e.chargedTih != null) {
@@ -824,12 +825,28 @@ export default defineComponent({
         ? this.$t("FallbackPools.summary", { n })
         : this.$t("FallbackPools.summary_none");
     },
+    /** The backup pool the rigs are on now, if not the main one. */
+    backup(): { pool_url: string; worker_name: string } | null {
+      return this.settled ? null : servingBackup(this.progress);
+    },
     backupNotice(): string {
-      const p = this.progress;
-      if (!p || this.settled || !(Number(p.serving_pool) > 0)) return "";
-      return this.$t("FallbackPools.on_backup", {
-        pool: p.serving_pool_url ?? "",
-      });
+      if (!this.backup) return "";
+      const why = (this.progress?.serving_pool_reason ?? "").trim();
+      return this.$t(
+        why ? "FallbackPools.on_backup_why" : "FallbackPools.on_backup",
+        {
+          pool: poolLabel(this.currentPoolUrl),
+          backup: poolLabel(this.backup.pool_url),
+          why,
+        }
+      );
+    },
+    /** The pool getting the work now: the backup while on one. */
+    servingPoolUrl(): string {
+      return this.backup?.pool_url || this.currentPoolUrl;
+    },
+    servingWorker(): string {
+      return this.backup?.worker_name || this.currentWorker;
     },
     resolvedPoolUrl(): string {
       return resolvePoolUrl(this.poolId, this.poolUrl);
@@ -1076,7 +1093,10 @@ export default defineComponent({
     },
     progress(p: RedemptionProgress | null) {
       const e = this.entry;
-      if (e && p) void rememberPoolTih(e.quote, e.poolTih, p);
+      if (e && p) {
+        void rememberPoolTih(e.quote, e.poolTih, p);
+        void rememberBackup(e.quote, e.backupUrl, p);
+      }
     },
   },
   beforeUnmount() {

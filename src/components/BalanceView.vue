@@ -521,8 +521,11 @@ export default defineComponent({
         ? "****"
         : useUiStore().formatAmountFit(tih, UNIT_TIH);
       const names = new Set(
+        // The backup's name while the rigs are on one.
         list.map((r) =>
-          usePoolAccountsStore().poolNameOf(r.poolUrl, r.workerName)
+          r.backupUrl
+            ? usePoolAccountsStore().poolNameOf(r.backupUrl, "")
+            : usePoolAccountsStore().poolNameOf(r.poolUrl, r.workerName)
         )
       );
       if (names.size === 1) {

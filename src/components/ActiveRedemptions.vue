@@ -100,11 +100,12 @@ import { usePriceStore } from "src/stores/price";
 import { isEnergyDisplayUnit } from "src/js/hashu";
 import { deliveredJPerTh, deliveredParts } from "src/js/energy";
 import { useSettingsStore } from "src/stores/settings";
-import { rememberPoolTih } from "src/stores/walletHashrate";
+import { rememberBackup, rememberPoolTih } from "src/stores/walletHashrate";
 import {
   redemptionId,
   redemptionUrl,
   poolLabel,
+  servingBackup,
   secondsLeft,
   formatDuration,
   formatStartIn,
@@ -171,13 +172,16 @@ export default defineComponent({
         return url;
       }
     },
-    /** The pool and worker the mint says it's using now (they change if
-     * the redeemer changes pools), else the original request's. */
+    /** The pool and worker the mint says it's using now (a backup while
+     * the rigs are on one; they change if the redeemer changes pools),
+     * else the original request's. */
     poolOf(r: RedemptionEntry): string {
-      return this.progress[r.quote]?.pool_url || r.poolUrl;
+      const p = this.progress[r.quote];
+      return servingBackup(p)?.pool_url || p?.pool_url || r.poolUrl;
     },
     workerOf(r: RedemptionEntry): string {
-      return this.progress[r.quote]?.worker_name || r.workerName;
+      const p = this.progress[r.quote];
+      return servingBackup(p)?.worker_name || p?.worker_name || r.workerName;
     },
     /** "redeemer" or "operator" while paused, else "". */
     pausedBy(r: RedemptionEntry): string {
@@ -269,6 +273,7 @@ export default defineComponent({
         this.progress[r.quote] = data;
         this.unavailable[r.quote] = false;
         await rememberPoolTih(r.quote, r.poolTih, data);
+        await rememberBackup(r.quote, r.backupUrl, data);
         if (data.state === "completed" || data.state === "settled") {
           // Delivery ended: collect the change now rather than waiting for
           // the background checker. It moves the row to Past once paid.

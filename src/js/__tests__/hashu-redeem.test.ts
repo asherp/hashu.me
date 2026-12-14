@@ -27,6 +27,7 @@ import {
   workerInputFor,
   workerNameFor,
   workerNameValid,
+  servingBackup,
 } from "src/js/hashu-redeem";
 
 describe("hashrate melt request", () => {
@@ -655,5 +656,42 @@ describe("pools with a fixed worker prefix (Rigly Block Party)", () => {
         worker_name: `${PRE}.${ADDR}`,
       },
     ]);
+  });
+});
+
+describe("servingBackup", () => {
+  const base = {
+    pool_url: "stratum+tcp://main:1",
+    worker_name: "me.main",
+    fallback_pools: [{ pool_url: "stratum+ssl://bk:2", worker_name: "me.bk" }],
+  } as any;
+  it("is null on the main pool, with no rig, or with no progress", () => {
+    expect(servingBackup(null)).toBeNull();
+    expect(servingBackup(undefined)).toBeNull();
+    expect(servingBackup({ ...base, serving_pool: 0 })).toBeNull();
+    expect(servingBackup({ ...base, serving_pool: null })).toBeNull();
+    expect(servingBackup({ ...base, serving_pool: 1 })).toBeNull();
+  });
+  it("names the backup and its worker", () => {
+    const p = {
+      ...base,
+      serving_pool: 1,
+      serving_pool_url: "stratum+ssl://bk:2",
+    };
+    expect(servingBackup(p)).toEqual({
+      pool_url: "stratum+ssl://bk:2",
+      worker_name: "me.bk",
+    });
+    expect(servingBackup({ ...p, serving_worker_name: "me.new" })).toEqual({
+      pool_url: "stratum+ssl://bk:2",
+      worker_name: "me.new",
+    });
+    expect(
+      servingBackup({ ...p, fallback_pools: [], worker_name: "" })
+    ).toEqual({ pool_url: "stratum+ssl://bk:2", worker_name: "" });
+    expect(servingBackup({ ...p, fallback_pools: undefined })).toEqual({
+      pool_url: "stratum+ssl://bk:2",
+      worker_name: "me.main",
+    });
   });
 });
