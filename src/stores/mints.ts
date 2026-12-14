@@ -37,6 +37,10 @@ import {
 
 // hashu.me: saved mines whose move was looked at this session.
 const moveChecked = new Set<string>();
+/** Forget which mines were checked for a move (tests). */
+export function forgetMoveChecks() {
+  moveChecked.clear();
+}
 
 export type StoredMint = {
   url: string;
@@ -630,20 +634,22 @@ export const useMintsStore = defineStore("mints", {
     /**
      * hashu.me: when the saved mine at `url` lists another address first,
      * check the move (src/js/mint-move.ts) against the info saved before,
-     * and queue it for the next start. Once per mine and session.
+     * and queue it for the next start. Once per mine and session. With
+     * `notify`, says so (the startup check reloads instead).
      */
     checkMintMove: async function (
       url: string,
       before: any,
       now: any,
-      fetcher: typeof fetch = fetch
+      fetcher: typeof fetch = fetch,
+      notify = true
     ): Promise<string | null> {
       if (!before || moveChecked.has(url)) return null;
       if (proposedPrimary(url, now) === null) return null;
       moveChecked.add(url);
       const to = await verifyMintMove(url, before, fetcher);
       if (!to) return null;
-      if (queueMintMove({ from: normalizeMintUrl(url), to })) {
+      if (queueMintMove({ from: normalizeMintUrl(url), to }) && notify) {
         await notifySuccess(
           this.t("wallet.mint.notifications.moved", {
             from: url.replace(/^https?:\/\//, ""),

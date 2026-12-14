@@ -126,6 +126,15 @@ export function resolveMintUrl(
   return cur;
 }
 
+/** Checked moves waiting for the next start. */
+export function pendingMintMoves(
+  storage: Storage | null = safeStorage()
+): MintMove[] {
+  if (!storage) return [];
+  const list = readJson<MintMove[]>(storage, PENDING_MINT_MOVES_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
 /** Remember a checked move; it is applied on the next start. */
 export function queueMintMove(
   move: MintMove,
@@ -300,7 +309,8 @@ export async function applyPendingMintMoves(
   return applied;
 }
 
-function nostrKey(info: MoveInfo | undefined | null): string | null {
+/** Hex Nostr key of a mine's NUT-06 `nostr` contact, if any. */
+export function nostrKey(info: MoveInfo | undefined | null): string | null {
   const c = (info?.contact || []).find((x) => x?.method === "nostr");
   return c ? parseMintNostrContact(c.info)?.pubkey || null : null;
 }

@@ -5,10 +5,14 @@ import {
   getPublicKey,
   nip19,
 } from "nostr-tools";
-import { useMintsStore } from "src/stores/mints";
+import { forgetMoveChecks, useMintsStore } from "src/stores/mints";
+import { useUiStore } from "src/stores/ui";
 import token from "src/js/token";
 import { MINT_MOVES_KEY, PENDING_MINT_MOVES_KEY } from "src/js/mint-move";
-import bootMintMove from "src/boot/mint-move";
+import bootMintMove, {
+  MOVE_RELOADED_KEY,
+  checkSavedMines,
+} from "src/boot/mint-move";
 
 const notes = vi.hoisted(() => ({
   notifySuccess: vi.fn(),
@@ -73,10 +77,15 @@ function fakeFetch() {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  forgetMoveChecks();
   notes.notifySuccess.mockReset();
   infos = { [OLD]: info([NEW, OLD]), [NEW]: info([NEW, OLD]) };
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("a saved mine that moved", () => {
   it("is queued once, with a notice, when the mine lists a new address first", async () => {
@@ -157,5 +166,121 @@ describe("a saved mine that moved", () => {
     }
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("checking saved mines at start", () => {
+  const saved = () =>
+    [
+      { url: OLD, keys: [], keysets: [], info: info([OLD]) },
+      // No Nostr key to check a move against: not asked.
+      {
+        url: "https://plain.example",
+        keys: [],
+        keysets: [],
+        info: { nuts: {} },
+      },
+      { url: "https://new.example", keys: [], keysets: [] },
+    ] as any;
+
+  it("reloads once to apply a move it checked", async () => {
+    const s = useMintsStore();
+    s.mints = saved();
+    const f = fakeFetch();
+    const reload = vi.fn();
+    expect(await checkSavedMines(undefined, f, reload)).toEqual([
+      { from: OLD, to: NEW },
+    ]);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MOVE_RELOADED_KEY)).toBe("1");
+    expect(JSON.parse(localStorage.getItem(PENDING_MINT_MOVES_KEY)!)).toEqual([
+      { from: OLD, to: NEW },
+    ]);
+    // Only mines with a Nostr key were asked.
+    const asked = (f as any).mock.calls.map((c: any) => String(c[0]));
+    expect(
+      asked.some((u: string) => u.startsWith("https://plain.example"))
+    ).toBe(false);
+    // No toast: the reload applies it and says so.
+    expect(notes.notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it("reloads once the wallet lets go of its lock", async () => {
+    const s = useMintsStore();
+    s.mints = saved();
+    const reload = vi.fn();
+    const ui = useUiStore();
+    ui.globalMutexLock = true;
+    setTimeout(() => (ui.globalMutexLock = false), 30);
+    expect(
+      await checkSavedMines(undefined, fakeFetch(), reload, 5000)
+    ).toHaveLength(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the next start while the wallet stays busy, or after one reload", async () => {
+    const s = useMintsStore();
+    s.mints = saved();
+    const reload = vi.fn();
+    useUiStore().globalMutexLock = true;
+    expect(
+      await checkSavedMines(undefined, fakeFetch(), reload, 0)
+    ).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+    expect(String(notes.notifySuccess.mock.calls[0][0])).toContain("next time");
+    useUiStore().globalMutexLock = false;
+    forgetMoveChecks();
+    sessionStorage.setItem(MOVE_RELOADED_KEY, "1");
+    expect(await checkSavedMines(undefined, fakeFetch(), reload)).toHaveLength(
+      1
+    );
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("also applies a move the wallet's own info refresh checked first", async () => {
+    const s = useMintsStore();
+    s.mints = saved();
+    await s.checkMintMove(OLD, info([OLD]), infos[OLD], fakeFetch());
+    const reload = vi.fn();
+    expect(await checkSavedMines(undefined, fakeFetch(), reload)).toEqual([
+      { from: OLD, to: NEW },
+    ]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a mine that doesn't answer, and finds nothing when none moved", async () => {
+    const s = useMintsStore();
+    s.mints = saved();
+    const reload = vi.fn();
+    const down = vi.fn(async (u: any) => {
+      if (String(u).startsWith(OLD)) throw new Error("offline");
+      return { ok: false, status: 500, json: async () => ({}) } as any;
+    }) as unknown as typeof fetch;
+    expect(await checkSavedMines(undefined, down, reload)).toEqual([]);
+    const notFound = vi.fn(
+      async () => ({ ok: false, status: 404 } as any)
+    ) as unknown as typeof fetch;
+    expect(await checkSavedMines(undefined, notFound, reload)).toEqual([]);
+    infos[OLD] = info([OLD]);
+    expect(await checkSavedMines(undefined, fakeFetch(), reload)).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("says which mines moved once a move was applied", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", fakeFetch());
+    localStorage.setItem(
+      PENDING_MINT_MOVES_KEY,
+      JSON.stringify([{ from: OLD, to: NEW }])
+    );
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await (bootMintMove as any)({});
+    await vi.advanceTimersByTimeAsync(2000);
+    log.mockRestore();
+    warn.mockRestore();
+    expect(String(notes.notifySuccess.mock.calls[0][0])).toContain(
+      "has moved to mine.example"
+    );
   });
 });

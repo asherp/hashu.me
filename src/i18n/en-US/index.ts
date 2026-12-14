@@ -107,6 +107,8 @@ export default {
         activated: "Mine activated",
         moved:
           "{from} has moved to {to}. Your hashes and history move with it the next time the wallet opens.",
+        moved_done:
+          "{from} has moved to {to}. Your hashes and history moved with it.",
         could_not_connect: "Could not connect to mine",
         could_not_get_info: "Could not get mine info",
         could_not_get_keys: "Could not get mine keys",
