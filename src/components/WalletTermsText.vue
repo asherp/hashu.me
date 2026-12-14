@@ -137,9 +137,9 @@
       </li>
       <li>
         <strong>What we see.</strong> The server that delivers the app sees your
-        IP address and the files it loads, kept for [ROTATION]. The wallet has
-        no analytics or ad trackers. Notifications are made on your device;
-        nothing is sent to us.
+        IP address while it sends you the app's files, but keeps no log of
+        visits. The wallet has no analytics or ad trackers. Notifications are
+        made on your device; nothing is sent to us.
       </li>
       <li>
         <strong>The mine's records</strong> (redemptions, shares, messages) are
