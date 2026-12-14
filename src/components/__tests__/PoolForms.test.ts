@@ -336,6 +336,24 @@ describe("pool settings pages", () => {
     settings.hashuPlainPools = "block";
   });
 
+  it("sends primary and backup pools to the pool cards", async () => {
+    const push = vi.fn();
+    wrapper = await mountApp(PoolSettings, {
+      global: { stubs: { RouterLink: true }, mocks: { $router: { push } } },
+    });
+    await settle();
+    const w = wrapper;
+    // the forms live on the pool cards (and the Redeem sheet) now
+    expect(w.find('[data-testid="pool-select"]').exists()).toBe(false);
+    expect(w.find('[data-testid="fallback-add"]').exists()).toBe(false);
+    const row = w.find('[data-testid="pool-settings-cards"]');
+    expect(row.text()).toContain("Primary and backup pools");
+    await row.trigger("click");
+    const { useUiStore } = await import("src/stores/ui");
+    expect(useUiStore().tab).toBe("pools");
+    expect(push).toHaveBeenCalledWith("/");
+  });
+
   it("shows the pool form during onboarding", async () => {
     const w = await mountIt(WelcomePoolSetup);
     expect(w.find('[data-testid="pool-select"]').exists()).toBe(true);
