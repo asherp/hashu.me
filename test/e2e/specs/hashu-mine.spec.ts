@@ -94,7 +94,7 @@ test("redeems to a pool, and the change comes back when the mine settles", async
   await expect(page.getByTestId("redeem-submit")).toBeDisabled();
   await page.getByTestId("redeem-amount").fill("2");
   await page.getByTestId("redeem-submit").click();
-  await expect(page.getByTestId("redeem-status")).toBeVisible();
+  await expect(page.getByTestId("redeem-details")).toBeVisible();
 
   // The mine has it, for the pool and worker the wallet sent.
   let open: Awaited<ReturnType<typeof redemptions>> = [];

@@ -190,19 +190,21 @@
             >
           </div>
         </div>
-        <div class="text-body1" data-testid="redeem-status">
+        <!-- While it runs, the Worker row already says where the hashrate
+             goes, so the status line only speaks when finished or paused. -->
+        <div
+          v-if="settled || paused"
+          class="text-body1"
+          data-testid="redeem-status"
+        >
           {{
             settled
               ? settledText
-              : paused
-              ? $t(
+              : $t(
                   pausedByOperator
                     ? "RedeemPoolDialog.controls.paused_operator"
                     : "RedeemPoolDialog.controls.paused"
                 )
-              : $t("RedeemPoolDialog.status.opened", {
-                  worker: currentWorker || workerName,
-                })
           }}
         </div>
         <div
@@ -469,9 +471,6 @@
           data-testid="redeem-controls-unsupported"
         >
           {{ $t("RedeemPoolDialog.controls.unsupported") }}
-        </div>
-        <div v-if="!settled" class="text-grey-6 text-caption">
-          {{ $t("RedeemPoolDialog.status.background") }}
         </div>
         <q-btn
           rounded

@@ -2014,7 +2014,6 @@ export default {
         "This mine doesn't offer stop or pause yet. Redemptions from it run to the end.",
     },
     status: {
-      opened: "Redemption open. Hashrate is going to { worker }.",
       settled: "Redemption finished.",
       delivered: "Delivered { delivered } to { pool }.",
       stopped_change:
@@ -2027,8 +2026,6 @@ export default {
         "Waiting for a rig. Every rig is busy with earlier redemptions; this starts once one frees up.",
       no_progress:
         "Progress isn't available from this mine. The wallet checks the redemption in the background and adds the change when it ends.",
-      background:
-        "You can close this. The wallet keeps checking and adds the change when delivery ends.",
     },
   },
   SendTokenDialog: {
