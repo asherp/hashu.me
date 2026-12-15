@@ -4,6 +4,7 @@ What wallet users see in Settings > About > What's new. One line per PR,
 newest first, as `- #<PR> <text>`. Keep it short and user-facing. Versions
 come from git; a merge with no line here shows its PR title instead.
 
+- #213 Plainer What's new.
 - #212 What's new after each update.
 - #211 Swap confirm names the pool.
 - #210 See when a backup pool gets your redemption.
