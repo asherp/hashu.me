@@ -6,6 +6,8 @@ import { join } from "path";
 import changelog from "../../../scripts/changelog.cjs";
 
 const {
+  parseNotes,
+  readNotes,
   touchesWallet,
   cleanTitle,
   parseLog,
@@ -51,6 +53,25 @@ describe("changelog", () => {
     expect(buildChangelog(commits, true, 10)[1].v).toBe("2026.12.14");
   });
 
+  it("reads user-facing lines from CHANGELOG.md by PR", () => {
+    const notes = parseNotes(
+      "# Changelog\n\nIntro mentioning #9 inline.\n- #3 Short line.  \n* #2 Star line\n- #3 Later dup\n- no pr\n"
+    );
+    expect([...notes]).toEqual([
+      [3, "Short line."],
+      [2, "Star line"],
+    ]);
+    expect(parseNotes(undefined).size).toBe(0);
+    const commits = parseLog(
+      "\x1eccc\t2026-12-15T01:00:00Z\tWallet: C (#3)\n\nsrc/a.ts\n" +
+        "\x1eaaa\t2026-12-15T00:30:00Z\tA (#4)\n\nsrc/c.ts\n"
+    );
+    expect(
+      buildChangelog(commits, false, 10, notes).map((e: any) => e.t)
+    ).toEqual(["Short line.", "A"]);
+    expect(readNotes(join(tmpdir(), "no-such-dir-xyz")).size).toBe(0);
+  });
+
   it("reads a git checkout, and nothing outside one", () => {
     const dir = mkdtempSync(join(tmpdir(), "changelog-"));
     try {
@@ -73,6 +94,8 @@ describe("changelog", () => {
       expect(resolveChangelog(dir)).toEqual([
         expect.objectContaining({ v: "2026.12.14.1", t: "Add a", pr: 1 }),
       ]);
+      writeFileSync(join(dir, "CHANGELOG.md"), "- #1 A, for users.\n");
+      expect(resolveChangelog(dir)[0].t).toBe("A, for users.");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

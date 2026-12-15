@@ -1,9 +1,12 @@
 // What's new, per version: the merges on main (squash merges, one per PR),
 // newest first, each with the calendar version it shipped in. Built from git
-// at build time (quasar.config.js bakes it in as APP_CHANGELOG), so the
-// wallet only ever lists real merge titles. Merges that touch only the
-// operator app, tests, CI or docs are left out: wallet users never see them.
+// at build time (quasar.config.js bakes it in as APP_CHANGELOG). Each merge
+// reads as its line in CHANGELOG.md ("- #<PR> <text>"), or its merge title
+// when it has none. Merges that touch only the operator app, tests, CI or
+// docs are left out: wallet users never see them.
 const { execSync } = require("child_process");
+const { readFileSync } = require("fs");
+const { join } = require("path");
 const { calVer } = require("./calver.cjs");
 
 /** Paths a wallet user never runs. */
@@ -37,6 +40,25 @@ function cleanTitle(subject) {
   return { title, pr };
 }
 
+/** User-facing lines of CHANGELOG.md by PR number. */
+function parseNotes(text) {
+  const notes = new Map();
+  for (const line of String(text || "").split("\n")) {
+    const m = line.match(/^\s*[-*]\s+#(\d+)\s+(.+?)\s*$/);
+    if (m && !notes.has(Number(m[1]))) notes.set(Number(m[1]), m[2]);
+  }
+  return notes;
+}
+
+/** CHANGELOG.md at `cwd`, parsed; empty when there is none. */
+function readNotes(cwd) {
+  try {
+    return parseNotes(readFileSync(join(cwd, "CHANGELOG.md"), "utf8"));
+  } catch {
+    return new Map();
+  }
+}
+
 /**
  * Parses `git log --first-parent --name-only` output in the format
  * "\x1e<hash>\t<ISO time>\t<subject>" followed by the changed files.
@@ -54,9 +76,10 @@ function parseLog(out) {
 
 /**
  * Entries from parsed log commits (newest first): version, short commit,
- * title, PR number. `shallow` as in calVer. At most `limit` entries.
+ * text (its CHANGELOG.md line, else its title), PR number. `shallow` as in
+ * calVer. At most `limit` entries.
  */
-function buildChangelog(commits, shallow, limit) {
+function buildChangelog(commits, shallow, limit, notes = new Map()) {
   const times = commits.map((c) => c.time);
   const out = [];
   for (let i = 0; i < commits.length && out.length < limit; i++) {
@@ -64,8 +87,9 @@ function buildChangelog(commits, shallow, limit) {
     if (!touchesWallet(c.files)) continue;
     const v = calVer(times.slice(i), shallow);
     const { title, pr } = cleanTitle(c.subject);
-    if (!v || !title) continue;
-    out.push({ v, c: c.hash.slice(0, 7), t: title, pr });
+    const t = (pr && notes.get(pr)) || title;
+    if (!v || !t) continue;
+    out.push({ v, c: c.hash.slice(0, 7), t, pr });
   }
   return out;
 }
@@ -81,7 +105,7 @@ function resolveChangelog(cwd, limit = 40) {
       "log --first-parent -n 100 --name-only --format=%x1e%H%x09%cI%x09%s HEAD"
     );
     const shallow = run("rev-parse --is-shallow-repository") === "true";
-    return buildChangelog(parseLog(log), shallow, limit);
+    return buildChangelog(parseLog(log), shallow, limit, readNotes(cwd));
   } catch (err) {
     console.warn("Unable to read the changelog from git");
     return [];
@@ -91,6 +115,8 @@ function resolveChangelog(cwd, limit = 40) {
 module.exports = {
   touchesWallet,
   cleanTitle,
+  parseNotes,
+  readNotes,
   parseLog,
   buildChangelog,
   resolveChangelog,
