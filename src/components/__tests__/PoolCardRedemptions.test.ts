@@ -32,6 +32,7 @@ const wallet = vi.hoisted(() => ({
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
 vi.mock("src/stores/walletHashrate", () => ({
   rememberPoolTih: async () => {},
+  rememberBackup: async () => {},
 }));
 
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";

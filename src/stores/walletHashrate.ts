@@ -16,6 +16,7 @@ import {
   samePoolTih,
   type PoolTih,
   type RedemptionProgress,
+  servingBackup,
 } from "src/js/hashu-redeem";
 import { UNIT_TIH } from "src/js/hashu";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
@@ -34,6 +35,25 @@ export async function rememberPoolTih(
     await usePaymentHistoryStore().updatePayment(quote, { poolTih: next });
   } catch (e) {
     console.warn("could not save per-pool totals", e);
+  }
+}
+
+/** Save which backup pool the mint says the rigs are on ("" for the main
+ * pool) with the redemption's history entry, so views without the live
+ * progress (the balance chip) name the pool getting the work. Skips a
+ * report with no rig on it, and writes only on a change. */
+export async function rememberBackup(
+  quote: string,
+  saved: string,
+  progress: RedemptionProgress | null | undefined
+): Promise<void> {
+  if (progress?.serving_pool == null) return;
+  const next = servingBackup(progress)?.pool_url ?? "";
+  if (next === (saved ?? "")) return;
+  try {
+    await usePaymentHistoryStore().updatePayment(quote, { backupUrl: next });
+  } catch (e) {
+    console.warn("could not save the backup pool", e);
   }
 }
 

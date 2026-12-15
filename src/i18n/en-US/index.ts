@@ -1857,8 +1857,9 @@ export default {
     summary_none: "Add a backup pool (optional)",
     unsupported:
       "This mine doesn't take backup pools yet, so this redemption uses only your main pool.",
-    on_backup:
-      "Your pool isn't taking the work right now, so hashrate is going to your backup { pool }.",
+    on_backup: "{ pool } isn't taking work. Mining at backup { backup }.",
+    on_backup_why:
+      "{ pool } isn't taking work ({ why }). Mining at backup { backup }.",
   },
   RedemptionShares: {
     title: "Shares in this wallet",

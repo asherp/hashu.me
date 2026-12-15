@@ -258,7 +258,17 @@ describe("BalanceView", () => {
     expect(w2.vm.redeemingLabel).toBe("Redeeming **** at 2 pools");
     useUiStore().hideBalance = false;
 
+    // Rigs on a backup: the chip names the backup getting the work.
+    walletState.invoiceHistory = [
+      {
+        ...melt("h", MINE, "stratum+tcp://stratum.hashpool.dev:34256"),
+        backupUrl: BRAIINS,
+      },
+    ];
     w2.unmount();
+    const wb = await mountAt(MINE, "tih");
+    expect(wb.vm.redeemingLabel).toBe("Redeeming 4 PiH at Braiins Pool");
+    wb.unmount();
 
     // Not on another account.
     const w3 = await mountAt(POOL, "sat");

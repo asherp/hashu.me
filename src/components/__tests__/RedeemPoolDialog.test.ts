@@ -494,7 +494,26 @@ describe("a redemption", () => {
     const bar = document.querySelector('[data-testid="share-transfer"]')!;
     expect(bar.textContent).toMatch(/remaining.*of .* delivered/s);
     expect(w.vm.showControls).toBe(true);
-    expect(w.vm.backupNotice).toMatch(/backup\.example/);
+    expect(w.vm.backupNotice).toBe(
+      `${POOL.replace(
+        /^[a-z+]+:\/\//,
+        ""
+      )} isn't taking work. Mining at backup backup.example:3333.`
+    );
+    // The logo and Pool/Worker rows follow the pool getting the work.
+    expect(w.vm.servingPoolUrl).toBe("stratum+ssl://backup.example:3333");
+    expect(w.vm.servingWorker).toBe("me.rig");
+    expect(
+      w.vm.detailRows.find((r: any) => r.value === "backup.example:3333")
+    ).toBeTruthy();
+    // A newer mine says why, in the pool's words.
+    w.vm.progress = {
+      ...w.vm.progress,
+      serving_pool_reason: "10 shares rejected in a row (Stale share)",
+    };
+    expect(w.vm.backupNotice).toBe(
+      "pool.example:3333 isn't taking work (10 shares rejected in a row (Stale share)). Mining at backup backup.example:3333."
+    );
     // In the speed unit (Match hash unit: binary here), auto scaled.
     expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
     useSettingsStore().hashuAutoScaleSpeed = false;

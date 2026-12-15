@@ -39,6 +39,7 @@ vi.mock("axios", async (importOriginal) => {
 vi.mock("src/stores/walletHashrate", async (importOriginal) => ({
   ...(await importOriginal<any>()),
   rememberPoolTih: async () => {},
+  rememberBackup: async () => {},
 }));
 
 const notify = vi.hoisted(() => ({ error: vi.fn() }));

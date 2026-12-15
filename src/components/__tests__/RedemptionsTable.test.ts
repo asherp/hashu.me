@@ -30,7 +30,10 @@ vi.mock("src/stores/wallet", async () => {
 });
 
 const remember = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("src/stores/walletHashrate", () => ({ rememberPoolTih: remember }));
+vi.mock("src/stores/walletHashrate", () => ({
+  rememberPoolTih: remember,
+  rememberBackup: async () => {},
+}));
 
 const MINT = "https://mine.example";
 const req = (worker: string, nonce: string) =>
@@ -119,6 +122,14 @@ describe("RedemptionsTable", () => {
         filled_tih: 0,
         waiting_for_rig: true,
         start_in_s: 900,
+        // On its backup: the row names the backup, not the main pool.
+        pool_url: "stratum+tcp://main.example:1",
+        worker_name: "me.b",
+        serving_pool: 1,
+        serving_pool_url: "stratum+ssl://backup.example:1",
+        fallback_pools: [
+          { pool_url: "stratum+ssl://backup.example:1", worker_name: "me.bk" },
+        ],
       },
     };
     const w0 = await mountApp(RedemptionsTable);
@@ -141,7 +152,8 @@ describe("RedemptionsTable", () => {
     expect(bars[1].classes()).not.toContain("share-transfer--paused");
     expect(vm.poolOf(a)).toBe("stratum+ssl://new.example:1");
     expect(vm.workerOf(a)).toBe("me.new");
-    expect(vm.workerOf(b)).toBe("me.b");
+    expect(vm.poolOf(b)).toBe("stratum+ssl://backup.example:1");
+    expect(vm.workerOf(b)).toBe("me.bk");
     expect(vm.pausedBy(a)).toBe("operator");
     expect(vm.pausedBy(b)).toBe("");
     expect(vm.progressText(a)).toMatch(/of .* delivered$/);
