@@ -156,6 +156,7 @@
     <HashpoolEpochShares
       v-if="selected && card.mintUrl"
       :mint-url="card.mintUrl"
+      :pool-name="card.name"
       class="q-px-sm q-pb-sm"
       @click.stop
     />

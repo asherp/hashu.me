@@ -167,6 +167,8 @@ export default defineComponent({
   components: { PickaxeIcon },
   props: {
     mintUrl: { type: String, required: true },
+    /** The pool's display name (its card's); the mint's host if unset. */
+    poolName: { type: String, default: "" },
     /** Show the Auto-convert to sats toggle. */
     autoswap: { type: Boolean, default: false },
   },
@@ -296,7 +298,7 @@ export default defineComponent({
             day: row.label,
             tih: this.tihLabel(tih),
             mine: this.host(mine),
-            pool: this.host(this.mintUrl),
+            pool: this.poolName || this.host(this.mintUrl),
           }),
           cancel: { flat: true, noCaps: true },
           ok: {
