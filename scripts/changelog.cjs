@@ -1,0 +1,97 @@
+// What's new, per version: the merges on main (squash merges, one per PR),
+// newest first, each with the calendar version it shipped in. Built from git
+// at build time (quasar.config.js bakes it in as APP_CHANGELOG), so the
+// wallet only ever lists real merge titles. Merges that touch only the
+// operator app, tests, CI or docs are left out: wallet users never see them.
+const { execSync } = require("child_process");
+const { calVer } = require("./calver.cjs");
+
+/** Paths a wallet user never runs. */
+const NOT_WALLET = [
+  /^src\/operator\//,
+  /^public-operator\//,
+  /^\.github\//,
+  /^\.agents\//,
+  /^test\//,
+  /^docs\//,
+  /\/__tests__\//,
+  /\.md$/,
+];
+
+/** Whether a merge changed anything in the wallet. */
+function touchesWallet(files) {
+  return files.some((f) => !NOT_WALLET.some((re) => re.test(f)));
+}
+
+/** "Wallet: Foo (#12)" -> { title: "Foo", pr: 12 }. */
+function cleanTitle(subject) {
+  let title = subject.trim();
+  let pr = null;
+  const m = title.match(/\s*\(#(\d+)\)$/);
+  if (m) {
+    pr = Number(m[1]);
+    title = title.slice(0, m.index).trim();
+  }
+  title = title.replace(/^wallet:\s*/i, "");
+  if (title) title = title[0].toUpperCase() + title.slice(1);
+  return { title, pr };
+}
+
+/**
+ * Parses `git log --first-parent --name-only` output in the format
+ * "\x1e<hash>\t<ISO time>\t<subject>" followed by the changed files.
+ */
+function parseLog(out) {
+  return out
+    .split("\x1e")
+    .map((block) => block.split("\n").filter((l) => l.trim()))
+    .filter((lines) => lines.length)
+    .map((lines) => {
+      const [hash, time, ...rest] = lines[0].split("\t");
+      return { hash, time, subject: rest.join("\t"), files: lines.slice(1) };
+    });
+}
+
+/**
+ * Entries from parsed log commits (newest first): version, short commit,
+ * title, PR number. `shallow` as in calVer. At most `limit` entries.
+ */
+function buildChangelog(commits, shallow, limit) {
+  const times = commits.map((c) => c.time);
+  const out = [];
+  for (let i = 0; i < commits.length && out.length < limit; i++) {
+    const c = commits[i];
+    if (!touchesWallet(c.files)) continue;
+    const v = calVer(times.slice(i), shallow);
+    const { title, pr } = cleanTitle(c.subject);
+    if (!v || !title) continue;
+    out.push({ v, c: c.hash.slice(0, 7), t: title, pr });
+  }
+  return out;
+}
+
+/** Changelog of the checkout at `cwd`, or [] outside git. */
+function resolveChangelog(cwd, limit = 40) {
+  try {
+    const run = (cmd) =>
+      execSync(`git ${cmd}`, { cwd, stdio: "pipe", maxBuffer: 1 << 24 })
+        .toString()
+        .trim();
+    const log = run(
+      "log --first-parent -n 100 --name-only --format=%x1e%H%x09%cI%x09%s HEAD"
+    );
+    const shallow = run("rev-parse --is-shallow-repository") === "true";
+    return buildChangelog(parseLog(log), shallow, limit);
+  } catch (err) {
+    console.warn("Unable to read the changelog from git");
+    return [];
+  }
+}
+
+module.exports = {
+  touchesWallet,
+  cleanTitle,
+  parseLog,
+  buildChangelog,
+  resolveChangelog,
+};

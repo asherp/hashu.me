@@ -17,7 +17,7 @@ vi.mock("src/js/app-version", async (orig) => {
   return { ...real, applyUpdate: ver.apply };
 });
 
-import { appUpdate } from "src/js/app-version";
+import { appUpdate, whatsNew } from "src/js/app-version";
 
 let AppVersionItem: any;
 let UpdateReadyBadge: any;
@@ -112,5 +112,58 @@ describe("UpdateReadyBadge", () => {
     expect(find(w, "update-ready-badge").text()).toContain("Update ready");
     await find(w, "update-ready-badge").trigger("click");
     expect(ver.apply).toHaveBeenCalled();
+  });
+});
+
+describe("What's new badge", () => {
+  it("shows after an update and opens What's new", async () => {
+    whatsNew.since = "2026.12.14.1";
+    const push = vi.fn();
+    const w = await mountApp(UpdateReadyBadge, {
+      global: { mocks: { $router: { push } } },
+    });
+    wrappers.push(w);
+    expect(find(w, "whats-new-badge").text()).toBe("What's new");
+    await find(w, "whats-new-badge").trigger("click");
+    expect(push).toHaveBeenCalledWith("/settings/whats-new");
+    // A pending update wins the spot.
+    appUpdate.status = "ready";
+    await nextTick();
+    expect(find(w, "whats-new-badge").exists()).toBe(false);
+    expect(find(w, "update-ready-badge").exists()).toBe(true);
+    whatsNew.since = null;
+  });
+});
+
+describe("WhatsNewSettings", () => {
+  it("lists real merges, marks those since the last version, clears the badge", async () => {
+    vi.stubGlobal("APP_CHANGELOG", [
+      { v: "2026.12.15.1", c: "bbbbbbb", t: "Newer", pr: 12 },
+      { v: "2026.12.14.1", c: "aaaaaaa", t: "Older", pr: null },
+    ]);
+    whatsNew.since = "2026.12.14.1";
+    const Page = (await import("src/pages/settings/WhatsNewSettings.vue"))
+      .default;
+    const w = await mountIt(Page);
+    expect(whatsNew.since).toBeNull();
+    const rows = w.findAll('[data-testid="whats-new-entry"]');
+    expect(rows.map((r: any) => r.text())).toEqual([
+      expect.stringContaining("Newer"),
+      expect.stringContaining("Older"),
+    ]);
+    expect(rows[0].attributes("href")).toBe(
+      "https://github.com/asherp/hashu.me/pull/12"
+    );
+    expect(rows[0].find('[data-testid="whats-new-new"]').exists()).toBe(true);
+    expect(rows[1].find('[data-testid="whats-new-new"]').exists()).toBe(false);
+  });
+
+  it("says so when the build recorded none", async () => {
+    const Page = (await import("src/pages/settings/WhatsNewSettings.vue"))
+      .default;
+    const w = await mountIt(Page);
+    expect(find(w, "whats-new-none").text()).toBe(
+      "No changes recorded in this build."
+    );
   });
 });

@@ -128,6 +128,10 @@ module.exports = configure(function (/* ctx */) {
         viteConf.define.APP_VERSION = JSON.stringify(
           require("./scripts/calver.cjs").resolveCalVer(__dirname)
         );
+        // What's new per version: real merge titles from git (scripts/changelog.cjs).
+        viteConf.define.APP_CHANGELOG = JSON.stringify(
+          require("./scripts/changelog.cjs").resolveChangelog(__dirname)
+        );
         // Shown in Settings > About and the menu as when this build was made.
         viteConf.define.BUILD_TIME = JSON.stringify(new Date().toISOString());
         if (OPERATOR) viteConf.publicDir = operatorPublicDir();
