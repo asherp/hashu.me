@@ -2469,6 +2469,9 @@ export default {
     reload: "Reload",
     badge: "Update ready",
     ready: "New version ready.",
+    whats_new: "What's new",
+    new: "New",
+    none: "No changes recorded in this build.",
   },
   CardSettings: {
     title: "Card settings",

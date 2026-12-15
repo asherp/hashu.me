@@ -82,6 +82,10 @@ const walletRoutes = [
         path: "about",
         component: () => import("src/pages/settings/AboutSettings.vue"),
       },
+      {
+        path: "whats-new",
+        component: () => import("src/pages/settings/WhatsNewSettings.vue"),
+      },
     ],
   },
   {

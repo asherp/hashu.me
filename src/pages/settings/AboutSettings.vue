@@ -6,6 +6,27 @@
     <!-- hashu.me: which build is running, and updates -->
     <q-list class="settings-menu-group q-mb-lg">
       <AppVersionItem />
+      <q-item
+        clickable
+        v-ripple
+        to="/settings/whats-new"
+        class="settings-menu-item"
+        data-testid="whats-new-link"
+      >
+        <q-item-section avatar>
+          <div class="settings-menu-icon">
+            <SparklesIcon :size="20" />
+          </div>
+        </q-item-section>
+        <q-item-section>
+          <q-item-label class="text-weight-medium">{{
+            $t("AppVersion.whats_new")
+          }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <ChevronRightIcon :size="18" class="settings-menu-chevron" />
+        </q-item-section>
+      </q-item>
     </q-list>
 
     <!-- terms -->
@@ -74,6 +95,7 @@ import {
   Heart as HeartIcon,
   ExternalLink as ExternalLinkIcon,
   ChevronRight as ChevronRightIcon,
+  Sparkles as SparklesIcon,
 } from "lucide-vue-next";
 
 export default defineComponent({
@@ -85,6 +107,7 @@ export default defineComponent({
     ScaleIcon,
     ExternalLinkIcon,
     ChevronRightIcon,
+    SparklesIcon,
   },
   computed: {
     links() {

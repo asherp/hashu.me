@@ -213,6 +213,9 @@ describe("other settings pages", () => {
   it("links to the project", async () => {
     const vm = await mountPage("AboutSettings");
     expect(vm.links.length).toBeGreaterThan(0);
+    expect(wrapper!.find('[data-testid="whats-new-link"]').text()).toBe(
+      "What's new"
+    );
   });
 
   it("reveals the seed phrase on demand", async () => {

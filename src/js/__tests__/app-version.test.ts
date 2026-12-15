@@ -8,6 +8,13 @@ import {
   commitUrl,
   formatBuildTime,
   UPDATE_READY_EVENT,
+  appChangelog,
+  checkWhatsNew,
+  compareVersions,
+  entryUrl,
+  isNewSince,
+  markWhatsNewSeen,
+  whatsNew,
 } from "../app-version";
 
 beforeEach(() => {
@@ -80,5 +87,116 @@ describe("updates", () => {
       configurable: true,
       value: orig,
     });
+  });
+});
+
+describe("what's new", () => {
+  const log = [
+    { v: "2026.12.15.2", c: "bbbbbbb", t: "Second", pr: 12 },
+    { v: "2026.12.15.1", c: "aaaaaaa", t: "First", pr: null },
+    { v: "2026.12.14.10", c: "9999999", t: "Older", pr: 9 },
+  ];
+  const store = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => (m.has(k) ? m.get(k)! : null),
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+      m,
+    } as unknown as Storage & { m: Map<string, string> };
+  };
+  beforeEach(() => {
+    whatsNew.since = null;
+  });
+
+  it("reads the changelog baked in at build", () => {
+    expect(appChangelog()).toEqual([]);
+    vi.stubGlobal("APP_CHANGELOG", "nope");
+    expect(appChangelog()).toEqual([]);
+    vi.stubGlobal("APP_CHANGELOG", log);
+    expect(appChangelog()).toHaveLength(3);
+  });
+
+  it("orders versions by number, not text", () => {
+    expect(compareVersions("2026.12.14.10", "2026.12.14.9")).toBeGreaterThan(0);
+    expect(compareVersions("2026.12.14", "2026.12.14.1")).toBeLessThan(0);
+    expect(compareVersions("2026.12.14.3", "2026.12.14.3")).toBe(0);
+    expect(isNewSince(log[0], "2026.12.15.1")).toBe(true);
+    expect(isNewSince(log[1], "2026.12.15.1")).toBe(false);
+    expect(isNewSince(log[0], null)).toBe(false);
+  });
+
+  it("links the PR, else the commit", () => {
+    expect(entryUrl(log[0])).toBe("https://github.com/asherp/hashu.me/pull/12");
+    expect(entryUrl(log[1])).toBe(
+      "https://github.com/asherp/hashu.me/commit/aaaaaaa"
+    );
+    expect(entryUrl({ v: "x", c: "", t: "x", pr: null })).toBeNull();
+  });
+
+  it("shows nothing on a first run, then remembers the version", () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.15.2");
+    vi.stubGlobal("APP_CHANGELOG", log);
+    const s = store();
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBeNull();
+    expect(s.m.get("hashu.lastVersion")).toBe("2026.12.15.2");
+  });
+
+  it("after an update, keeps the old version until seen", () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.15.2");
+    vi.stubGlobal("APP_CHANGELOG", log);
+    const s = store();
+    s.setItem("hashu.lastVersion", "2026.12.14.10");
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBe("2026.12.14.10");
+    // Reload: still unseen.
+    whatsNew.since = null;
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBe("2026.12.14.10");
+    markWhatsNewSeen(s);
+    expect(whatsNew.since).toBeNull();
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBeNull();
+  });
+
+  it("keeps the oldest unseen version across two updates", () => {
+    vi.stubGlobal("APP_CHANGELOG", log);
+    const s = store();
+    s.setItem("hashu.lastVersion", "2026.12.14.10");
+    vi.stubGlobal("APP_VERSION", "2026.12.15.1");
+    checkWhatsNew(s);
+    vi.stubGlobal("APP_VERSION", "2026.12.15.2");
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBe("2026.12.14.10");
+  });
+
+  it("stays quiet when no listed change is newer, or no version", () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.15.2");
+    vi.stubGlobal("APP_CHANGELOG", []);
+    const s = store();
+    s.setItem("hashu.lastVersion", "2026.12.14.10");
+    checkWhatsNew(s);
+    expect(whatsNew.since).toBeNull();
+    vi.stubGlobal("APP_VERSION", "");
+    const t = store();
+    checkWhatsNew(t);
+    expect(t.m.size).toBe(0);
+  });
+
+  it("survives blocked storage", () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.15.2");
+    const bad = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+    } as unknown as Storage;
+    expect(() => checkWhatsNew(bad)).not.toThrow();
+    whatsNew.since = "x";
+    expect(() => markWhatsNewSeen(bad)).not.toThrow();
+    expect(whatsNew.since).toBeNull();
   });
 });
