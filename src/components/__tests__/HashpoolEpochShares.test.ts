@@ -440,13 +440,24 @@ describe("HashpoolEpochShares swap for TiH", () => {
     expect(dialog.mock.calls[0][0].message).toContain("mine.example");
     // One short line: matches the work done at the pool.
     expect(dialog.mock.calls[0][0].message).toMatch(
-      /^5 ehash from .+ buys .+ at mine\.example, matching the work done at .+\.$/
+      /^5 ehash from .+ buys .+ at mine\.example, matching the work done at pool\.example\.$/
     );
     await ok();
     await settle();
     expect(miner.swapForTih).toHaveBeenCalledWith(POOL, OPEN, MINE);
     expect(notify.success).toHaveBeenCalled();
     expect(w.vm.swapping).toBe("");
+  });
+
+  it("names the pool by its card's name in the swap confirm", async () => {
+    const w = await mountShares({ poolName: "Hashpool" });
+    const dialog = vi
+      .spyOn(w.vm.$q, "dialog")
+      .mockReturnValue({ onOk: () => {} } as any);
+    w.vm.confirmSwap(w.vm.rows[0]);
+    expect(dialog.mock.calls[0][0].message).toMatch(
+      /, matching the work done at Hashpool\.$/
+    );
   });
 
   it("shows why a swap failed", async () => {
