@@ -231,6 +231,14 @@ export function routedWebSocket(Native: typeof WebSocket): typeof WebSocket {
 }
 
 /**
+ * The browser's own fetch (not the routed one) once routing is installed,
+ * so a clearnet check really goes to the clearnet host.
+ */
+export function nativeFetch(win: any = globalThis): FetchLike {
+  return (win.__hashuNativeFetch ?? win.fetch) as FetchLike;
+}
+
+/**
  * Patches fetch, XMLHttpRequest (axios) and WebSocket once, app-wide, and
  * returns the browser's own fetch for verifyRoute.
  */
