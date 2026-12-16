@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #219 Errors show the wallet version.
+- #220 Errors show the wallet version.
 - #218 Mines added by .onion take their tokens.
   - Saved under the mine's own domain; the onion stays the route.
   - Wallets that saved the onion switch over on start.
