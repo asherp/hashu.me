@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #NNN Acquire and Expend, build age, version in errors, faster share bits.
+- #222 Acquire and Expend, build age, version in errors, faster share bits.
   - Mines buttons are Acquire (Receive hashes, Buy with Lightning) and Expend (Mine to pool, Transfer hashes).
   - Share bits step 70 ms per digit; only digits that change take a step, and the delivered side adds digit by digit as each share lands.
   - Version shows build age ("Built 3 h ago"), not the date.
