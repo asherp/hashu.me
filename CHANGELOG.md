@@ -8,6 +8,9 @@ with no entry here shows its PR title instead.
 - #217 Share bits step 70 ms per digit.
   - Only digits that change take a step.
   - Delivered side adds digit by digit as each share lands.
+- #218 Mines added by .onion take their tokens.
+  - Saved under the mine's own domain; the onion stays the route.
+  - Wallets that saved the onion switch over on start.
 - #216 Details for each change.
   - Bullets say what changed.
   - Each change links to its PR.

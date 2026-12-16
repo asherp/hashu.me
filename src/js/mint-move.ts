@@ -21,6 +21,7 @@
 // that still name the old address resolve to the new one.
 import { verifyEvent } from "nostr-tools";
 import { parseMintNostrContact } from "./mint-nostr";
+import { isOnionUrl, nativeFetch, onionUrls } from "./mine-routes";
 
 /** Moves already applied: old URL -> new URL. */
 export const MINT_MOVES_KEY = "hashu.mintMoves";
@@ -410,6 +411,41 @@ export async function verifyMintMove(
     return ok ? primary : null;
   } catch (e) {
     console.warn("[mint-move] check failed", e);
+    return null;
+  }
+}
+
+/**
+ * A mine saved by its .onion address: the clearnet address it is known by,
+ * or null. Tokens name the clearnet address, so the wallet keeps that as
+ * the mine's identity and uses the onion only as a route to it
+ * (src/js/mine-routes.ts). Checked both ways: the onion lists the clearnet
+ * address first, and the clearnet address (vouched for by TLS) lists the
+ * onion, with the same pubkey and keysets. Never throws.
+ */
+export async function verifyOnionAlias(
+  onionUrl: string,
+  fetcher: typeof fetch = fetch
+): Promise<string | null> {
+  // The routed fetch would send the clearnet check over the onion.
+  if (fetcher === globalThis.fetch) fetcher = nativeFetch();
+  try {
+    const onion = normalizeMintUrl(onionUrl).toLowerCase();
+    if (!isOnionUrl(onion)) return null;
+    const onionInfo: MoveInfo = await getJson(fetcher, `${onion}/v1/info`);
+    const primary = clearnetUrls(onionInfo?.urls)[0];
+    if (!primary || !onionInfo?.pubkey) return null;
+    const clearInfo: MoveInfo = await getJson(fetcher, `${primary}/v1/info`);
+    if (clearInfo?.pubkey !== onionInfo.pubkey) return null;
+    if (!onionUrls(clearInfo).includes(onion)) return null;
+    const [onionKs, clearKs] = await Promise.all([
+      getJson(fetcher, `${onion}/v1/keysets`).then(keysetIds),
+      getJson(fetcher, `${primary}/v1/keysets`).then(keysetIds),
+    ]);
+    if (!onionKs.length || onionKs.join() !== clearKs.join()) return null;
+    return primary;
+  } catch (e) {
+    console.warn("[mint-move] onion check failed", e);
     return null;
   }
 }

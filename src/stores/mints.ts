@@ -33,7 +33,9 @@ import {
   proposedPrimary,
   queueMintMove,
   verifyMintMove,
+  verifyOnionAlias,
 } from "src/js/mint-move";
+import { isOnionUrl } from "src/js/mine-routes";
 
 // hashu.me: saved mines whose move was looked at this session.
 const moveChecked = new Set<string>();
@@ -406,6 +408,9 @@ export const useMintsStore = defineStore("mints", {
           return cleanedUrl;
         };
         url = sanitizeUrl(url);
+        // hashu.me: a mine added by its onion is saved under the clearnet
+        // address its tokens name; the onion stays its route.
+        if (isOnionUrl(url)) url = (await verifyOnionAlias(url)) ?? url;
 
         const mintToAdd: StoredMint = {
           url: url,
@@ -644,7 +649,15 @@ export const useMintsStore = defineStore("mints", {
       fetcher: typeof fetch = fetch,
       notify = true
     ): Promise<string | null> {
-      if (!before || moveChecked.has(url)) return null;
+      if (moveChecked.has(url)) return null;
+      // Saved by its onion: move to the clearnet address tokens name.
+      if (isOnionUrl(url)) {
+        moveChecked.add(url);
+        const to = await verifyOnionAlias(url, fetcher);
+        if (to) queueMintMove({ from: normalizeMintUrl(url), to });
+        return to;
+      }
+      if (!before) return null;
       if (proposedPrimary(url, now) === null) return null;
       moveChecked.add(url);
       const to = await verifyMintMove(url, before, fetcher);
