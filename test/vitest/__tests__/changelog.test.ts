@@ -55,11 +55,11 @@ describe("changelog", () => {
 
   it("reads user-facing lines from CHANGELOG.md by PR", () => {
     const notes = parseNotes(
-      "# Changelog\n\nIntro mentioning #9 inline.\n- #3 Short line.  \n* #2 Star line\n- #3 Later dup\n- no pr\n"
+      "# Changelog\n\n  - stray detail\nIntro mentioning #9 inline.\n- #3 Short line.  \n  - Detail one.\n  * Detail two \n* #2 Star line\n- #3 Later dup\n  - dup detail\n- no pr\n  - orphan\n"
     );
     expect([...notes]).toEqual([
-      [3, "Short line."],
-      [2, "Star line"],
+      [3, { t: "Short line.", d: ["Detail one.", "Detail two"] }],
+      [2, { t: "Star line", d: [] }],
     ]);
     expect(parseNotes(undefined).size).toBe(0);
     const commits = parseLog(
@@ -67,8 +67,14 @@ describe("changelog", () => {
         "\x1eaaa\t2026-12-15T00:30:00Z\tA (#4)\n\nsrc/c.ts\n"
     );
     expect(
-      buildChangelog(commits, false, 10, notes).map((e: any) => e.t)
-    ).toEqual(["Short line.", "A"]);
+      buildChangelog(commits, false, 10, notes).map((e: any) => [e.t, e.d])
+    ).toEqual([
+      ["Short line.", ["Detail one.", "Detail two"]],
+      ["A", undefined],
+    ]);
+    expect(
+      buildChangelog(commits, false, 10, parseNotes("- #4 Four.\n"))[1]
+    ).not.toHaveProperty("d");
     expect(readNotes(join(tmpdir(), "no-such-dir-xyz")).size).toBe(0);
   });
 
