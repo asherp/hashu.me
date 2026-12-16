@@ -138,8 +138,15 @@ describe("What's new badge", () => {
 describe("WhatsNewSettings", () => {
   it("lists real merges, marks those since the last version, clears the badge", async () => {
     vi.stubGlobal("APP_CHANGELOG", [
-      { v: "2026.12.15.1", c: "bbbbbbb", t: "Newer", pr: 12 },
+      {
+        v: "2026.12.15.1",
+        c: "bbbbbbb",
+        t: "Newer",
+        pr: 12,
+        d: ["First detail.", "Second detail."],
+      },
       { v: "2026.12.14.1", c: "aaaaaaa", t: "Older", pr: null },
+      { v: "2026.12.13.1", c: "", t: "No link", pr: null },
     ]);
     whatsNew.since = "2026.12.14.1";
     const Page = (await import("src/pages/settings/WhatsNewSettings.vue"))
@@ -150,10 +157,25 @@ describe("WhatsNewSettings", () => {
     expect(rows.map((r: any) => r.text())).toEqual([
       expect.stringContaining("Newer"),
       expect.stringContaining("Older"),
+      expect.stringContaining("No link"),
     ]);
-    expect(rows[0].attributes("href")).toBe(
+    const link = rows[0].find('[data-testid="whats-new-link"]');
+    expect(link.text()).toBe("#12");
+    expect(link.attributes("href")).toBe(
       "https://github.com/asherp/hashu.me/pull/12"
     );
+    expect(
+      rows[0]
+        .findAll('[data-testid="whats-new-details"] li')
+        .map((l: any) => l.text())
+    ).toEqual(["First detail.", "Second detail."]);
+    expect(rows[1].find('[data-testid="whats-new-details"]').exists()).toBe(
+      false
+    );
+    expect(rows[1].find('[data-testid="whats-new-link"]').text()).toBe(
+      "aaaaaaa"
+    );
+    expect(rows[2].find('[data-testid="whats-new-link"]').exists()).toBe(false);
     expect(rows[0].find('[data-testid="whats-new-new"]').exists()).toBe(true);
     expect(rows[1].find('[data-testid="whats-new-new"]').exists()).toBe(false);
   });

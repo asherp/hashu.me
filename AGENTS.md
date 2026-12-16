@@ -160,9 +160,10 @@ npm test -- src/path/to/test.ts
 
 ### Changelog
 
-A PR that changes what wallet users see adds one short, user-facing line at
-the top of `CHANGELOG.md` as `- #<PR> <text>` (fewest words). It drives
-Settings > About > What's new; a merge without a line shows its PR title.
+A PR that changes what wallet users see adds an entry at the top of
+`CHANGELOG.md`: `- #<PR> <headline>`, then up to three indented
+`  - <detail>` bullets (fewest words, user-facing). It drives Settings >
+About > What's new; a merge without an entry shows its PR title.
 
 ### Common Gotchas
 

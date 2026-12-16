@@ -16,12 +16,16 @@ declare const GIT_COMMIT: string;
 declare const BUILD_TIME: string;
 declare const APP_CHANGELOG: ChangelogEntry[];
 
-/** One merge on main: the version it shipped in, commit, title, PR. */
+/**
+ * One merge on main: the version it shipped in, commit, headline, PR, and
+ * detail bullets (CHANGELOG.md) when it has any.
+ */
 export type ChangelogEntry = {
   v: string;
   c: string;
   t: string;
   pr: number | null;
+  d?: string[];
 };
 
 const REPO_URL = "https://github.com/asherp/hashu.me";

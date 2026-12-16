@@ -40,12 +40,24 @@ function cleanTitle(subject) {
   return { title, pr };
 }
 
-/** User-facing lines of CHANGELOG.md by PR number. */
+/**
+ * CHANGELOG.md entries by PR number: `- #<PR> <headline>` at the start of a
+ * line, then indented `- <detail>` bullets under it.
+ */
 function parseNotes(text) {
   const notes = new Map();
+  let current = null;
   for (const line of String(text || "").split("\n")) {
-    const m = line.match(/^\s*[-*]\s+#(\d+)\s+(.+?)\s*$/);
-    if (m && !notes.has(Number(m[1]))) notes.set(Number(m[1]), m[2]);
+    const head = line.match(/^[-*]\s+#(\d+)\s+(.+?)\s*$/);
+    if (head) {
+      const pr = Number(head[1]);
+      current = notes.has(pr) ? null : { t: head[2], d: [] };
+      if (current) notes.set(pr, current);
+      continue;
+    }
+    const detail = line.match(/^\s+[-*]\s+(.+?)\s*$/);
+    if (detail && current) current.d.push(detail[1]);
+    else if (line.trim()) current = null;
   }
   return notes;
 }
@@ -76,7 +88,8 @@ function parseLog(out) {
 
 /**
  * Entries from parsed log commits (newest first): version, short commit,
- * text (its CHANGELOG.md line, else its title), PR number. `shallow` as in
+ * text (its CHANGELOG.md headline, else its title), PR number, and `d`,
+ * its CHANGELOG.md detail bullets when it has any. `shallow` as in
  * calVer. At most `limit` entries.
  */
 function buildChangelog(commits, shallow, limit, notes = new Map()) {
@@ -87,9 +100,12 @@ function buildChangelog(commits, shallow, limit, notes = new Map()) {
     if (!touchesWallet(c.files)) continue;
     const v = calVer(times.slice(i), shallow);
     const { title, pr } = cleanTitle(c.subject);
-    const t = (pr && notes.get(pr)) || title;
+    const note = pr ? notes.get(pr) : null;
+    const t = note ? note.t : title;
     if (!v || !t) continue;
-    out.push({ v, c: c.hash.slice(0, 7), t, pr });
+    const entry = { v, c: c.hash.slice(0, 7), t, pr };
+    if (note && note.d.length) entry.d = note.d;
+    out.push(entry);
   }
   return out;
 }

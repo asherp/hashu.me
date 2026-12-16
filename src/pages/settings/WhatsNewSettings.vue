@@ -5,16 +5,31 @@
         v-for="e in entries"
         :key="e.c"
         class="settings-menu-item"
-        :clickable="!!url(e)"
-        :tag="url(e) ? 'a' : 'div'"
-        :href="url(e) || undefined"
-        target="_blank"
-        rel="noopener"
         data-testid="whats-new-entry"
       >
         <q-item-section>
           <q-item-label class="text-weight-medium">{{ e.t }}</q-item-label>
-          <q-item-label caption>{{ e.v }}</q-item-label>
+          <ul
+            v-if="e.d && e.d.length"
+            class="whats-new-details q-my-xs"
+            data-testid="whats-new-details"
+          >
+            <li v-for="(line, i) in e.d" :key="i">{{ line }}</li>
+          </ul>
+          <q-item-label caption>
+            {{ e.v }}
+            <template v-if="url(e)">
+              ·
+              <a
+                :href="url(e) || undefined"
+                target="_blank"
+                rel="noopener"
+                class="text-primary"
+                data-testid="whats-new-link"
+                >{{ e.pr ? `#${e.pr}` : e.c }}</a
+              >
+            </template>
+          </q-item-label>
         </q-item-section>
         <q-item-section v-if="isNew(e)" side>
           <q-badge
@@ -46,7 +61,7 @@ import {
 
 /**
  * Settings > About > What's new: the merges in this build, newest first,
- * each with its version. Merges since the version the wallet ran before
+ * each with its version, detail bullets and a link to its PR. Merges since the version the wallet ran before
  * the last update are marked New. Opening the page clears the header badge.
  */
 export default defineComponent({
@@ -74,3 +89,11 @@ export default defineComponent({
   },
 });
 </script>
+
+<style scoped>
+.whats-new-details {
+  padding-left: 1.2em;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.9em;
+}
+</style>
