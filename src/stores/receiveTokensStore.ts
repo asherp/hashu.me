@@ -13,6 +13,7 @@ import {
 } from "../js/notify";
 import { getDecodedTokenBinary, getEncodedToken } from "@cashu/cashu-ts";
 import { useSwapStore } from "./swap";
+import { MineMovedError, RECEIVE_AFTER_MOVE_KEY, page } from "src/js/mint-move";
 import {
   looksLikeWords,
   requestFromWords,
@@ -49,6 +50,22 @@ export const useReceiveTokensStore = defineStore("receiveTokensStore", {
         .map((m) => m.url)
         .includes(token.getMint(tokenJson));
     },
+    /**
+     * Add the mine a token names. hashu.me: when that mine is saved under
+     * its onion, the wallet moves it to this domain by reloading, and the
+     * token is offered again after the reload.
+     */
+    addMintOfToken: async function (url: string, encodedToken: string) {
+      try {
+        await useMintsStore().addMint({ url });
+      } catch (e) {
+        if (!(e instanceof MineMovedError)) throw e;
+        sessionStorage.setItem(RECEIVE_AFTER_MOVE_KEY, encodedToken);
+        page.reload();
+        // The reload takes over: stop here quietly.
+        await new Promise(() => {});
+      }
+    },
     receiveToken: async function (encodedToken: string) {
       const mintStore = useMintsStore();
       const walletStore = useWalletStore();
@@ -75,7 +92,10 @@ export const useReceiveTokensStore = defineStore("receiveTokensStore", {
       // check if we have all mints
       if (!this.knowThisMintOfTokenJson(tokenJson)) {
         // add the mint
-        await mintStore.addMint({ url: token.getMint(tokenJson) });
+        await this.addMintOfToken(
+          token.getMint(tokenJson),
+          receiveStore.receiveData.tokensBase64
+        );
       }
       // redeem the token
       await walletStore.redeem();
@@ -105,7 +125,7 @@ export const useReceiveTokensStore = defineStore("receiveTokensStore", {
       // check if we have all mints
       if (!this.knowThisMintOfTokenJson(tokenJson)) {
         // add the mint
-        await mintStore.addMint({ url: token.getMint(tokenJson) });
+        await this.addMintOfToken(token.getMint(tokenJson), encodedToken);
       }
       await useSwapStore().meltProofsToMint(tokenJson, mint);
       receiveStore.showReceiveTokens = false;

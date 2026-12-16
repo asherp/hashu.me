@@ -429,23 +429,51 @@ export async function verifyOnionAlias(
 ): Promise<string | null> {
   // The routed fetch would send the clearnet check over the onion.
   if (fetcher === globalThis.fetch) fetcher = nativeFetch();
+  const no = (why: string) => {
+    console.warn(`[mint-move] ${onionUrl} not moved: ${why}`);
+    return null;
+  };
   try {
     const onion = normalizeMintUrl(onionUrl).toLowerCase();
     if (!isOnionUrl(onion)) return null;
+    const host = new URL(onion).host;
     const onionInfo: MoveInfo = await getJson(fetcher, `${onion}/v1/info`);
     const primary = clearnetUrls(onionInfo?.urls)[0];
-    if (!primary || !onionInfo?.pubkey) return null;
+    if (!primary || !onionInfo?.pubkey) return no("onion lists no domain");
     const clearInfo: MoveInfo = await getJson(fetcher, `${primary}/v1/info`);
-    if (clearInfo?.pubkey !== onionInfo.pubkey) return null;
-    if (!onionUrls(clearInfo).includes(onion)) return null;
+    if (clearInfo?.pubkey !== onionInfo.pubkey) {
+      return no(`${primary} is another mine`);
+    }
+    // Scheme aside: the onion may have been typed as https.
+    if (!onionUrls(clearInfo).some((u) => new URL(u).host === host)) {
+      return no(`${primary} doesn't list this onion`);
+    }
     const [onionKs, clearKs] = await Promise.all([
       getJson(fetcher, `${onion}/v1/keysets`).then(keysetIds),
       getJson(fetcher, `${primary}/v1/keysets`).then(keysetIds),
     ]);
-    if (!onionKs.length || onionKs.join() !== clearKs.join()) return null;
+    if (!onionKs.length || onionKs.join() !== clearKs.join()) {
+      return no("keysets differ");
+    }
     return primary;
   } catch (e) {
-    console.warn("[mint-move] onion check failed", e);
-    return null;
+    return no(String((e as any)?.message ?? e));
   }
 }
+
+/**
+ * A token being received when its mine turned out to be a saved onion
+ * mine's domain: kept over the reload that moves the mine, then reopened.
+ */
+export const RECEIVE_AFTER_MOVE_KEY = "hashu.mintMoves.receive";
+
+/** Thrown when adding a mine queued a move instead: reload to apply it. */
+export class MineMovedError extends Error {
+  constructor(public to: string) {
+    super(`Mine moved to ${to}`);
+    this.name = "MineMovedError";
+  }
+}
+
+/** Page reload, swappable in tests. */
+export const page = { reload: () => location.reload() };

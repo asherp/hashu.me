@@ -34,14 +34,18 @@ import {
   queueMintMove,
   verifyMintMove,
   verifyOnionAlias,
+  clearnetUrls,
+  MineMovedError,
 } from "src/js/mint-move";
 import { isOnionUrl } from "src/js/mine-routes";
 
 // hashu.me: saved mines whose move was looked at this session.
 const moveChecked = new Set<string>();
+const onionChecks = new Map<string, Promise<string | null>>();
 /** Forget which mines were checked for a move (tests). */
 export function forgetMoveChecks() {
   moveChecked.clear();
+  onionChecks.clear();
 }
 
 export type StoredMint = {
@@ -411,6 +415,18 @@ export const useMintsStore = defineStore("mints", {
         // hashu.me: a mine added by its onion is saved under the clearnet
         // address its tokens name; the onion stays its route.
         if (isOnionUrl(url)) url = (await verifyOnionAlias(url)) ?? url;
+        // hashu.me: a saved onion mine that is this domain moves here
+        // (applied by a reload) instead of clashing with it.
+        const target = normalizeMintUrl(url);
+        const onionTwin = this.mints.find(
+          (m) =>
+            isOnionUrl(m.url) &&
+            clearnetUrls((m.info as any)?.urls).includes(target)
+        );
+        if (onionTwin && (await verifyOnionAlias(onionTwin.url)) === target) {
+          queueMintMove({ from: normalizeMintUrl(onionTwin.url), to: target });
+          throw new MineMovedError(target);
+        }
 
         const mintToAdd: StoredMint = {
           url: url,
@@ -649,14 +665,21 @@ export const useMintsStore = defineStore("mints", {
       fetcher: typeof fetch = fetch,
       notify = true
     ): Promise<string | null> {
-      if (moveChecked.has(url)) return null;
       // Saved by its onion: move to the clearnet address tokens name.
+      // A check already running is shared, so the start-up check waits
+      // for the one the info refresh began.
       if (isOnionUrl(url)) {
-        moveChecked.add(url);
-        const to = await verifyOnionAlias(url, fetcher);
-        if (to) queueMintMove({ from: normalizeMintUrl(url), to });
-        return to;
+        let check = onionChecks.get(url);
+        if (!check) {
+          check = verifyOnionAlias(url, fetcher).then((to) => {
+            if (to) queueMintMove({ from: normalizeMintUrl(url), to });
+            return to;
+          });
+          onionChecks.set(url, check);
+        }
+        return check;
       }
+      if (moveChecked.has(url)) return null;
       if (!before) return null;
       if (proposedPrimary(url, now) === null) return null;
       moveChecked.add(url);

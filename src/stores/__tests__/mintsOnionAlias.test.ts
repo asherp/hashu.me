@@ -61,6 +61,17 @@ describe("verifyOnionAlias", () => {
     expect(await verifyOnionAlias(`${ONION}/`, fakeFetch())).toBe(MINE);
   });
 
+  it("accepts the onion saved as https", async () => {
+    expect(
+      await verifyOnionAlias(ONION.replace("http:", "https:"), (async (
+        u: any
+      ) =>
+        (fakeFetch() as any)(
+          String(u).replace("https://a", "http://a")
+        )) as any)
+    ).toBe(MINE);
+  });
+
   it("refuses clearnet addresses that don't vouch for the onion", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     // Not an onion, or an onion listing no clearnet address.
@@ -127,8 +138,33 @@ describe("a mine saved by its onion", () => {
     expect(JSON.parse(localStorage.getItem(PENDING_MINT_MOVES_KEY)!)).toEqual([
       { from: ONION, to: MINE },
     ]);
-    expect(await s.checkMintMove(ONION, undefined, infos[ONION], f)).toBeNull();
+    // A second ask shares the first check: still one move, no new fetches.
+    const calls = (f as any).mock.calls.length;
+    expect(await s.checkMintMove(ONION, undefined, infos[ONION], f)).toBe(MINE);
+    expect((f as any).mock.calls.length).toBe(calls);
+    expect(
+      JSON.parse(localStorage.getItem(PENDING_MINT_MOVES_KEY)!)
+    ).toHaveLength(1);
     expect(notes.notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it("is moved at start even when the info refresh began the check", async () => {
+    const s = useMintsStore();
+    s.mints = [{ url: ONION, keys: [], keysets: [] }] as any;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = fakeFetch();
+    const slow = vi.fn(async (u: any) => {
+      await gate;
+      return (base as any)(u);
+    }) as unknown as typeof fetch;
+    const first = s.checkMintMove(ONION, undefined, infos[ONION], slow);
+    const reload = vi.fn();
+    const startup = checkSavedMines(undefined, fakeFetch(), reload);
+    release();
+    expect(await first).toBe(MINE);
+    expect(await startup).toEqual([{ from: ONION, to: MINE }]);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("is checked at start and moved by a reload", async () => {
@@ -150,5 +186,50 @@ describe("a mine saved by its onion", () => {
     useUiStore().globalMutexLock = false;
     noticeApplied([{ from: ONION, to: MINE }]);
     expect(notes.notifySuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("receiving a token whose mine is saved by its onion", () => {
+  it("moves the onion mine, reloads and reopens the token", async () => {
+    const { page, RECEIVE_AFTER_MOVE_KEY } = await import("src/js/mint-move");
+    const { useReceiveTokensStore } = await import(
+      "src/stores/receiveTokensStore"
+    );
+    const { reopenReceive } = await import("src/boot/mint-move");
+    vi.stubGlobal("fetch", fakeFetch());
+    const s = useMintsStore();
+    s.mints = [
+      { url: ONION, keys: [], keysets: [], info: infos[ONION] },
+    ] as any;
+    const reload = vi.spyOn(page, "reload").mockImplementation(() => {});
+    const r = useReceiveTokensStore();
+    // The reload takes over, so the call never settles.
+    void r.addMintOfToken(MINE, "cashuBtoken");
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(s.mints.map((m) => m.url)).toEqual([ONION]);
+    expect(JSON.parse(localStorage.getItem(PENDING_MINT_MOVES_KEY)!)).toEqual([
+      { from: ONION, to: MINE },
+    ]);
+    expect(sessionStorage.getItem(RECEIVE_AFTER_MOVE_KEY)).toBe("cashuBtoken");
+    expect(reopenReceive()).toBe(true);
+    expect(r.receiveData.tokensBase64).toBe("cashuBtoken");
+    expect(r.showReceiveTokens).toBe(true);
+    expect(reopenReceive()).toBe(false);
+    reload.mockRestore();
+  });
+
+  it("adds the mine as usual when no onion mine is its twin", async () => {
+    vi.stubGlobal("fetch", fakeFetch());
+    const s = useMintsStore();
+    const activate = vi.spyOn(s, "activateMint").mockResolvedValue(undefined);
+    const { useReceiveTokensStore } = await import(
+      "src/stores/receiveTokensStore"
+    );
+    await useReceiveTokensStore().addMintOfToken(MINE, "t");
+    expect(s.mints.map((m) => m.url)).toEqual([MINE]);
+    activate.mockRejectedValueOnce(new Error("down"));
+    await expect(
+      useReceiveTokensStore().addMintOfToken("https://other.example", "t")
+    ).rejects.toThrow("down");
   });
 });
