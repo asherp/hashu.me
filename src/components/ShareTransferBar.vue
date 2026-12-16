@@ -106,6 +106,7 @@ import {
   type ArrivedShare,
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
+import { ShareRetreat } from "src/js/share-retreat";
 
 let nextId = 0;
 
@@ -159,6 +160,8 @@ export default defineComponent({
       unreplay: null as null | (() => void),
       /** The replay's seek count the bar last started from. */
       replaySeeks: -1,
+      /** Shares flying back after the replay was dragged back. */
+      retreat: null as ShareRetreat | null,
     };
   },
   computed: {
@@ -219,6 +222,7 @@ export default defineComponent({
     replay() {
       this.model = new ShareTransfer();
       this.replaySeeks = -1;
+      this.retreat = null;
       this.followReplay();
       this.listen();
       this.sync();
@@ -301,8 +305,14 @@ export default defineComponent({
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {
       const playing = this.replay ? this.replayStep(now) : false;
-      const moving = this.model.step(now) || playing;
-      this.frame = this.model.frame(now);
+      let moving = this.model.step(now) || playing;
+      if (this.retreat && this.retreat.moving(now)) {
+        this.frame = this.retreat.frame(now);
+        moving = true;
+      } else {
+        this.retreat = null;
+        this.frame = this.model.frame(now);
+      }
       if (moving && !this.raf) {
         this.raf = requestAnimationFrame((t) => {
           this.raf = 0;
@@ -318,6 +328,16 @@ export default defineComponent({
         this.replaySeeks = r.seeks;
         this.model = new ShareTransfer();
         this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
+        // Dragged back: the shares dragged over fly back.
+        this.retreat =
+          r.back && !reducedMotion()
+            ? new ShareRetreat(
+                this.model.total,
+                r.back.filled,
+                r.back.shares,
+                now
+              )
+            : null;
       }
       const animate = !reducedMotion();
       for (const s of r.due(now)) {

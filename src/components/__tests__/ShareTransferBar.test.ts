@@ -366,6 +366,29 @@ describe("ShareTransferBar", () => {
       expect(w.vm.model.right).toBe(2048);
     });
 
+    it("flies the shares back when dragged back", async () => {
+      const frames = manualFrames();
+      vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(r.endMs, 0);
+      expect(w.vm.model.right).toBe(2048);
+      r.seek(T0 + 500, 0);
+      // The bar's numbers are where it was dragged to; drawn, the share
+      // is on its way back.
+      expect(w.vm.model.right).toBe(1024);
+      expect(w.vm.retreat).not.toBeNull();
+      // 2048 - 1024 changes two digits: it leaves one step later.
+      frames.run(100);
+      await settle();
+      expect(count(w, "share-flight-bit")).toBe(11);
+      for (let t = 150; t < 5000; t += 50) frames.run(t);
+      await settle();
+      expect(w.vm.retreat).toBeNull();
+      expect(count(w, "share-flight-bit")).toBe(0);
+      expect(count(w, "share-right-bit")).toBe(11);
+    });
+
     it("goes back to the live redemption when the replay closes", async () => {
       manualFrames();
       vi.spyOn(performance, "now").mockReturnValue(0);

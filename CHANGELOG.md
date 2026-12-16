@@ -7,7 +7,7 @@ with no entry here shows its PR title instead.
 
 - #225 Replay a redemption's shares.
   - Replay under the share bar plays them in real time.
-  - Drag the timeline to any moment.
+  - Drag the timeline to any moment; dragged back, shares fly back.
 
 - #224 Operator app shows the mine's version.
   - Overview > Mine > Version, tap to copy.

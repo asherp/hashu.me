@@ -12,6 +12,7 @@
  */
 
 import { poolFlightMs } from "src/js/share-proofs";
+import { MAX_RETREAT_SHARES, type RetreatShare } from "src/js/share-retreat";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -64,6 +65,9 @@ export class ShareReplay {
   playing = false;
   /** Goes up on every seek: the bar starts over from `filledAt`. */
   seeks = 0;
+  /** After a seek back: the shares dragged over, latest first, to fly
+   * back from `filled` delivered (null after a seek forward). */
+  back: { filled: number; shares: RetreatShare[] } | null = null;
   /** Timeline position when last anchored, and the wall time then. */
   private posMs: number;
   private anchorNowMs = 0;
@@ -132,6 +136,7 @@ export class ShareReplay {
   /** Jumps to `posMs` (kept on the timeline); keeps playing if it was. */
   seek(posMs: number, nowMs: number): void {
     const p = Math.min(this.endMs, Math.max(this.startMs, posMs));
+    this.back = this.backOver(this.positionAt(nowMs), p);
     this.posMs = p;
     this.anchorNowMs = nowMs;
     let i = 0;
@@ -139,6 +144,34 @@ export class ShareReplay {
     this.next = i;
     this.seeks++;
     this.changed();
+  }
+
+  /** Shares accepted after `to` up to `from`, latest first, sized by
+   * how far each moved the delivered total; at most MAX_RETREAT_SHARES
+   * (the ones nearest `to`), starting from the total after the latest
+   * kept. Null when nothing goes back. */
+  private backOver(
+    from: number,
+    to: number
+  ): { filled: number; shares: RetreatShare[] } | null {
+    if (!(to < from)) return null;
+    const idx: number[] = [];
+    for (let i = this.shares.length - 1; i >= 0; i--) {
+      const c = this.shares[i].creditedMs;
+      if (c <= to) break;
+      if (c <= from) idx.push(i);
+    }
+    if (!idx.length) return null;
+    const kept = idx.slice(-MAX_RETREAT_SHARES);
+    return {
+      filled: this.shares[kept[0]].filledTih,
+      shares: kept.map((i) => ({
+        value:
+          this.shares[i].filledTih - (i > 0 ? this.shares[i - 1].filledTih : 0),
+        atMs: this.shares[i].creditedMs,
+        flightMs: this.shares[i].flightMs ?? 0,
+      })),
+    };
   }
 
   /** Shares accepted since the last call, up to wall time `nowMs`. Stops
