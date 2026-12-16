@@ -2,6 +2,7 @@ import { boot } from "quasar/wrappers";
 import { cashuDb } from "src/stores/dexie";
 import { useMintsStore } from "src/stores/mints";
 import { useUiStore } from "src/stores/ui";
+import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { notifySuccess } from "src/js/notify";
 import { i18n } from "src/boot/i18n";
 import {
@@ -9,6 +10,7 @@ import {
   normalizeMintUrl,
   nostrKey,
   pendingMintMoves,
+  RECEIVE_AFTER_MOVE_KEY,
   type MintMove,
 } from "src/js/mint-move";
 import { isOnionUrl } from "src/js/mine-routes";
@@ -98,6 +100,17 @@ export async function checkSavedMines(
   return moved;
 }
 
+/** Reopen a token whose receive was interrupted by a move. */
+export function reopenReceive(store?: any) {
+  const t = sessionStorage.getItem(RECEIVE_AFTER_MOVE_KEY);
+  if (!t) return false;
+  sessionStorage.removeItem(RECEIVE_AFTER_MOVE_KEY);
+  const r = useReceiveTokensStore(store);
+  r.receiveData.tokensBase64 = t;
+  r.showReceiveTokens = true;
+  return true;
+}
+
 /**
  * hashu.me: a saved mine that moved to a new address is moved here, first
  * thing at start, before any store reads the URLs it rewrites; then every
@@ -108,6 +121,7 @@ export default boot(async ({ store }) => {
     const applied = await applyPendingMintMoves(localStorage, cashuDb);
     for (const m of applied) console.log(`[mint-move] ${m.from} -> ${m.to}`);
     if (applied.length) setTimeout(() => noticeApplied(applied), 1500);
+    if (applied.length) setTimeout(() => reopenReceive(store), 1500);
   } catch (e) {
     console.warn("[mint-move] not applied", e);
   }

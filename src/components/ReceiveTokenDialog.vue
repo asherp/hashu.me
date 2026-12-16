@@ -136,6 +136,13 @@
                       class="receive-error text-negative q-mb-md q-mt-xl text-subtitle2"
                     >
                       {{ receiveError }}
+                      <div
+                        v-if="appVersion"
+                        class="text-caption text-grey-6"
+                        data-testid="receive-error-version"
+                      >
+                        v{{ appVersion }}
+                      </div>
                     </div>
                   </transition>
 
@@ -319,6 +326,7 @@ import TokenStringRender from "components/TokenStringRender.vue";
 import SwapIncomingTokenToKnownMint from "src/components/SwapIncomingTokenToKnownMint.vue";
 import ToolTipInfo from "src/components/ToolTipInfo.vue";
 import ParseInputComponent from "components/ParseInputComponent.vue";
+import { appVersion } from "src/js/app-version";
 
 import { mapActions, mapState, mapWritableState } from "pinia";
 
@@ -344,6 +352,7 @@ export default defineComponent({
       swapError: false,
       isReceiving: false as boolean,
       receiveError: "" as string,
+      appVersion: appVersion(),
       selectedSwapMintUrl: "",
       isNotLockedToUs: false as boolean,
       fullToken: null as Token | null,
