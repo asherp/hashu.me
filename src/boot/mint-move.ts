@@ -11,6 +11,7 @@ import {
   pendingMintMoves,
   type MintMove,
 } from "src/js/mint-move";
+import { isOnionUrl } from "src/js/mine-routes";
 
 /** Set once this tab reloaded for a move, so it never reloads in a loop. */
 export const MOVE_RELOADED_KEY = "hashu.mintMoves.reloaded";
@@ -19,7 +20,8 @@ const host = (url: string) => url.replace(/^https?:\/\//, "");
 
 /** Tell the person which saved mines just moved. */
 export function noticeApplied(applied: MintMove[]) {
-  for (const m of applied) {
+  // Saved by its onion: same mine, now under the name its tokens use.
+  for (const m of applied.filter((x) => !isOnionUrl(x.from))) {
     void notifySuccess(
       i18n.global.t("wallet.mint.notifications.moved_done", {
         from: host(m.from),
@@ -62,7 +64,8 @@ export async function checkSavedMines(
 ): Promise<MintMove[]> {
   const mints = useMintsStore(store);
   for (const m of [...mints.mints]) {
-    if (!m.info?.pubkey || !nostrKey(m.info as any)) continue;
+    const onion = isOnionUrl(m.url);
+    if (!onion && (!m.info?.pubkey || !nostrKey(m.info as any))) continue;
     let now: any;
     try {
       const res = await fetcher(`${normalizeMintUrl(m.url)}/v1/info`);
@@ -83,7 +86,7 @@ export async function checkSavedMines(
     sessionStorage.setItem(MOVE_RELOADED_KEY, "1");
     reload();
   } else {
-    for (const m of moved) {
+    for (const m of moved.filter((x) => !isOnionUrl(x.from))) {
       void notifySuccess(
         i18n.global.t("wallet.mint.notifications.moved", {
           from: host(m.from),
