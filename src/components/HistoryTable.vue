@@ -90,6 +90,11 @@
             <!-- Status or empty space for consistent height -->
             <div class="text-grey-6 text-caption">
               <span v-if="transaction.status === 'pending'">Pending</span>
+              <span v-else-if="transaction.swap" data-testid="history-swap-from"
+                >-{{
+                  formatBalance(transaction.swap.amount, transaction.swap.unit)
+                }}</span
+              >
               <span v-else>&nbsp;</span>
             </div>
           </q-item-label>
@@ -409,6 +414,9 @@ export default defineComponent({
       // "Purchased", and vouchers moving between wallets are "Received" or
       // "Sent".
       const incoming = transaction.amount >= 0;
+      if (transaction.swap) {
+        return this.$t("HistoryTable.row.labels.swap");
+      }
       if (transaction.method === PaymentMethod.Hashrate) {
         return this.$t("HistoryTable.row.labels.mined");
       }

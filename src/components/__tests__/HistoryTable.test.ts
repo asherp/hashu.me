@@ -182,6 +182,26 @@ async function mountTable() {
 }
 
 describe("HistoryTable", () => {
+  it("shows a swap row with what was given up", async () => {
+    const w = await mountTable();
+    useTokensStore().historyTokens = [
+      {
+        id: "sw",
+        amount: 2048,
+        unit: "tih",
+        status: "paid",
+        date: iso(0),
+        token: "cashuBswap",
+        mint: "https://m",
+        swap: { amount: 64, unit: "msat", mint: "https://p" },
+      },
+    ] as any;
+    await settle();
+    const row = w.find('[data-testid="history-row"]');
+    expect(row.text()).toContain("Swap");
+    expect(row.find('[data-testid="history-swap-from"]').text()).toMatch(/^-/);
+  });
+
   it("merges, sorts, labels and pages all transactions", async () => {
     const w = await mountTable();
     const all = w.vm.unifiedTransactions;
@@ -207,6 +227,13 @@ describe("HistoryTable", () => {
     expect(label("t1")).toBe("Received");
     expect(label("t2")).toBe("Sent");
     expect(w.vm.getTransactionLabel({ label: "Mine" })).toBe("Mine");
+    expect(
+      w.vm.getTransactionLabel({
+        amount: 1024,
+        unit: "tih",
+        swap: { amount: 32, unit: "hash_x", mint: "https://p" },
+      })
+    ).toBe("Swap");
 
     const t3 = all.find((t: any) => t.id === "t3");
     expect(w.vm.isShareTransaction(t3)).toBe(true);

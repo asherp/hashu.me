@@ -30,7 +30,12 @@ export type HistoryToken = {
   meltQuote?: MeltQuoteBolt11Response;
   paidDate?: string;
   paymentRequestId?: string; // If created in response to a payment request
+  /** hashu.me: a swap row; what the wallet gave up for `amount`. */
+  swap?: SwapSide;
 };
+
+/** One side of a swap: so much of `unit` at `mint`. */
+export type SwapSide = { amount: number; unit: string; mint: string };
 
 function sortHistoryTokens(tokens: HistoryToken[]) {
   return tokens.slice().sort((a, b) => {
@@ -167,6 +172,48 @@ export const useTokensStore = defineStore("tokens", {
       this.historyTokens.push(historyToken);
       this.persistHistoryToken(historyToken);
       return id;
+    },
+    /**
+     * hashu.me: record a swap (e.g. Hashpool ehash for msat), shown in
+     * History as "Swap": `amount` of `unit` in, `from` given up.
+     */
+    addSwap({
+      amount,
+      token,
+      mint,
+      unit,
+      from,
+    }: {
+      amount: number;
+      token?: string;
+      mint: string;
+      unit: string;
+      from: SwapSide;
+    }): string {
+      const id = uuidv4();
+      const historyToken: HistoryToken = {
+        id,
+        status: "paid",
+        amount,
+        date: currentDateStr(),
+        token,
+        mint,
+        unit,
+        swap: { ...from },
+      };
+      this.historyTokens.push(historyToken);
+      this.persistHistoryToken(historyToken);
+      return id;
+    },
+    /** hashu.me: mark the received row of `token` as a swap for `from`. */
+    markSwap(token: string, from: SwapSide): HistoryToken | undefined {
+      const t = this.historyTokens.find(
+        (h) => h.token === token && h.amount > 0
+      );
+      if (!t) return undefined;
+      t.swap = { ...from };
+      this.persistHistoryToken(t);
+      return t;
     },
     editHistoryToken(
       tokenToEdit: string,

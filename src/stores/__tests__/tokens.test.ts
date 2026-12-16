@@ -232,4 +232,32 @@ describe("tokens store", () => {
       ecashHistory.find((token) => token.id === "pending-token")?.token
     ).toBe("pending-token");
   });
+
+  it("records and marks swaps", async () => {
+    const store = useTokensStore();
+    const from = { amount: 32, unit: "hash_x", mint: "https://p" };
+    store.addSwap({
+      amount: 10,
+      token: "cashuBa",
+      mint: "https://p",
+      unit: "msat",
+      from,
+    });
+    expect(store.historyTokens.at(-1)).toMatchObject({
+      status: "paid",
+      amount: 10,
+      swap: from,
+    });
+    expect(store.markSwap("missing", from)).toBeUndefined();
+    store.addPaidToken({
+      amount: 1024,
+      token: "cashuBb",
+      mint: "https://m",
+      unit: "tih",
+    });
+    expect(store.markSwap("cashuBb", from)?.swap).toEqual(from);
+    await new Promise((r) => setTimeout(r, 10));
+    const saved = await readEcashHistory();
+    expect(saved.filter((t) => t.swap)).toHaveLength(2);
+  });
 });
