@@ -12,6 +12,34 @@
         Messages to <span class="op-mono">{{ inbox.npub }}</span>
       </div>
 
+      <q-input
+        v-if="!peer"
+        v-model="to"
+        class="q-mb-sm"
+        outlined
+        dense
+        placeholder="npub1…"
+        aria-label="Message an npub"
+        data-testid="new-peer"
+        :error="!!toError"
+        :error-message="toError"
+        hide-bottom-space
+        @update:model-value="toError = ''"
+        @keydown.enter.prevent="startNew"
+      >
+        <template #append>
+          <q-btn
+            flat
+            dense
+            round
+            icon="add_comment"
+            aria-label="New message"
+            data-testid="new-message"
+            @click="startNew"
+          />
+        </template>
+      </q-input>
+
       <q-list v-if="!peer" class="op-card" separator>
         <q-item v-if="!conversations.length" class="op-muted"
           >No messages yet.</q-item
@@ -53,7 +81,9 @@
             aria-label="All messages"
             @click="peer = ''"
           />
-          <div class="col op-mono ellipsis q-ml-sm">{{ current?.npub }}</div>
+          <div class="col op-mono ellipsis q-ml-sm">
+            {{ current?.npub || peer }}
+          </div>
         </div>
         <div
           ref="thread"
@@ -87,7 +117,7 @@
             outlined
             dense
             autogrow
-            placeholder="Reply"
+            :placeholder="thread.length ? 'Reply' : 'Message'"
             data-testid="reply-input"
             @keydown.enter.exact.prevent="reply"
           />
@@ -202,6 +232,9 @@ export default defineComponent({
   data() {
     return {
       peer: "",
+      /** An npub or hex key typed to start a new conversation. */
+      to: "",
+      toError: "",
       text: "",
       busy: "",
       hashesOpen: false,
@@ -224,7 +257,12 @@ export default defineComponent({
       );
     },
     current(): any {
-      return this.conversations.find((c) => c.peer === this.peer);
+      // A new conversation is opened by the npub typed; the mine lists it
+      // by hex key once the first message is sent.
+      const p = this.peer;
+      return this.conversations.find(
+        (c) => c.peer === p || (!!c.npub && c.npub === p)
+      );
     },
     /**
      * Current epoch first (always there, and the default), then future
@@ -329,12 +367,25 @@ export default defineComponent({
     async openPeer(peer: string) {
       this.peer = peer;
       const c = this.current;
+      if (c) this.peer = c.peer;
       if (c?.unread) {
-        await call(this.mint, "/api/inbox/read", { body: { peer } }).catch(
-          () => {}
-        );
+        await call(this.mint, "/api/inbox/read", {
+          body: { peer: c.peer },
+        }).catch(() => {});
         this.$emit("changed");
       }
+    },
+    /** Open a conversation with any npub (or hex key), new or not. */
+    startNew() {
+      const v = this.to.trim();
+      const hex = /^[0-9a-f]{64}$/i.test(v);
+      if (!hex && !/^npub1[02-9ac-hj-np-z]{58}$/.test(v)) {
+        this.toError = "Not an npub";
+        return;
+      }
+      this.to = "";
+      this.toError = "";
+      this.openPeer(hex ? v.toLowerCase() : v);
     },
     async reply() {
       const text = this.text.trim();
