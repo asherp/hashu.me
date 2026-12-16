@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #224 Operator app shows the mine's version.
+  - Overview > Mine > Version, tap to copy.
+
 ## 2026.12.16.5
 
 - #222 Acquire and Expend, build age, version in errors, faster share bits.
