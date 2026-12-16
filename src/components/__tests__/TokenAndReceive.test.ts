@@ -253,6 +253,25 @@ describe("ReceiveDialog", () => {
     expect(ui.showCreateInvoiceDialog).toBe(true);
   });
 
+  it("on Mines is Acquire: Receive hashes, Buy with Lightning", async () => {
+    const tihMine = {
+      url: "https://mine.example",
+      keys: [],
+      keysets: [{ id: "00b1", unit: "tih", active: true }],
+      info: { nuts: { 4: { methods: [{ method: "bolt11", unit: "tih" }] } } },
+    };
+    useMintsStore().mints = [tihMine] as any;
+    useMintsStore().activeMintUrl = tihMine.url;
+    useMintsStore().activeUnit = "tih";
+    useUiStore().tab = "mines";
+    await mountDialog();
+    const text = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
+    expect(document.body.textContent).toContain("Acquire");
+    expect(text("receive-ecash-option")).toBe("Receive hashes");
+    expect(text("receive-lightning-option")).toBe("Buy with Lightning");
+  });
+
   it("uses the npub.cash mint, and warns when nothing can receive", async () => {
     const npc = useNpubCashStore();
     Object.assign(npc, {

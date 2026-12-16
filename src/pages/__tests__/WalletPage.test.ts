@@ -541,7 +541,7 @@ describe("WalletPage on the Pools tab", () => {
     expect(useUiStore().showPoolMineDialog).toBe(false);
     useUiStore().tab = "mines";
     await settle(2);
-    expect(labels()).toEqual(["Buy", "Mine"]);
+    expect(labels()).toEqual(["Acquire", "Expend"]);
     w.vm.openReceive();
     expect(w.vm.showReceiveDialog).toBe(true);
     useUiStore().tab = "mints";
