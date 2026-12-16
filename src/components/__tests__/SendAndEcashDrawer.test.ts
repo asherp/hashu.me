@@ -156,6 +156,17 @@ describe("SendDialog", () => {
     expect(open).toHaveBeenCalledWith(satMint.url, "sat", DEFAULT_MINT_URL);
   });
 
+  it("on Mines is Expend: Mine to pool, Transfer hashes", async () => {
+    setMints([mine("https://m.example")], "https://m.example", "tih");
+    useUiStore().tab = "mines";
+    await mountDialog();
+    const text = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
+    expect(document.body.textContent).toContain("Expend");
+    expect(text("send-hashrate-option")).toBe("Mine to pool");
+    expect(text("send-ecash-option")).toBe("Transfer hashes");
+  });
+
   it("redeems at a mine, and warns when nothing can pay", async () => {
     setMints([mine("https://m.example")], "https://m.example", "tih");
     const w = await mountDialog();
