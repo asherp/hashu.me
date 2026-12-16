@@ -83,12 +83,14 @@ describe("PoolActionSheet", () => {
       },
       { id: "redeem", label: "Redeem hashes here", icon: "hashes" },
       { id: "payouts", label: "Payouts", icon: "payouts" },
+      { id: "sync", label: "Sync shares", icon: "sync" },
     ];
     wrapper = await mountApp(PoolActionSheet, {
       props: { modelValue: true, title: "Receive at OCEAN", rows, testid: "s" },
     });
     await settle(4);
     expect(document.body.textContent).toContain("Receive at OCEAN");
+    expect(q("s-sync")!.querySelector("svg")).not.toBeNull();
     q("s-redeem")!.click();
     await settle();
     expect(wrapper.emitted("pick")).toEqual([["redeem"]]);

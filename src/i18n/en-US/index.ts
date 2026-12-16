@@ -1754,6 +1754,9 @@ export default {
       label: "Payouts",
       caption: "What {pool} pays, and where",
     },
+    sync: {
+      label: "Sync shares",
+    },
     swap: {
       label: "Swap shares for hashes",
       caption: "Trade shares for hash vouchers at a Hashu mine",
