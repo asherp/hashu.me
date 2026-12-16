@@ -1,7 +1,7 @@
 // Calendar version of a build: YYYY.MM.DD.N, where the date is the UTC day
 // of the commit being built and N counts the commits that landed on main
-// that day up to and including it (main is squash merges, so N is "the Nth
-// merge of the day"). The same commit always gets the same version, however
+// that day up to and including it (each a release merge from dev or a
+// squash merge, so N is "the Nth release of the day"). The same commit always gets the same version, however
 // often it is built. quasar.config.js bakes it in as APP_VERSION.
 const { execSync } = require("child_process");
 

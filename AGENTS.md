@@ -158,12 +158,20 @@ npm test -- src/path/to/test.ts
 
 - Use `npm install` (not yarn or pnpm).
 
+### Branches and releases
+
+Open PRs against `dev` and squash-merge them there. A release is one PR
+from `dev` to `main`, merged with a merge commit (not squash): main gets one
+commit per release, so one version, and What's new lists every PR it brings
+under that version. Merging to `main` deploys the wallet.
+
 ### Changelog
 
 A PR that changes what wallet users see adds an entry at the top of
 `CHANGELOG.md`: `- #<PR> <headline>`, then up to three indented
 `  - <detail>` bullets (fewest words, user-facing). It drives Settings >
-About > What's new; a merge without an entry shows its PR title.
+About > What's new; a merge without an entry shows its PR title. The
+release PR itself needs no entry.
 
 ### Common Gotchas
 
