@@ -23,11 +23,13 @@
         }}</span>
       </q-item-label>
       <q-item-label caption data-testid="app-version-built">
-        <template v-if="built && version && commit">{{
-          $t("AppVersion.built_commit", { commit, time: built })
+        <template v-if="builtAt && version && commit">{{
+          age
+            ? $t("AppVersion.built_commit", { commit, age })
+            : $t("AppVersion.built_now_commit", { commit })
         }}</template>
-        <template v-else-if="built">{{
-          $t("AppVersion.built", { time: built })
+        <template v-else-if="builtAt">{{
+          age ? $t("AppVersion.built", { age }) : $t("AppVersion.built_now")
         }}</template>
         <template v-else>{{ $t("AppVersion.built_unknown") }}</template>
       </q-item-label>
@@ -62,12 +64,12 @@ import {
   appVersion,
   applyUpdate,
   commitUrl,
-  formatBuildTime,
+  buildAge,
 } from "src/js/app-version";
 
 /**
  * Which build is running: calendar version linking to its commit on
- * GitHub, then the short commit and build time. The service
+ * GitHub, then the short commit and how long ago it was built. The service
  * worker looks for new builds in the background; only once one is installed
  * does the row offer Reload. Settings > About and the menu.
  */
@@ -79,6 +81,16 @@ export default defineComponent({
   },
   setup() {
     return { appUpdate };
+  },
+  data() {
+    return { now: Date.now(), timer: 0 as any };
+  },
+  mounted() {
+    // Keep the age current while the menu or About stays open.
+    this.timer = setInterval(() => (this.now = Date.now()), 60_000);
+  },
+  beforeUnmount() {
+    clearInterval(this.timer);
   },
   computed: {
     commit(): string | null {
@@ -94,9 +106,12 @@ export default defineComponent({
     url(): string | null {
       return commitUrl(this.commit);
     },
-    built(): string | null {
-      const d = appBuildTime();
-      return d ? formatBuildTime(d, this.$i18n?.locale) : null;
+    builtAt(): Date | null {
+      return appBuildTime();
+    },
+    /** "3 h": the calendar version already says the day. */
+    age(): string | null {
+      return this.builtAt ? buildAge(this.builtAt, this.now) : null;
     },
     ready(): boolean {
       return this.appUpdate.status === "ready";

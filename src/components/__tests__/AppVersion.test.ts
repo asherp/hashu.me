@@ -44,31 +44,54 @@ afterEach(() => {
 });
 
 describe("AppVersionItem", () => {
-  it("shows the commit as a GitHub link and the build time", async () => {
+  it("shows the commit as a GitHub link and the build's age", async () => {
     vi.stubGlobal("GIT_COMMIT", "186ab8c");
-    vi.stubGlobal("BUILD_TIME", "2026-12-06T23:59:44.000Z");
+    vi.stubGlobal(
+      "BUILD_TIME",
+      new Date(Date.now() - 3 * 3600_000 - 60_000).toISOString()
+    );
     const w = await mountIt(AppVersionItem);
     const a = find(w, "app-version-commit");
     expect(a.element.tagName).toBe("A");
     expect(a.attributes("href")).toBe(
       "https://github.com/asherp/hashu.me/commit/186ab8c"
     );
-    expect(find(w, "app-version-built").text()).toMatch(/^Built .*2026/);
+    expect(find(w, "app-version-built").text()).toBe("Built 3 h ago");
   });
 
   it("leads with the calendar version, linked to its commit", async () => {
     vi.stubGlobal("APP_VERSION", "2026.12.14.3");
     vi.stubGlobal("GIT_COMMIT", "cfcb972");
-    vi.stubGlobal("BUILD_TIME", "2026-12-14T01:28:00.000Z");
+    vi.stubGlobal("BUILD_TIME", new Date().toISOString());
     const w = await mountIt(AppVersionItem);
     const a = find(w, "app-version-commit");
     expect(a.text()).toBe("2026.12.14.3");
     expect(a.attributes("href")).toBe(
       "https://github.com/asherp/hashu.me/commit/cfcb972"
     );
-    expect(find(w, "app-version-built").text()).toMatch(
-      /^cfcb972 · Built .*2026/
+    expect(find(w, "app-version-built").text()).toBe(
+      "cfcb972 · Built just now"
     );
+  });
+
+  it("keeps the age current while open", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      vi.stubGlobal("BUILD_TIME", new Date().toISOString());
+      const w = await mountIt(AppVersionItem);
+      expect(find(w, "app-version-built").text()).toBe("Built just now");
+      vi.advanceTimersByTime(2 * 60_000);
+      await nextTick();
+      expect(find(w, "app-version-built").text()).toBe("Built 2 min ago");
+      vi.stubGlobal("APP_VERSION", "2026.12.14.3");
+      vi.stubGlobal("GIT_COMMIT", "cfcb972");
+      const v = await mountIt(AppVersionItem);
+      expect(find(v, "app-version-built").text()).toBe(
+        "cfcb972 · Built 2 min ago"
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when the build recorded neither", async () => {

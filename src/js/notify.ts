@@ -1,4 +1,15 @@
 import { Notify, QNotifyCreateOptions } from "quasar";
+import { appVersion } from "src/js/app-version";
+
+/**
+ * hashu.me: an error's caption ends with the wallet version, so a
+ * screenshot of it says which build failed.
+ */
+export function withVersion(caption?: string | null): string | undefined {
+  const v = appVersion();
+  if (!v) return caption ?? undefined;
+  return caption ? `${caption} · v${v}` : `v${v}`;
+}
 
 type StatusMap = { [x: number]: "warning" | "negative" };
 const errorTypes = {
@@ -18,7 +29,7 @@ async function notifyApiError(
       type: "warning",
       position,
       message: error.message,
-      caption: caption ?? null,
+      caption: withVersion(caption),
       progress: true,
       actions: [
         {
@@ -57,7 +68,7 @@ async function notifyError(message: string, caption?: string) {
   Notify.create({
     color: "red",
     message: message,
-    caption,
+    caption: withVersion(caption),
     position: "top",
     progress: true,
     actions: [

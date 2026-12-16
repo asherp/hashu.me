@@ -428,13 +428,13 @@ export default {
     onPools(): boolean {
       return this.tab === "pools";
     },
-    /** The buttons' labels per tab: Mines Buy / Mine, Pools and Mints
+    /** The buttons' labels per tab: Mines Acquire / Expend, Pools and Mints
      * Receive / Send. */
     leftAction(): string {
-      return this.tab === "mines" ? "buy" : "receive";
+      return this.tab === "mines" ? "acquire" : "receive";
     },
     rightAction(): string {
-      return this.tab === "mines" ? "mine" : "send";
+      return this.tab === "mines" ? "expend" : "send";
     },
     shownPoolName(): string {
       return cardName(usePoolAccountsStore().shownCard);
@@ -551,7 +551,7 @@ export default {
     },
   },
   methods: {
-    /** The left button: Receive (Buy on Mines), or on Pools: Mine. */
+    /** The left button: Receive (Acquire on Mines), or on Pools: Mine. */
     openReceive() {
       if (!this.onPools) {
         this.showReceiveDialog = true;

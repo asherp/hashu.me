@@ -813,11 +813,11 @@ export default {
       receive: {
         label: "@:global.actions.receive.label",
       },
-      mine: {
-        label: "Mine",
+      expend: {
+        label: "Expend",
       },
-      buy: {
-        label: "Buy",
+      acquire: {
+        label: "Acquire",
       },
     },
     tabs: {
@@ -1673,7 +1673,7 @@ export default {
     title: "Send",
     actions: {
       ecash: {
-        label: "Hashes",
+        label: "Transfer hashes",
         other_label: "Ecash",
         shares_label: "Ehash",
         error_no_mints: "No mines available",
@@ -1683,7 +1683,7 @@ export default {
         error_no_mints: "No mines available",
       },
       hashrate: {
-        label: "Redeem to pool",
+        label: "Mine to pool",
       },
       buy_hashes: {
         label: "Buy hashes",
@@ -2108,7 +2108,7 @@ export default {
     title: "Receive",
     actions: {
       ecash: {
-        label: "Hashes",
+        label: "Receive hashes",
         other_label: "Ecash",
         shares_label: "Ehash",
         error_no_mints: "No mines available",
@@ -2463,8 +2463,10 @@ export default {
   AppVersion: {
     title: "Version",
     dev: "development build",
-    built: "Built { time }",
-    built_commit: "{ commit } · Built { time }",
+    built: "Built { age } ago",
+    built_commit: "{ commit } · Built { age } ago",
+    built_now: "Built just now",
+    built_now_commit: "{ commit } · Built just now",
     built_unknown: "Build time not recorded",
     reload: "Reload",
     badge: "Update ready",

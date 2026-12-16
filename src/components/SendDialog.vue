@@ -14,7 +14,7 @@
         <div class="col text-center">
           <span class="text-h6">{{
             tab === "mines"
-              ? $t("WalletPage.actions.mine.label")
+              ? $t("WalletPage.actions.expend.label")
               : $t("SendDialog.title")
           }}</span>
         </div>

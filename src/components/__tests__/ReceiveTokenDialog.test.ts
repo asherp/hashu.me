@@ -191,6 +191,22 @@ describe("ReceiveTokenDialog", () => {
     expect(w.vm.receiveError).toBe("");
   });
 
+  it("shows the wallet version under a failed receive", async () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.16.5");
+    const w = await mountDialog(encode());
+    await settle(5);
+    const rs = useReceiveTokensStore();
+    rs.receiveToken = vi.fn(async () => {
+      throw new Error("Mine validation error");
+    }) as any;
+    await w.vm.handleReceive();
+    await settle();
+    expect(
+      document.querySelector('[data-testid="receive-error-version"]')
+        ?.textContent
+    ).toContain("v2026.12.16.5");
+  });
+
   it("asks an unknown mine for its name and icon", async () => {
     const w = await mountDialog(encode("https://stranger.example"));
     await settle(10);

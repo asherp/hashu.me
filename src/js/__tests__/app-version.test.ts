@@ -6,7 +6,7 @@ import {
   appVersion,
   applyUpdate,
   commitUrl,
-  formatBuildTime,
+  buildAge,
   UPDATE_READY_EVENT,
   appChangelog,
   checkWhatsNew,
@@ -61,10 +61,18 @@ describe("build info", () => {
     expect(commitUrl(null)).toBeNull();
   });
 
-  it("formats the build time with date and minutes", () => {
-    const s = formatBuildTime(new Date("2026-12-06T23:59:44Z"), "en-US");
-    expect(s).toMatch(/2026/);
-    expect(s).toMatch(/\d:\d\d/);
+  it("says how long ago a build was made, in its largest unit", () => {
+    const d = new Date("2026-12-16T12:00:00Z");
+    const at = (s: number) => buildAge(d, d.getTime() + s * 1000);
+    expect(at(0)).toBeNull();
+    expect(at(59)).toBeNull();
+    expect(at(-120)).toBeNull();
+    expect(at(60)).toBe("1 min");
+    expect(at(3599)).toBe("59 min");
+    expect(at(3 * 3600 + 1799)).toBe("3 h");
+    expect(at(86399)).toBe("23 h");
+    expect(at(2 * 86400 + 80000)).toBe("2 d");
+    expect(buildAge(new Date(Date.now() - 7200_000))).toBe("2 h");
   });
 });
 

@@ -14,18 +14,20 @@
  *    bit first, as written subtraction would (borrows aren't drawn).
  *    Leading zeros fade out and the digits close up to the left.
  * 2. Cross: the share flies highest bit first, like the owed side it
- *    leaves, at a steady speed to the start of the delivered side.
- * 3. Land: the delivered side shows the new total the moment it lands,
- *    with no delay.
+ *    leaves, at a steady speed to the start of the delivered side. It
+ *    leaves the moment the owed side's last digit changes.
+ * 3. Add: the moment it lands, the delivered side adds it one digit at a
+ *    time, lowest bit first.
  *
- * The step per digit of the subtraction is the crossing time over the
- * digits it touches, so it takes exactly as long as the crossing.
+ * Both sides flip one digit every {@link BIT_STEP_MS}: the lowest digit
+ * that changes flips at once, digits that don't change take no time. Only
+ * the crossing varies (with the pool's round trip).
  *
  * When the mine says when the pool accepted a share, the share lands
  * (ends its crossing) at its accepted time and crosses in
  * 450 ms × log2(1 + round trip / 64 ms) (see `poolFlightMs`), so flight
  * length shows network latency while the landings keep the real share
- * rate. Its subtraction starts one crossing before it leaves. Without the
+ * rate. Its subtraction starts just early enough to finish as it leaves. Without the
  * send time (an older mine) the round trip is taken as 64 ms, a
  * {@link FLIGHT_MS} crossing. So the bar plays behind live, by the
  * longest subtraction + crossing seen so far, several shares can be in
@@ -39,6 +41,9 @@
 /** Crossing time when the pool's round trip isn't known, in ms: the
  * flight for an assumed 64 ms round trip (about Braiins' median). */
 export const FLIGHT_MS = 450;
+/** Time between digit flips while a side adds or subtracts a share, ms
+ * (Asher 12-16: 70 ms per bit, both sides). */
+export const BIT_STEP_MS = 70;
 /** Crossing times are kept to this range, in ms: one frame, so a 0 ms
  * reply is drawn at all, and a stalled one doesn't crawl for minutes. */
 export const MIN_FLIGHT_MS = 16;
@@ -59,8 +64,10 @@ export type Flight = {
   from: number;
   to: number;
   /** When it leaves; until then it is still in what's owed. Its
-   * subtraction runs for the `durationMs` before this. */
+   * subtraction runs for the `subMs` before this. */
   bornMs: number;
+  /** How long its subtraction takes (digits it changes × BIT_STEP_MS). */
+  subMs: number;
   /** How long it takes to cross. */
   durationMs: number;
   /** It has left (it is drawn, and no longer counted as owed). */
@@ -69,9 +76,14 @@ export type Flight = {
   subtracting?: boolean;
 };
 
-/** A share being worked into one side, one digit per step from the
- * lowest bit, over `durationMs` from `startMs`. */
-export type DigitOp = { value: number; startMs: number; durationMs: number };
+/** A share being worked into one side, one digit every `stepMs` from
+ * `startMs`, lowest bit first, done at `endMs` (its last digit flips). */
+export type DigitOp = {
+  value: number;
+  startMs: number;
+  stepMs: number;
+  endMs: number;
+};
 
 /** What the mine said about a share's timing. */
 export type ShareTiming = {
@@ -91,7 +103,7 @@ export type TransferFrame = {
    * ones not yet), without leading zeros. */
   left: string;
   /** Delivered, highest bit first like `left`, drawn so its lowest bit
-   * is on the last slot. It changes the moment a share lands. */
+   * is on the last slot. Mid-addition it is the partly worked number. */
   right: string;
   /** Flying shares, highest bit first, like `left`; fastest first, so
    * slower ones draw on top. */
@@ -108,12 +120,43 @@ export function slotsFor(total: number): number {
 const bitLen = (n: bigint): number => (n > 0n ? n.toString(2).length : 0);
 
 /**
+ * The digit flips that turn `a` into `b`, in order, lowest bit first:
+ * each group flips at once. Only digits that change get a step. When an
+ * addition grows a new top digit, it flips with the changed digit below
+ * it (Asher's reference, 12-16).
+ */
+export function digitGroups(a: bigint, b: bigint, sign: 1 | -1): number[][] {
+  const x = a ^ b;
+  const groups: number[][] = [];
+  for (let j = 0; j < bitLen(x); j++)
+    if ((x >> BigInt(j)) & 1n) groups.push([j]);
+  if (sign > 0 && bitLen(b) > bitLen(a) && groups.length >= 2) {
+    const top = groups.pop()!;
+    groups[groups.length - 1].push(...top);
+  }
+  return groups;
+}
+
+/** How long working `a` into `b` takes at `stepMs` per step: the first
+ * group flips at once, each later one `stepMs` after the last. */
+export function digitSpanMs(
+  a: number,
+  b: number,
+  sign: 1 | -1,
+  stepMs = BIT_STEP_MS
+): number {
+  if (!(stepMs > 0)) return 0;
+  const n = digitGroups(BigInt(a), BigInt(b), sign).length;
+  return Math.max(0, n - 1) * stepMs;
+}
+
+/**
  * A side's number partway through `ops` (in the order they started),
  * applied with `sign` (+1 adds, -1 subtracts) to `base`. Op i turns
- * v(i-1) into v(i) = v(i-1) ± value, one digit at a time from the lowest
- * bit, over the digits it changes (an op with n of them sets digit j at
- * (j+1)/n of its time). A digit shows the latest v(i) whose op, and every
- * op before it, has reached that digit. Borrows and carries stay
+ * v(i-1) into v(i) = v(i-1) ± value, one group of digits at a time from
+ * the lowest bit ({@link digitGroups}): the first group flips at its
+ * start, each later one `stepMs` after the last. A digit shows the value
+ * of the latest op that has flipped it. Borrows and carries stay
  * internal: an unfinished number may be briefly off, as it would be
  * halfway through a written sum.
  */
@@ -126,20 +169,21 @@ export function partialSum(
   const values = [BigInt(base)];
   for (const op of ops)
     values.push(values[values.length - 1] + BigInt(sign * op.value));
-  // reached[i]: digits below this have taken op i.
-  const reached = ops.map((op, i) => {
-    const n = bitLen(values[i] ^ values[i + 1]);
+  let out = values[0];
+  ops.forEach((op, i) => {
     const t = nowMs - op.startMs;
-    if (t >= op.durationMs) return Infinity;
-    return Math.max(0, Math.min(n, Math.floor((t * n) / op.durationMs)));
+    if (t < 0) return;
+    const groups = digitGroups(values[i], values[i + 1], sign);
+    const count =
+      op.stepMs > 0
+        ? Math.min(groups.length, 1 + Math.floor(t / op.stepMs))
+        : groups.length;
+    for (const g of groups.slice(0, count))
+      for (const j of g) {
+        const bit = 1n << BigInt(j);
+        out = (out & ~bit) | (values[i + 1] & bit);
+      }
   });
-  const width = Math.max(...values.map(bitLen));
-  let out = 0n;
-  for (let j = 0; j < width; j++) {
-    let m = 0;
-    while (m < ops.length && reached[m] > j) m++;
-    if ((values[m] >> BigInt(j)) & 1n) out |= 1n << BigInt(j);
-  }
   return out;
 }
 
@@ -152,6 +196,10 @@ export class ShareTransfer {
   left = 0;
   /** Landed (grows as shares arrive). */
   right = 0;
+  /** Additions under way on the delivered side, in landing order, onto
+   * {@link rightBase}. */
+  adds: DigitOp[] = [];
+  rightBase = 0;
   flights: Flight[] = [];
   /** Subtractions under way on the owed side, in the order they started,
    * from {@link leftBase} (every finished one before them taken off). */
@@ -182,9 +230,10 @@ export class ShareTransfer {
   private jump(total: number, filled: number): void {
     this.total = total;
     this.left = this.leftBase = total - filled;
-    this.right = filled;
+    this.right = this.rightBase = filled;
     this.flights = [];
     this.subs = [];
+    this.adds = [];
     this.known = filled;
     this.lastLandMs = null;
   }
@@ -193,8 +242,8 @@ export class ShareTransfer {
    * A real share arrived, taking the delivered total to `filledTih`. What
    * it added is one share: with `timing` it lands at its accepted time
    * (on the bar's lagging clock) after crossing for its round-trip
-   * flight time, its subtraction starting one crossing before it leaves;
-   * without, its subtraction starts now and it crosses in FLIGHT_MS.
+   * flight time, its subtraction ending as it leaves; without, its
+   * subtraction starts now and it crosses in FLIGHT_MS.
    * Before any report, for a new total, or with `animate: false` (reduced
    * motion), it jumps there instead.
    */
@@ -213,23 +262,27 @@ export class ShareTransfer {
     }
     if (filled <= this.known) return;
     const value = filled - this.known;
+    // Shares subtract in arrival order, so this one works on what the
+    // ones before it left.
+    const subMs = digitSpanMs(total - this.known, total - filled, -1);
     this.known = filled;
     let durationMs = FLIGHT_MS;
-    let bornMs = nowMs + durationMs;
+    let bornMs = nowMs + subMs;
     if (timing && Number.isFinite(timing.acceptedMs)) {
       durationMs = Math.min(
         MAX_FLIGHT_MS,
         Math.max(MIN_FLIGHT_MS, timing.travelMs)
       );
       if (this.offsetMs === null) this.offsetMs = nowMs - timing.acceptedMs;
-      // Its subtraction (one crossing long, before it leaves) must not
-      // start before now: play further behind if needed.
-      let need = nowMs + 2 * durationMs - (timing.acceptedMs + this.offsetMs);
+      // Its subtraction (just before it leaves) must not start before
+      // now: play further behind if needed.
+      let need =
+        nowMs + subMs + durationMs - (timing.acceptedMs + this.offsetMs);
       if (need > MAX_LAG_MS) {
         // Far behind (a share replayed long after it was accepted):
         // catch up rather than fall ever further behind.
         this.offsetMs = nowMs - timing.acceptedMs;
-        need = 2 * durationMs;
+        need = subMs + durationMs;
         this.lagMs = 0;
       }
       this.lagMs = Math.max(this.lagMs, need);
@@ -246,6 +299,7 @@ export class ShareTransfer {
       // bit at that side's first (highest) digit.
       to: slotsFor(this.total) - bits(filled).length,
       bornMs,
+      subMs,
       durationMs,
       launched: false,
       subtracting: false,
@@ -261,16 +315,17 @@ export class ShareTransfer {
   /** Starts the subtractions due by `nowMs` and sends off the shares due
    * to leave, in order. */
   private launch(nowMs: number): void {
-    const byStart = (f: Flight) => f.bornMs - f.durationMs;
-    // Subtractions start one crossing before the share leaves.
-    for (const f of this.flights
-      .filter((f) => !f.subtracting && byStart(f) <= nowMs)
-      .sort((a, b) => byStart(a) - byStart(b))) {
+    // Subtractions end as the share leaves. They start in arrival order,
+    // so each works on the number the one before left.
+    for (const f of this.flights) {
+      if (f.subtracting) continue;
+      if (f.bornMs - f.subMs > nowMs) break;
       f.subtracting = true;
       this.subs.push({
         value: f.value,
-        startMs: byStart(f),
-        durationMs: f.durationMs,
+        startMs: f.bornMs - f.subMs,
+        stepMs: BIT_STEP_MS,
+        endMs: f.bornMs,
       });
     }
     for (const f of this.flights
@@ -284,29 +339,45 @@ export class ShareTransfer {
   }
 
   /** Moves every share along to `nowMs`: starts subtractions, sends off
-   * shares, lands them on the delivered side at once, and folds finished
-   * subtractions into the owed side. True while anything is still moving. */
+   * shares, starts adding them to the delivered side as they land, and
+   * folds finished sums in. True while anything is still moving. */
   step(nowMs: number): boolean {
     this.launch(nowMs);
     const landed = (f: Flight) =>
       f.launched && nowMs - f.bornMs >= f.durationMs;
-    // The delivered side shows each share the moment it lands.
-    for (const f of this.flights.filter(landed)) this.right += f.value;
+    // The delivered side starts adding each share the moment it lands.
+    for (const f of this.flights
+      .filter(landed)
+      .sort((a, b) => a.bornMs - b.bornMs)) {
+      const startMs = f.bornMs + f.durationMs;
+      this.adds.push({
+        value: f.value,
+        startMs,
+        stepMs: BIT_STEP_MS,
+        endMs: startMs + digitSpanMs(this.right, this.right + f.value, 1),
+      });
+      this.right += f.value;
+    }
     this.flights = this.flights.filter((f) => !landed(f));
-    // Fold finished subtractions in, in order, so the base stays whole.
-    const done = (op: DigitOp) => nowMs - op.startMs >= op.durationMs;
+    // Fold finished sums in, in order, so the bases stay whole.
+    const done = (op: DigitOp) => nowMs >= op.endMs;
     while (this.subs.length && done(this.subs[0]))
       this.leftBase -= this.subs.shift()!.value;
-    return this.flights.length > 0 || this.subs.length > 0;
+    while (this.adds.length && done(this.adds[0]))
+      this.rightBase += this.adds.shift()!.value;
+    return (
+      this.flights.length > 0 || this.subs.length > 0 || this.adds.length > 0
+    );
   }
 
   /** Where everything is at `nowMs`. */
   frame(nowMs: number): TransferFrame {
     const left = this.leftAt(nowMs);
+    const right = partialSum(this.rightBase, this.adds, 1, nowMs);
     return {
       slots: slotsFor(this.total),
       left: left > 0n ? left.toString(2) : "",
-      right: bits(this.right),
+      right: right > 0n ? right.toString(2) : "",
       // Drawn fastest first, so a faster share passes behind a slower one.
       flights: this.flights
         .filter((f) => f.launched)

@@ -70,15 +70,17 @@ export function commitUrl(commit: string | null): string | null {
     : null;
 }
 
-/** Local date and time of a build, e.g. "Dec 6, 2026, 5:59 PM". */
-export function formatBuildTime(d: Date, locale?: string): string {
-  return d.toLocaleString(locale, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+/**
+ * How long ago a build was made, in its largest whole unit: "3 h", "2 d".
+ * The calendar version already says the day. Null under a minute (or a
+ * clock behind the build), shown as "just now".
+ */
+export function buildAge(d: Date, now: number = Date.now()): string | null {
+  const s = Math.floor((now - d.getTime()) / 1000);
+  if (!(s >= 60)) return null;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
 }
 
 /** What changed, newest first: real merge titles baked in at build. */

@@ -5,6 +5,12 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #222 Acquire and Expend, build age, version in errors, faster share bits.
+  - Mines buttons are Acquire (Receive hashes, Buy with Lightning) and Expend (Mine to pool, Transfer hashes).
+  - Share bits step 70 ms per digit; only digits that change take a step, and the delivered side adds digit by digit as each share lands.
+  - Version shows build age ("Built 3 h ago"), not the date.
+  - Errors show the wallet version.
+  - Receiving from a mine saved by its .onion moves it to its domain, then reopens the token.
 - #218 Mines added by .onion take their tokens.
   - Saved under the mine's own domain; the onion stays the route.
   - Wallets that saved the onion switch over on start.

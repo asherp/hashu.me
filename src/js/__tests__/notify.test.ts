@@ -56,3 +56,24 @@ describe("notifications", () => {
     await expect(n.notifyApiError(new Error("x"))).resolves.toBeUndefined();
   });
 });
+
+describe("wallet version on errors", () => {
+  it("ends error captions with the version, when the build has one", async () => {
+    vi.stubGlobal("APP_VERSION", "2026.12.16.5");
+    try {
+      await n.notifyError("Broke", "why");
+      expect(last().caption).toBe("why · v2026.12.16.5");
+      await n.notifyError("Broke");
+      expect(last().caption).toBe("v2026.12.16.5");
+      await n.notifyApiError(new Error("mint offline"));
+      expect(last().caption).toBe("v2026.12.16.5");
+      // Not on success toasts.
+      await n.notifySuccess("Paid");
+      expect(last().caption).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(n.withVersion("why")).toBe("why");
+    expect(n.withVersion()).toBeUndefined();
+  });
+});
