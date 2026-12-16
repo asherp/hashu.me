@@ -60,6 +60,13 @@ async function mountWith(
   return { w, sync, store };
 }
 
+/** Taps the Audit row open and returns its description. */
+async function openAudit(w: any) {
+  await w.find('[data-testid="redemption-shares-audit"]').trigger("click");
+  await settle();
+  return w.find('[data-testid="redemption-shares-status"]');
+}
+
 const best = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
 
 describe("RedemptionShares", () => {
@@ -75,9 +82,6 @@ describe("RedemptionShares", () => {
     expect(w.find('[data-testid="redemption-shares-count"]').text()).toBe(
       (1200).toLocaleString()
     );
-    expect(w.find('[data-testid="redemption-shares-work"]').text()).toMatch(
-      /^≈ /
-    );
     // Genesis-block hash: difficulty ~2.54 k, ~9.91 TiH of expected work.
     const bestEl = w.find('[data-testid="redemption-shares-best"]');
     expect(bestEl.text()).toMatch(/^≈ 9\.91 TiH/);
@@ -86,9 +90,24 @@ describe("RedemptionShares", () => {
       .text();
     expect(caption).toBe("Average work to find one");
     expect(caption).not.toContain("difficulty");
-    const status = w.find('[data-testid="redemption-shares-status"]');
+    // One Audit row: Passed; tapped, what was checked and the work.
+    expect(w.find('[data-testid="redemption-shares-status"]').exists()).toBe(
+      false
+    );
+    const result = w.find('[data-testid="redemption-shares-audit-result"]');
+    expect(result.text()).toBe("Passed");
+    expect(result.classes()).toContain("text-positive");
+    const status = await openAudit(w);
     expect(status.classes()).toContain("text-positive");
     expect(status.text()).toContain("root matches");
+    expect(status.text()).toMatch(/prove ≈ .*TiH of work/);
+    await w
+      .find('[data-testid="redemption-shares-audit"]')
+      .trigger("keydown", { key: "Enter" });
+    await settle();
+    expect(w.find('[data-testid="redemption-shares-status"]').exists()).toBe(
+      false
+    );
     w.unmount();
   });
 
@@ -111,24 +130,28 @@ describe("RedemptionShares", () => {
     expect(w.find('[data-testid="redemption-shares-count"]').text()).toBe(
       "2 of 5"
     );
-    expect(w.find('[data-testid="redemption-shares-status"]').text()).toContain(
-      "Fetching"
-    );
+    expect(
+      w.find('[data-testid="redemption-shares-audit-result"]').text()
+    ).toBe("Checking");
+    expect((await openAudit(w)).text()).toContain("Fetching");
     w.unmount();
   });
 
   it.each([
-    ["mismatch", "don't add up", "text-negative"],
-    ["bad_share", "Share 3", "text-negative"],
-    ["empty", "No shares yet", "text-grey-5"],
-  ])("shows %s", async (status, says, cls) => {
+    ["mismatch", "don't add up", "text-negative", "Failed"],
+    ["bad_share", "Share 3", "text-negative", "Failed"],
+    ["empty", "No shares yet", "text-grey-5", "None yet"],
+  ])("shows %s", async (status, says, cls, result) => {
     const { w } = await mountWith({
       status: status as any,
       badSeq: 3,
       held: status === "empty" ? 0 : 1,
       mineLeafCount: 1,
     });
-    const el = w.find('[data-testid="redemption-shares-status"]');
+    expect(
+      w.find('[data-testid="redemption-shares-audit-result"]').text()
+    ).toBe(result);
+    const el = await openAudit(w);
     expect(el.text()).toContain(says);
     expect(el.classes()).toContain(cls);
     w.unmount();
@@ -144,9 +167,7 @@ describe("RedemptionShares", () => {
     expect(
       w.find('[data-testid="redemption-shares-below-target"]').text()
     ).toBe("3");
-    expect(w.find('[data-testid="redemption-shares-status"]').text()).toContain(
-      "Every share checked"
-    );
+    expect((await openAudit(w)).text()).toContain("Every share checked");
     w.unmount();
     const { w: none } = await mountWith({ status: "verified", held: 1 });
     expect(
@@ -213,7 +234,7 @@ describe("RedemptionShares", () => {
   it("leaves live to the rate line's chip, and doesn't poll streamed shares", async () => {
     const { w, sync, store } = await mountWith({ status: "pending", held: 3 });
     const st = () => w.find('[data-testid="redemption-shares-status"]');
-    expect(st().text()).toContain("Fetching");
+    expect((await openAudit(w)).text()).toContain("Fetching");
     store.streams[URL_] = "live";
     await settle();
     expect(st().exists()).toBe(false);
