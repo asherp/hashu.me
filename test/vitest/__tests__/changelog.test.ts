@@ -78,6 +78,36 @@ describe("changelog", () => {
     expect(readNotes(join(tmpdir(), "no-such-dir-xyz")).size).toBe(0);
   });
 
+  it("lists a release's merges under the release's version", () => {
+    const commits = parseLog(
+      "\x1erel\t2026-12-16T05:00:00Z\tMerge pull request #9 from asherp/dev\n" +
+        "\x1ehot\t2026-12-16T04:00:00Z\tHotfix (#8)\n\nsrc/h.ts\n"
+    );
+    const releases = new Map([
+      [
+        "rel",
+        parseLog(
+          "\x1ed2\t2026-12-16T03:00:00Z\tTwo (#7)\n\nsrc/b.ts\n" +
+            "\x1ed1\t2026-12-15T03:00:00Z\tOperator: one (#6)\n\nsrc/operator/a.vue\n" +
+            "\x1ed0\t2026-12-15T02:00:00Z\tZero (#5)\n\nsrc/a.ts\n"
+        ),
+      ],
+    ]);
+    const notes = parseNotes("- #7 Two, for users.\n  - Detail.\n");
+    expect(buildChangelog(commits, false, 10, notes, releases)).toEqual([
+      {
+        v: "2026.12.16.2",
+        c: "d2",
+        t: "Two, for users.",
+        pr: 7,
+        d: ["Detail."],
+      },
+      { v: "2026.12.16.2", c: "d0", t: "Zero", pr: 5 },
+      { v: "2026.12.16.1", c: "hot", t: "Hotfix", pr: 8 },
+    ]);
+    expect(buildChangelog(commits, false, 1, notes, releases)).toHaveLength(1);
+  });
+
   it("reads a git checkout, and nothing outside one", () => {
     const dir = mkdtempSync(join(tmpdir(), "changelog-"));
     try {
@@ -102,6 +132,30 @@ describe("changelog", () => {
       ]);
       writeFileSync(join(dir, "CHANGELOG.md"), "- #1 A, for users.\n");
       expect(resolveChangelog(dir)[0].t).toBe("A, for users.");
+      // A release: dev's squash merges reach main in one merge commit.
+      execSync(
+        "git add -A && git commit -q -m 'Notes' && git checkout -q -b dev",
+        {
+          cwd: dir,
+          env,
+        }
+      );
+      for (const [f, msg] of [
+        ["b.ts", "Wallet: b (#2)"],
+        ["c.ts", "Wallet: c (#3)"],
+      ]) {
+        writeFileSync(join(dir, "src", f), "1");
+        execSync(`git add -A && git commit -q -m '${msg}'`, { cwd: dir, env });
+      }
+      execSync(
+        "git checkout -q - && git merge -q --no-ff -m 'Merge pull request #4 from x/dev' dev",
+        { cwd: dir, env }
+      );
+      expect(resolveChangelog(dir).map((e: any) => [e.v, e.t, e.pr])).toEqual([
+        ["2026.12.14.3", "C", 3],
+        ["2026.12.14.3", "B", 2],
+        ["2026.12.14.1", "A, for users.", 1],
+      ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

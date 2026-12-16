@@ -5,122 +5,250 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.16.5
+
 - #222 Acquire and Expend, build age, version in errors, faster share bits.
   - Mines buttons are Acquire (Receive hashes, Buy with Lightning) and Expend (Mine to pool, Transfer hashes).
   - Share bits step 70 ms per digit; only digits that change take a step, and the delivered side adds digit by digit as each share lands.
   - Version shows build age ("Built 3 h ago"), not the date.
   - Errors show the wallet version.
   - Receiving from a mine saved by its .onion moves it to its domain, then reopens the token.
+
+## 2026.12.16.4
+
 - #218 Mines added by .onion take their tokens.
   - Saved under the mine's own domain; the onion stays the route.
   - Wallets that saved the onion switch over on start.
+
+## 2026.12.16.3
+
 - #216 Details for each change.
   - Bullets say what changed.
   - Each change links to its PR.
+
+## 2026.12.16.2
+
 - #215 Hashpool swaps in History.
   - Convert to sats shows as Swap.
   - Swap for hashrate shows as Swap, not Received.
   - Shows what was given up.
+
+## 2026.12.15.4
+
 - #213 Plainer What's new.
+
+## 2026.12.15.3
+
 - #212 What's new after each update.
   - Badge in the header after an update.
   - Also in Settings > About.
   - New changes are marked New.
+
+## 2026.12.15.2
+
 - #211 Swap confirm names the pool.
   - "matching the work done at Hashpool", not its mint address.
+
+## 2026.12.15.1
+
 - #210 See when a backup pool gets your redemption.
   - Redeem sheet, mine card and chip show the pool doing the work.
   - The notice gives the mine's reason.
+
+## 2026.12.14.11
+
 - #209 Expired epochs pay ehash.
   - No more 1:1 roll forward for sealed epochs.
   - Claims take what the ehash covers; the rest keeps being mined.
   - Wallet terms updated.
+
+## 2026.12.14.9
+
 - #207 Shorter Swap for hashrate confirm.
   - Swap confirm is one line.
   - New mining key confirm cut to three sentences.
+
+## 2026.12.14.8
+
 - #204 Wallet terms.
   - Hashu.me's own terms replace Cashu.me's.
   - In onboarding and Settings > About > Terms.
+
+## 2026.12.14.7
+
 - #205 Simpler Redeem sheet. Luckiest share.
   - Less text while a redemption is open.
   - Hardest share is now Luckiest share: how often one that hard turns up.
+
+## 2026.12.14.6
+
 - #202 Calendar version numbers.
   - Versions read YYYY.MM.DD.N.
+
+## 2026.12.14.5
+
 - #206 Pool settings live on pool cards.
   - Top card is your primary pool, the next ones are backups.
   - Settings > Pool keeps payout xpub, unencrypted pools and Hashpool.
+
+## 2026.12.14.4
+
 - #203 Card settings from each card's ⋮ menu.
   - ⋮ opens Settings or Details.
   - Expired epochs choice per mine.
   - Workers and Hashpool auto-convert moved to card settings.
+
+## 2026.12.14.3
+
 - #201 Moved mines are found at start.
   - No need to open a mine first.
+
+## 2026.12.14.2
+
 - #200 Ended epochs no longer count toward balance or Redeem.
   - Balances show only what you can redeem.
   - Max is a button.
   - Swap to current epoch.
+
+## 2026.12.14.1
+
 - #194 Saved mines follow their new address.
   - mint.hashu.io moves to mine.hashu.io with balance and history.
   - Only when the mine's signed listing says so.
+
+## 2026.12.13.4
+
 - #199 Claim ehash or roll forward expired epochs.
   - Buttons under each expired epoch.
   - Expired epochs choice: Decide later or Auto-claim ehash.
+
+## 2026.12.13.3
+
 - #198 Expired vouchers convert when no ehash is left.
   - Being mined: wait for the ehash.
   - Released epochs: claim the ehash first.
+
+## 2026.12.12.15
+
 - #195 Hashpool: Convert to sats, Swap for hashrate.
   - Auto-convert to sats runs whenever the app is open.
   - Clearer button names.
+
+## 2026.12.12.13
+
 - #192 Hashprice per TiH and hashcost in sats/kWh.
   - Hashcost = hashprice ÷ the mine's stated efficiency.
   - Power on its own row in mine details.
+
+## 2026.12.12.12
+
 - #191 Mine efficiency chip.
   - J/TiH or J/TH, as the operator states it.
+
+## 2026.12.12.11
+
 - #190 Epoch rows show when they end or begin.
   - "Current epoch, ends in 5 hours".
   - "Begins Dec 15".
+
+## 2026.12.12.10
+
 - #189 Cleaner pool cards.
   - Accepted amount right-aligned, no border.
+
+## 2026.12.12.9
+
 - #188 Energy amounts scale to fit.
   - 4.42 MJ, not 4,422 kJ.
+
+## 2026.12.12.7
+
 - #186 Energy figures hold while rigs are idle.
   - Keeps the mine's last stated J/TH.
   - "0 MJ of 0.552 MJ delivered".
+
+## 2026.12.12.6
+
 - #185 Energy units: Wh, J and W.
   - Wh and J as hash units, W as speed units.
   - Converted at the mine's stated J/TH; hashes when none.
+
+## 2026.12.12.4
+
 - #183 Reorder pool cards with an up arrow.
   - Replaces drag. The top card is Primary.
+
+## 2026.12.12.3
+
 - #182 Live chip on the Redeem sheet.
   - Shows while shares stream live. Tap to learn more.
+
+## 2026.12.12.2
+
 - #180 Pools tab shows what the pool holds.
   - Lifetime accepted work moves to the second page.
+
+## 2026.12.12.1
+
 - #181 Open redemptions on the mine card.
   - Shown without expanding the card.
   - "Redeeming 20 PiH at Braiins Pool" under the balance.
   - Message moved next to the mine name.
+
+## 2026.12.11.9
+
 - #179 Auto mine toggle moved left.
+
+## 2026.12.11.8
+
 - #178 Stop turns off Auto mine; lost change restored.
   - Stopping keeps the change in your wallet.
   - Change the mine left out is recovered.
+
+## 2026.12.11.7
+
 - #177 Future epochs count down.
   - Date, then hours, then 10-minute steps.
+
+## 2026.12.11.5
+
 - #175 Reach mines over Tor.
   - Tor Browser uses a mine's .onion address.
   - Same card and balance.
+
+## 2026.12.11.4
+
 - #158 Buttons fit each tab.
   - Mines: Buy and Mine.
   - Pools: shares, mining and payouts.
+
+## 2026.12.11.3
+
 - #170 Fresh payout address for each new worker.
   - From your payout xpub, never reused.
+
+## 2026.12.11.2
+
 - #173 Auto mine. Block unencrypted pools.
   - Auto mine redeems current-epoch hashes to your primary pool.
   - Settings > Pool: Allow, Warn or Block unencrypted pools.
+
+## 2026.12.11.1
+
 - #172 Shares land without delay.
+
+## 2026.12.10.3
+
 - #174 Sent to pools moved into Accounting.
   - Backup shows when you last backed up.
+
+## 2026.12.10.2
+
 - #171 Finished redemptions name the pool.
   - "Mined 3.94 PiH at Braiins Pool".
+
+## 2026.12.10.1
+
 - #167 Add and remove workers on pool cards.
   - Rigly: add a payout address.
   - Hashpool: New mining key.
