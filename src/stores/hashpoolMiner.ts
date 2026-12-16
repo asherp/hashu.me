@@ -3,6 +3,7 @@ import { useLocalStorage } from "@vueuse/core";
 import type { SerializedBlindedSignature } from "@cashu/cashu-ts";
 import { useMintsStore } from "./mints";
 import { useProofsStore } from "./proofs";
+import { useTokensStore } from "./tokens";
 import { useHashpoolStore } from "./hashpool";
 import {
   HASHPOOL_MINT_METHOD,
@@ -226,10 +227,22 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         .mintUnitProofs(mint, unit)
         .filter((p: any) => !p.reserved);
       if (!proofs.length) throw new Error("no shares to convert");
-      const msat = await this.swapToMsat(mintUrl, proofs, epoch);
+      const { msat, proofs: got } = await this.swapToMsat(
+        mintUrl,
+        proofs,
+        epoch
+      );
+      const ehash = sumProofAmounts(proofs);
+      useTokensStore().addSwap({
+        amount: msat,
+        token: useProofsStore().serializeProofs(got),
+        mint: mintUrl,
+        unit: "msat",
+        from: { amount: ehash, unit, mint: mintUrl },
+      });
       this.recordConversion(mintUrl, {
         unit,
-        ehash: sumProofAmounts(proofs),
+        ehash,
         msat,
         ts: Math.floor(Date.now() / 1000),
         start: Math.floor(
@@ -344,8 +357,14 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       const { useReceiveTokensStore } = await import("./receiveTokensStore");
       const receive = useReceiveTokensStore();
       receive.receiveData.tokensBase64 = result.token;
+      const from = {
+        amount: sumProofAmounts(proofs),
+        unit,
+        mint: poolUrl,
+      };
       try {
         await receive.receiveToken(result.token);
+        useTokensStore().markSwap(result.token, from);
       } catch (e) {
         // The TiH are the wallet's: leave the token to claim by hand.
         receive.receiveData.tokensBase64 = result.token;
@@ -398,7 +417,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       mintUrl: string,
       proofs: any[],
       epoch: any
-    ): Promise<number> {
+    ): Promise<{ msat: number; proofs: any[] }> {
       const wallet = await walletStore();
       const proofsStore = useProofsStore();
       const mw = await wallet.mintWallet(mintUrl, "msat", true);
@@ -449,7 +468,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
           const newProofs = useEpochsStore().toProofs(outputs, sigs, keys);
           await proofsStore.addProofs(newProofs);
           await proofsStore.removeProofs(proofs);
-          return msat;
+          return { msat, proofs: newProofs };
         }
         await proofsStore.setReserved(proofs, false);
         const moved = body?.code === 11020 ? movedCounters(body) : null;

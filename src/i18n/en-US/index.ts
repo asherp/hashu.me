@@ -2569,6 +2569,7 @@ export default {
       labels: {
         mined: "Mined",
         purchased: "Purchased",
+        swap: "Swap",
         paid: "Paid",
         received: "Received",
         sent: "Sent",

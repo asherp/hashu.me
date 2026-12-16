@@ -39,6 +39,7 @@ const proofs = {
   addProofs: vi.fn(async () => {}),
   removeProofs: vi.fn(async () => {}),
   setReserved: vi.fn(async () => {}),
+  serializeProofs: vi.fn((ps: any[]) => `cashuB${ps.length}`),
 };
 const epochs = [
   {
@@ -122,6 +123,7 @@ vi.mock("src/stores/epochs", () => ({
 
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
+import { useTokensStore } from "src/stores/tokens";
 import {
   deriveMinerKey,
   hashpoolPoolId,
@@ -205,6 +207,16 @@ describe("hashpool miner store", () => {
     ]);
     expect(sent.inputs.map((p: any) => p.secret)).toEqual(["a", "b"]);
     expect(sent.outputs[0].amount).toBe(want);
+    // History shows it as a swap: msat in, the day's ehash out.
+    const row = useTokensStore().historyTokens.at(-1)!;
+    expect(row).toMatchObject({
+      status: "paid",
+      amount: want,
+      unit: "msat",
+      mint: MINT,
+      token: "cashuB1",
+      swap: { amount: 7364, unit: PAID, mint: MINT },
+    });
     expect(proofs.removeProofs).toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -453,8 +465,19 @@ describe("hashpool miner store", () => {
     it("posts the day's ehash with the TiH it expects and receives the token", async () => {
       const f = answer(200, { token: "cashuBtih", amount_tih: 2048 });
       vi.stubGlobal("fetch", f);
+      useTokensStore().addPaidToken({
+        amount: 2048,
+        token: "cashuBtih",
+        mint: MINE,
+        unit: "tih",
+      });
       const tih = await useHashpoolMinerStore().swapForTih(MINT, OPEN, MINE);
       expect(tih).toBe(2048);
+      // The received row becomes a swap for the ehash given up.
+      expect(
+        useTokensStore().historyTokens.find((t) => t.token === "cashuBtih")
+          ?.swap
+      ).toEqual({ amount: 64, unit: OPEN, mint: MINT });
       const [url, init] = f.mock.calls[0];
       expect(url).toBe(`${MINE}/checkout/api/ehash/swap`);
       const sent = JSON.parse(init.body);
