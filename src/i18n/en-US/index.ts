@@ -2463,8 +2463,10 @@ export default {
   AppVersion: {
     title: "Version",
     dev: "development build",
-    built: "Built { time }",
-    built_commit: "{ commit } · Built { time }",
+    built: "Built { age } ago",
+    built_commit: "{ commit } · Built { age } ago",
+    built_now: "Built just now",
+    built_now_commit: "{ commit } · Built just now",
     built_unknown: "Build time not recorded",
     reload: "Reload",
     badge: "Update ready",
