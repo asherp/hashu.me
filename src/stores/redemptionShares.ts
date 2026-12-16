@@ -645,12 +645,27 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
           work_hashes: rec.workHashes,
           leaf_rule:
             "sha256(u32be(len(header)) || header || u32be(target_bits) || u32be(ntime) || u64be(seq)); RFC 6962 split, node = sha256(left || right)",
-          shares: rows.map(({ seq, header, target_bits, ntime }) => ({
-            seq,
-            header,
-            target_bits,
-            ntime,
-          })),
+          // With the mine's timing where it gave it, so the shares can
+          // be replayed (accepted time, delivered total after, sent time).
+          shares: rows.map(
+            ({
+              seq,
+              header,
+              target_bits,
+              ntime,
+              credited_ms,
+              filled_tih,
+              sent_ms,
+            }) => ({
+              seq,
+              header,
+              target_bits,
+              ntime,
+              ...(credited_ms != null ? { credited_ms } : {}),
+              ...(filled_tih != null ? { filled_tih } : {}),
+              ...(sent_ms != null ? { sent_ms } : {}),
+            })
+          ),
           // Refused by the pool: never counted, in no tree.
           rejected: (await this.rejectedOf(key)).map(({ key: _k, ...r }) => r),
         },
