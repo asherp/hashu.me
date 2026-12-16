@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #NNN Mines buttons are Receive and Send again.
+  - Receive: Receive hashes, Buy with Lightning.
+  - Send: Mine to pool, Transfer hashes.
 - #224 Operator app shows the mine's version.
   - Overview > Mine > Version, tap to copy.
 
