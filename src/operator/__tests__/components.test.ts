@@ -12,6 +12,12 @@ import { createRouter, createMemoryHistory } from "vue-router";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 
 const call = vi.fn();
+const names: Record<string, string> = {};
+const loadProfiles = vi.fn(async () => 0);
+vi.mock("src/operator/profiles", () => ({
+  loadProfiles: (...a: any[]) => (loadProfiles as any)(...a),
+  profileName: (p: string) => names[p] || "",
+}));
 vi.mock("src/operator/api", async (orig) => ({
   ...(await orig<any>()),
   call: (...a: any[]) => call(...a),
@@ -747,6 +753,94 @@ describe("MessagesTab", () => {
     w.vm.peer = "";
     await settle();
     w.vm.scrollToEnd();
+  });
+
+  it("starts a conversation with any npub or hex key", async () => {
+    const snap = opSnap();
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    const input = w.find('input[data-testid="new-peer"]');
+    await input.setValue("nope");
+    await w.find('[data-testid="new-message"]').trigger("click");
+    expect(w.vm.toError).toBe("Not an npub");
+    expect(w.vm.peer).toBe("");
+    await input.setValue("x");
+    expect(w.vm.toError).toBe("");
+
+    const npub = "npub1" + "a".repeat(58);
+    await input.setValue(` ${npub} `);
+    await input.trigger("keydown", { key: "Enter" });
+    await settle();
+    expect(w.vm.peer).toBe(npub);
+    expect(w.vm.to).toBe("");
+    expect(w.text()).toContain(npub);
+    expect(
+      w.find('textarea[data-testid="reply-input"]').attributes("placeholder")
+    ).toBe("Message");
+    expect(call).not.toHaveBeenCalled();
+    w.vm.text = "hello";
+    await w.vm.reply();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/inbox/reply", {
+      body: { peer: npub, text: "hello" },
+    });
+    w.vm.hashesOpen = true;
+    await settle();
+    await w.vm.sendHashes();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/inbox/send-hashes", {
+      body: { peer: npub, amount_tih: 1024, note: "" },
+    });
+
+    // The mine lists it by hex once sent; the open thread follows.
+    const hex = "ab".repeat(32);
+    const s2 = opSnap();
+    s2.inbox.conversations.push({
+      peer: hex,
+      npub,
+      last_at: NOW,
+      unread: 0,
+      messages: [{ text: "hello", outgoing: true, created_at: NOW / 1000 }],
+    });
+    await w.setProps({ snap: s2 });
+    expect(w.vm.current.peer).toBe(hex);
+
+    // Typing a known contact (hex, any case) opens it by its key.
+    w.vm.peer = "";
+    await settle();
+    w.vm.to = hex.toUpperCase();
+    w.vm.startNew();
+    await settle();
+    expect(w.vm.peer).toBe(hex);
+  });
+
+  it("shows Nostr profile names for conversations and a new npub", async () => {
+    const snap = opSnap();
+    snap.inbox.relays = ["wss://mine.relay"];
+    const peer = snap.inbox.conversations[0].peer;
+    const npub = "npub1" + "a".repeat(58);
+    loadProfiles.mockImplementation(async () => {
+      names[peer] = "Alice";
+      names[npub] = "Bob";
+      return 2;
+    });
+    const w = await mountIt(C.MessagesTab, { mint, snap });
+    await settle();
+    expect(loadProfiles).toHaveBeenCalledWith(
+      snap.inbox.conversations.map((c: any) => c.peer),
+      ["wss://mine.relay"]
+    );
+    expect(w.find('[data-testid="peer-name"]').text()).toBe("Alice");
+    w.vm.to = npub;
+    w.vm.startNew();
+    await settle();
+    expect(loadProfiles).toHaveBeenLastCalledWith(
+      expect.arrayContaining([npub]),
+      ["wss://mine.relay"]
+    );
+    expect(w.find('[data-testid="thread-name"]').text()).toBe("Bob");
+    expect(w.text()).toContain(npub);
+    delete names[peer];
+    delete names[npub];
+    loadProfiles.mockReset();
+    loadProfiles.mockImplementation(async () => 0);
   });
 
   it("reports failed replies and sends", async () => {

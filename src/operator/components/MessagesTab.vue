@@ -12,6 +12,34 @@
         Messages to <span class="op-mono">{{ inbox.npub }}</span>
       </div>
 
+      <q-input
+        v-if="!peer"
+        v-model="to"
+        class="q-mb-sm"
+        outlined
+        dense
+        placeholder="npub1…"
+        aria-label="Message an npub"
+        data-testid="new-peer"
+        :error="!!toError"
+        :error-message="toError"
+        hide-bottom-space
+        @update:model-value="toError = ''"
+        @keydown.enter.prevent="startNew"
+      >
+        <template #append>
+          <q-btn
+            flat
+            dense
+            round
+            icon="add_comment"
+            aria-label="New message"
+            data-testid="new-message"
+            @click="startNew"
+          />
+        </template>
+      </q-input>
+
       <q-list v-if="!peer" class="op-card" separator>
         <q-item v-if="!conversations.length" class="op-muted"
           >No messages yet.</q-item
@@ -24,7 +52,13 @@
           @click="openPeer(c.peer)"
         >
           <q-item-section>
-            <q-item-label class="op-mono ellipsis">{{
+            <q-item-label
+              v-if="nameFor(c.peer)"
+              class="ellipsis text-weight-medium"
+              data-testid="peer-name"
+              >{{ nameFor(c.peer) }}</q-item-label
+            >
+            <q-item-label v-else class="op-mono ellipsis">{{
               short(c.npub)
             }}</q-item-label>
             <q-item-label caption class="ellipsis">{{
@@ -53,7 +87,21 @@
             aria-label="All messages"
             @click="peer = ''"
           />
-          <div class="col op-mono ellipsis q-ml-sm">{{ current?.npub }}</div>
+          <div class="col q-ml-sm" style="min-width: 0">
+            <div
+              v-if="nameFor(peer)"
+              class="ellipsis text-weight-medium"
+              data-testid="thread-name"
+            >
+              {{ nameFor(peer) }}
+            </div>
+            <div
+              class="op-mono ellipsis"
+              :class="{ 'text-caption op-muted': nameFor(peer) }"
+            >
+              {{ current?.npub || peer }}
+            </div>
+          </div>
         </div>
         <div
           ref="thread"
@@ -87,7 +135,7 @@
             outlined
             dense
             autogrow
-            placeholder="Reply"
+            :placeholder="thread.length ? 'Reply' : 'Message'"
             data-testid="reply-input"
             @keydown.enter.exact.prevent="reply"
           />
@@ -181,6 +229,7 @@ import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtAgo, fmtDuration, fmtHashes, fmtTime } from "../format";
+import { loadProfiles, profileName } from "../profiles";
 
 /** An epoch hashes can be sent in, from the mine's plan. */
 type SendEpoch = {
@@ -202,6 +251,11 @@ export default defineComponent({
   data() {
     return {
       peer: "",
+      /** Bumped when profile names arrive, so names re-render. */
+      profilesTick: 0,
+      /** An npub or hex key typed to start a new conversation. */
+      to: "",
+      toError: "",
       text: "",
       busy: "",
       hashesOpen: false,
@@ -223,8 +277,18 @@ export default defineComponent({
         (a, b) => b.last_at - a.last_at
       );
     },
+    profilePeers(): string[] {
+      const peers = this.conversations.map((c) => c.peer);
+      if (this.peer && !peers.includes(this.peer)) peers.push(this.peer);
+      return peers;
+    },
     current(): any {
-      return this.conversations.find((c) => c.peer === this.peer);
+      // A new conversation is opened by the npub typed; the mine lists it
+      // by hex key once the first message is sent.
+      const p = this.peer;
+      return this.conversations.find(
+        (c) => c.peer === p || (!!c.npub && c.npub === p)
+      );
     },
     /**
      * Current epoch first (always there, and the default), then future
@@ -282,6 +346,15 @@ export default defineComponent({
     },
   },
   watch: {
+    // Names for everyone listed, and for a new conversation's npub.
+    profilePeers: {
+      immediate: true,
+      handler(peers: string[]) {
+        loadProfiles(peers, this.inbox?.relays || []).then((n) => {
+          if (n) this.profilesTick++;
+        });
+      },
+    },
     hashesOpen(open: boolean) {
       if (open) this.loadEpochs();
     },
@@ -294,6 +367,11 @@ export default defineComponent({
     fmtAgo,
     fmtHashes,
     fmtTime,
+    /** The peer's Nostr profile name, or "". */
+    nameFor(peer: string): string {
+      void this.profilesTick;
+      return profileName(peer);
+    },
     short(npub: string) {
       return npub && npub.length > 24
         ? `${npub.slice(0, 14)}…${npub.slice(-8)}`
@@ -329,12 +407,25 @@ export default defineComponent({
     async openPeer(peer: string) {
       this.peer = peer;
       const c = this.current;
+      if (c) this.peer = c.peer;
       if (c?.unread) {
-        await call(this.mint, "/api/inbox/read", { body: { peer } }).catch(
-          () => {}
-        );
+        await call(this.mint, "/api/inbox/read", {
+          body: { peer: c.peer },
+        }).catch(() => {});
         this.$emit("changed");
       }
+    },
+    /** Open a conversation with any npub (or hex key), new or not. */
+    startNew() {
+      const v = this.to.trim();
+      const hex = /^[0-9a-f]{64}$/i.test(v);
+      if (!hex && !/^npub1[02-9ac-hj-np-z]{58}$/.test(v)) {
+        this.toError = "Not an npub";
+        return;
+      }
+      this.to = "";
+      this.toError = "";
+      this.openPeer(hex ? v.toLowerCase() : v);
     },
     async reply() {
       const text = this.text.trim();
