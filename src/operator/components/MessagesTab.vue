@@ -52,7 +52,13 @@
           @click="openPeer(c.peer)"
         >
           <q-item-section>
-            <q-item-label class="op-mono ellipsis">{{
+            <q-item-label
+              v-if="nameFor(c.peer)"
+              class="ellipsis text-weight-medium"
+              data-testid="peer-name"
+              >{{ nameFor(c.peer) }}</q-item-label
+            >
+            <q-item-label v-else class="op-mono ellipsis">{{
               short(c.npub)
             }}</q-item-label>
             <q-item-label caption class="ellipsis">{{
@@ -81,8 +87,20 @@
             aria-label="All messages"
             @click="peer = ''"
           />
-          <div class="col op-mono ellipsis q-ml-sm">
-            {{ current?.npub || peer }}
+          <div class="col q-ml-sm" style="min-width: 0">
+            <div
+              v-if="nameFor(peer)"
+              class="ellipsis text-weight-medium"
+              data-testid="thread-name"
+            >
+              {{ nameFor(peer) }}
+            </div>
+            <div
+              class="op-mono ellipsis"
+              :class="{ 'text-caption op-muted': nameFor(peer) }"
+            >
+              {{ current?.npub || peer }}
+            </div>
           </div>
         </div>
         <div
@@ -211,6 +229,7 @@ import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtAgo, fmtDuration, fmtHashes, fmtTime } from "../format";
+import { loadProfiles, profileName } from "../profiles";
 
 /** An epoch hashes can be sent in, from the mine's plan. */
 type SendEpoch = {
@@ -232,6 +251,8 @@ export default defineComponent({
   data() {
     return {
       peer: "",
+      /** Bumped when profile names arrive, so names re-render. */
+      profilesTick: 0,
       /** An npub or hex key typed to start a new conversation. */
       to: "",
       toError: "",
@@ -255,6 +276,11 @@ export default defineComponent({
       return [...(this.inbox?.conversations || [])].sort(
         (a, b) => b.last_at - a.last_at
       );
+    },
+    profilePeers(): string[] {
+      const peers = this.conversations.map((c) => c.peer);
+      if (this.peer && !peers.includes(this.peer)) peers.push(this.peer);
+      return peers;
     },
     current(): any {
       // A new conversation is opened by the npub typed; the mine lists it
@@ -320,6 +346,15 @@ export default defineComponent({
     },
   },
   watch: {
+    // Names for everyone listed, and for a new conversation's npub.
+    profilePeers: {
+      immediate: true,
+      handler(peers: string[]) {
+        loadProfiles(peers, this.inbox?.relays || []).then((n) => {
+          if (n) this.profilesTick++;
+        });
+      },
+    },
     hashesOpen(open: boolean) {
       if (open) this.loadEpochs();
     },
@@ -332,6 +367,11 @@ export default defineComponent({
     fmtAgo,
     fmtHashes,
     fmtTime,
+    /** The peer's Nostr profile name, or "". */
+    nameFor(peer: string): string {
+      void this.profilesTick;
+      return profileName(peer);
+    },
     short(npub: string) {
       return npub && npub.length > 24
         ? `${npub.slice(0, 14)}…${npub.slice(-8)}`
