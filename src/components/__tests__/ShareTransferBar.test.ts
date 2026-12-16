@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
-import { FLIGHT_MS } from "src/js/share-transfer";
+import { FLIGHT_MS, digitSpanMs } from "src/js/share-transfer";
 import { setEnergyEfficiency } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 
@@ -214,10 +214,11 @@ describe("ShareTransferBar", () => {
     timed(512, 1_000_000, 4000);
     timed(1024, 1_002_000, 1000);
     const [a, b] = w.vm.model.flights;
-    // The first starts subtracting now, leaves 4 s later and takes 4 s;
+    // The first starts subtracting now, leaves as that ends and takes 4 s;
     // the second lands 2 s after it.
-    expect([a.bornMs, a.durationMs]).toEqual([4100, 4000]);
-    expect(b.bornMs + b.durationMs).toBe(100 + 8000 + 2000);
+    const sub = digitSpanMs(4096, 3584, -1);
+    expect([a.bornMs, a.durationMs]).toEqual([100 + sub, 4000]);
+    expect(b.bornMs + b.durationMs).toBe(100 + sub + 4000 + 2000);
     expect(b.launched).toBe(false);
     for (let t = 150; t <= 12_200; t += 50) frames.run(t);
     await settle();
@@ -247,10 +248,11 @@ describe("ShareTransferBar", () => {
     timed(512, 1_000_000);
     timed(1024, 1_003_000);
     const [a, b] = w.vm.model.flights;
-    expect([a.bornMs, a.durationMs]).toEqual([100 + FLIGHT_MS, FLIGHT_MS]);
+    const sub = digitSpanMs(4096, 3584, -1);
+    expect([a.bornMs, a.durationMs]).toEqual([100 + sub, FLIGHT_MS]);
     // Landings keep the real 3 s between accepts.
     expect(b.durationMs).toBe(FLIGHT_MS);
-    expect(b.bornMs + b.durationMs).toBe(100 + 2 * FLIGHT_MS + 3000);
+    expect(b.bornMs + b.durationMs).toBe(100 + sub + FLIGHT_MS + 3000);
     for (let t = 150; t <= 3200 + 3 * FLIGHT_MS; t += 50) frames.run(t);
     await settle();
     expect(w.vm.model.right).toBe(1024);

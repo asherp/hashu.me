@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM Share bits step 70 ms per digit.
+  - Only digits that change take a step.
+  - Delivered side adds digit by digit as each share lands.
 - #216 Details for each change.
   - Bullets say what changed.
   - Each change links to its PR.

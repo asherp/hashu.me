@@ -5,10 +5,18 @@ import {
   MAX_LAG_MS,
   MIN_FLIGHT_MS,
   MIN_SLOTS,
+  BIT_STEP_MS,
   ShareTransfer,
+  digitGroups,
+  digitSpanMs,
   partialSum,
   slotsFor,
 } from "src/js/share-transfer";
+
+const S = BIT_STEP_MS;
+/** How long the owed side takes to go a -> b, and the delivered side. */
+const subMs = (a: number, b: number) => digitSpanMs(a, b, -1);
+const addMs = (a: number, b: number) => digitSpanMs(a, b, 1);
 
 /** Steps `m` every 50 ms from `from` to `to`; returns the last result. */
 function run(m: ShareTransfer, from: number, to: number): boolean {
@@ -35,43 +43,80 @@ describe("slotsFor", () => {
   });
 });
 
+describe("digitGroups", () => {
+  const g = (a: number, b: number, sign: 1 | -1) =>
+    digitGroups(BigInt(a), BigInt(b), sign);
+
+  it("steps only through digits that change, lowest first", () => {
+    // 1100 - 100 = 1000: one digit.
+    expect(g(12, 8, -1)).toEqual([[2]]);
+    // 1001 + 110 = 1111: digits 1 and 2.
+    expect(g(9, 15, 1)).toEqual([[1], [2]]);
+    // 101 - 101 = 0.
+    expect(g(5, 0, -1)).toEqual([[0], [2]]);
+    expect(g(5, 5, 1)).toEqual([]);
+  });
+
+  it("flips a new top digit with the changed digit below it", () => {
+    // 111 + 1 = 1000.
+    expect(g(7, 8, 1)).toEqual([[0], [1], [2, 3]]);
+    // A subtraction never grows; a single change stays alone.
+    expect(g(8, 7, -1)).toEqual([[0], [1], [2], [3]]);
+    expect(g(0, 4, 1)).toEqual([[2]]);
+  });
+
+  it("times a sum from its first flip to its last", () => {
+    expect(digitSpanMs(8, 7, -1)).toBe(3 * S);
+    expect(digitSpanMs(7, 8, 1)).toBe(2 * S);
+    expect(digitSpanMs(12, 8, -1)).toBe(0);
+    expect(digitSpanMs(5, 5, 1)).toBe(0);
+    expect(digitSpanMs(8, 7, -1, 0)).toBe(0);
+  });
+});
+
 describe("partialSum", () => {
-  const op = (value: number, startMs = 0, durationMs = 400) => ({
+  const op = (value: number, startMs = 0, stepMs = 100) => ({
     value,
     startMs,
-    durationMs,
+    stepMs,
+    endMs: 0,
   });
   const at = (base: number, ops: any[], sign: 1 | -1, t: number) =>
     partialSum(base, ops, sign, t).toString(2);
 
   it("subtracts one digit at a time from the lowest bit", () => {
-    // 1000 - 1 = 0111 touches 4 digits: one per 100 ms. The borrow isn't
-    // drawn; the top digit clears last, which drops it.
-    const steps = [0, 100, 200, 300, 400].map((t) => at(8, [op(1)], -1, t));
+    // 1000 - 1 = 0111 changes 4 digits: the first at once, then one per
+    // 100 ms. The borrow isn't drawn; the top digit clears last.
+    const steps = [-1, 0, 100, 200, 300].map((t) => at(8, [op(1)], -1, t));
     expect(steps).toEqual(["1000", "1001", "1011", "1111", "111"]);
   });
 
-  it("adds one digit at a time from the lowest bit", () => {
-    // 0111 + 1 = 1000: the carry runs through, then the new top digit.
-    const steps = [0, 100, 200, 300, 400].map((t) => at(7, [op(1)], 1, t));
-    expect(steps).toEqual(["111", "110", "100", "0", "1000"]);
+  it("adds one digit at a time, a new top digit with the one below", () => {
+    // 0111 + 1 = 1000: the carry runs through, the last step grows.
+    const steps = [0, 100, 200].map((t) => at(7, [op(1)], 1, t));
+    expect(steps).toEqual(["110", "100", "1000"]);
   });
 
-  it("paces by the digits touched, so every sum takes the same time", () => {
-    // 1001 + 110 = 1111 touches 3 digits: digit j at (j + 1) × 400/3 ms.
-    expect(at(9, [op(6)], 1, 266)).toBe("1001");
-    expect(at(9, [op(6)], 1, 267)).toBe("1011");
-    expect(at(9, [op(6)], 1, 399)).toBe("1011");
-    expect(at(9, [op(6)], 1, 400)).toBe("1111");
+  it("gives digits that don't change no time", () => {
+    // 1001 + 110 = 1111: digit 1 at once, digit 2 100 ms later.
+    expect(at(9, [op(6)], 1, 0)).toBe("1011");
+    expect(at(9, [op(6)], 1, 99)).toBe("1011");
+    expect(at(9, [op(6)], 1, 100)).toBe("1111");
+    // A single change is instant.
+    expect(at(12, [op(4)], -1, 0)).toBe("1000");
   });
 
-  it("runs overlapping sums one after another, digit by digit", () => {
-    // 0 + 1 + 1: the second can't pass the first.
-    const ops = [op(1, 0, 400), op(1, 100, 100)];
-    expect(at(0, ops, 1, 150)).toBe("0");
-    expect(at(0, ops, 1, 400)).toBe("10");
-    // Not started yet: nothing changes.
+  it("shows each digit from the latest sum that flipped it", () => {
+    // 100 + 11 (digit 1 at 100 ms), then + 1 = 1000 from 10 ms (10 ms
+    // steps) flips digit 1 before the first sum gets to it.
+    const ops = [op(3, 0, 100), op(1, 10, 10)];
+    expect(at(4, ops, 1, 5)).toBe("101");
+    expect(at(4, ops, 1, 20)).toBe("100");
+    expect(at(4, ops, 1, 30)).toBe("1000");
+    expect(at(4, ops, 1, 100)).toBe("1000");
+    // Not started yet, or no step time: nothing, or all at once.
     expect(at(5, [op(1, 1000)], -1, 0)).toBe("101");
+    expect(at(7, [op(1, 0, 0)], 1, 0)).toBe("1000");
   });
 });
 
@@ -128,9 +173,9 @@ describe("ShareTransfer", () => {
     m.arrive(1024, 100, 0);
     expect([m.left, m.right, m.flights.length]).toEqual([924, 100, 0]);
     m.arrive(1024, 112.9, 2000);
-    // It starts subtracting now and leaves one crossing later.
+    // It starts subtracting now and leaves as its last digit flips.
     expect(m.flights.map((f) => [f.value, f.bornMs])).toEqual([
-      [12, 2000 + FLIGHT_MS],
+      [12, 2000 + subMs(924, 912)],
     ]);
     // A share under 1 TiH moves nothing yet; the next carries it.
     m.arrive(1024, 112.95, 2400);
@@ -138,12 +183,17 @@ describe("ShareTransfer", () => {
     m.arrive(1024, 130, 5400);
     expect(m.flights.map((f) => f.value)).toEqual([12, 18]);
     conserved(m);
-    // Without the mine's timing each crosses in the assumed flight time,
-    // after its subtraction (as long), and shows on landing.
-    expect(m.step(5400 + 2 * FLIGHT_MS - 1)).toBe(true);
+    // Without the mine's timing each crosses in the assumed flight time
+    // after its subtraction, then the delivered side adds it.
+    const land = 5400 + subMs(912, 894) + FLIGHT_MS;
+    expect(m.step(land - 1)).toBe(true);
     expect(m.right).toBe(112);
-    expect(m.step(5400 + 2 * FLIGHT_MS)).toBe(false);
-    expect([m.left, m.right, m.leftBase]).toEqual([894, 130, 894]);
+    expect(m.step(land)).toBe(true);
+    expect(m.right).toBe(130);
+    expect(m.step(land + addMs(112, 130))).toBe(false);
+    expect([m.left, m.right, m.leftBase, m.rightBase]).toEqual([
+      894, 130, 894, 130,
+    ]);
   });
 
   it("jumps on a share for a new total or with reduced motion", () => {
@@ -159,37 +209,52 @@ describe("ShareTransfer", () => {
     const m = new ShareTransfer();
     m.update(1024, 0);
     m.arrive(1024, 4, 0);
-    m.step(FLIGHT_MS);
-    // 1024 - 4 = 1020 is 10 bits once its leading zero has gone, 4 is 3:
-    // it leaves from slot 7 (lowest bits lined up) and lands on 44.
+    // 1024 - 4 changes 9 digits: it leaves as the last flips.
+    const born = subMs(1024, 1020);
+    expect(born).toBe(8 * S);
+    expect(m.step(born - 1)).toBe(true);
+    expect(m.flights[0].launched).toBe(false);
+    m.step(born);
+    // 1020 is 10 bits once its leading zero has gone, 4 is 3: it leaves
+    // from slot 7 (lowest bits lined up) and lands on 44.
     expect(m.flights[0]).toMatchObject({ value: 4, from: 7, to: 44 });
     // Highest bit first, like what's owed and what's delivered.
-    expect(m.frame(FLIGHT_MS).flights[0]).toEqual({ bits: "100", x: 7 });
+    expect(m.frame(born).flights[0]).toEqual({ bits: "100", x: 7 });
     // Steady speed: halfway at half time.
-    expect(m.frame(FLIGHT_MS * 1.5).flights[0].x).toBe(25.5);
-    expect(m.frame(FLIGHT_MS * 3).flights[0].x).toBe(44);
+    expect(m.frame(born + FLIGHT_MS / 2).flights[0].x).toBe(25.5);
+    expect(m.frame(born + FLIGHT_MS * 3).flights[0].x).toBe(44);
     expect(m.frame(-5).flights[0].x).toBe(7);
-    expect(m.step(2 * FLIGHT_MS - 1)).toBe(true);
+    expect(m.step(born + FLIGHT_MS - 1)).toBe(true);
     expect(m.right).toBe(0);
-    expect(m.frame(2 * FLIGHT_MS - 1).right).toBe("");
-    // The delivered side shows it the moment it lands.
-    expect(m.step(2 * FLIGHT_MS)).toBe(false);
+    expect(m.frame(born + FLIGHT_MS - 1).right).toBe("");
+    // A one-digit add shows the moment it lands.
+    expect(m.step(born + FLIGHT_MS)).toBe(false);
     expect(m.right).toBe(4);
-    expect(m.frame(2 * FLIGHT_MS).right).toBe("100");
+    expect(m.frame(born + FLIGHT_MS).right).toBe("100");
   });
 
-  it("shows every landing on the delivered side at once, no delay", () => {
+  it("adds each share to the delivered side from the moment it lands", () => {
     const m = new ShareTransfer();
     m.update(1024, 0);
     m.arrive(1024, 7, 0);
-    m.step(2 * FLIGHT_MS);
-    expect(m.frame(2 * FLIGHT_MS).right).toBe("111");
-    m.arrive(1024, 8, 3 * FLIGHT_MS);
-    expect(m.step(5 * FLIGHT_MS - 1)).toBe(true);
-    expect(m.frame(5 * FLIGHT_MS - 1).right).toBe("111");
-    // 111 + 1 = 1000 in the frame it lands: no digit-by-digit carry.
-    expect(m.step(5 * FLIGHT_MS)).toBe(false);
-    expect(m.frame(5 * FLIGHT_MS).right).toBe("1000");
+    const land = subMs(1024, 1017) + FLIGHT_MS;
+    m.step(land);
+    // 0 + 111: first digit at once, the rest (growing) one step later.
+    expect(m.frame(land).right).toBe("1");
+    expect(m.step(land + S - 1)).toBe(true);
+    expect(m.step(land + S)).toBe(false);
+    expect(m.frame(land + S).right).toBe("111");
+    // 1017 - 1 is one digit: it leaves at once.
+    m.arrive(1024, 8, 2000);
+    const land2 = 2000 + FLIGHT_MS;
+    m.step(land2 - 1);
+    expect(m.frame(land2 - 1).right).toBe("111");
+    expect(m.step(land2)).toBe(true);
+    // 111 + 1 = 1000: the new top digit comes with the last carry.
+    expect(m.frame(land2).right).toBe("110");
+    expect(m.frame(land2 + S).right).toBe("100");
+    expect(m.step(land2 + 2 * S)).toBe(false);
+    expect(m.frame(land2 + 2 * S).right).toBe("1000");
   });
 
   it("crosses in the assumed flight time without the mine's timing", () => {
@@ -226,57 +291,61 @@ describe("ShareTransfer", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);
       // Accepted at 0, seen at 1000, taking 5 s to cross: its subtraction
-      // (5 s) starts now, so the bar plays 10 s behind; it leaves at 6000
-      // and lands at 11000.
+      // starts now, it leaves as that ends and lands 5 s later, so the bar
+      // plays that far behind.
+      const sub1 = subMs(4096, 3996);
       m.arrive(4096, 100, 1000, true, at(0, 5000));
-      expect(m.lagMs).toBe(10_000);
+      expect(m.lagMs).toBe(sub1 + 5000);
+      const land1 = 1000 + sub1 + 5000;
       expect(m.flights[0]).toMatchObject({
-        bornMs: 6000,
+        bornMs: 1000 + sub1,
         durationMs: 5000,
         launched: false,
         subtracting: true,
       });
-      // Accepted 2 s later, taking 3 s: it lands 2 s after the first (at
-      // 13000), leaves at 10000 and starts subtracting at 7000.
+      // Mid-subtraction: 4096 - 100 = 3996; 3 steps in, the low changed
+      // digits (2, 3, 4) are done, the rest still show 4096.
+      m.step(1000 + 2 * S);
+      expect(m.left).toBe(4096);
+      expect(m.frame(1000 + 2 * S).left).toBe("1000000011100");
+      expect(m.frame(1000 + 2 * S).flights).toHaveLength(0);
+      conserved(m);
+      // Done when it leaves: the leading zeros are gone.
+      m.step(1000 + sub1);
+      expect(m.left).toBe(3996);
+      expect(m.frame(1000 + sub1).left).toBe((3996).toString(2));
+      expect(m.frame(1000 + sub1).flights).toHaveLength(1);
+      conserved(m);
+      // Accepted 2 s later, taking 3 s: it lands 2 s after the first.
+      const sub2 = subMs(3996, 3796);
       m.arrive(4096, 300, 3000, true, at(2000, 3000));
       expect(m.flights[1]).toMatchObject({
-        bornMs: 10_000,
+        bornMs: land1 + 2000 - 3000,
         durationMs: 3000,
         launched: false,
         subtracting: false,
       });
-      // Mid-subtraction: 4096 - 100 = 3996 touches 13 digits, 2/5 of the
-      // way through the low 5 are done; the rest still show 4096.
-      m.step(3000);
-      expect(m.left).toBe(4096);
-      expect(m.frame(3000).left).toBe("1000000011100");
-      expect(m.frame(3000).flights).toHaveLength(0);
-      conserved(m);
-      // Done when it leaves: the leading zeros are gone.
-      m.step(6000);
-      expect(m.left).toBe(3996);
-      expect(m.frame(6000).left).toBe((3996).toString(2));
-      expect(m.frame(6000).flights).toHaveLength(1);
-      conserved(m);
-      // From 10000 both are in the air at once.
-      m.step(7000);
+      // The second subtracts, then both are in the air at once.
+      const born2 = land1 - 1000;
+      m.step(born2 - sub2);
       expect(m.subs).toHaveLength(1);
-      m.step(10_000);
+      m.step(born2);
       expect(m.left).toBe(3796);
-      expect(m.frame(10_500).flights).toHaveLength(2);
+      expect(m.frame(born2 + 100).flights).toHaveLength(2);
       conserved(m);
-      // The first lands at 11000, the second at 13000, each showing at
-      // once.
-      m.step(10_999);
+      // Each lands at its time and is added digit by digit from there.
+      m.step(land1 - 1);
       expect(m.right).toBe(0);
-      m.step(11_000);
+      m.step(land1);
       expect(m.right).toBe(100);
-      expect(m.step(12_999)).toBe(true);
-      m.step(13_000);
+      expect(m.frame(land1).right).toBe("100");
+      m.step(land1 + 2000);
       expect(m.right).toBe(300);
-      expect(m.step(13_000)).toBe(false);
-      expect([m.left, m.right, m.leftBase]).toEqual([3796, 300, 3796]);
-      expect(m.frame(13_000).right).toBe("100101100");
+      expect(m.step(land1 + 2000 + addMs(100, 300))).toBe(false);
+      expect([m.left, m.right, m.leftBase, m.rightBase]).toEqual([
+        3796, 300, 3796, 300,
+      ]);
+      expect(m.frame(land1 + 2000 + addMs(100, 300)).right).toBe("100101100");
     });
 
     it("keeps a round-trip flight as is, between one frame and a minute", () => {
@@ -296,37 +365,39 @@ describe("ShareTransfer", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);
       m.arrive(4096, 100, 0, true, at(0, 2000));
-      expect(m.lagMs).toBe(4000);
+      expect(m.lagMs).toBe(subMs(4096, 3996) + 2000);
       // A share that takes 10 s, seen 500 ms after it was accepted.
+      const sub = subMs(3996, 3896);
       m.arrive(4096, 200, 1500, true, at(1000, 10_000));
-      expect(m.lagMs).toBe(20_500);
-      // It starts subtracting now, leaves 10 s later and lands 10 s after
-      // that; the spacing behind live stays for every later share.
+      const lag = 500 + sub + 10_000;
+      expect(m.lagMs).toBe(lag);
+      // It starts subtracting now, leaves as that ends and lands 10 s
+      // later; the spacing behind live stays for every later share.
       expect(m.flights[1]).toMatchObject({
-        bornMs: 11_500,
+        bornMs: 1500 + sub,
         durationMs: 10_000,
         subtracting: true,
       });
       m.arrive(4096, 300, 3000, true, at(3000, 1000));
-      expect(m.flights[2].bornMs + m.flights[2].durationMs).toBe(23_500);
+      expect(m.flights[2].bornMs + m.flights[2].durationMs).toBe(3000 + lag);
     });
 
     it("draws faster shares behind slower ones", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);
-      // Shares of 1, 2 and 4 TiH taking 10 s, 2 s and 5 s to cross: by
-      // 19 s all three are in the air.
+      // Shares of 1, 2 and 4 TiH taking 10 s, 2 s and 5 s to cross: at
+      // 10 s all three are in the air.
       m.arrive(4096, 1, 0, true, at(0, 10_000));
       m.arrive(4096, 3, 100, true, at(100, 2_000));
       m.arrive(4096, 7, 200, true, at(200, 5_000));
-      m.step(19_000);
+      m.step(10_000);
       expect(m.flights.map((f) => [f.durationMs, f.launched])).toEqual([
         [10_000, true],
         [2_000, true],
         [5_000, true],
       ]);
       // SVG paints in order: fastest first (behind), slowest last (on top).
-      expect(m.frame(19_000).flights.map((f) => f.bits)).toEqual([
+      expect(m.frame(10_000).flights.map((f) => f.bits)).toEqual([
         "10",
         "100",
         "1",
@@ -349,11 +420,10 @@ describe("ShareTransfer", () => {
       m.arrive(4096, 100, 0, true, at(0, 1000));
       // Replayed long after it was accepted.
       m.arrive(4096, 200, MAX_LAG_MS + 5000, true, at(1000, 2000));
-      expect(m.lagMs).toBe(4000);
+      const sub = subMs(3996, 3896);
+      expect(m.lagMs).toBe(sub + 2000);
       // It starts subtracting now.
-      expect(m.flights[1].bornMs - m.flights[1].durationMs).toBe(
-        MAX_LAG_MS + 5000
-      );
+      expect(m.flights[1].bornMs - m.flights[1].subMs).toBe(MAX_LAG_MS + 5000);
     });
 
     it("keeps crossing times visible and bounded", () => {
