@@ -2542,6 +2542,14 @@ export default {
     delivered_only: "{ filled } delivered",
     aria: "{ filled } of { amount } delivered",
   },
+  ShareReplayControls: {
+    replay: "Replay",
+    play: "Play",
+    pause: "Pause",
+    close: "Close replay",
+    timeline: "Share timeline",
+    none: "No share times recorded",
+  },
   RedemptionsTable: {
     empty_text: "No redemptions yet",
     empty_hint:
