@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #233 Swipe right from the left edge to open the menu.
+  - Units moved into the menu.
+
 ## 2026.12.17.1
 
 - #230 Pool cards show their place in the order: 1 where redemptions go, then backups.
