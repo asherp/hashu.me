@@ -60,11 +60,11 @@ async function mountWith(
   return { w, sync, store };
 }
 
-/** Taps the Audit row open and returns its description. */
+/** The audit's "?" chip; its popup says why it passed or failed. */
 async function openAudit(w: any) {
-  await w.find('[data-testid="redemption-shares-audit"]').trigger("click");
-  await settle();
-  return w.find('[data-testid="redemption-shares-status"]');
+  const chip = w.findComponent({ name: "HelpChip" });
+  expect(chip.exists()).toBe(true);
+  return { text: () => chip.props("text") as string };
 }
 
 const best = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
@@ -90,24 +90,22 @@ describe("RedemptionShares", () => {
       .text();
     expect(caption).toBe("Average work to find one");
     expect(caption).not.toContain("difficulty");
-    // One Audit row: Passed; tapped, what was checked and the work.
-    expect(w.find('[data-testid="redemption-shares-status"]').exists()).toBe(
-      false
-    );
+    // One Audit row: Passed, and a chip whose popup says why.
     const result = w.find('[data-testid="redemption-shares-audit-result"]');
     expect(result.text()).toBe("Passed");
     expect(result.classes()).toContain("text-positive");
+    // The why sits behind the chip, not on the card.
+    expect(w.find('[data-testid="redemption-shares-audit"]').text()).toBe(
+      "AuditPassed ?"
+    );
     const status = await openAudit(w);
-    expect(status.classes()).toContain("text-positive");
     expect(status.text()).toContain("root matches");
     expect(status.text()).toMatch(/prove ≈ .*TiH of work/);
-    await w
-      .find('[data-testid="redemption-shares-audit"]')
-      .trigger("keydown", { key: "Enter" });
+    await w.find('[data-testid="redemption-shares-status"]').trigger("click");
     await settle();
-    expect(w.find('[data-testid="redemption-shares-status"]').exists()).toBe(
-      false
-    );
+    expect(
+      document.querySelector('[data-testid="help-chip-text"]')?.textContent
+    ).toContain("root matches");
     w.unmount();
   });
 
@@ -151,9 +149,10 @@ describe("RedemptionShares", () => {
     expect(
       w.find('[data-testid="redemption-shares-audit-result"]').text()
     ).toBe(result);
-    const el = await openAudit(w);
-    expect(el.text()).toContain(says);
-    expect(el.classes()).toContain(cls);
+    expect(
+      w.find('[data-testid="redemption-shares-audit-result"]').classes()
+    ).toContain(cls);
+    expect((await openAudit(w)).text()).toContain(says);
     w.unmount();
   });
 
@@ -233,7 +232,7 @@ describe("RedemptionShares", () => {
 
   it("leaves live to the rate line's chip, and doesn't poll streamed shares", async () => {
     const { w, sync, store } = await mountWith({ status: "pending", held: 3 });
-    const st = () => w.find('[data-testid="redemption-shares-status"]');
+    const st = () => w.findComponent({ name: "HelpChip" });
     expect((await openAudit(w)).text()).toContain("Fetching");
     store.streams[URL_] = "live";
     await settle();
@@ -247,7 +246,7 @@ describe("RedemptionShares", () => {
     expect(st().exists()).toBe(false);
     store.records[URL_] = { ...store.records[URL_], status: "verified" };
     await settle();
-    expect(st().text()).toContain("Every share checked");
+    expect(st().props("text")).toContain("Every share checked");
     delete store.streams[URL_];
   });
 });
