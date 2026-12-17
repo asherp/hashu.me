@@ -6,12 +6,14 @@ import {
   activeEnergyJPerTh,
   usableDisplayUnit,
   type DisplayUnit,
+  type UnitSystem,
+  DEFAULT_SYSTEM_UNIT,
+  unitSystemOf,
 } from "src/js/hashu";
 import { DEFAULT_MONEY_UNIT, type MoneyUnit } from "src/js/money";
 import {
   POOL_PRESETS,
   hashrateUnitFor,
-  isSpeedUnit,
   type PlainPoolPolicy,
   type SavedPool,
   type SpeedUnit,
@@ -121,18 +123,12 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleUnit",
         true
       ),
-      // hashu.me: unit for speeds (hashrates): "auto" follows the hash
-      // unit (PiH -> PiH/s, THd -> TH/s), or a fixed one (TH/s, TiH/s...).
-      hashuSpeedUnit: useLocalStorage<SpeedUnit | "auto">(
-        "hashu.settings.speedUnit",
-        "auto"
-      ),
-      // hashu.me: auto scale speeds, on by default: each speed shows in the
-      // member of its unit's family that suits it (TiH/s .. ZiH/s).
-      hashuAutoScaleSpeed: useLocalStorage<boolean>(
-        "hashu.settings.autoScaleSpeed",
-        true
-      ),
+      // hashu.me: each unit system's last pick (unit + auto scale), kept
+      // while another system is in use. The system in use lives in
+      // hashuDisplayUnit / hashuAutoScaleUnit.
+      hashuUnitPicks: useLocalStorage<
+        Partial<Record<UnitSystem, { unit: DisplayUnit; auto: boolean }>>
+      >("hashu.settings.unitPicks", {}),
       // hashu.me: Hashpool mines. Collect credited shares when the mine is
       // opened (on by default); swap paid epochs for msat on their own
       // (on by default, as Hashpool's own wallet does; off, the user taps
@@ -234,18 +230,44 @@ export const useSettingsStore = defineStore("settings", {
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },
-    /** hashu.me: the speed unit chosen: a fixed one, or on "Match hash
-     * unit" the one that goes with the hash unit (PiH -> PiH/s). With
+    /** hashu.me: the unit system in use (IEC, SI or Energy). */
+    hashuUnitSystem(state): UnitSystem {
+      return unitSystemOf(state.hashuDisplayUnit);
+    },
+    /** hashu.me: speeds auto scale with the system's Auto scale. */
+    hashuAutoScaleSpeed(state): boolean {
+      return state.hashuAutoScaleUnit;
+    },
+    /** hashu.me: the speed unit, set by the unit system: the one that goes
+     * with the hash unit (PiH -> PiH/s, THd -> TH/s, kWh -> W). With
      * hashuAutoScaleSpeed, each speed is shown in its family's best fit. */
     hashuRateUnit(): SpeedUnit {
-      const chosen = this.hashuSpeedUnit;
-      if (isSpeedUnit(chosen)) return chosen;
       // Energy goes with power (shown as TH/s where none is stated).
       if (isEnergyDisplayUnit(this.hashuUnit)) return "W";
       return hashrateUnitFor(this.hashuUnit).label as SpeedUnit;
     },
   },
   actions: {
+    /** hashu.me: switch unit system, keeping the old one's pick and
+     * restoring the new one's (or its default). */
+    setUnitSystem(sys: UnitSystem) {
+      const current = this.hashuUnitSystem;
+      if (sys === current) return;
+      const picks = {
+        ...this.hashuUnitPicks,
+        [current]: {
+          unit: this.hashuDisplayUnit,
+          auto: this.hashuAutoScaleUnit,
+        },
+      };
+      const next = picks[sys];
+      this.hashuUnitPicks = picks;
+      this.hashuDisplayUnit =
+        next && unitSystemOf(next.unit) === sys
+          ? next.unit
+          : DEFAULT_SYSTEM_UNIT[sys];
+      this.hashuAutoScaleUnit = next ? next.auto : true;
+    },
     /** hashu.me: set one mine's expired epochs choice. */
     setExpiredMode(mintUrl: string, mode: ExpiredMode) {
       this.hashuExpiredModes = { ...this.hashuExpiredModes, [mintUrl]: mode };

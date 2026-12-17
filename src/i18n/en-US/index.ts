@@ -636,7 +636,7 @@ export default {
         auto_scale: {
           toggle: "Auto scale",
           description:
-            "Pick the size of the unit from your balance, e.g. PHd instead of 1,200 THd, or THd instead of 0.36 PHd.",
+            "Sizes amounts and speeds to fit, e.g. PHd instead of 1,200 THd.",
         },
         units: {
           TiH: "TiH: tebihash, 2^40 hashes",
@@ -674,33 +674,12 @@ export default {
         ehash_unknown:
           "Add an ehash pool such as Hashpool to use this. Each pool sets its own size, read from its mine.",
       },
-      speed_unit: {
-        title: "Speed unit",
-        description:
-          "Unit for showing hashrates: rigs, pools, mines and redemptions.",
-        auto_now: "Now {unit}, from the hash unit",
-        auto_scale: {
-          toggle: "Auto scale",
-          description:
-            "Pick the size of the unit from each speed, e.g. 15.7 TH/s instead of 0.016 PH/s, or 14.3 TiH/s instead of 0.014 PiH/s.",
-        },
-        units: {
-          auto: "Match hash unit",
-          TH: "TH/s: terahashes per second",
-          PH: "PH/s: petahashes per second (1,000 TH/s)",
-          EH: "EH/s: exahashes per second (1,000 PH/s)",
-          TiH: "TiH/s: 2^40 hashes per second (≈ 1.1 TH/s)",
-          PiH: "PiH/s: 2^50 hashes per second (1,024 TiH/s)",
-          EiH: "EiH/s: 2^60 hashes per second (1,024 PiH/s)",
-          ZiH: "ZiH/s: 2^70 hashes per second (1,024 EiH/s)",
-          W: "W: watts the mine's rigs draw for that hashrate",
-          kW: "kW: kilowatts (1,000 W)",
-          MW: "MW: megawatts (1,000 kW)",
-          GW: "GW: gigawatts (1,000 MW)",
-        },
-        power_rate: "At {mine}: 1 TH/s = {watts} ({efficiency})",
-        power_unknown:
-          "Shown where a mine states its rigs' efficiency (J/TH); elsewhere speeds show in TH/s",
+      unit_system: {
+        title: "Unit system",
+        speed: "Speeds in {unit}",
+        iec: { label: "IEC", caption: "TiH, PiH · TiH/s" },
+        si: { label: "SI", caption: "THh, THd · TH/s" },
+        energy: { label: "Energy", caption: "Wh, J · W" },
       },
     },
     web_of_trust: {

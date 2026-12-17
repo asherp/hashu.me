@@ -514,14 +514,15 @@ describe("a redemption", () => {
     expect(w.vm.backupNotice).toBe(
       "pool.example:3333 isn't taking work (10 shares rejected in a row (Stale share)). Mining at backup backup.example:3333."
     );
-    // In the speed unit (Match hash unit: binary here), auto scaled.
+    // In the unit system's speed (IEC: binary here), auto scaled.
     expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
-    useSettingsStore().hashuAutoScaleSpeed = false;
-    expect(w.vm.rateText).toMatch(/PiH\/s · about .* left$/);
-    useSettingsStore().hashuAutoScaleSpeed = true;
-    useSettingsStore().hashuSpeedUnit = "TH/s";
-    expect(w.vm.rateText).toMatch(/TH\/s · about .* left$/);
-    useSettingsStore().hashuSpeedUnit = "auto";
+    useSettingsStore().hashuAutoScaleUnit = false;
+    expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
+    useSettingsStore().hashuAutoScaleUnit = true;
+    useSettingsStore().setUnitSystem("si");
+    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    expect(w.vm.rateText).not.toMatch(/iH\/s/);
+    useSettingsStore().setUnitSystem("iec");
     // "Live" sits at the end of the rate line only while the mine's share
     // stream is open; polled shares show no chip.
     const chip = () =>
