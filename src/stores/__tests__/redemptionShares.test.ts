@@ -90,6 +90,23 @@ describe("redemption shares store", () => {
     expect(http.get.mock.calls[0][0]).toBe(`${URL_}/shares?from=5`);
   });
 
+  it("finds the luckiest share's row, also on records from before its seq was kept", async () => {
+    const s = useRedemptionSharesStore();
+    expect(await s.bestShare(URL_)).toBeUndefined();
+    // Same header each time: the first one stays the luckiest.
+    mine(
+      [0, 1, 2].map((i) => share(i, { credited_ms: 1000 + i, filled_tih: i }))
+    );
+    const r = await s.sync(URL_);
+    expect(r.bestSeq).toBe(0);
+    expect((await s.bestShare(URL_))?.credited_ms).toBe(1000);
+    // An older record has no seq (or one whose row is gone): it looks.
+    delete s.records[URL_].bestSeq;
+    expect((await s.bestShare(URL_))?.seq).toBe(0);
+    s.records[URL_].bestSeq = 9;
+    expect((await s.bestShare(URL_))?.seq).toBe(0);
+  });
+
   it("flags a root that doesn't match", async () => {
     mine([share(0)], 2, "ff".repeat(32));
     const r = await useRedemptionSharesStore().sync(URL_);
