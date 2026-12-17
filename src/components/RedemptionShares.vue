@@ -12,14 +12,6 @@
         {{ countText }}
       </div>
     </div>
-    <div v-if="record.held > 0" class="row no-wrap">
-      <div class="text-grey-5 q-mr-md">
-        {{ $t("RedemptionShares.work") }}
-      </div>
-      <div class="col text-right ellipsis" data-testid="redemption-shares-work">
-        {{ workText }}
-      </div>
-    </div>
     <div v-if="(record.badCount ?? 0) > 0" class="row no-wrap">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.below_target") }}
@@ -45,15 +37,25 @@
         </div>
       </div>
     </div>
-    <!-- While shares stream live, the "Live" chip by the rate says so. -->
+    <!-- Audit: passed or failed; the chip says why. -->
     <div
-      v-if="statusText"
-      class="row no-wrap items-start q-mt-xs"
-      :class="statusClass"
-      data-testid="redemption-shares-status"
+      v-if="auditText"
+      class="row no-wrap items-center"
+      data-testid="redemption-shares-audit"
     >
-      <q-icon :name="statusIcon" size="18px" class="q-mr-xs q-mt-xs" />
-      <div class="col">{{ statusText }}</div>
+      <div class="text-grey-5 col">{{ $t("RedemptionShares.audit") }}</div>
+      <div
+        class="text-weight-medium"
+        :class="statusClass"
+        data-testid="redemption-shares-audit-result"
+      >
+        {{ auditText }}
+      </div>
+      <HelpChip
+        v-if="statusText"
+        :text="statusText"
+        data-testid="redemption-shares-status"
+      />
     </div>
   </div>
 </template>
@@ -74,6 +76,7 @@ import {
 import { useSettingsStore } from "src/stores/settings";
 import { HASHES_PER_TIH } from "src/js/hashu";
 import { formatDuration } from "src/js/hashu-redeem";
+import HelpChip from "src/components/HelpChip.vue";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -94,6 +97,7 @@ export function formatDifficulty(d: number): string {
 
 export default defineComponent({
   name: "RedemptionShares",
+  components: { HelpChip },
   mixins: [windowMixin],
   props: {
     /** The redemption's progress URL; shares are fetched next to it. */
@@ -166,7 +170,9 @@ export default defineComponent({
       const r = this.record!;
       switch (r.status) {
         case "verified":
-          return this.$t("RedemptionShares.status.verified");
+          return this.$t("RedemptionShares.status.verified", {
+            work: this.workText,
+          });
         case "mismatch":
           return this.$t("RedemptionShares.status.mismatch");
         case "bad_share":
@@ -179,13 +185,14 @@ export default defineComponent({
           return this.live ? "" : this.$t("RedemptionShares.status.syncing");
       }
     },
-    statusIcon(): string {
+    /** The audit's result: Passed, Failed, None yet or Checking. */
+    auditText(): string {
       const s = this.record!.status;
-      return s === "verified"
-        ? "verified"
-        : s === "mismatch" || s === "bad_share"
-        ? "error_outline"
-        : "sync";
+      if (s === "verified") return this.$t("RedemptionShares.passed");
+      if (s === "mismatch" || s === "bad_share")
+        return this.$t("RedemptionShares.failed");
+      if (s === "empty") return this.$t("RedemptionShares.none_yet");
+      return this.$t("RedemptionShares.checking");
     },
     statusClass(): string {
       const s = this.record!.status;

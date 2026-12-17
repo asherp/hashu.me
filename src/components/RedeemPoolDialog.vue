@@ -232,6 +232,7 @@
             :progress-url="settled ? '' : progressUrl"
             :mine-j-per-th="sheetJPerTh"
             :delivered-j-per-th="deliveredJPerTh"
+            :replay="shareReplay"
             labels
           >
             <template #start>
@@ -254,6 +255,11 @@
               />
             </template>
           </ShareTransferBar>
+          <ShareReplayControls
+            v-if="progressUrl"
+            v-model:replay="shareReplay"
+            :progress-url="progressUrl"
+          />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
             class="text-grey-5 text-body2"
@@ -517,6 +523,8 @@ import RedemptionShares from "src/components/RedemptionShares.vue";
 import LiveSharesChip from "src/components/LiveSharesChip.vue";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
+import ShareReplayControls from "src/components/ShareReplayControls.vue";
+import type { ShareReplay } from "src/js/share-replay";
 import PoolLogo from "src/components/PoolLogo.vue";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 import PoolCheckNotice from "src/components/PoolCheckNotice.vue";
@@ -573,6 +581,7 @@ export default defineComponent({
     RedemptionShares,
     LiveSharesChip,
     ShareTransferBar,
+    ShareReplayControls,
     PoolLogo,
     HashuLogoIcon,
   },
@@ -592,6 +601,8 @@ export default defineComponent({
       pollTimer: null as ReturnType<typeof setInterval> | null,
       infoTimer: null as ReturnType<typeof setInterval> | null,
       progressUrl: "",
+      /** Recorded shares replaying on the bar (null: live). */
+      shareReplay: null as ShareReplay | null,
       trackedWorker: "",
       trackedMint: "",
       confirmingStop: false,
