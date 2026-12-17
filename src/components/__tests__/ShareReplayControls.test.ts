@@ -78,7 +78,26 @@ describe("ShareReplayControls", () => {
     expect(r.playing).toBe(false);
     await settle();
     expect(find(w, "share-replay-play").attributes("aria-label")).toBe("Play");
-    w.vm.seek(T0 + 500);
+    // Every drag step seeks as a scrub, so the shares passed go across
+    // as the finger moves; the release seeks for good.
+    const seek = vi.spyOn(r, "seek");
+    const slider = w.findComponent({ name: "QSlider" });
+    slider.vm.$emit("update:model-value", T0 + 200);
+    slider.vm.$emit("update:model-value", T0 + 500);
+    slider.vm.$emit("update:model-value", null);
+    await settle();
+    expect(seek.mock.calls).toEqual([
+      [T0 + 200, 500, true],
+      [T0 + 500, 500, true],
+    ]);
+    expect(r.scrubbing).toBe(true);
+    expect(w.vm.pos).toBe(T0 + 500);
+    w.vm.refresh();
+    expect(w.vm.pos).toBe(T0 + 500);
+    slider.vm.$emit("change", T0 + 500);
+    expect(seek).toHaveBeenCalledTimes(3);
+    expect(r.scrubbing).toBe(false);
+    expect(r.positionAt(0)).toBe(T0 + 500);
     expect(w.vm.pos).toBe(T0 + 500);
     w.vm.seek(null);
     expect(w.vm.pos).toBe(T0 + 500);
@@ -91,6 +110,24 @@ describe("ShareReplayControls", () => {
     expect(find(w, "share-replay-start").exists()).toBe(true);
     // Nothing to do without a replay.
     w.vm.toggle();
+    w.vm.close();
+  });
+
+  it("a drag pauses playing; the release plays on", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    w.vm.dragTo(T0); // no replay yet: nothing
+    w.vm.seek(T0);
+    await find(w, "share-replay-start").trigger("click");
+    await settle();
+    const r: ShareReplay = w.props("replay");
+    expect(r.playing).toBe(true);
+    w.vm.dragTo(T0 + 100);
+    expect(r.playing).toBe(false);
+    w.vm.dragTo(T0 + 300);
+    w.vm.seek(T0 + 300);
+    expect(r.playing).toBe(true);
+    expect(r.positionAt(0)).toBe(T0 + 300);
     w.vm.close();
   });
 

@@ -36,7 +36,8 @@
         color="primary"
         :aria-label="$t('ShareReplayControls.timeline')"
         data-testid="share-replay-slider"
-        @update:model-value="seek"
+        @update:model-value="dragTo"
+        @change="seek"
       />
       <span
         class="text-caption text-grey-6 share-replay__time"
@@ -84,6 +85,10 @@ export default defineComponent({
       loading: false,
       pos: 0,
       playing: false,
+      /** The slider is being dragged. */
+      dragging: false,
+      /** It was playing when the drag began: plays on at the release. */
+      resume: false,
       timer: null as ReturnType<typeof setInterval> | null,
       unsub: null as null | (() => void),
     };
@@ -147,8 +152,29 @@ export default defineComponent({
       if (r.playing) r.pause(now);
       else r.play(now);
     },
+    /** While dragging: the shares passed go across (or back) as the
+     * finger moves. Playing waits until the release. */
+    dragTo(v: number | null) {
+      const r = this.replay;
+      if (v === null || !r) return;
+      const now = performance.now();
+      if (!this.dragging) {
+        this.dragging = true;
+        this.resume = r.playing;
+        r.pause(now);
+      }
+      this.pos = v;
+      r.seek(v, now, true);
+    },
+    /** Released: lands there and plays on if it was playing. */
     seek(v: number | null) {
-      if (this.replay && v !== null) this.replay.seek(v, performance.now());
+      const r = this.replay;
+      this.dragging = false;
+      if (!r || v === null) return;
+      const now = performance.now();
+      r.seek(v, now);
+      if (this.resume) r.play(now);
+      this.resume = false;
     },
     close() {
       this.replay?.pause(performance.now());
@@ -158,7 +184,7 @@ export default defineComponent({
     refresh() {
       const r = this.replay;
       const now = performance.now();
-      this.pos = r ? r.positionAt(now) : 0;
+      if (!this.dragging) this.pos = r ? r.positionAt(now) : 0;
       this.playing = !!r && r.playing && !r.endedAt(now);
       if (this.playing && !this.timer) {
         this.timer = setInterval(() => this.refresh(), TICK_MS);

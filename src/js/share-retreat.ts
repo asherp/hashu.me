@@ -10,7 +10,7 @@
  *
  * Only real shares go back: the ones recorded between where the timeline
  * was and where it was dragged to. Their recorded gaps are squeezed into
- * {@link RETREAT_MS} so a long drag still plays back at once.
+ * {@link DRAG_MS} so a long drag still plays back at once.
  */
 
 import {
@@ -25,11 +25,9 @@ import {
   type TransferFrame,
 } from "src/js/share-transfer";
 
-/** Longest a drag back spreads its shares' departures over, ms. */
-export const RETREAT_MS = 1500;
-/** Most shares that fly back at once; past it the bar jumps over the
- * oldest of the shares dragged over and flies back the rest. */
-export const MAX_RETREAT_SHARES = 64;
+/** Longest a drag spreads its shares' departures over, ms (either way;
+ * the digit-by-digit sums can stretch it). */
+export const DRAG_MS = 1500;
 
 /** A share going back: its size and crossing time; `atMs` is when it was
  * accepted (orders and spaces the departures). */
@@ -48,8 +46,10 @@ const bits = (n: number): string => (n > 0 ? n.toString(2) : "");
 
 export class ShareRetreat {
   readonly total: number;
-  /** Owed as the left side ends up after every share is back. */
-  readonly endLeft: number;
+  /** Owed and delivered as the sides end up once every share is back. */
+  private left: number;
+  private right: number;
+  private lastLand = -Infinity;
   private rightBase: number;
   private rightSubs: DigitOp[] = [];
   private leftBase: number;
@@ -58,35 +58,46 @@ export class ShareRetreat {
 
   /**
    * From `filled` delivered of `total`, sends `shares` (latest first)
-   * back, starting at `nowMs`.
+   * back, starting at `nowMs`, their departures spread over at most
+   * `windowMs`.
    */
   constructor(
     total: number,
     filled: number,
     shares: RetreatShare[],
-    nowMs: number
+    nowMs: number,
+    windowMs = DRAG_MS
   ) {
     this.total = total;
-    this.rightBase = filled;
-    this.leftBase = total - filled;
+    this.right = this.rightBase = filled;
+    this.left = this.leftBase = total - filled;
+    this.add(shares, nowMs, windowMs);
+  }
+
+  /** Owed as the left side ends up after every share is back. */
+  get endLeft(): number {
+    return this.left;
+  }
+
+  /**
+   * More shares (latest first) go back, from where the ones before them
+   * leave things, starting at `nowMs` (a drag still moving back). They
+   * may overlap the ones still going.
+   */
+  add(shares: RetreatShare[], nowMs: number, windowMs = DRAG_MS): void {
     const span = shares.length
       ? Math.max(0, shares[0].atMs - shares[shares.length - 1].atMs)
       : 0;
-    const scale = span > RETREAT_MS ? RETREAT_MS / span : 1;
-    let right = filled;
-    let left = total - filled;
-    let lastLand = -Infinity;
-    let lastSubEnd = nowMs;
-    const slots = slotsFor(total);
+    const scale = span > windowMs ? windowMs / span : 1;
+    const slots = slotsFor(this.total);
     for (const s of shares) {
+      const right = this.right;
+      const left = this.left;
       const value = Math.min(s.value, right);
       if (!(value > 0)) continue;
-      // Departures keep the recorded spacing (squeezed); a subtraction
-      // never starts before the one before it ends.
-      const start = Math.max(
-        nowMs + (shares[0].atMs - s.atMs) * scale,
-        lastSubEnd
-      );
+      // Departures keep the recorded spacing (squeezed). Sums may
+      // overlap (Asher 12-17), so a long drag never queues up.
+      const start = nowMs + (shares[0].atMs - s.atMs) * scale;
       const subMs = digitSpanMs(right, right - value, -1);
       this.rightSubs.push({
         value,
@@ -94,14 +105,13 @@ export class ShareRetreat {
         stepMs: BIT_STEP_MS,
         endMs: start + subMs,
       });
-      lastSubEnd = start + subMs;
       const flight = Math.min(
         MAX_FLIGHT_MS,
         Math.max(MIN_FLIGHT_MS, s.flightMs || FLIGHT_MS)
       );
       const leaveMs = start + subMs;
-      const landMs = Math.max(leaveMs + flight, lastLand);
-      lastLand = landMs;
+      const landMs = Math.max(leaveMs + flight, this.lastLand);
+      this.lastLand = landMs;
       this.backs.push({
         value,
         leaveMs,
@@ -117,20 +127,15 @@ export class ShareRetreat {
         stepMs: BIT_STEP_MS,
         endMs: landMs + digitSpanMs(left, left + value, 1),
       });
-      right -= value;
-      left += value;
+      this.right = right - value;
+      this.left = left + value;
     }
-    this.endLeft = left;
   }
 
   /** True while anything still moves at `nowMs`. */
   moving(nowMs: number): boolean {
-    const lastAdd = this.leftAdds[this.leftAdds.length - 1];
-    const lastSub = this.rightSubs[this.rightSubs.length - 1];
-    return (
-      (!!lastAdd && nowMs < lastAdd.endMs) ||
-      (!!lastSub && nowMs < lastSub.endMs)
-    );
+    // Sums overlap, so any may end last.
+    return [...this.leftAdds, ...this.rightSubs].some((op) => nowMs < op.endMs);
   }
 
   /** Where everything is at `nowMs`. */
