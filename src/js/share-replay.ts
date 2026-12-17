@@ -12,7 +12,7 @@
  */
 
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_RETREAT_SHARES, type RetreatShare } from "src/js/share-retreat";
+import type { RetreatShare } from "src/js/share-retreat";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -65,9 +65,18 @@ export class ShareReplay {
   playing = false;
   /** Goes up on every seek: the bar starts over from `filledAt`. */
   seeks = 0;
-  /** After a seek back: the shares dragged over, latest first, to fly
-   * back from `filled` delivered (null after a seek forward). */
-  back: { filled: number; shares: RetreatShare[] } | null = null;
+  /** The last seek was a step of a drag still going (the bar carries on
+   * from the step before instead of starting over). */
+  scrubbing = false;
+  /** After a seek: the shares dragged over, to send across in
+   * succession from `filled` delivered. `dir` 1 (forward): earliest
+   * first, owed to delivered; -1 (back): latest first, flying back.
+   * Null when no share was dragged over. */
+  dragged: {
+    dir: 1 | -1;
+    filled: number;
+    shares: RetreatShare[];
+  } | null = null;
   /** Timeline position when last anchored, and the wall time then. */
   private posMs: number;
   private anchorNowMs = 0;
@@ -133,10 +142,13 @@ export class ShareReplay {
     this.changed();
   }
 
-  /** Jumps to `posMs` (kept on the timeline); keeps playing if it was. */
-  seek(posMs: number, nowMs: number): void {
+  /** Jumps to `posMs` (kept on the timeline); keeps playing if it was.
+   * `scrub`: a step of a drag still going, so the shares it passes go
+   * across (or back) as the finger moves. */
+  seek(posMs: number, nowMs: number, scrub = false): void {
+    this.scrubbing = scrub;
     const p = Math.min(this.endMs, Math.max(this.startMs, posMs));
-    this.back = this.backOver(this.positionAt(nowMs), p);
+    this.dragged = this.draggedOver(this.positionAt(nowMs), p);
     this.posMs = p;
     this.anchorNowMs = nowMs;
     let i = 0;
@@ -146,28 +158,27 @@ export class ShareReplay {
     this.changed();
   }
 
-  /** Shares accepted after `to` up to `from`, latest first, sized by
-   * how far each moved the delivered total; at most MAX_RETREAT_SHARES
-   * (the ones nearest `to`), starting from the total after the latest
-   * kept. Null when nothing goes back. */
-  private backOver(
-    from: number,
-    to: number
-  ): { filled: number; shares: RetreatShare[] } | null {
-    if (!(to < from)) return null;
+  /** The shares accepted between `from` and `to` (either way), in the
+   * order they cross: forward earliest first, back latest first. Each is
+   * sized by how far it moved the delivered total. All of them (Asher:
+   * no cap); `filled` is the total just before the first crosses. */
+  private draggedOver(from: number, to: number): ShareReplay["dragged"] {
+    if (to === from) return null;
+    const dir: 1 | -1 = to > from ? 1 : -1;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
     const idx: number[] = [];
-    for (let i = this.shares.length - 1; i >= 0; i--) {
-      const c = this.shares[i].creditedMs;
-      if (c <= to) break;
-      if (c <= from) idx.push(i);
-    }
+    this.shares.forEach((s, i) => {
+      if (s.creditedMs > lo && s.creditedMs <= hi) idx.push(i);
+    });
     if (!idx.length) return null;
-    const kept = idx.slice(-MAX_RETREAT_SHARES);
+    if (dir < 0) idx.reverse();
+    const before = (i: number) => (i > 0 ? this.shares[i - 1].filledTih : 0);
     return {
-      filled: this.shares[kept[0]].filledTih,
-      shares: kept.map((i) => ({
-        value:
-          this.shares[i].filledTih - (i > 0 ? this.shares[i - 1].filledTih : 0),
+      dir,
+      filled: dir > 0 ? before(idx[0]) : this.shares[idx[0]].filledTih,
+      shares: idx.map((i) => ({
+        value: this.shares[i].filledTih - before(i),
         atMs: this.shares[i].creditedMs,
         flightMs: this.shares[i].flightMs ?? 0,
       })),

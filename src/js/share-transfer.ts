@@ -227,6 +227,14 @@ export class ShareTransfer {
     this.jump(total, whole(filledTih, total));
   }
 
+  /** The next timed share sets the clock again (a replay going from a
+   * drag back to its recorded clock). */
+  retime(): void {
+    this.offsetMs = null;
+    this.lagMs = 0;
+    this.lastLandMs = null;
+  }
+
   private jump(total: number, filled: number): void {
     this.total = total;
     this.left = this.leftBase = total - filled;
