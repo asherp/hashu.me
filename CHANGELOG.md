@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM Tap the version in the menu for What's new.
+- #228 Tap the version in the menu for What's new.
   - The commit under it links GitHub.
 - #226 Mines buttons are Receive and Send again.
   - Receive: Receive hashes, Buy with Lightning.
