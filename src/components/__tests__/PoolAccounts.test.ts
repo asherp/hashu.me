@@ -1094,6 +1094,20 @@ describe("default pool from pool cards", () => {
       "auto:host:solo.ckpool.org",
       "auto:host:btc.viabtc.io",
     ]);
+    // the number sits right by the menu, the up arrow on its left
+    const row = w.find(
+      '[data-card-key="auto:host:solo.ckpool.org"] .more-vert-icon'
+    ).element;
+    const ids = Array.from(row.querySelectorAll("[data-testid]"))
+      .map((e) => e.getAttribute("data-testid"))
+      .filter((id) =>
+        /auto-pool-up|pool-order-number|auto-pool-menu/.test(id!)
+      );
+    expect(ids.slice(0, 3)).toEqual([
+      "auto-pool-up",
+      "pool-order-number",
+      "auto-pool-menu",
+    ]);
     expect(num("auto:host:solo.ckpool.org")).toBe("2");
     expect(num("auto:host:btc.viabtc.io")).toBe("3");
     // moving the last card to the top: everything moves down one

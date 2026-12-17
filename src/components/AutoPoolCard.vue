@@ -14,8 +14,6 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- Its place in the order: 1 is where redemptions go -->
-      <PoolOrderNumber :n="position" />
       <!-- Up arrow: moves the card up one place. The top card is where
            redemptions go, the next ones are its backups; the top card has
            no arrow -->
@@ -48,6 +46,8 @@
           $t("PoolAccounts.auto.setup", { pool: card.name })
         }}</q-tooltip>
       </q-btn>
+      <!-- Its place in the order: 1 is where redemptions go; right by the menu, the up arrow on its left -->
+      <PoolOrderNumber :n="position" />
       <CardMenu
         testid="auto-pool-menu"
         :label="$t('PoolAccounts.open_details')"
