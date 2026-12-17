@@ -130,7 +130,8 @@ describe("energy units", () => {
     setEnergyEfficiency(20);
     settings.hashuAutoScaleUnit = false;
     expect(settings.hashuUnit).toBe("KWH");
-    settings.hashuSpeedUnit = "kW";
-    expect(settings.hashuRateUnit).toBe("kW");
+    // The speed goes with the unit system, auto scaled with it.
+    expect(settings.hashuAutoScaleSpeed).toBe(false);
+    expect(settings.hashuUnitSystem).toBe("energy");
   });
 });

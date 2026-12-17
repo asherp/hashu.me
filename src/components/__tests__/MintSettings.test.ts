@@ -288,7 +288,6 @@ describe("Mines, Pools and Mints tabs", () => {
     setEnergyEfficiency(null);
     settings.hashuDisplayUnit = "WH";
     settings.hashuAutoScaleUnit = false;
-    settings.hashuSpeedUnit = "auto";
     const w = await mountTab();
     const tih = (w.vm.balanceChips(mine)[0].text as string).split(" ")[1];
     // No stated figure: hashes, never a guess.
