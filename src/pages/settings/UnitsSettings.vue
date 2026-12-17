@@ -1,5 +1,5 @@
 <template>
-  <!-- hashu.me: units get their own page, next to Pool on the Settings menu -->
+  <!-- hashu.me: units get their own page, opened from the burger menu -->
   <SettingsPageShell :title="$t('Settings.menu.units.title')">
     <!-- hashu.me: display unit for TiH vouchers -->
     <SettingsSection

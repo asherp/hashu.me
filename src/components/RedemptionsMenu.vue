@@ -34,6 +34,18 @@
         </q-item-section>
         <q-item-section>{{ $t("RedemptionsMenu.accounting") }}</q-item-section>
       </q-item>
+      <q-item
+        clickable
+        v-ripple
+        class="q-px-md q-py-md"
+        data-testid="menu-units"
+        @click="goTo('/settings/units')"
+      >
+        <q-item-section avatar style="min-width: 40px">
+          <RulerIcon class="menu-icon text-primary" />
+        </q-item-section>
+        <q-item-section>{{ $t("RedemptionsMenu.units") }}</q-item-section>
+      </q-item>
     </q-list>
     <q-separator />
     <div class="col" />
@@ -124,7 +136,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { mapState, mapWritableState } from "pinia";
-import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
+import { Pickaxe as PickaxeIcon, Ruler as RulerIcon } from "lucide-vue-next";
 import AppVersionItem from "components/AppVersionItem.vue";
 import { useUiStore } from "src/stores/ui";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
@@ -137,12 +149,12 @@ const DAY_MS = 86_400_000;
 
 /**
  * hashu.me: the burger menu. Redemptions and History (full screen over
- * the wallet) and Accounting (which also shows TiH sent to each pool). Export (shares, wallet backup) and Settings sit
+ * the wallet), Accounting (which also shows TiH sent to each pool) and Units. Export (shares, wallet backup) and Settings sit
  * at the foot (Settings also has its own gear in the header).
  */
 export default defineComponent({
   name: "RedemptionsMenu",
-  components: { PickaxeIcon, AppVersionItem },
+  components: { PickaxeIcon, RulerIcon, AppVersionItem },
   mixins: [windowMixin],
   data() {
     return { now: Date.now() };
