@@ -462,12 +462,20 @@ export default {
           caption: t("redeem.caption"),
           icon: "hashes",
         },
-        {
-          id: "payouts",
-          label: t("payouts.label"),
-          caption: t("payouts.caption"),
-          icon: "payouts",
-        }
+        // Hashpool: collecting ehash is syncing shares.
+        this.shownHashpool
+          ? {
+              id: "payouts",
+              label: t("sync.label"),
+              caption: t("sync.caption"),
+              icon: "sync",
+            }
+          : {
+              id: "payouts",
+              label: t("payouts.label"),
+              caption: t("payouts.caption"),
+              icon: "payouts",
+            }
       );
       return rows;
     },

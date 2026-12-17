@@ -38,6 +38,7 @@
               <div class="icon-circle">
                 <HashuLogoIcon v-if="r.icon === 'hashes'" :size="24" />
                 <CoinsIcon v-else-if="r.icon === 'payouts'" :size="24" />
+                <RefreshCwIcon v-else-if="r.icon === 'sync'" :size="24" />
                 <PickaxeIcon v-else :size="24" />
               </div>
               <div class="col q-ml-md">
@@ -67,16 +68,17 @@ import {
   X as XIcon,
   Pickaxe as PickaxeIcon,
   Coins as CoinsIcon,
+  RefreshCw as RefreshCwIcon,
 } from "lucide-vue-next";
 import HashuLogoIcon from "src/components/icons/HashuLogoIcon.vue";
 
 /** One choice on a Pools tab sheet. Icons: pickaxe = mining and ehash,
- * Hashu logo = hashes, coins = what the pool pays. */
+ * Hashu logo = hashes, coins = what the pool pays, sync = sync shares. */
 export type PoolActionRow = {
   id: string;
   label: string;
   caption?: string;
-  icon: "mining" | "hashes" | "payouts";
+  icon: "mining" | "hashes" | "payouts" | "sync";
 };
 
 /**
@@ -86,7 +88,7 @@ export type PoolActionRow = {
  */
 export default defineComponent({
   name: "PoolActionSheet",
-  components: { XIcon, PickaxeIcon, CoinsIcon, HashuLogoIcon },
+  components: { XIcon, PickaxeIcon, CoinsIcon, RefreshCwIcon, HashuLogoIcon },
   props: {
     modelValue: { type: Boolean, default: false },
     title: { type: String, required: true },

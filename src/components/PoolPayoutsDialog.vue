@@ -16,7 +16,12 @@
         </q-btn>
         <div class="col text-center">
           <span class="text-h6">{{
-            $t("PoolPayoutsDialog.title", { pool: name })
+            $t(
+              hashpoolMint
+                ? "PoolPayoutsDialog.hashpool.title"
+                : "PoolPayoutsDialog.title",
+              { pool: name }
+            )
           }}</span>
         </div>
         <div style="width: 40px" />
