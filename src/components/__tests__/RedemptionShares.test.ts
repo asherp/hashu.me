@@ -27,7 +27,8 @@ beforeEach(() => {
 async function mountWith(
   rec: Partial<ShareRecord> | null,
   delivered = 0,
-  rateHs = 0
+  extra: Record<string, unknown> = {},
+  bestRow: Record<string, unknown> | null = null
 ) {
   const store = useRedemptionSharesStore();
   vi.spyOn(store, "load").mockImplementation(async (key: string) => {
@@ -53,18 +54,41 @@ async function mountWith(
       }
       return store.records[key];
     });
+  vi.spyOn(store, "bestShare").mockResolvedValue(bestRow as any);
   const w = await mountApp(RedemptionShares, {
-    props: { progressUrl: URL_, deliveredTih: delivered, rateHs },
+    props: { progressUrl: URL_, deliveredTih: delivered, ...extra },
   });
   await settle(5);
   return { w, sync, store };
 }
 
+/** The audit row's chip (a wrapper that doesn't exist when absent). */
+function auditChip(w: any) {
+  return (
+    w
+      .findAllComponents({ name: "HelpChip" })
+      .find(
+        (c: any) => c.attributes("data-testid") === "redemption-shares-status"
+      ) ?? { exists: () => false }
+  );
+}
+
 /** The audit's "?" chip; its popup says why it passed or failed. */
 async function openAudit(w: any) {
-  const chip = w.findComponent({ name: "HelpChip" });
+  const chip = auditChip(w);
   expect(chip.exists()).toBe(true);
   return { text: () => chip.props("text") as string };
+}
+
+/** The luckiest share's "?" popup text. */
+function bestHelp(w: any): string {
+  const chip = w
+    .findAllComponents({ name: "HelpChip" })
+    .find(
+      (c: any) => c.attributes("data-testid") === "redemption-shares-best-help"
+    );
+  expect(chip).toBeTruthy();
+  return chip.props("text");
 }
 
 const best = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
@@ -84,12 +108,13 @@ describe("RedemptionShares", () => {
     );
     // Genesis-block hash: difficulty ~2.54 k, ~9.91 TiH of expected work.
     const bestEl = w.find('[data-testid="redemption-shares-best"]');
-    expect(bestEl.text()).toMatch(/^≈ 9\.91 TiH/);
-    const caption = w
-      .find('[data-testid="redemption-shares-best-caption"]')
-      .text();
-    expect(caption).toBe("Average work to find one");
-    expect(caption).not.toContain("difficulty");
+    expect(bestEl.text()).toMatch(/^≈ 9\.91 TiH$/);
+    // No caption: what it means sits behind its chip. Without the mine's
+    // pause times there's no speed to tell how often.
+    expect(
+      w.find('[data-testid="redemption-shares-best-caption"]').exists()
+    ).toBe(false);
+    expect(bestHelp(w)).toBe("Average work to find a share this lucky.");
     // One Audit row: Passed, and a chip whose popup says why.
     const result = w.find('[data-testid="redemption-shares-audit-result"]');
     expect(result.text()).toBe("Passed");
@@ -109,17 +134,64 @@ describe("RedemptionShares", () => {
     w.unmount();
   });
 
-  it("says how often a share that hard turns up at the current speed", async () => {
-    // Genesis-block hash: ~9.91 TiH of expected work; at 100 GH/s that's
-    // ~109 s, so about one every 2 min.
+  it("says how often a share that lucky turns up at the speed until then", async () => {
+    // Opened at 0, paused 0:10–0:30 (20 s), luckiest share at 0:50 with
+    // 0.1 TiH delivered: 0.1 TiH over 30 s of hashing ≈ 0.0033 TiH/s. The
+    // share's ~9.91 TiH at that speed: ~99 × 30 s ≈ 50 min.
+    const row = { seq: 2, credited_ms: 50_000, filled_tih: 0.1 };
+    const pauses = [{ from_ms: 10_000, to_ms: 30_000 }];
     const { w } = await mountWith(
       { held: 3, mineLeafCount: 3, bestHash: best },
       0,
-      1e11
+      { openedMs: 0, pauses },
+      row
     );
-    expect(
-      w.find('[data-testid="redemption-shares-best-caption"]').text()
-    ).toBe("~1 every 2\u00a0min at this speed");
+    expect(bestHelp(w)).toMatch(
+      /^Average work to find a share this lucky\. At this redemption's average speed until then \(0\.0033 TiH\/s\), about 1 every 50 min\.$/
+    );
+    // Without what it takes, it only says what the value means.
+    for (const [extra, r] of [
+      [{ openedMs: 0, pauses: null }, row],
+      [{ openedMs: null, pauses }, row],
+      [{ openedMs: 0, pauses }, null],
+      [
+        { openedMs: 0, pauses },
+        { ...row, credited_ms: null },
+      ],
+      [
+        { openedMs: 0, pauses },
+        { ...row, filled_tih: 0 },
+      ],
+      [{ openedMs: 60_000, pauses }, row],
+    ] as const) {
+      const { w: o } = await mountWith(
+        { held: 3, mineLeafCount: 3, bestHash: best },
+        0,
+        extra as any,
+        r as any
+      );
+      expect(bestHelp(o)).toBe("Average work to find a share this lucky.");
+      o.unmount();
+    }
+    w.unmount();
+  });
+
+  it("keeps the luckiest share's help when storage fails or the share changes", async () => {
+    const store = useRedemptionSharesStore();
+    const { w } = await mountWith(
+      { held: 3, mineLeafCount: 3, bestHash: best },
+      0,
+      { openedMs: 0, pauses: [] },
+      { seq: 0, credited_ms: 1000, filled_tih: 1 }
+    );
+    expect(bestHelp(w)).toContain("about 1 every");
+    (store.bestShare as any).mockRejectedValue(new Error("no IndexedDB"));
+    store.records[URL_] = {
+      ...store.records[URL_],
+      bestHash: "0".repeat(10) + best.slice(10),
+    };
+    await settle();
+    expect(bestHelp(w)).toContain("about 1 every");
     w.unmount();
   });
 
@@ -232,7 +304,7 @@ describe("RedemptionShares", () => {
 
   it("leaves live to the rate line's chip, and doesn't poll streamed shares", async () => {
     const { w, sync, store } = await mountWith({ status: "pending", held: 3 });
-    const st = () => w.findComponent({ name: "HelpChip" });
+    const st = () => auditChip(w);
     expect((await openAudit(w)).text()).toContain("Fetching");
     store.streams[URL_] = "live";
     await settle();
