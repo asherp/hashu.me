@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #231 Audit has a ? that says why it passed or failed.
 - #225 Replay a redemption's shares.
   - Replay under the share bar plays them in real time.
   - Drag the timeline to any moment; dragged back, shares fly back.
