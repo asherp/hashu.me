@@ -12,11 +12,7 @@
           <XIcon />
         </q-btn>
         <div class="col text-center">
-          <span class="text-h6">{{
-            tab === "mines"
-              ? $t("WalletPage.actions.acquire.label")
-              : $t("ReceiveDialog.title")
-          }}</span>
+          <span class="text-h6">{{ $t("ReceiveDialog.title") }}</span>
         </div>
         <q-btn
           flat
@@ -170,7 +166,6 @@ export default defineComponent({
     };
   },
   computed: {
-    ...mapState(useUiStore, ["tab"]),
     ...mapWritableState(useUiStore, [
       "showInvoiceDetails",
       "showBolt12OfferDetails",

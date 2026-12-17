@@ -16,7 +16,7 @@
             @click="openReceive"
           >
             <div class="button-content">
-              <span>{{ $t(`WalletPage.actions.${leftAction}.label`) }}</span>
+              <span>{{ $t("WalletPage.actions.receive.label") }}</span>
             </div>
           </q-btn>
         </div>
@@ -40,7 +40,7 @@
             @click="openSend"
           >
             <div class="button-content">
-              <span>{{ $t(`WalletPage.actions.${rightAction}.label`) }}</span>
+              <span>{{ $t("WalletPage.actions.send.label") }}</span>
             </div>
           </q-btn>
         </div>
@@ -428,14 +428,6 @@ export default {
     onPools(): boolean {
       return this.tab === "pools";
     },
-    /** The buttons' labels per tab: Mines Acquire / Expend, Pools and Mints
-     * Receive / Send. */
-    leftAction(): string {
-      return this.tab === "mines" ? "acquire" : "receive";
-    },
-    rightAction(): string {
-      return this.tab === "mines" ? "expend" : "send";
-    },
     shownPoolName(): string {
       return cardName(usePoolAccountsStore().shownCard);
     },
@@ -551,7 +543,7 @@ export default {
     },
   },
   methods: {
-    /** The left button: Receive (Acquire on Mines), or on Pools: Mine. */
+    /** The left button: Receive, or on Pools: Mine. */
     openReceive() {
       if (!this.onPools) {
         this.showReceiveDialog = true;
