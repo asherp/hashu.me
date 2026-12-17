@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PR Pool cards show their place in the order: 1 where redemptions go, then backups.
+  - Replaces the Primary and Backup chips.
 - #229 Burger menu stays on screen when you scroll.
 - #228 Tap the version in the menu for What's new.
   - The commit under it links GitHub.

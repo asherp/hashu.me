@@ -14,25 +14,13 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- The primary pool's chip sits where the other cards' up arrow
-           does: it is the top of the order -->
-      <div
-        v-if="isDefault"
-        class="currency-unit-badge self-center primary-spot"
-        data-testid="auto-pool-default"
-      >
-        <span class="currency-unit-text text-primary">
-          <q-icon name="check" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.default.badge")
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
-      </div>
+      <!-- Its place in the order: 1 is where redemptions go -->
+      <PoolOrderNumber :n="position" />
       <!-- Up arrow: moves the card up one place. The top card is where
            redemptions go, the next ones are its backups; the top card has
            no arrow -->
       <q-btn
-        v-else-if="!top"
+        v-if="!top"
         flat
         round
         icon="arrow_upward"
@@ -71,7 +59,7 @@
     <div
       class="row items-center no-wrap q-pa-md"
       :style="{
-        paddingRight: `${(card.setup ? 48 : 0) + (isDefault ? 144 : 96)}px`,
+        paddingRight: `${(card.setup ? 48 : 0) + (top ? 96 : 128)}px`,
       }"
     >
       <PoolLogo
@@ -96,18 +84,6 @@
     </div>
 
     <div class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md">
-      <div
-        v-if="backup > 0"
-        class="currency-unit-badge"
-        data-testid="auto-pool-backup"
-      >
-        <span class="currency-unit-text text-grey-5">
-          <q-icon name="low_priority" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.order.backup", { n: backup })
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
-      </div>
       <!-- Hashpool: ehash earned here, not converted to sats yet -->
       <div
         v-if="pendingText"
@@ -200,11 +176,13 @@ import PoolCardRedemptions from "src/components/PoolCardRedemptions.vue";
 import { formatTih } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 import PoolLogo from "src/components/PoolLogo.vue";
+import PoolOrderNumber from "src/components/PoolOrderNumber.vue";
 
 export default defineComponent({
   name: "AutoPoolCard",
   emits: ["select", "pick-worker", "move-up"],
   components: {
+    PoolOrderNumber,
     CardMenu,
     HashpoolEpochShares,
     HourglassIcon,
@@ -219,6 +197,8 @@ export default defineComponent({
     backup: { type: Number, default: 0 },
     /** The card the user tapped last: open, with an orange border. */
     selected: { type: Boolean, default: false },
+    /** 1-based place in the card order. */
+    position: { type: Number, default: 1 },
     /** The top card (the primary pool) has no up arrow. */
     top: { type: Boolean, default: false },
   },
@@ -290,9 +270,6 @@ export default defineComponent({
   margin-left: auto !important;
   background-color: transparent;
   padding-right: 0;
-}
-.primary-spot {
-  margin-right: 4px;
 }
 .pool-account-card.is-selected {
   border-color: var(--q-primary);
