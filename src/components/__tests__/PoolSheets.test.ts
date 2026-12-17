@@ -147,6 +147,7 @@ describe("PoolPayoutsDialog", () => {
     ] as any;
     const w = await mount(PoolPayoutsDialog, "showPoolPayoutsDialog");
     expect(q("pool-receive-user")!.textContent!.trim()).toBe("bc1qme");
+    expect(document.body.textContent).toContain("Payouts from OCEAN");
     const copy = vi.spyOn(w.vm, "copyText").mockImplementation(() => {});
     (
       document.querySelector(
@@ -182,6 +183,7 @@ describe("PoolPayoutsDialog", () => {
     }) as any;
     const w = await mount(PoolPayoutsDialog, "showPoolPayoutsDialog");
     expect(w.vm.hashpoolMint).toBe(hashpool.url);
+    expect(document.body.textContent).toContain("Sync Hashpool shares");
     await w.vm.collect();
     expect(miner.sync).toHaveBeenCalledWith(hashpool.url);
     expect(w.vm.collected).toContain("Collected");

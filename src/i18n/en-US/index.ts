@@ -1755,7 +1755,8 @@ export default {
       caption: "What {pool} pays, and where",
     },
     sync: {
-      label: "Sync shares",
+      label: "Sync {pool} shares",
+      caption: "Fetches {pool} mining shares denominated in ehash",
     },
     swap: {
       label: "Swap shares for hashes",
@@ -1781,6 +1782,7 @@ export default {
       "This card doesn't know where {pool} pays you yet. Redeem hashes there, or add the pool's stats, and it will.",
     details: "See what {pool} reports",
     hashpool: {
+      title: "Sync {pool} shares",
       intro:
         "{pool} pays every share in ehash, credited to this wallet's key. Collect it here; the paid days show on the card.",
     },

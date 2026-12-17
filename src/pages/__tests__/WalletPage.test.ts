@@ -639,8 +639,10 @@ describe("WalletPage on the Pools tab", () => {
     expect(w.vm.poolReceiveRows[0].id).toBe("ehash");
     expect(w.vm.poolReceiveRows[0].label).toBe("Shares");
     const sync = w.vm.poolReceiveRows.find((r: any) => r.id === "payouts");
-    expect(sync.label).toBe("Sync shares");
-    expect(sync.caption).toBeUndefined();
+    expect(sync.label).toBe("Sync Hashpool shares");
+    expect(sync.caption).toBe(
+      "Fetches Hashpool mining shares denominated in ehash"
+    );
     expect(sync.icon).toBe("sync");
     expect(w.vm.poolSendRows.map((r: any) => r.id)).toEqual(["ehash", "swap"]);
     w.vm.onPoolReceive("ehash");

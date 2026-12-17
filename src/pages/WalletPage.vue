@@ -470,9 +470,14 @@ export default {
           caption: t("redeem.caption"),
           icon: "hashes",
         },
-        // Hashpool: collecting ehash is syncing shares; one line.
+        // Hashpool: collecting ehash is syncing shares.
         this.shownHashpool
-          ? { id: "payouts", label: t("sync.label"), icon: "sync" }
+          ? {
+              id: "payouts",
+              label: t("sync.label"),
+              caption: t("sync.caption"),
+              icon: "sync",
+            }
           : {
               id: "payouts",
               label: t("payouts.label"),
