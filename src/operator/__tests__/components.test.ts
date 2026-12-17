@@ -64,6 +64,7 @@ function opSnap(extra: any = {}) {
     op: {
       now_ms: NOW,
       started_ms: NOW - 3_600_000,
+      build: { version: "2026.1216.1", commit: "abcdef0123456789" },
       mint: {
         name: "Test mine",
         url: "https://mint.example",
@@ -232,6 +233,8 @@ describe("OverviewTab", () => {
     expect(text).toContain("600 msat per PiH");
     expect(text).toContain("lightning, onchain");
     expect(text).toContain("1,200 (3 rejected)");
+    expect(text).toContain("2026.1216.1 (abcdef0)");
+    expect(w.vm.versionFact[0].copy).toBe("2026.1216.1 (abcdef0123456789)");
     expect(text).toContain("mining for a redemption");
     expect(w.findAll('[data-testid="rig-row"]').length).toBe(2);
     expect(call).toHaveBeenCalledWith(
@@ -293,6 +296,15 @@ describe("OverviewTab", () => {
     });
     expect(w2.text()).toContain("No rigs in the last hour.");
     expect(w2.vm.facts).toEqual([]);
+    // Older mines don't report a build; a build without a commit shows
+    // its version alone.
+    expect(w.vm.facts.some((f: any) => f.key === "version")).toBe(true);
+    delete (snap.op as any).build;
+    const w3 = await mountIt(C.OverviewTab, { mint, snap });
+    expect(w3.vm.versionFact).toEqual([]);
+    (snap.op as any).build = { version: "2026.1216.1", commit: null };
+    const w4 = await mountIt(C.OverviewTab, { mint, snap });
+    expect(w4.vm.versionFact[0].value).toBe("2026.1216.1");
   });
 });
 

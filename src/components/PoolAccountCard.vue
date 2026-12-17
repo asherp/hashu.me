@@ -15,25 +15,11 @@
     @click="$emit('select')"
   >
     <div class="more-vert-icon row no-wrap">
-      <!-- The primary pool's chip sits where the other cards' up arrow
-           does: it is the top of the order -->
-      <div
-        v-if="isDefault"
-        class="currency-unit-badge self-center primary-spot default-badge"
-        data-testid="pool-account-default"
-      >
-        <span class="currency-unit-text text-primary">
-          <q-icon name="check" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.default.badge")
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.default.tooltip") }}</q-tooltip>
-      </div>
       <!-- Up arrow: moves the card up one place. The top card is where
            redemptions go, the next ones are its backups; the top card has
            no arrow -->
       <q-btn
-        v-else-if="!top"
+        v-if="!top"
         flat
         round
         icon="arrow_upward"
@@ -45,6 +31,8 @@
       >
         <q-tooltip>{{ $t("PoolAccounts.order.up") }}</q-tooltip>
       </q-btn>
+      <!-- Its place in the order: 1 is where redemptions go; right by the menu, the up arrow on its left -->
+      <PoolOrderNumber :n="position" />
       <CardMenu
         testid="pool-account-menu"
         :label="$t('PoolAccounts.open_details')"
@@ -55,7 +43,7 @@
 
     <div
       class="row items-center no-wrap q-pa-md"
-      :style="{ paddingRight: isDefault ? '144px' : '96px' }"
+      :style="{ paddingRight: top ? '96px' : '128px' }"
     >
       <PoolLogo
         :provider="account.provider"
@@ -86,21 +74,9 @@
     </div>
 
     <div
-      v-if="sentTih > 0 || stats || backup > 0"
+      v-if="sentTih > 0 || stats"
       class="row q-gutter-x-sm q-gutter-y-xs q-pb-md q-pl-lg q-pr-md"
     >
-      <div
-        v-if="backup > 0"
-        class="currency-unit-badge"
-        data-testid="pool-account-backup"
-      >
-        <span class="currency-unit-text text-grey-5">
-          <q-icon name="low_priority" size="14px" class="q-mr-xs" />{{
-            $t("PoolAccounts.order.backup", { n: backup })
-          }}
-        </span>
-        <q-tooltip>{{ $t("PoolAccounts.order.backup_tooltip") }}</q-tooltip>
-      </div>
       <div
         v-if="stats && !stats.empty"
         class="currency-unit-badge"
@@ -182,12 +158,14 @@ import { formatHashrate } from "src/js/hashu-redeem";
 import { formatTih } from "src/js/hashu";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import PoolLogo from "src/components/PoolLogo.vue";
+import PoolOrderNumber from "src/components/PoolOrderNumber.vue";
 import { useSettingsStore } from "src/stores/settings";
 
 export default defineComponent({
   name: "PoolAccountCard",
   emits: ["select", "pick-worker", "move-up"],
   components: {
+    PoolOrderNumber,
     CardMenu,
     GaugeIcon,
     PickaxeIcon,
@@ -201,6 +179,8 @@ export default defineComponent({
     backup: { type: Number, default: 0 },
     /** The card the user tapped last: open, with an orange border. */
     selected: { type: Boolean, default: false },
+    /** 1-based place in the card order. */
+    position: { type: Number, default: 1 },
     /** The top card (the primary pool) has no up arrow. */
     top: { type: Boolean, default: false },
     /** TiH the wallet's redemptions sent, all pools (tihSentByPool). */
@@ -290,9 +270,6 @@ export default defineComponent({
   margin-left: auto !important;
   background-color: transparent;
   padding-right: 0;
-}
-.primary-spot {
-  margin-right: 4px;
 }
 .pool-account-card.is-selected {
   border-color: var(--q-primary);

@@ -302,7 +302,25 @@ export default defineComponent({
           label: "Running for",
           value: fmtDuration((op.now_ms - op.started_ms) / 1000),
         },
+        ...this.versionFact,
         { label: "Signed in as", value: this.mint.user || "operator" },
+      ];
+    },
+    /** Which build of the mine answered (older mines don't say). */
+    versionFact(): Fact[] {
+      const b = this.op?.build;
+      if (!b?.version) return [];
+      const value = b.commit
+        ? `${b.version} (${String(b.commit).slice(0, 7)})`
+        : b.version;
+      return [
+        {
+          label: "Version",
+          key: "version",
+          value,
+          mono: true,
+          copy: b.commit ? `${b.version} (${b.commit})` : b.version,
+        },
       ];
     },
   },

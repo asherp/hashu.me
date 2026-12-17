@@ -12,11 +12,7 @@
           <XIcon />
         </q-btn>
         <div class="col text-center">
-          <span class="text-h6">{{
-            tab === "mines"
-              ? $t("WalletPage.actions.expend.label")
-              : $t("SendDialog.title")
-          }}</span>
+          <span class="text-h6">{{ $t("SendDialog.title") }}</span>
         </div>
         <q-btn
           flat

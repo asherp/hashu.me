@@ -105,6 +105,8 @@ import {
   useRedemptionSharesStore,
   type ArrivedShare,
 } from "src/stores/redemptionShares";
+import type { ShareReplay } from "src/js/share-replay";
+import { ShareRetreat } from "src/js/share-retreat";
 
 let nextId = 0;
 
@@ -141,6 +143,9 @@ export default defineComponent({
     /** Energy units: J/TH of the rigs that mined the delivered work
      * (null: not stated). Not given: as mineJPerTh. */
     deliveredJPerTh: { type: Number, default: undefined },
+    /** Replays recorded shares instead (src/js/share-replay.ts): while
+     * set, the bar shows the replay, not the live redemption. */
+    replay: { type: Object as () => ShareReplay | null, default: null },
   },
   data() {
     const model = new ShareTransfer();
@@ -152,6 +157,11 @@ export default defineComponent({
       clipId: `share-transfer-clip-${nextId++}`,
       raf: 0,
       unwatch: null as null | (() => void),
+      unreplay: null as null | (() => void),
+      /** The replay's seek count the bar last started from. */
+      replaySeeks: -1,
+      /** Shares flying back after the replay was dragged back. */
+      retreat: null as ShareRetreat | null,
     };
   },
   computed: {
@@ -208,8 +218,18 @@ export default defineComponent({
       this.listen();
       this.sync();
     },
+    /** Into a replay: start from its position. Out: back to live. */
+    replay() {
+      this.model = new ShareTransfer();
+      this.replaySeeks = -1;
+      this.retreat = null;
+      this.followReplay();
+      this.listen();
+      this.sync();
+    },
   },
   mounted() {
+    this.followReplay();
     this.sync();
     this.listen();
   },
@@ -218,8 +238,17 @@ export default defineComponent({
     this.raf = 0;
     this.unwatch?.();
     this.unwatch = null;
+    this.unreplay?.();
+    this.unreplay = null;
   },
   methods: {
+    /** Redraw on the replay's play, pause and seek. */
+    followReplay() {
+      this.unreplay?.();
+      this.unreplay = this.replay
+        ? this.replay.subscribe(() => this.draw(performance.now()))
+        : null;
+    },
     /** Run a formatter at the mine's stated J/TH, when one was given. */
     atMine(fn: () => string): string {
       return this.mineJPerTh === undefined
@@ -228,11 +257,12 @@ export default defineComponent({
     },
     listen() {
       this.unwatch?.();
-      this.unwatch = this.progressUrl
-        ? useRedemptionSharesStore().watch(this.progressUrl, (s) =>
-            this.arrived(s)
-          )
-        : null;
+      this.unwatch =
+        this.progressUrl && !this.replay
+          ? useRedemptionSharesStore().watch(this.progressUrl, (s) =>
+              this.arrived(s)
+            )
+          : null;
     },
     /** A real share: it lands at its accepted time after crossing for
      * its pool round trip's flight time (an assumed one without the
@@ -261,6 +291,10 @@ export default defineComponent({
       this.draw(now);
     },
     sync() {
+      if (this.replay) {
+        this.draw(performance.now());
+        return;
+      }
       const driven =
         !!this.progressUrl &&
         !reducedMotion() &&
@@ -270,14 +304,49 @@ export default defineComponent({
     },
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {
-      const moving = this.model.step(now);
-      this.frame = this.model.frame(now);
+      const playing = this.replay ? this.replayStep(now) : false;
+      let moving = this.model.step(now) || playing;
+      if (this.retreat && this.retreat.moving(now)) {
+        this.frame = this.retreat.frame(now);
+        moving = true;
+      } else {
+        this.retreat = null;
+        this.frame = this.model.frame(now);
+      }
       if (moving && !this.raf) {
         this.raf = requestAnimationFrame((t) => {
           this.raf = 0;
           this.draw(t);
         });
       }
+    },
+    /** Feeds the replay's due shares to the bar; after a seek, starts
+     * over from the delivered total there. True while it plays. */
+    replayStep(now: number): boolean {
+      const r = this.replay!;
+      if (r.seeks !== this.replaySeeks) {
+        this.replaySeeks = r.seeks;
+        this.model = new ShareTransfer();
+        this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
+        // Dragged back: the shares dragged over fly back.
+        this.retreat =
+          r.back && !reducedMotion()
+            ? new ShareRetreat(
+                this.model.total,
+                r.back.filled,
+                r.back.shares,
+                now
+              )
+            : null;
+      }
+      const animate = !reducedMotion();
+      for (const s of r.due(now)) {
+        this.model.arrive(this.amountTih, s.filledTih, now, animate, {
+          acceptedMs: s.creditedMs,
+          travelMs: s.flightMs ?? FLIGHT_MS,
+        });
+      }
+      return r.playing;
     },
   },
 });

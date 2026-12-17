@@ -4,6 +4,7 @@ import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { FLIGHT_MS, digitSpanMs } from "src/js/share-transfer";
 import { setEnergyEfficiency } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
+import { ShareReplay, replayShares } from "src/js/share-replay";
 
 let ShareTransferBar: any;
 let wrapper: VueWrapper<any> | null = null;
@@ -325,5 +326,87 @@ describe("ShareTransferBar", () => {
     expect(w.vm.model.flights).toHaveLength(0);
     expect(count(w, "share-left-bit")).toBe(0);
     delete store.driven[url];
+  });
+
+  describe("replay", () => {
+    const T0 = 1_700_000_000_000;
+    const recorded = () =>
+      new ShareReplay(
+        replayShares([
+          { seq: 0, credited_ms: T0, filled_tih: 1024 },
+          {
+            seq: 1,
+            credited_ms: T0 + 1000,
+            filled_tih: 2048,
+            sent_ms: T0 + 936,
+          },
+        ])
+      );
+
+    it("shows the recorded total where the replay is, and plays shares across", async () => {
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 3000, replay: r });
+      // Starts before the first share: nothing delivered yet, whatever
+      // the live number is.
+      expect(w.vm.model.right).toBe(0);
+      expect(w.vm.model.left).toBe(4096);
+      r.seek(T0 + 500, 0);
+      expect(w.vm.model.right).toBe(1024);
+      now.mockReturnValue(10);
+      r.play(10);
+      frames.run(600);
+      expect(w.vm.model.flights).toHaveLength(1);
+      for (let t = 650; t < 10_000; t += 50) frames.run(t);
+      expect(w.vm.model.right).toBe(2048);
+      expect(r.playing).toBe(false);
+      // Unchanged live number while it replays.
+      await w.setProps({ filledTih: 3500 });
+      expect(w.vm.model.right).toBe(2048);
+    });
+
+    it("flies the shares back when dragged back", async () => {
+      const frames = manualFrames();
+      vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(r.endMs, 0);
+      expect(w.vm.model.right).toBe(2048);
+      r.seek(T0 + 500, 0);
+      // The bar's numbers are where it was dragged to; drawn, the share
+      // is on its way back.
+      expect(w.vm.model.right).toBe(1024);
+      expect(w.vm.retreat).not.toBeNull();
+      // 2048 - 1024 changes two digits: it leaves one step later.
+      frames.run(100);
+      await settle();
+      expect(count(w, "share-flight-bit")).toBe(11);
+      for (let t = 150; t < 5000; t += 50) frames.run(t);
+      await settle();
+      expect(w.vm.retreat).toBeNull();
+      expect(count(w, "share-flight-bit")).toBe(0);
+      expect(count(w, "share-right-bit")).toBe(11);
+    });
+
+    it("goes back to the live redemption when the replay closes", async () => {
+      manualFrames();
+      vi.spyOn(performance, "now").mockReturnValue(0);
+      const { stops } = await shares();
+      const w = await mountBar({
+        amountTih: 4096,
+        filledTih: 3072,
+        progressUrl: "https://m/r/replay",
+        replay: recorded(),
+      });
+      // Not listening to the live stream while replaying.
+      expect(w.vm.unwatch).toBeNull();
+      await w.setProps({ replay: null });
+      expect(w.vm.unwatch).not.toBeNull();
+      expect(w.vm.model.right).toBe(3072);
+      w.unmount();
+      wrapper = null;
+      expect(stops).toEqual(["https://m/r/replay"]);
+    });
   });
 });

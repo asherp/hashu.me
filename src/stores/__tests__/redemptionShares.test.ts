@@ -210,7 +210,10 @@ describe("redemption shares store", () => {
   });
 
   it("exports shares with the root", async () => {
-    mine([share(0), share(1)]);
+    mine([
+      share(0, { credited_ms: 1000, filled_tih: 4, sent_ms: 940 }),
+      share(1),
+    ]);
     const s = useRedemptionSharesStore();
     await s.sync(URL_);
     const out = JSON.parse(await s.exportJson(URL_));
@@ -222,6 +225,12 @@ describe("redemption shares store", () => {
       leaf_count: 2,
     });
     expect(out.root).toBe(out.mine_root);
+    // Timing goes along where the mine gave it, for replay.
+    expect(out.shares[0]).toMatchObject({
+      credited_ms: 1000,
+      filled_tih: 4,
+      sent_ms: 940,
+    });
     expect(out.shares[1]).toEqual({
       seq: 1,
       header: GENESIS,

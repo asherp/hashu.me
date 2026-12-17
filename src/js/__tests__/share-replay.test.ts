@@ -1,0 +1,152 @@
+import { describe, expect, it, vi } from "vitest";
+import { REPLAY_LEAD_MS, ShareReplay, replayShares } from "src/js/share-replay";
+import { poolFlightMs } from "src/js/share-proofs";
+import { MAX_RETREAT_SHARES } from "src/js/share-retreat";
+
+const T0 = 1_700_000_000_000;
+const shares = () =>
+  replayShares([
+    { seq: 2, credited_ms: T0 + 3000, filled_tih: 3, sent_ms: T0 + 2900 },
+    { seq: 0, credited_ms: T0, filled_tih: 1, sent_ms: null },
+    { seq: 1, credited_ms: T0 + 1000, filled_tih: 2 },
+  ]);
+
+describe("replayShares", () => {
+  it("keeps only shares with an accepted time and total, in time order", () => {
+    const s = replayShares([
+      { seq: 0, credited_ms: null, filled_tih: 1 },
+      { seq: 1, credited_ms: T0, filled_tih: null },
+      { seq: 2, credited_ms: 0, filled_tih: 1 },
+      { seq: 3, credited_ms: Number.NaN, filled_tih: 1 },
+      { seq: 4, credited_ms: T0, filled_tih: -1 },
+      { seq: 6, credited_ms: T0 + 5, filled_tih: 6 },
+      { seq: 5, credited_ms: T0 + 5, filled_tih: 5, sent_ms: T0 },
+    ]);
+    expect(s.map((x) => x.filledTih)).toEqual([5, 6]);
+    expect(s[0].flightMs).toBe(poolFlightMs(T0, T0 + 5));
+    expect(s[1].flightMs).toBeNull();
+  });
+});
+
+describe("ShareReplay", () => {
+  it("spans the recorded shares, starting a little before the first", () => {
+    const r = new ShareReplay(shares());
+    expect(r.startMs).toBe(T0 - REPLAY_LEAD_MS);
+    expect(r.endMs).toBe(T0 + 3000);
+    expect(r.positionAt(0)).toBe(r.startMs);
+    expect(r.playing).toBe(false);
+  });
+
+  it("an empty replay sits at zero", () => {
+    const r = new ShareReplay([]);
+    expect(r.startMs).toBe(-REPLAY_LEAD_MS);
+    expect(r.endMs).toBe(0);
+    expect(r.filledAt(5)).toBe(0);
+    expect(r.due(10)).toEqual([]);
+  });
+
+  it("delivered total at any moment is the last share's by then", () => {
+    const r = new ShareReplay(shares());
+    expect(r.filledAt(T0 - 1)).toBe(0);
+    expect(r.filledAt(T0)).toBe(1);
+    expect(r.filledAt(T0 + 2999)).toBe(2);
+    expect(r.filledAt(T0 + 1e9)).toBe(3);
+  });
+
+  it("plays in real time, sending each share once at its time, then stops", () => {
+    const r = new ShareReplay(shares());
+    r.play(100);
+    expect(r.due(100)).toEqual([]);
+    expect(r.positionAt(100 + REPLAY_LEAD_MS)).toBe(T0);
+    expect(r.due(100 + REPLAY_LEAD_MS).map((s) => s.filledTih)).toEqual([1]);
+    expect(r.due(100 + REPLAY_LEAD_MS)).toEqual([]);
+    expect(r.due(100 + REPLAY_LEAD_MS + 5000).map((s) => s.filledTih)).toEqual([
+      2, 3,
+    ]);
+    expect(r.playing).toBe(false);
+    expect(r.endedAt(1e12)).toBe(true);
+    expect(r.positionAt(1e12)).toBe(r.endMs);
+  });
+
+  it("pauses where it is and plays on from there", () => {
+    const r = new ShareReplay(shares());
+    r.play(0);
+    r.pause(REPLAY_LEAD_MS + 500);
+    r.pause(1e9); // already paused
+    expect(r.positionAt(1e9)).toBe(T0 + 500);
+    expect(r.due(1e9).map((s) => s.filledTih)).toEqual([1]);
+    r.play(1e9);
+    r.play(1e9 + 1); // already playing
+    expect(r.due(1e9 + 500).map((s) => s.filledTih)).toEqual([2]);
+  });
+
+  it("seeks: skips shares before the spot, clamps to the timeline, counts seeks", () => {
+    const r = new ShareReplay(shares());
+    const seen = vi.fn();
+    const undo = r.subscribe(seen);
+    r.seek(T0 + 1500, 0);
+    expect(r.seeks).toBe(1);
+    expect(r.filledAt(r.positionAt(0))).toBe(2);
+    expect(r.due(0)).toEqual([]);
+    r.play(0);
+    expect(r.due(1500).map((s) => s.filledTih)).toEqual([3]);
+    r.seek(-1, 0);
+    expect(r.positionAt(0)).toBe(r.startMs);
+    r.seek(1e15, 0);
+    expect(r.positionAt(0)).toBe(r.endMs);
+    expect(seen).toHaveBeenCalled();
+    undo();
+    seen.mockClear();
+    r.seek(T0, 0);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it("play at the end starts again from the start", () => {
+    const r = new ShareReplay(shares());
+    r.seek(r.endMs, 0);
+    r.play(0);
+    expect(r.positionAt(0)).toBe(r.startMs);
+    expect(r.due(REPLAY_LEAD_MS).map((s) => s.filledTih)).toEqual([1]);
+  });
+
+  it("a seek back lists the shares dragged over, latest first, sized", () => {
+    const r = new ShareReplay(shares());
+    r.seek(r.endMs, 0);
+    expect(r.back).toBeNull();
+    r.seek(T0 + 500, 0);
+    expect(r.back).toEqual({
+      filled: 3,
+      shares: [
+        {
+          value: 1,
+          atMs: T0 + 3000,
+          flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
+        },
+        { value: 1, atMs: T0 + 1000, flightMs: 0 },
+      ],
+    });
+    // Forward again, or back over no share: nothing flies back.
+    r.seek(T0 + 900, 0);
+    expect(r.back).toBeNull();
+    r.seek(T0 + 600, 0);
+    expect(r.back).toBeNull();
+    r.seek(r.startMs, 0);
+    expect(r.back?.shares).toEqual([{ value: 1, atMs: T0, flightMs: 0 }]);
+  });
+
+  it("a long drag back flies only the shares nearest where it stops", () => {
+    const many = replayShares(
+      Array.from({ length: MAX_RETREAT_SHARES + 10 }, (_, i) => ({
+        seq: i,
+        credited_ms: T0 + i * 10,
+        filled_tih: i + 1,
+      }))
+    );
+    const r = new ShareReplay(many);
+    r.seek(r.endMs, 0);
+    r.seek(r.startMs, 0);
+    expect(r.back?.shares).toHaveLength(MAX_RETREAT_SHARES);
+    expect(r.back?.filled).toBe(MAX_RETREAT_SHARES);
+    expect(r.back?.shares[MAX_RETREAT_SHARES - 1].atMs).toBe(T0);
+  });
+});

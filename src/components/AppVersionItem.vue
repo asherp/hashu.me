@@ -10,25 +10,39 @@
       <q-item-label class="text-weight-medium">
         {{ $t("AppVersion.title") }}
         <a
-          v-if="url"
+          v-if="version"
+          href="/settings/whats-new"
+          class="text-primary"
+          data-testid="app-version-commit"
+          @click.prevent="openWhatsNew"
+          >{{ version }}</a
+        >
+        <a
+          v-else-if="url"
           :href="url"
           target="_blank"
           rel="noopener"
           class="text-primary"
           data-testid="app-version-commit"
-          >{{ label }}</a
+          >{{ commit }}</a
         >
         <span v-else data-testid="app-version-commit">{{
-          label || $t("AppVersion.dev")
+          $t("AppVersion.dev")
         }}</span>
       </q-item-label>
       <q-item-label caption data-testid="app-version-built">
-        <template v-if="builtAt && version && commit">{{
-          age
-            ? $t("AppVersion.built_commit", { commit, age })
-            : $t("AppVersion.built_now_commit", { commit })
-        }}</template>
-        <template v-else-if="builtAt">{{
+        <template v-if="version && commit"
+          ><a
+            v-if="url"
+            :href="url"
+            target="_blank"
+            rel="noopener"
+            class="text-grey-6"
+            data-testid="app-version-github"
+            >{{ commit }}</a
+          ><template v-else>{{ commit }}</template> ·
+        </template>
+        <template v-if="builtAt">{{
           age ? $t("AppVersion.built", { age }) : $t("AppVersion.built_now")
         }}</template>
         <template v-else>{{ $t("AppVersion.built_unknown") }}</template>
@@ -66,10 +80,11 @@ import {
   commitUrl,
   buildAge,
 } from "src/js/app-version";
+import { useUiStore } from "src/stores/ui";
 
 /**
- * Which build is running: calendar version linking to its commit on
- * GitHub, then the short commit and how long ago it was built. The service
+ * Which build is running: calendar version (opens What's new), then the
+ * short commit (links GitHub) and how long ago it was built. The service
  * worker looks for new builds in the background; only once one is installed
  * does the row offer Reload. Settings > About and the menu.
  */
@@ -99,10 +114,6 @@ export default defineComponent({
     version(): string | null {
       return appVersion();
     },
-    /** Calendar version (links to its commit); the commit without one. */
-    label(): string | null {
-      return this.version || this.commit;
-    },
     url(): string | null {
       return commitUrl(this.commit);
     },
@@ -118,6 +129,11 @@ export default defineComponent({
     },
   },
   methods: {
+    /** The version opens What's new (closing the menu); the commit links GitHub. */
+    openWhatsNew() {
+      useUiStore().showMainMenu = false;
+      this.$router.push("/settings/whats-new");
+    },
     reload() {
       applyUpdate();
     },

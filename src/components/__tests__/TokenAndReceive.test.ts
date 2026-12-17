@@ -253,7 +253,7 @@ describe("ReceiveDialog", () => {
     expect(ui.showCreateInvoiceDialog).toBe(true);
   });
 
-  it("on Mines is Acquire: Receive hashes, Buy with Lightning", async () => {
+  it("on Mines is Receive: Receive hashes, Buy with Lightning", async () => {
     const tihMine = {
       url: "https://mine.example",
       keys: [],
@@ -267,7 +267,7 @@ describe("ReceiveDialog", () => {
     await mountDialog();
     const text = (id: string) =>
       document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
-    expect(document.body.textContent).toContain("Acquire");
+    expect(document.body.textContent).toContain("Receive");
     expect(text("receive-ecash-option")).toBe("Receive hashes");
     expect(text("receive-lightning-option")).toBe("Buy with Lightning");
   });

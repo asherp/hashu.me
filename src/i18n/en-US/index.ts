@@ -813,12 +813,6 @@ export default {
       receive: {
         label: "@:global.actions.receive.label",
       },
-      expend: {
-        label: "Expend",
-      },
-      acquire: {
-        label: "Acquire",
-      },
     },
     tabs: {
       history: {
@@ -1359,6 +1353,7 @@ export default {
       backup: "Backup {n}",
       backup_tooltip:
         "If the pool above can't be reached or refuses the work, redemptions go here instead. Use the up arrows to change the order.",
+      unused: "Not used: redemptions try the top card and {n} backups.",
     },
     auto: {
       sent_tooltip:
@@ -1754,6 +1749,10 @@ export default {
       label: "Payouts",
       caption: "What {pool} pays, and where",
     },
+    sync: {
+      label: "Sync {pool} shares",
+      caption: "Fetches {pool} mining shares denominated in ehash",
+    },
     swap: {
       label: "Swap shares for hashes",
       caption: "Trade shares for hash vouchers at a Hashu mine",
@@ -1778,6 +1777,7 @@ export default {
       "This card doesn't know where {pool} pays you yet. Redeem hashes there, or add the pool's stats, and it will.",
     details: "See what {pool} reports",
     hashpool: {
+      title: "Sync {pool} shares",
       intro:
         "{pool} pays every share in ehash, credited to this wallet's key. Collect it here; the paid days show on the card.",
     },
@@ -1864,7 +1864,11 @@ export default {
   RedemptionShares: {
     title: "Shares in this wallet",
     count_of: "{held} of {total}",
-    work: "Work they prove",
+    audit: "Audit",
+    passed: "Passed",
+    failed: "Failed",
+    none_yet: "None yet",
+    checking: "Checking",
     best: "Luckiest share",
     best_caption: "Average work to find one",
     best_every: "~1 every { time } at this speed",
@@ -1872,7 +1876,8 @@ export default {
     status: {
       syncing: "Fetching shares from the mine…",
       empty: "No shares yet. They arrive as the rigs mine.",
-      verified: "Every share checked. Their root matches the mine's.",
+      verified:
+        "Every share checked: they prove { work } of work, and their root matches the mine's.",
       mismatch:
         "The shares don't add up to the root the mine reports. Export them from the menu and contact the mine.",
       bad_share:
@@ -2464,9 +2469,7 @@ export default {
     title: "Version",
     dev: "development build",
     built: "Built { age } ago",
-    built_commit: "{ commit } · Built { age } ago",
     built_now: "Built just now",
-    built_now_commit: "{ commit } · Built just now",
     built_unknown: "Build time not recorded",
     reload: "Reload",
     badge: "Update ready",
@@ -2541,6 +2544,14 @@ export default {
     delivered: "{ filled } of { amount } delivered",
     delivered_only: "{ filled } delivered",
     aria: "{ filled } of { amount } delivered",
+  },
+  ShareReplayControls: {
+    replay: "Replay",
+    play: "Play",
+    pause: "Pause",
+    close: "Close replay",
+    timeline: "Share timeline",
+    none: "No share times recorded",
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",
