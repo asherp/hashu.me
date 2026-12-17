@@ -12,7 +12,7 @@
  */
 
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_DRAG_SHARES, type RetreatShare } from "src/js/share-retreat";
+import type { RetreatShare } from "src/js/share-retreat";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -154,9 +154,8 @@ export class ShareReplay {
 
   /** The shares accepted between `from` and `to` (either way), in the
    * order they cross: forward earliest first, back latest first. Each is
-   * sized by how far it moved the delivered total. At most
-   * MAX_DRAG_SHARES, the ones nearest `to`; the rest are jumped over, so
-   * `filled` is the total just before the first kept one crosses. */
+   * sized by how far it moved the delivered total. All of them (Asher:
+   * no cap); `filled` is the total just before the first crosses. */
   private draggedOver(from: number, to: number): ShareReplay["dragged"] {
     if (to === from) return null;
     const dir: 1 | -1 = to > from ? 1 : -1;
@@ -168,12 +167,11 @@ export class ShareReplay {
     });
     if (!idx.length) return null;
     if (dir < 0) idx.reverse();
-    const kept = idx.slice(-MAX_DRAG_SHARES);
     const before = (i: number) => (i > 0 ? this.shares[i - 1].filledTih : 0);
     return {
       dir,
-      filled: dir > 0 ? before(kept[0]) : this.shares[kept[0]].filledTih,
-      shares: kept.map((i) => ({
+      filled: dir > 0 ? before(idx[0]) : this.shares[idx[0]].filledTih,
+      shares: idx.map((i) => ({
         value: this.shares[i].filledTih - before(i),
         atMs: this.shares[i].creditedMs,
         flightMs: this.shares[i].flightMs ?? 0,

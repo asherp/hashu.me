@@ -28,9 +28,6 @@ import {
 /** Longest a drag spreads its shares' departures over, ms (either way;
  * the digit-by-digit sums can stretch it). */
 export const DRAG_MS = 1500;
-/** Most shares one drag sends across (either way); past it the bar
- * jumps over the ones furthest from where the drag stopped. */
-export const MAX_DRAG_SHARES = 64;
 
 /** A share going back: its size and crossing time; `atMs` is when it was
  * accepted (orders and spaces the departures). */

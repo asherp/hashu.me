@@ -172,5 +172,5 @@ A finished (or reopened) redemption can replay its recorded shares
   between A and B goes across in succession: forward, owed to delivered
   as usual; back, latest first, delivered to owed
   ([`src/js/share-retreat.ts`](../src/js/share-retreat.ts)), digit by
-  digit as above. Their recorded gaps are squeezed into 1.5 s; at most
-  64 cross, the ones nearest B (the rest are jumped over).
+  digit as above. Their recorded gaps are squeezed into 1.5 s; all of
+  them cross, however many.

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { REPLAY_LEAD_MS, ShareReplay, replayShares } from "src/js/share-replay";
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_DRAG_SHARES } from "src/js/share-retreat";
 
 const T0 = 1_700_000_000_000;
 const shares = () =>
@@ -150,9 +149,10 @@ describe("ShareReplay", () => {
     });
   });
 
-  it("a long drag sends only the shares nearest where it stops", () => {
+  it("a long drag sends every share between the points", () => {
+    const n = 500;
     const many = replayShares(
-      Array.from({ length: MAX_DRAG_SHARES + 10 }, (_, i) => ({
+      Array.from({ length: n }, (_, i) => ({
         seq: i,
         credited_ms: T0 + i * 10,
         filled_tih: i + 1,
@@ -160,12 +160,12 @@ describe("ShareReplay", () => {
     );
     const r = new ShareReplay(many);
     r.seek(r.endMs, 0);
-    expect(r.dragged?.shares).toHaveLength(MAX_DRAG_SHARES);
-    expect(r.dragged?.filled).toBe(10);
-    expect(r.dragged?.shares[MAX_DRAG_SHARES - 1].atMs).toBe(r.endMs);
+    expect(r.dragged?.shares).toHaveLength(n);
+    expect(r.dragged?.filled).toBe(0);
+    expect(r.dragged?.shares[n - 1].atMs).toBe(r.endMs);
     r.seek(r.startMs, 0);
-    expect(r.dragged?.shares).toHaveLength(MAX_DRAG_SHARES);
-    expect(r.dragged?.filled).toBe(MAX_DRAG_SHARES);
-    expect(r.dragged?.shares[MAX_DRAG_SHARES - 1].atMs).toBe(T0);
+    expect(r.dragged?.shares).toHaveLength(n);
+    expect(r.dragged?.filled).toBe(n);
+    expect(r.dragged?.shares[n - 1].atMs).toBe(T0);
   });
 });
