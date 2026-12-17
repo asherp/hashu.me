@@ -938,9 +938,7 @@ describe("default pool from pool cards", () => {
     const w = await mountCards();
     const card = (key: string) => w.find(`[data-key="${key}"]`);
     const via = () => card("host:btc.viabtc.io");
-    expect(via().find('[data-testid="auto-pool-backup"]').text()).toContain(
-      "Backup 1"
-    );
+    expect(via().find('[data-testid="pool-order-number"]').text()).toBe("2");
     await via().trigger("click");
     await settle(2);
     expect(
@@ -1043,8 +1041,13 @@ describe("default pool from pool cards", () => {
       w
         .findAll('[data-testid="pool-card-slot"]')
         .map((c) => c.attributes("data-card-key"));
-    const badge = (key: string, id: string) =>
-      w.find(`[data-card-key="${key}"] [data-testid="auto-pool-${id}"]`);
+    // each card's place in the order, by its up arrow
+    const num = (key: string) =>
+      w
+        .find(
+          `[data-card-key="${key}"] .more-vert-icon [data-testid="pool-order-number"]`
+        )
+        .text();
     expect(keys()).toEqual([
       "auto:host:solo.ckpool.org",
       "auto:host:btc.viabtc.io",
@@ -1077,14 +1080,9 @@ describe("default pool from pool cards", () => {
     await up("auto:host:stratum.hashpool.dev").trigger("click");
     await settle(2);
     expect(up("auto:host:stratum.hashpool.dev").exists()).toBe(false);
-    // its Primary chip sits where the up arrow was
-    expect(
-      w
-        .find(
-          '[data-card-key="auto:host:stratum.hashpool.dev"] .more-vert-icon [data-testid="auto-pool-default"]'
-        )
-        .exists()
-    ).toBe(true);
+    // it shows 1, no Primary chip
+    expect(num("auto:host:stratum.hashpool.dev")).toBe("1");
+    expect(w.text()).not.toContain("Primary");
     const s = useSettingsStore();
     expect(s.hashuWorkerName).toBe("02ab.hashu");
     expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual([
@@ -1096,12 +1094,22 @@ describe("default pool from pool cards", () => {
       "auto:host:solo.ckpool.org",
       "auto:host:btc.viabtc.io",
     ]);
-    expect(badge("auto:host:solo.ckpool.org", "backup").text()).toContain(
-      "Backup 1"
-    );
-    expect(badge("auto:host:btc.viabtc.io", "backup").text()).toContain(
-      "Backup 2"
-    );
+    // the number sits right by the menu, the up arrow on its left
+    const row = w.find(
+      '[data-card-key="auto:host:solo.ckpool.org"] .more-vert-icon'
+    ).element;
+    const ids = Array.from(row.querySelectorAll("[data-testid]"))
+      .map((e) => e.getAttribute("data-testid"))
+      .filter((id) =>
+        /auto-pool-up|pool-order-number|auto-pool-menu/.test(id!)
+      );
+    expect(ids.slice(0, 3)).toEqual([
+      "auto-pool-up",
+      "pool-order-number",
+      "auto-pool-menu",
+    ]);
+    expect(num("auto:host:solo.ckpool.org")).toBe("2");
+    expect(num("auto:host:btc.viabtc.io")).toBe("3");
     // moving the last card to the top: everything moves down one
     (w.vm as any).moveTo(2, 0);
     await settle(2);
@@ -1115,10 +1123,8 @@ describe("default pool from pool cards", () => {
       "auto:host:stratum.hashpool.dev",
       "auto:host:solo.ckpool.org",
     ]);
-    expect(badge("auto:host:btc.viabtc.io", "default").exists()).toBe(true);
-    expect(badge("auto:host:solo.ckpool.org", "backup").text()).toContain(
-      "Backup 2"
-    );
+    expect(num("auto:host:btc.viabtc.io")).toBe("1");
+    expect(num("auto:host:solo.ckpool.org")).toBe("3");
     expect(usePoolAccountsStore().cardOrder).toEqual(keys());
     // dropping a card where it was changes nothing
     (w.vm as any).moveTo(1, 1);
@@ -1128,19 +1134,24 @@ describe("default pool from pool cards", () => {
     expect(s.hashuWorkerName).toBe("me.via");
   });
 
-  it("shows a pool card's backup number", async () => {
+  it("shows a pool card's place in the order", async () => {
     const a = usePoolAccountsStore().add({ provider: "ocean", address: ADDR });
     useSettingsStore().hashuFallbackPools = [
       { poolId: "ocean", poolUrl: "", workerName: ADDR, workerPassword: "" },
     ];
     const PoolAccountCard = (await import("../PoolAccountCard.vue")).default;
     wrapper = await mountApp(PoolAccountCard, {
-      props: { account: a, sent: [], backup: 1 },
+      props: { account: a, sent: [], backup: 1, position: 2 },
     });
     await settle(2);
-    expect(
-      wrapper.find('[data-testid="pool-account-backup"]').text()
-    ).toContain("Backup 1");
+    const n = wrapper.find('[data-testid="pool-order-number"]');
+    expect(n.text()).toBe("2");
+    expect(n.attributes("data-used")).toBe("true");
+    expect(wrapper.text()).not.toContain("Backup");
+    // past the last backup redemptions don't use it: grey
+    await wrapper.setProps({ position: 5 });
+    expect(n.attributes("data-used")).toBe("false");
+    await wrapper.setProps({ position: 2 });
     // its up arrow asks to move up and doesn't pick the card
     await wrapper.find('[data-testid="pool-account-up"]').trigger("click");
     expect(wrapper.emitted("move-up")).toHaveLength(1);

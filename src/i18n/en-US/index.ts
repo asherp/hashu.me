@@ -1353,6 +1353,7 @@ export default {
       backup: "Backup {n}",
       backup_tooltip:
         "If the pool above can't be reached or refuses the work, redemptions go here instead. Use the up arrows to change the order.",
+      unused: "Not used: redemptions try the top card and {n} backups.",
     },
     auto: {
       sent_tooltip:
