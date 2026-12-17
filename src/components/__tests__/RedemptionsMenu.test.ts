@@ -72,6 +72,7 @@ beforeEach(async () => {
       { path: "/", component: { template: "<div />" } },
       { path: "/settings", component: { template: "<div />" } },
       { path: "/accounting", component: { template: "<div />" } },
+      { path: "/settings/units", component: { template: "<div />" } },
     ],
   });
   await router.push("/");
@@ -117,6 +118,32 @@ describe("RedemptionsMenu", () => {
     await settle();
     expect(router.currentRoute.value.path).toBe("/accounting");
     expect(ui.showMainMenu).toBe(false);
+  });
+});
+
+describe("RedemptionsMenu Units", () => {
+  it("opens Units and closes the menu", async () => {
+    const ui = useUiStore();
+    ui.showMainMenu = true;
+    const w = await mount(RedemptionsMenu);
+    await w.find('[data-testid="menu-units"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/settings/units");
+    expect(ui.showMainMenu).toBe(false);
+  });
+
+  it("MainLayout opens the menu on a left-edge swipe", async () => {
+    const ui = useUiStore();
+    await mount(MainLayout);
+    const fire = (type: string, x: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true }) as any;
+      e.touches = [{ clientX: x, clientY: 200 }];
+      document.body.dispatchEvent(e);
+    };
+    fire("touchstart", 30);
+    fire("touchmove", 40);
+    fire("touchmove", 120);
+    expect(ui.showMainMenu).toBe(true);
   });
 });
 

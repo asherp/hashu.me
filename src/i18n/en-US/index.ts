@@ -2506,6 +2506,7 @@ export default {
   },
   RedemptionsMenu: {
     accounting: "Accounting",
+    units: "Units",
     settings: "Settings",
     export: {
       title: "Backup",

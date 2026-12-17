@@ -8,6 +8,8 @@ with no entry here shows its PR title instead.
 - #234 Units: pick Binary, Decimal or Energy.
   - Speeds follow the system.
   - Each keeps its own unit and Auto scale.
+- #233 Swipe right from the left edge to open the menu.
+  - Units moved into the menu.
 
 ## 2026.12.17.1
 
