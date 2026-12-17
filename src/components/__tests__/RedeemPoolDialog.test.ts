@@ -696,7 +696,7 @@ describe("a redemption", () => {
     await settle(10);
     const shares = document.querySelector('[data-testid="redemption-shares"]');
     expect(shares?.textContent).toContain("Shares in this wallet");
-    expect(shares?.textContent).toContain("root matches");
+    expect(shares?.textContent).toContain("AuditPassed");
     w.vm.stopPolling();
   });
 

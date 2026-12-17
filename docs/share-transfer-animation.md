@@ -158,3 +158,19 @@ Keep the authoritative numbers apart from what is drawn:
 - Queue shares; never hold up accounting for the animation.
 - Drive everything from elapsed time, not frame counts.
 - Respect "reduce motion": jump instead of animating.
+
+## Replay
+
+A finished (or reopened) redemption can replay its recorded shares
+([`src/js/share-replay.ts`](../src/js/share-replay.ts)):
+
+- Real time: each share is sent to the model at its recorded
+  `credited_ms`, sized by its `filled_tih` minus the one before it.
+  Shares without both aren't replayed.
+- A timeline slider jumps anywhere: the bar restarts from the recorded
+  `filled_tih` at that moment.
+- Dragged back, the shares dragged over fly back
+  ([`src/js/share-retreat.ts`](../src/js/share-retreat.ts)), latest
+  first: subtract from the delivered side, cross back, add to the owed
+  side, digit by digit as above. Their recorded gaps are squeezed into
+  1.5 s; at most 64 fly, the rest are jumped over.

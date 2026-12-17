@@ -12,14 +12,6 @@
         {{ countText }}
       </div>
     </div>
-    <div v-if="record.held > 0" class="row no-wrap">
-      <div class="text-grey-5 q-mr-md">
-        {{ $t("RedemptionShares.work") }}
-      </div>
-      <div class="col text-right ellipsis" data-testid="redemption-shares-work">
-        {{ workText }}
-      </div>
-    </div>
     <div v-if="(record.badCount ?? 0) > 0" class="row no-wrap">
       <div class="text-grey-5 q-mr-md">
         {{ $t("RedemptionShares.below_target") }}
@@ -45,9 +37,34 @@
         </div>
       </div>
     </div>
-    <!-- While shares stream live, the "Live" chip by the rate says so. -->
+    <!-- Audit: passed or failed; tap for what was checked. -->
     <div
-      v-if="statusText"
+      v-if="auditText"
+      class="row no-wrap items-center cursor-pointer"
+      role="button"
+      tabindex="0"
+      :aria-expanded="auditOpen"
+      data-testid="redemption-shares-audit"
+      @click="auditOpen = !auditOpen"
+      @keydown.enter.prevent="auditOpen = !auditOpen"
+    >
+      <div class="text-grey-5 col">{{ $t("RedemptionShares.audit") }}</div>
+      <div
+        class="text-weight-medium"
+        :class="statusClass"
+        data-testid="redemption-shares-audit-result"
+      >
+        {{ auditText }}
+      </div>
+      <q-icon
+        v-if="statusText"
+        :name="auditOpen ? 'expand_less' : 'expand_more'"
+        size="18px"
+        class="q-ml-xs text-grey-5"
+      />
+    </div>
+    <div
+      v-if="auditOpen && statusText"
       class="row no-wrap items-start q-mt-xs"
       :class="statusClass"
       data-testid="redemption-shares-status"
@@ -105,7 +122,7 @@ export default defineComponent({
     rateHs: { type: Number, default: 0 },
   },
   data() {
-    return { lastSync: 0 };
+    return { lastSync: 0, auditOpen: false };
   },
   computed: {
     ...mapState(useRedemptionSharesStore, ["records", "streams"]),
@@ -166,7 +183,9 @@ export default defineComponent({
       const r = this.record!;
       switch (r.status) {
         case "verified":
-          return this.$t("RedemptionShares.status.verified");
+          return this.$t("RedemptionShares.status.verified", {
+            work: this.workText,
+          });
         case "mismatch":
           return this.$t("RedemptionShares.status.mismatch");
         case "bad_share":
@@ -178,6 +197,15 @@ export default defineComponent({
         default:
           return this.live ? "" : this.$t("RedemptionShares.status.syncing");
       }
+    },
+    /** The audit's result: Passed, Failed, None yet or Checking. */
+    auditText(): string {
+      const s = this.record!.status;
+      if (s === "verified") return this.$t("RedemptionShares.passed");
+      if (s === "mismatch" || s === "bad_share")
+        return this.$t("RedemptionShares.failed");
+      if (s === "empty") return this.$t("RedemptionShares.none_yet");
+      return this.$t("RedemptionShares.checking");
     },
     statusIcon(): string {
       const s = this.record!.status;

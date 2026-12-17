@@ -5,6 +5,10 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #225 Replay a redemption's shares.
+  - Replay under the share bar plays them in real time.
+  - Drag the timeline to any moment; dragged back, shares fly back.
+  - Shares get one Audit row: Passed or Failed; tap for details.
 - #229 Burger menu stays on screen when you scroll.
 - #228 Tap the version in the menu for What's new.
   - The commit under it links GitHub.
