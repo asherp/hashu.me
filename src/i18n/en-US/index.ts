@@ -813,12 +813,6 @@ export default {
       receive: {
         label: "@:global.actions.receive.label",
       },
-      expend: {
-        label: "Expend",
-      },
-      acquire: {
-        label: "Acquire",
-      },
     },
     tabs: {
       history: {

@@ -9,6 +9,9 @@ with no entry here shows its PR title instead.
   - Replay under the share bar plays them in real time.
   - Drag the timeline to any moment; dragged back, shares fly back.
   - Shares get one Audit row: Passed or Failed; tap for details.
+- #226 Mines buttons are Receive and Send again.
+  - Receive: Receive hashes, Buy with Lightning.
+  - Send: Mine to pool, Transfer hashes.
 - #224 Operator app shows the mine's version.
   - Overview > Mine > Version, tap to copy.
 
