@@ -37,16 +37,11 @@
         </div>
       </div>
     </div>
-    <!-- Audit: passed or failed; tap for what was checked. -->
+    <!-- Audit: passed or failed; the chip says why. -->
     <div
       v-if="auditText"
-      class="row no-wrap items-center cursor-pointer"
-      role="button"
-      tabindex="0"
-      :aria-expanded="auditOpen"
+      class="row no-wrap items-center"
       data-testid="redemption-shares-audit"
-      @click="auditOpen = !auditOpen"
-      @keydown.enter.prevent="auditOpen = !auditOpen"
     >
       <div class="text-grey-5 col">{{ $t("RedemptionShares.audit") }}</div>
       <div
@@ -56,21 +51,11 @@
       >
         {{ auditText }}
       </div>
-      <q-icon
+      <HelpChip
         v-if="statusText"
-        :name="auditOpen ? 'expand_less' : 'expand_more'"
-        size="18px"
-        class="q-ml-xs text-grey-5"
+        :text="statusText"
+        data-testid="redemption-shares-status"
       />
-    </div>
-    <div
-      v-if="auditOpen && statusText"
-      class="row no-wrap items-start q-mt-xs"
-      :class="statusClass"
-      data-testid="redemption-shares-status"
-    >
-      <q-icon :name="statusIcon" size="18px" class="q-mr-xs q-mt-xs" />
-      <div class="col">{{ statusText }}</div>
     </div>
   </div>
 </template>
@@ -91,6 +76,7 @@ import {
 import { useSettingsStore } from "src/stores/settings";
 import { HASHES_PER_TIH } from "src/js/hashu";
 import { formatDuration } from "src/js/hashu-redeem";
+import HelpChip from "src/components/HelpChip.vue";
 
 /** Least time between two syncs started by progress updates. */
 export const SYNC_EVERY_MS = 5000;
@@ -111,6 +97,7 @@ export function formatDifficulty(d: number): string {
 
 export default defineComponent({
   name: "RedemptionShares",
+  components: { HelpChip },
   mixins: [windowMixin],
   props: {
     /** The redemption's progress URL; shares are fetched next to it. */
@@ -122,7 +109,7 @@ export default defineComponent({
     rateHs: { type: Number, default: 0 },
   },
   data() {
-    return { lastSync: 0, auditOpen: false };
+    return { lastSync: 0 };
   },
   computed: {
     ...mapState(useRedemptionSharesStore, ["records", "streams"]),
@@ -206,14 +193,6 @@ export default defineComponent({
         return this.$t("RedemptionShares.failed");
       if (s === "empty") return this.$t("RedemptionShares.none_yet");
       return this.$t("RedemptionShares.checking");
-    },
-    statusIcon(): string {
-      const s = this.record!.status;
-      return s === "verified"
-        ? "verified"
-        : s === "mismatch" || s === "bad_share"
-        ? "error_outline"
-        : "sync";
     },
     statusClass(): string {
       const s = this.record!.status;
