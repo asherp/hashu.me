@@ -65,6 +65,9 @@ export class ShareReplay {
   playing = false;
   /** Goes up on every seek: the bar starts over from `filledAt`. */
   seeks = 0;
+  /** The last seek was a step of a drag still going (the bar carries on
+   * from the step before instead of starting over). */
+  scrubbing = false;
   /** After a seek: the shares dragged over, to send across in
    * succession from `filled` delivered. `dir` 1 (forward): earliest
    * first, owed to delivered; -1 (back): latest first, flying back.
@@ -139,8 +142,11 @@ export class ShareReplay {
     this.changed();
   }
 
-  /** Jumps to `posMs` (kept on the timeline); keeps playing if it was. */
-  seek(posMs: number, nowMs: number): void {
+  /** Jumps to `posMs` (kept on the timeline); keeps playing if it was.
+   * `scrub`: a step of a drag still going, so the shares it passes go
+   * across (or back) as the finger moves. */
+  seek(posMs: number, nowMs: number, scrub = false): void {
+    this.scrubbing = scrub;
     const p = Math.min(this.endMs, Math.max(this.startMs, posMs));
     this.dragged = this.draggedOver(this.positionAt(nowMs), p);
     this.posMs = p;

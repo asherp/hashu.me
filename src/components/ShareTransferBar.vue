@@ -106,7 +106,12 @@ import {
   type ArrivedShare,
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
-import { DRAG_MS, ShareRetreat } from "src/js/share-retreat";
+import { DRAG_MS, ShareRetreat, type RetreatShare } from "src/js/share-retreat";
+
+/** While dragging, each step's shares spread over the time since the
+ * step before, at least this long, ms (the first step: SCRUB_FIRST_MS). */
+const SCRUB_MIN_MS = 60;
+const SCRUB_FIRST_MS = 250;
 
 let nextId = 0;
 
@@ -162,6 +167,8 @@ export default defineComponent({
       replaySeeks: -1,
       /** Shares flying back after the replay was dragged back. */
       retreat: null as ShareRetreat | null,
+      /** When the drag's last step was (0: not dragging). */
+      scrubAt: 0,
     };
   },
   computed: {
@@ -223,6 +230,7 @@ export default defineComponent({
       this.model = new ShareTransfer();
       this.replaySeeks = -1;
       this.retreat = null;
+      this.scrubAt = 0;
       this.followReplay();
       this.listen();
       this.sync();
@@ -320,45 +328,115 @@ export default defineComponent({
         });
       }
     },
+    /** After a seek (drag released, or a jump): start over from the
+     * delivered total there, sending what was dragged over at once. */
+    startOver(r: ShareReplay, now: number) {
+      this.model = new ShareTransfer();
+      this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
+      this.retreat = null;
+      const d = r.dragged;
+      if (!d || reducedMotion()) return;
+      if (d.dir < 0) {
+        // Dragged back: the shares dragged over fly back.
+        this.retreat = new ShareRetreat(
+          this.model.total,
+          d.filled,
+          d.shares,
+          now
+        );
+        return;
+      }
+      // Dragged forward: the shares dragged over go across in
+      // succession, their recorded gaps squeezed into DRAG_MS, on the
+      // recorded clock (ending at the last one's real time) so shares
+      // that play on after it keep their spacing.
+      this.model = new ShareTransfer();
+      this.model.update(this.amountTih, d.filled);
+      const last = d.shares[d.shares.length - 1].atMs;
+      this.sendAcross(
+        d,
+        now,
+        DRAG_MS,
+        (s, scale) => last - (last - s.atMs) * scale
+      );
+    },
+    /** A step of a drag still going (or its release): the shares passed
+     * since the step before go across, or fly back, as the finger moves,
+     * over the time since that step. They may overlap the ones still
+     * going. */
+    scrubStep(r: ShareReplay, now: number) {
+      const d = r.dragged;
+      const windowMs = this.scrubAt
+        ? Math.min(DRAG_MS, Math.max(SCRUB_MIN_MS, now - this.scrubAt))
+        : SCRUB_FIRST_MS;
+      const target = r.filledAt(r.positionAt(now));
+      if (d && !reducedMotion()) {
+        if (d.dir < 0) {
+          // Under the shares flying back: where they all end up.
+          this.model = new ShareTransfer();
+          this.model.update(this.amountTih, target);
+          if (this.retreat?.moving(now)) {
+            this.retreat.add(d.shares, now, windowMs);
+          } else {
+            this.retreat = new ShareRetreat(
+              this.model.total,
+              d.filled,
+              d.shares,
+              now,
+              windowMs
+            );
+          }
+        } else {
+          if (this.retreat || !this.scrubAt) {
+            this.retreat = null;
+            this.model = new ShareTransfer();
+            this.model.update(this.amountTih, d.filled);
+          }
+          // On the wall clock while dragging; retimed on release.
+          const first = d.shares[0].atMs;
+          this.sendAcross(
+            d,
+            now,
+            windowMs,
+            (s, scale) => now + (s.atMs - first) * scale
+          );
+        }
+      } else if (d) {
+        this.retreat = null;
+        this.model = new ShareTransfer();
+        this.model.update(this.amountTih, target);
+      }
+      this.scrubAt = r.scrubbing ? now : 0;
+      // Released: shares that play on are on the recorded clock again.
+      if (!r.scrubbing) this.model.retime();
+    },
+    /** Sends forward-dragged shares across, their gaps squeezed into
+     * `windowMs`, each accepted at `at(share, scale)`. */
+    sendAcross(
+      d: NonNullable<ShareReplay["dragged"]>,
+      now: number,
+      windowMs: number,
+      at: (s: RetreatShare, scale: number) => number
+    ) {
+      const span = d.shares[d.shares.length - 1].atMs - d.shares[0].atMs;
+      const scale = span > windowMs ? windowMs / span : 1;
+      let filled = d.filled;
+      for (const s of d.shares) {
+        filled += s.value;
+        this.model.arrive(this.amountTih, filled, now, true, {
+          acceptedMs: at(s, scale),
+          travelMs: s.flightMs || FLIGHT_MS,
+        });
+      }
+    },
     /** Feeds the replay's due shares to the bar; after a seek, starts
      * over from the delivered total there. True while it plays. */
     replayStep(now: number): boolean {
       const r = this.replay!;
       if (r.seeks !== this.replaySeeks) {
         this.replaySeeks = r.seeks;
-        this.model = new ShareTransfer();
-        this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
-        this.retreat = null;
-        const d = r.dragged;
-        if (d && !reducedMotion()) {
-          if (d.dir < 0) {
-            // Dragged back: the shares dragged over fly back.
-            this.retreat = new ShareRetreat(
-              this.model.total,
-              d.filled,
-              d.shares,
-              now
-            );
-          } else {
-            // Dragged forward: the shares dragged over go across in
-            // succession, their recorded gaps squeezed into DRAG_MS.
-            this.model = new ShareTransfer();
-            this.model.update(this.amountTih, d.filled);
-            // On the recorded clock, ending at the last one's real time,
-            // so shares that play on after it keep their spacing.
-            const last = d.shares[d.shares.length - 1].atMs;
-            const span = last - d.shares[0].atMs;
-            const scale = span > DRAG_MS ? DRAG_MS / span : 1;
-            let filled = d.filled;
-            for (const s of d.shares) {
-              filled += s.value;
-              this.model.arrive(this.amountTih, filled, now, true, {
-                acceptedMs: last - (last - s.atMs) * scale,
-                travelMs: s.flightMs || FLIGHT_MS,
-              });
-            }
-          }
-        }
+        if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
+        else this.startOver(r, now);
       }
       const animate = !reducedMotion();
       for (const s of r.due(now)) {

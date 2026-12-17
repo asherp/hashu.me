@@ -85,8 +85,10 @@ export default defineComponent({
       loading: false,
       pos: 0,
       playing: false,
-      /** The slider is being dragged (seek on release). */
+      /** The slider is being dragged. */
       dragging: false,
+      /** It was playing when the drag began: plays on at the release. */
+      resume: false,
       timer: null as ReturnType<typeof setInterval> | null,
       unsub: null as null | (() => void),
     };
@@ -150,16 +152,29 @@ export default defineComponent({
       if (r.playing) r.pause(now);
       else r.play(now);
     },
-    /** While dragging: show where it would go; the bar waits for the
-     * release, then sends every share from A to B across. */
+    /** While dragging: the shares passed go across (or back) as the
+     * finger moves. Playing waits until the release. */
     dragTo(v: number | null) {
-      if (v === null) return;
-      this.dragging = true;
+      const r = this.replay;
+      if (v === null || !r) return;
+      const now = performance.now();
+      if (!this.dragging) {
+        this.dragging = true;
+        this.resume = r.playing;
+        r.pause(now);
+      }
       this.pos = v;
+      r.seek(v, now, true);
     },
+    /** Released: lands there and plays on if it was playing. */
     seek(v: number | null) {
+      const r = this.replay;
       this.dragging = false;
-      if (this.replay && v !== null) this.replay.seek(v, performance.now());
+      if (!r || v === null) return;
+      const now = performance.now();
+      r.seek(v, now);
+      if (this.resume) r.play(now);
+      this.resume = false;
     },
     close() {
       this.replay?.pause(performance.now());
