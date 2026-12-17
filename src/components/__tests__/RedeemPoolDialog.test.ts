@@ -516,6 +516,8 @@ describe("a redemption", () => {
     );
     // In the unit system's speed (Binary here), auto scaled.
     expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
+    // The replay timeline runs to the same estimate: 3072 TiH at 2^40 H/s.
+    expect(w.vm.replayEtaMs).toBe(w.vm.progress.now_ms + 3072 * 1000);
     useSettingsStore().hashuAutoScaleUnit = false;
     expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
     useSettingsStore().hashuAutoScaleUnit = true;
@@ -832,6 +834,10 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.paused).toBe(true);
     expect(w.vm.pausedByOperator).toBe(true);
     expect(w.vm.rateText).toBe("");
+    expect(w.vm.replayEtaMs).toBeNull();
+    // Open with no rate yet: no estimate either.
+    w.vm.progress = { ...w.vm.progress, paused: false, track: null };
+    expect(w.vm.replayEtaMs).toBeNull();
   });
 
   it("sends the new pool, worker, password and backups", async () => {

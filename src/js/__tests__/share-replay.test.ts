@@ -169,3 +169,74 @@ describe("ShareReplay", () => {
     expect(r.dragged?.shares[n - 1].atMs).toBe(T0);
   });
 });
+
+describe("ShareReplay while the redemption is open", () => {
+  it("runs on to the estimated finish, reachable only up to now", () => {
+    let wall = T0 + 5000;
+    const r = new ShareReplay(shares(), () => wall);
+    r.live(true, T0 + 60_000);
+    expect(r.endMs).toBe(T0 + 60_000);
+    expect(r.liveMs).toBe(T0 + 5000);
+    r.seek(T0 + 50_000, 0);
+    expect(r.positionAt(0)).toBe(T0 + 5000);
+    expect(r.endedAt(0)).toBe(false);
+    wall = T0 + 70_000; // past the estimate: the end is now
+    expect(r.endMs).toBe(T0 + 70_000);
+  });
+
+  it("with no estimate the timeline ends now", () => {
+    const r = new ShareReplay(shares(), () => T0 + 9000);
+    r.live(true, null);
+    expect(r.endMs).toBe(T0 + 9000);
+    r.live(true, Number.NaN);
+    expect(r.etaMs).toBeNull();
+  });
+
+  it("new shares join and play at their real times; it follows live", () => {
+    let wall = T0 + 3000;
+    const r = new ShareReplay(shares(), () => wall);
+    const seen = vi.fn();
+    r.subscribe(seen);
+    r.live(true, T0 + 20_000);
+    r.seek(T0 + 3000, 0);
+    r.play(0);
+    expect(r.due(0)).toEqual([]);
+    wall = T0 + 5000;
+    expect(r.due(1000)).toEqual([]); // nothing new yet: keeps playing
+    expect(r.playing).toBe(true);
+    r.add(
+      replayShares([
+        { seq: 0, credited_ms: T0, filled_tih: 1 },
+        { seq: 1, credited_ms: T0 + 1000, filled_tih: 2 },
+        { seq: 2, credited_ms: T0 + 3000, filled_tih: 3 },
+        { seq: 3, credited_ms: T0 + 4500, filled_tih: 4 },
+      ])
+    );
+    expect(r.due(2000).map((s) => s.filledTih)).toEqual([4]);
+    expect(r.positionAt(2000)).toBe(T0 + 5000);
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it("ignores nothing-new and out-of-order adds", () => {
+    const r = new ShareReplay(shares(), () => T0);
+    const seen = vi.fn();
+    r.subscribe(seen);
+    r.add(shares());
+    r.add([...shares(), { creditedMs: T0 - 1, filledTih: 9, flightMs: null }]);
+    expect(r.shares).toHaveLength(3);
+    r.live(false, null);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it("closing ends it at the last share; play then restarts", () => {
+    const r = new ShareReplay(shares(), () => T0 + 10_000);
+    r.live(true, T0 + 20_000);
+    r.seek(T0 + 8000, 0);
+    r.live(false, T0 + 20_000);
+    expect(r.etaMs).toBeNull();
+    expect(r.endMs).toBe(T0 + 3000);
+    expect(r.endedAt(0)).toBe(true);
+    r.play(0);
+    expect(r.positionAt(0)).toBe(r.startMs);
+  });
+});
