@@ -59,14 +59,25 @@ describe("AppVersionItem", () => {
     expect(find(w, "app-version-built").text()).toBe("Built 3 h ago");
   });
 
-  it("leads with the calendar version, linked to its commit", async () => {
+  it("leads with the calendar version, which opens What's new", async () => {
     vi.stubGlobal("APP_VERSION", "2026.12.14.3");
     vi.stubGlobal("GIT_COMMIT", "cfcb972");
     vi.stubGlobal("BUILD_TIME", new Date().toISOString());
-    const w = await mountIt(AppVersionItem);
+    const push = vi.fn();
+    const w = await mountApp(AppVersionItem, {
+      props: { compact: true },
+      global: { mocks: { $router: { push } } },
+    });
+    wrappers.push(w);
+    const { useUiStore } = await import("src/stores/ui");
+    useUiStore().showMainMenu = true;
     const a = find(w, "app-version-commit");
     expect(a.text()).toBe("2026.12.14.3");
-    expect(a.attributes("href")).toBe(
+    expect(a.attributes("href")).toBe("/settings/whats-new");
+    await a.trigger("click");
+    expect(push).toHaveBeenCalledWith("/settings/whats-new");
+    expect(useUiStore().showMainMenu).toBe(false);
+    expect(find(w, "app-version-github").attributes("href")).toBe(
       "https://github.com/asherp/hashu.me/commit/cfcb972"
     );
     expect(find(w, "app-version-built").text()).toBe(
