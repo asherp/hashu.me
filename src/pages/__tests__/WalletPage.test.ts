@@ -564,6 +564,7 @@ describe("WalletPage on the Pools tab", () => {
     ]);
     w.vm.onPoolReceive("miner");
     expect(useUiStore().showPoolMineDialog).toBe(true);
+    expect(w.vm.poolReceiveRows[2].label).toBe("Payouts");
     w.vm.onPoolReceive("payouts");
     expect(useUiStore().showPoolPayoutsDialog).toBe(true);
     w.vm.onPoolReceive("nope");
@@ -637,6 +638,12 @@ describe("WalletPage on the Pools tab", () => {
     const w = await onPools([hashpool, mine], mine.url);
     expect(w.vm.poolReceiveRows[0].id).toBe("ehash");
     expect(w.vm.poolReceiveRows[0].label).toBe("Shares");
+    const sync = w.vm.poolReceiveRows.find((r: any) => r.id === "payouts");
+    expect(sync.label).toBe("Sync Hashpool shares");
+    expect(sync.caption).toBe(
+      "Fetches Hashpool mining shares denominated in ehash"
+    );
+    expect(sync.icon).toBe("sync");
     expect(w.vm.poolSendRows.map((r: any) => r.id)).toEqual(["ehash", "swap"]);
     w.vm.onPoolReceive("ehash");
     expect(useUiStore().showReceiveEcashDrawer).toBe(true);
