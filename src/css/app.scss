@@ -107,3 +107,10 @@ body,
 .q-checkbox__svg {
   color: var(--q-dark);
 }
+
+// hashu.me: the sticky header inherits the page background (body's,
+// themed) through these, so content scrolls under an opaque bar.
+#q-app,
+#q-app > .q-layout {
+  background: inherit;
+}

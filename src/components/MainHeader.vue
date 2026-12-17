@@ -108,9 +108,14 @@ export default defineComponent({
 </script>
 <style scoped>
 .q-header {
-  position: relative;
-  z-index: auto;
+  /* hashu.me: stick to the top so the burger menu stays in reach when
+     scrolled; it used to scroll away with the page. Background inherits
+     the page's so cards don't show through. */
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 2000;
   overflow-x: hidden;
+  background: inherit !important;
 }
 
 .q-toolbar {
