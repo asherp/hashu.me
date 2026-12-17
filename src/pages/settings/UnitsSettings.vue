@@ -92,7 +92,7 @@
       <!-- Each ehash pool defines its own ehash (Hashpool per day), so
            ehash is picked per pool and its size read there, never assumed -->
       <q-item
-        v-for="row in hashuUnitSystem === 'iec' ? ehashRows : []"
+        v-for="row in hashuUnitSystem === 'binary' ? ehashRows : []"
         :key="row.url || 'none'"
         clickable
         data-testid="hashu-display-unit"

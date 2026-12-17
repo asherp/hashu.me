@@ -677,8 +677,8 @@ export default {
       unit_system: {
         title: "Unit system",
         speed: "Speeds in {unit}",
-        iec: { label: "IEC", caption: "TiH, PiH · TiH/s" },
-        si: { label: "SI", caption: "THh, THd · TH/s" },
+        binary: { label: "Binary", caption: "TiH, PiH · TiH/s" },
+        decimal: { label: "Decimal", caption: "THh, THd · TH/s" },
         energy: { label: "Energy", caption: "Wh, J · W" },
       },
     },

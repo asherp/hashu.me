@@ -230,7 +230,7 @@ export const useSettingsStore = defineStore("settings", {
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },
-    /** hashu.me: the unit system in use (IEC, SI or Energy). */
+    /** hashu.me: the unit system in use (Binary, Decimal or Energy). */
     hashuUnitSystem(state): UnitSystem {
       return unitSystemOf(state.hashuDisplayUnit);
     },

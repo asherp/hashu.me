@@ -122,8 +122,8 @@ describe("UnitsSettings", () => {
         .findAll('[data-testid="hashu-display-unit"]')
         .map((u) => u.attributes("data-unit"));
     expect(systems().map((u) => u.attributes("data-unit"))).toEqual([
-      "iec",
-      "si",
+      "binary",
+      "decimal",
       "energy",
     ]);
     expect(systems()[0].classes()).toContain("text-primary");
@@ -134,10 +134,10 @@ describe("UnitsSettings", () => {
     expect(w.find('[data-testid="speed-now"]').text()).toBe("Speeds in PiH/s");
     expect(settings.hashuAutoScaleSpeed).toBe(false);
 
-    // SI: its own units, its default, Auto scale on; speeds in TH/s.
+    // Decimal: its own units, its default, Auto scale on; speeds in TH/s.
     await systems()[1].trigger("click");
     await settle();
-    expect(settings.hashuUnitSystem).toBe("si");
+    expect(settings.hashuUnitSystem).toBe("decimal");
     expect(settings.hashuDisplayUnit).toBe("THD");
     expect(settings.hashuAutoScaleUnit).toBe(true);
     expect(units()).toContain("THH");
@@ -150,7 +150,7 @@ describe("UnitsSettings", () => {
       .find((u) => u.attributes("data-unit") === "PHH")!
       .trigger("click");
 
-    // Back to IEC: PiH with Auto scale off, as left; SI kept too.
+    // Back to Binary: PiH with Auto scale off, as left; Decimal kept too.
     await systems()[0].trigger("click");
     expect(settings.hashuDisplayUnit).toBe("PiH");
     expect(settings.hashuAutoScaleUnit).toBe(false);

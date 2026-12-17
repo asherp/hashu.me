@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #234 Units: pick IEC, SI or Energy.
+- #234 Units: pick Binary, Decimal or Energy.
   - Speeds follow the system.
   - Each keeps its own unit and Auto scale.
 

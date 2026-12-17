@@ -348,15 +348,15 @@ export function autoScaleDisplayUnit(
 
 /**
  * Unit systems (Settings > Units), like metric and imperial: each has its
- * own hash units and the speed that goes with them. IEC counts binary
- * hashes (TiH, TiH/s); SI counts hashrate over time (THh, THd, TH/s);
- * Energy counts what the hashes draw at a mine's stated J/TH (Wh, J, W).
+ * own hash units and the speed that goes with them. Binary counts
+ * hashes with IEC prefixes (TiH, TiH/s); Decimal counts hashrate over
+ * time with SI prefixes (THh, THd, TH/s); Energy counts what the hashes draw at a mine's stated J/TH (Wh, J, W).
  */
-export type UnitSystem = "iec" | "si" | "energy";
+export type UnitSystem = "binary" | "decimal" | "energy";
 
 export const UNIT_SYSTEMS: Record<UnitSystem, DisplayUnit[]> = {
-  iec: ["TiH", "PiH", "EiH", "ZiH"],
-  si: ["THH", "PHH", "EHH", "THD", "PHD", "EHD", "THSD", "PHSD", "EHSD"],
+  binary: ["TiH", "PiH", "EiH", "ZiH"],
+  decimal: ["THH", "PHH", "EHH", "THD", "PHD", "EHD", "THSD", "PHSD", "EHSD"],
   energy: ["WH", "KWH", "MWH", "GWH", "J", "KJ", "MJ", "GJ", "TJ"],
 };
 
@@ -364,18 +364,18 @@ export const ALL_UNIT_SYSTEMS = Object.keys(UNIT_SYSTEMS) as UnitSystem[];
 
 /** Each system's unit before the user picks one. */
 export const DEFAULT_SYSTEM_UNIT: Record<UnitSystem, DisplayUnit> = {
-  iec: "TiH",
-  si: "THD",
+  binary: "TiH",
+  decimal: "THD",
   energy: "KWH",
 };
 
 /** The system `unit` belongs to; ehash (a pool's share count) and
- * unknown values count as IEC. */
+ * unknown values count as Binary. */
 export function unitSystemOf(unit: unknown): UnitSystem {
   for (const sys of ALL_UNIT_SYSTEMS) {
     if (UNIT_SYSTEMS[sys].includes(unit as DisplayUnit)) return sys;
   }
-  return "iec";
+  return "binary";
 }
 
 export function isDisplayUnit(unit: unknown): unit is DisplayUnit {
