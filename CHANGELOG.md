@@ -7,7 +7,9 @@ with no entry here shows its PR title instead.
 
 - #227 Hashpool's Payouts option is "Sync Hashpool shares".
   - Sync icon; the sheet it opens has the same title.
-
+- #226 Mines buttons are Receive and Send again.
+  - Receive: Receive hashes, Buy with Lightning.
+  - Send: Mine to pool, Transfer hashes.
 - #224 Operator app shows the mine's version.
   - Overview > Mine > Version, tap to copy.
 
