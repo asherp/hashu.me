@@ -74,17 +74,13 @@ export class ShareRetreat {
     let right = filled;
     let left = total - filled;
     let lastLand = -Infinity;
-    let lastSubEnd = nowMs;
     const slots = slotsFor(total);
     for (const s of shares) {
       const value = Math.min(s.value, right);
       if (!(value > 0)) continue;
-      // Departures keep the recorded spacing (squeezed); a subtraction
-      // never starts before the one before it ends.
-      const start = Math.max(
-        nowMs + (shares[0].atMs - s.atMs) * scale,
-        lastSubEnd
-      );
+      // Departures keep the recorded spacing (squeezed). Sums may
+      // overlap (Asher 12-17), so a long drag never queues up.
+      const start = nowMs + (shares[0].atMs - s.atMs) * scale;
       const subMs = digitSpanMs(right, right - value, -1);
       this.rightSubs.push({
         value,
@@ -92,7 +88,6 @@ export class ShareRetreat {
         stepMs: BIT_STEP_MS,
         endMs: start + subMs,
       });
-      lastSubEnd = start + subMs;
       const flight = Math.min(
         MAX_FLIGHT_MS,
         Math.max(MIN_FLIGHT_MS, s.flightMs || FLIGHT_MS)
@@ -123,12 +118,8 @@ export class ShareRetreat {
 
   /** True while anything still moves at `nowMs`. */
   moving(nowMs: number): boolean {
-    const lastAdd = this.leftAdds[this.leftAdds.length - 1];
-    const lastSub = this.rightSubs[this.rightSubs.length - 1];
-    return (
-      (!!lastAdd && nowMs < lastAdd.endMs) ||
-      (!!lastSub && nowMs < lastSub.endMs)
-    );
+    // Sums overlap, so any may end last.
+    return [...this.leftAdds, ...this.rightSubs].some((op) => nowMs < op.endMs);
   }
 
   /** Where everything is at `nowMs`. */
