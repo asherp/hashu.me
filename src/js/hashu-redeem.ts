@@ -421,6 +421,25 @@ export function samePoolTih(a: PoolTih[], b: PoolTih[]): boolean {
   );
 }
 
+/** One pause of a redemption, Unix ms. */
+export type PauseSpan = { from_ms: number; to_ms: number | null };
+
+/** Milliseconds a redemption opened at `openedMs` spent hashing up to
+ * `atMs`: the time since it opened, less its pauses. */
+export function hashingMs(
+  openedMs: number,
+  pauses: PauseSpan[],
+  atMs: number
+): number {
+  let ms = atMs - openedMs;
+  for (const p of pauses) {
+    const from = Math.max(p.from_ms, openedMs);
+    const to = Math.min(p.to_ms ?? atMs, atMs);
+    if (to > from) ms -= to - from;
+  }
+  return Math.max(0, ms);
+}
+
 export type RedemptionProgress = {
   state: string;
   amount_tih: number;
@@ -449,6 +468,12 @@ export type RedemptionProgress = {
   paused?: boolean;
   /** Who paused it: the wallet ("redeemer") or the mint ("operator"). */
   paused_by?: "redeemer" | "operator" | null;
+  /** When it opened, Unix ms (newer mines; null when the mine didn't
+   * keep its pause times). */
+  opened_ms?: number | null;
+  /** Every pause, Unix ms, `to_ms` null while paused (newer mines; null
+   * as above). */
+  pauses?: PauseSpan[] | null;
   /** Set while a stop would be refused (below the floor, or it would
    * return nothing); null when a stop would go through. */
   stop_refusal?: string | null;

@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #236 Luckiest share has a ? that says how often one turns up.
 - #235 Dragging the replay sends every share you pass, as you drag.
   - Forward: across in order; back: they fly back.
 - #234 Units: pick Binary, Decimal or Energy.

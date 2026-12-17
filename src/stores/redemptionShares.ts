@@ -82,6 +82,9 @@ export type ShareRecord = {
   workHashes: string;
   /** Lowest (hardest) header hash held, hex; "" when none. */
   bestHash: string;
+  /** seq of the share with {@link bestHash} (absent on records from
+   * before it was kept). */
+  bestSeq?: number;
   /** seq of the first share that failed its check. */
   badSeq?: number;
   /** Shares held whose header misses the target the mine labelled it
@@ -287,7 +290,10 @@ function extend(
     }
     if (c.ok) {
       work += c.work;
-      if (best === null || c.hash < best) best = c.hash;
+      if (best === null || c.hash < best) {
+        best = c.hash;
+        rec.bestSeq = s.seq;
+      }
     } else {
       rec.badCount = (rec.badCount ?? 0) + 1;
     }
@@ -604,6 +610,20 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
         .where("[key+seq]")
         .between([key, Dexie.minKey], [key, Dexie.maxKey])
         .toArray();
+    },
+    /** The held share with the record's best hash, or undefined. */
+    async bestShare(key: string): Promise<ShareRow | undefined> {
+      const rec = this.records[key];
+      if (!rec?.bestHash) return undefined;
+      if (rec.bestSeq !== undefined) {
+        const row = await sharesDb.shares.get([key, rec.bestSeq]);
+        if (row) return row;
+      }
+      const want = BigInt("0x" + rec.bestHash);
+      return (await this.sharesOf(key)).find((r) => {
+        const c = checkShare(r);
+        return c.ok && c.hash === want;
+      });
     },
     async rejectedOf(key: string): Promise<RejectedRow[]> {
       return sharesDb.rejected

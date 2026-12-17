@@ -1849,8 +1849,9 @@ export default {
     none_yet: "None yet",
     checking: "Checking",
     best: "Luckiest share",
-    best_caption: "Average work to find one",
-    best_every: "~1 every { time } at this speed",
+    best_help: "Average work to find a share this lucky.",
+    best_help_every:
+      "Average work to find a share this lucky. At this redemption's average speed until then ({ rate }), about 1 every { time }.",
     below_target: "Shares below target",
     status: {
       syncing: "Fetching shares from the mine…",
