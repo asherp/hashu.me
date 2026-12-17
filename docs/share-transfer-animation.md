@@ -177,3 +177,8 @@ A finished (or reopened) redemption can replay its recorded shares
   overlap the shares still moving. All of them cross, however many.
   Turning round mid-drag drops the shares still in the air. A drag
   pauses playing; on release it plays on from there.
+- While the redemption is open, the timeline runs to its estimated
+  finish (what's left at the rigs' 5-minute hashrate, as in the sheet's
+  "about X left"), but can't go past now. Shares recorded since join it
+  and play at their real times, so playing catches up and follows live.
+  Nothing past now is drawn.

@@ -259,6 +259,8 @@
             v-if="progressUrl"
             v-model:replay="shareReplay"
             :progress-url="progressUrl"
+            :open="!settled"
+            :eta-ms="replayEtaMs"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -1021,6 +1023,14 @@ export default defineComponent({
         !this.settled &&
         useRedemptionSharesStore().isLive(this.progressUrl)
       );
+    },
+    /** When the open redemption should finish at the rigs' 5-minute
+     * hashrate: where the replay timeline ends (null: unknown). */
+    replayEtaMs(): number | null {
+      const p = this.progress;
+      if (!p || this.settled || this.paused) return null;
+      const left = secondsLeft(p);
+      return left == null ? null : (p.now_ms ?? Date.now()) + left * 1000;
     },
     rateText(): string {
       const p = this.progress;

@@ -30,7 +30,11 @@ const rows = [
   { key: URL_, seq: 1, credited_ms: T0 + 1000, filled_tih: 2, sent_ms: null },
 ];
 
-async function mountControls(held: number, stored: any[] = rows) {
+async function mountControls(
+  held: number,
+  stored: any[] = rows,
+  extra: Record<string, unknown> = {}
+) {
   const store = useRedemptionSharesStore();
   store.records[URL_] = { ...emptyRecord(URL_), held };
   vi.spyOn(store, "sharesOf").mockResolvedValue(stored as any);
@@ -38,6 +42,7 @@ async function mountControls(held: number, stored: any[] = rows) {
     props: {
       progressUrl: URL_,
       replay: null,
+      ...extra,
       "onUpdate:replay": (r: any) => w.setProps({ replay: r }),
     },
   });
@@ -129,6 +134,50 @@ describe("ShareReplayControls", () => {
     expect(r.playing).toBe(true);
     expect(r.positionAt(0)).toBe(T0 + 300);
     w.vm.close();
+  });
+
+  it("while open: runs to the estimate, up to now, and takes new shares", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    vi.spyOn(Date, "now").mockReturnValue(T0 + 5000);
+    const w = await mountControls(2, rows, { open: true, etaMs: T0 + 60_000 });
+    await find(w, "share-replay-start").trigger("click");
+    await settle();
+    const r: ShareReplay = w.props("replay");
+    expect(r.open).toBe(true);
+    expect(w.vm.endMs).toBe(T0 + 60_000);
+    expect(w.vm.liveMs).toBe(T0 + 5000);
+    const slider = w.findComponent({ name: "QSlider" });
+    expect(slider.props("max")).toBe(T0 + 60_000);
+    expect(slider.props("innerMax")).toBe(T0 + 5000);
+    // Paused while open: it still ticks, as now moves on.
+    r.pause(0);
+    await settle();
+    expect(w.vm.timer).not.toBeNull();
+    // A new share recorded: it joins.
+    const store = useRedemptionSharesStore();
+    vi.mocked(store.sharesOf).mockResolvedValue([
+      ...rows,
+      { key: URL_, seq: 2, credited_ms: T0 + 4000, filled_tih: 3 },
+    ] as any);
+    store.records[URL_].held = 3;
+    await settle();
+    expect(r.shares).toHaveLength(3);
+    // A new estimate, then it ends.
+    await w.setProps({ etaMs: T0 + 90_000 });
+    expect(r.etaMs).toBe(T0 + 90_000);
+    await w.setProps({ open: false });
+    await settle();
+    expect(r.open).toBe(false);
+    expect(w.vm.endMs).toBe(T0 + 4000);
+    expect(w.vm.timer).toBeNull();
+    // No replay: new shares and estimates do nothing.
+    w.vm.close();
+    await settle();
+    store.records[URL_].held = 4;
+    await w.setProps({ etaMs: T0 + 1 });
+    await settle();
+    await w.vm.addNew();
   });
 
   it("stops the replay when it moves to another redemption or unmounts", async () => {
