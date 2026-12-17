@@ -352,8 +352,13 @@ describe("ShareTransferBar", () => {
       // the live number is.
       expect(w.vm.model.right).toBe(0);
       expect(w.vm.model.left).toBe(4096);
+      // Dragged forward over the first share: it goes across.
       r.seek(T0 + 500, 0);
+      expect(w.vm.model.right).toBe(0);
+      expect(w.vm.model.flights).toHaveLength(1);
+      for (let t = 50; t < 3000; t += 50) frames.run(t);
       expect(w.vm.model.right).toBe(1024);
+      expect(w.vm.model.flights).toHaveLength(0);
       now.mockReturnValue(10);
       r.play(10);
       frames.run(600);
@@ -372,6 +377,7 @@ describe("ShareTransferBar", () => {
       const r = recorded();
       const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
       r.seek(r.endMs, 0);
+      for (let t = 50; t < 5000; t += 50) frames.run(t);
       expect(w.vm.model.right).toBe(2048);
       r.seek(T0 + 500, 0);
       // The bar's numbers are where it was dragged to; drawn, the share
@@ -387,6 +393,20 @@ describe("ShareTransferBar", () => {
       expect(w.vm.retreat).toBeNull();
       expect(count(w, "share-flight-bit")).toBe(0);
       expect(count(w, "share-right-bit")).toBe(11);
+    });
+
+    it("jumps without flights when motion is reduced", async () => {
+      manualFrames();
+      vi.spyOn(performance, "now").mockReturnValue(0);
+      vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as any);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(r.endMs, 0);
+      expect(w.vm.model.right).toBe(2048);
+      expect(w.vm.model.flights).toHaveLength(0);
+      r.seek(T0 + 500, 0);
+      expect(w.vm.retreat).toBeNull();
+      expect(w.vm.model.right).toBe(1024);
     });
 
     it("goes back to the live redemption when the replay closes", async () => {

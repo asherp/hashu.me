@@ -78,7 +78,21 @@ describe("ShareReplayControls", () => {
     expect(r.playing).toBe(false);
     await settle();
     expect(find(w, "share-replay-play").attributes("aria-label")).toBe("Play");
-    w.vm.seek(T0 + 500);
+    // Dragging only moves the thumb; the replay seeks on release, so the
+    // bar sends every share from A to B.
+    const seek = vi.spyOn(r, "seek");
+    const slider = w.findComponent({ name: "QSlider" });
+    slider.vm.$emit("update:model-value", T0 + 200);
+    slider.vm.$emit("update:model-value", T0 + 500);
+    slider.vm.$emit("update:model-value", null);
+    await settle();
+    expect(seek).not.toHaveBeenCalled();
+    expect(w.vm.pos).toBe(T0 + 500);
+    w.vm.refresh();
+    expect(w.vm.pos).toBe(T0 + 500);
+    slider.vm.$emit("change", T0 + 500);
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(r.positionAt(0)).toBe(T0 + 500);
     expect(w.vm.pos).toBe(T0 + 500);
     w.vm.seek(null);
     expect(w.vm.pos).toBe(T0 + 500);

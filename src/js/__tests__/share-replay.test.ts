@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { REPLAY_LEAD_MS, ShareReplay, replayShares } from "src/js/share-replay";
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_RETREAT_SHARES } from "src/js/share-retreat";
+import { MAX_DRAG_SHARES } from "src/js/share-retreat";
 
 const T0 = 1_700_000_000_000;
 const shares = () =>
@@ -109,34 +109,50 @@ describe("ShareReplay", () => {
     expect(r.due(REPLAY_LEAD_MS).map((s) => s.filledTih)).toEqual([1]);
   });
 
-  it("a seek back lists the shares dragged over, latest first, sized", () => {
+  it("a seek lists the shares dragged over, in crossing order, sized", () => {
     const r = new ShareReplay(shares());
+    // Forward from the start: every share, earliest first, from 0.
     r.seek(r.endMs, 0);
-    expect(r.back).toBeNull();
-    r.seek(T0 + 500, 0);
-    expect(r.back).toEqual({
-      filled: 3,
+    const last = {
+      value: 1,
+      atMs: T0 + 3000,
+      flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
+    };
+    expect(r.dragged).toEqual({
+      dir: 1,
+      filled: 0,
       shares: [
-        {
-          value: 1,
-          atMs: T0 + 3000,
-          flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
-        },
+        { value: 1, atMs: T0, flightMs: 0 },
         { value: 1, atMs: T0 + 1000, flightMs: 0 },
+        last,
       ],
     });
-    // Forward again, or back over no share: nothing flies back.
+    // Back: latest first, from the total there.
+    r.seek(T0 + 500, 0);
+    expect(r.dragged).toEqual({
+      dir: -1,
+      filled: 3,
+      shares: [last, { value: 1, atMs: T0 + 1000, flightMs: 0 }],
+    });
+    // Over no share, or nowhere: nothing crosses.
     r.seek(T0 + 900, 0);
-    expect(r.back).toBeNull();
+    expect(r.dragged).toBeNull();
+    r.seek(T0 + 900, 0);
+    expect(r.dragged).toBeNull();
     r.seek(T0 + 600, 0);
-    expect(r.back).toBeNull();
-    r.seek(r.startMs, 0);
-    expect(r.back?.shares).toEqual([{ value: 1, atMs: T0, flightMs: 0 }]);
+    expect(r.dragged).toBeNull();
+    // Forward from mid-way: from the total before the first crossed.
+    r.seek(T0 + 2000, 0);
+    expect(r.dragged).toEqual({
+      dir: 1,
+      filled: 1,
+      shares: [{ value: 1, atMs: T0 + 1000, flightMs: 0 }],
+    });
   });
 
-  it("a long drag back flies only the shares nearest where it stops", () => {
+  it("a long drag sends only the shares nearest where it stops", () => {
     const many = replayShares(
-      Array.from({ length: MAX_RETREAT_SHARES + 10 }, (_, i) => ({
+      Array.from({ length: MAX_DRAG_SHARES + 10 }, (_, i) => ({
         seq: i,
         credited_ms: T0 + i * 10,
         filled_tih: i + 1,
@@ -144,9 +160,12 @@ describe("ShareReplay", () => {
     );
     const r = new ShareReplay(many);
     r.seek(r.endMs, 0);
+    expect(r.dragged?.shares).toHaveLength(MAX_DRAG_SHARES);
+    expect(r.dragged?.filled).toBe(10);
+    expect(r.dragged?.shares[MAX_DRAG_SHARES - 1].atMs).toBe(r.endMs);
     r.seek(r.startMs, 0);
-    expect(r.back?.shares).toHaveLength(MAX_RETREAT_SHARES);
-    expect(r.back?.filled).toBe(MAX_RETREAT_SHARES);
-    expect(r.back?.shares[MAX_RETREAT_SHARES - 1].atMs).toBe(T0);
+    expect(r.dragged?.shares).toHaveLength(MAX_DRAG_SHARES);
+    expect(r.dragged?.filled).toBe(MAX_DRAG_SHARES);
+    expect(r.dragged?.shares[MAX_DRAG_SHARES - 1].atMs).toBe(T0);
   });
 });

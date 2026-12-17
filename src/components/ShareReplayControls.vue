@@ -36,7 +36,8 @@
         color="primary"
         :aria-label="$t('ShareReplayControls.timeline')"
         data-testid="share-replay-slider"
-        @update:model-value="seek"
+        @update:model-value="dragTo"
+        @change="seek"
       />
       <span
         class="text-caption text-grey-6 share-replay__time"
@@ -84,6 +85,8 @@ export default defineComponent({
       loading: false,
       pos: 0,
       playing: false,
+      /** The slider is being dragged (seek on release). */
+      dragging: false,
       timer: null as ReturnType<typeof setInterval> | null,
       unsub: null as null | (() => void),
     };
@@ -147,7 +150,15 @@ export default defineComponent({
       if (r.playing) r.pause(now);
       else r.play(now);
     },
+    /** While dragging: show where it would go; the bar waits for the
+     * release, then sends every share from A to B across. */
+    dragTo(v: number | null) {
+      if (v === null) return;
+      this.dragging = true;
+      this.pos = v;
+    },
     seek(v: number | null) {
+      this.dragging = false;
       if (this.replay && v !== null) this.replay.seek(v, performance.now());
     },
     close() {
@@ -158,7 +169,7 @@ export default defineComponent({
     refresh() {
       const r = this.replay;
       const now = performance.now();
-      this.pos = r ? r.positionAt(now) : 0;
+      if (!this.dragging) this.pos = r ? r.positionAt(now) : 0;
       this.playing = !!r && r.playing && !r.endedAt(now);
       if (this.playing && !this.timer) {
         this.timer = setInterval(() => this.refresh(), TICK_MS);

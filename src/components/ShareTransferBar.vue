@@ -106,7 +106,7 @@ import {
   type ArrivedShare,
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
-import { ShareRetreat } from "src/js/share-retreat";
+import { DRAG_MS, ShareRetreat } from "src/js/share-retreat";
 
 let nextId = 0;
 
@@ -328,16 +328,37 @@ export default defineComponent({
         this.replaySeeks = r.seeks;
         this.model = new ShareTransfer();
         this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
-        // Dragged back: the shares dragged over fly back.
-        this.retreat =
-          r.back && !reducedMotion()
-            ? new ShareRetreat(
-                this.model.total,
-                r.back.filled,
-                r.back.shares,
-                now
-              )
-            : null;
+        this.retreat = null;
+        const d = r.dragged;
+        if (d && !reducedMotion()) {
+          if (d.dir < 0) {
+            // Dragged back: the shares dragged over fly back.
+            this.retreat = new ShareRetreat(
+              this.model.total,
+              d.filled,
+              d.shares,
+              now
+            );
+          } else {
+            // Dragged forward: the shares dragged over go across in
+            // succession, their recorded gaps squeezed into DRAG_MS.
+            this.model = new ShareTransfer();
+            this.model.update(this.amountTih, d.filled);
+            // On the recorded clock, ending at the last one's real time,
+            // so shares that play on after it keep their spacing.
+            const last = d.shares[d.shares.length - 1].atMs;
+            const span = last - d.shares[0].atMs;
+            const scale = span > DRAG_MS ? DRAG_MS / span : 1;
+            let filled = d.filled;
+            for (const s of d.shares) {
+              filled += s.value;
+              this.model.arrive(this.amountTih, filled, now, true, {
+                acceptedMs: last - (last - s.atMs) * scale,
+                travelMs: s.flightMs || FLIGHT_MS,
+              });
+            }
+          }
+        }
       }
       const animate = !reducedMotion();
       for (const s of r.due(now)) {

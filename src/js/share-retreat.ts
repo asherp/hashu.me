@@ -10,7 +10,7 @@
  *
  * Only real shares go back: the ones recorded between where the timeline
  * was and where it was dragged to. Their recorded gaps are squeezed into
- * {@link RETREAT_MS} so a long drag still plays back at once.
+ * {@link DRAG_MS} so a long drag still plays back at once.
  */
 
 import {
@@ -25,11 +25,12 @@ import {
   type TransferFrame,
 } from "src/js/share-transfer";
 
-/** Longest a drag back spreads its shares' departures over, ms. */
-export const RETREAT_MS = 1500;
-/** Most shares that fly back at once; past it the bar jumps over the
- * oldest of the shares dragged over and flies back the rest. */
-export const MAX_RETREAT_SHARES = 64;
+/** Longest a drag spreads its shares' departures over, ms (either way;
+ * the digit-by-digit sums can stretch it). */
+export const DRAG_MS = 1500;
+/** Most shares one drag sends across (either way); past it the bar
+ * jumps over the ones furthest from where the drag stopped. */
+export const MAX_DRAG_SHARES = 64;
 
 /** A share going back: its size and crossing time; `atMs` is when it was
  * accepted (orders and spaces the departures). */
@@ -72,7 +73,7 @@ export class ShareRetreat {
     const span = shares.length
       ? Math.max(0, shares[0].atMs - shares[shares.length - 1].atMs)
       : 0;
-    const scale = span > RETREAT_MS ? RETREAT_MS / span : 1;
+    const scale = span > DRAG_MS ? DRAG_MS / span : 1;
     let right = filled;
     let left = total - filled;
     let lastLand = -Infinity;
