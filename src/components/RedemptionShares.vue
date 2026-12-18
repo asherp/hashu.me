@@ -23,19 +23,14 @@
         {{ record.badCount!.toLocaleString() }}
       </div>
     </div>
-    <div v-if="bestDiff" class="row no-wrap items-start">
-      <div class="text-grey-5 q-mr-md">
+    <!-- Luckiest share; the chip says what it means and how often one
+         turns up. -->
+    <div v-if="bestDiff" class="row no-wrap items-center">
+      <div class="text-grey-5 col">
         {{ $t("RedemptionShares.best") }}
       </div>
-      <div class="col text-right" data-testid="redemption-shares-best">
-        {{ bestWork }}
-        <div
-          class="text-caption text-grey-6"
-          data-testid="redemption-shares-best-caption"
-        >
-          {{ bestCaption }}
-        </div>
-      </div>
+      <div data-testid="redemption-shares-best">{{ bestWork }}</div>
+      <HelpChip :text="bestHelp" data-testid="redemption-shares-best-help" />
     </div>
     <!-- Audit: passed or failed; the chip says why. -->
     <div
@@ -61,11 +56,12 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, type PropType } from "vue";
 import { mapActions, mapState } from "pinia";
 import {
   useRedemptionSharesStore,
   type ShareRecord,
+  type ShareRow,
 } from "src/stores/redemptionShares";
 import { difficultyOf, difficultyTih, workTih } from "src/js/share-proofs";
 import {
@@ -75,7 +71,12 @@ import {
 } from "src/js/hashu";
 import { useSettingsStore } from "src/stores/settings";
 import { HASHES_PER_TIH } from "src/js/hashu";
-import { formatDuration } from "src/js/hashu-redeem";
+import {
+  formatDuration,
+  formatHashrate,
+  hashingMs,
+  type PauseSpan,
+} from "src/js/hashu-redeem";
 import HelpChip from "src/components/HelpChip.vue";
 
 /** Least time between two syncs started by progress updates. */
@@ -104,12 +105,13 @@ export default defineComponent({
     progressUrl: { type: String, required: true },
     /** Delivered TiH as the mine last reported; a rise triggers a sync. */
     deliveredTih: { type: Number, default: 0 },
-    /** Hashes per second the redemption is getting now; 0 when unknown
-     * (paused, finished, or not reported). */
-    rateHs: { type: Number, default: 0 },
+    /** When the redemption opened and its pauses, Unix ms, as the mine
+     * reports them; null on mines that don't. */
+    openedMs: { type: Number as PropType<number | null>, default: null },
+    pauses: { type: Array as PropType<PauseSpan[] | null>, default: null },
   },
   data() {
-    return { lastSync: 0 };
+    return { lastSync: 0, bestRow: null as ShareRow | null };
   },
   computed: {
     ...mapState(useRedemptionSharesStore, ["records", "streams"]),
@@ -139,19 +141,34 @@ export default defineComponent({
       const h = this.record?.bestHash;
       return h ? difficultyOf(BigInt("0x" + h)) : 0;
     },
-    /** How often a share this hard turns up at the current speed: its
-     * expected work over the hashrate. Without a speed, says what the
-     * number means instead. */
-    bestCaption(): string {
-      if (this.rateHs > 0) {
-        const secs =
-          (difficultyTih(this.bestDiff) * HASHES_PER_TIH) / this.rateHs;
-        return this.$t("RedemptionShares.best_every", {
-          // Keep "3 min" on one line.
-          time: formatDuration(secs).replace(/ /g, "\u00a0"),
-        });
-      }
-      return this.$t("RedemptionShares.best_caption");
+    /** The redemption's average speed up to its luckiest share, H/s:
+     * hashes delivered by then over its hashing time by then (pauses
+     * left out). 0 when the mine didn't report what that takes. */
+    bestRateHs(): number {
+      const row = this.bestRow;
+      if (this.openedMs == null || !this.pauses || !row) return 0;
+      const at = row.credited_ms;
+      const filled = row.filled_tih;
+      if (at == null || filled == null || !(filled > 0)) return 0;
+      const ms = hashingMs(this.openedMs, this.pauses, at);
+      return ms > 0 ? (filled * HASHES_PER_TIH * 1000) / ms : 0;
+    },
+    /** What the luckiest share means and, from real shares, how often one
+     * that lucky turns up at the redemption's speed then. */
+    bestHelp(): string {
+      const rate = this.bestRateHs;
+      if (!(rate > 0)) return this.$t("RedemptionShares.best_help");
+      const settings = useSettingsStore();
+      const secs = (difficultyTih(this.bestDiff) * HASHES_PER_TIH) / rate;
+      return this.$t("RedemptionShares.best_help_every", {
+        rate: formatHashrate(
+          rate,
+          settings.hashuRateUnit,
+          navigator.language,
+          settings.hashuAutoScaleSpeed
+        ),
+        time: formatDuration(secs),
+      });
     },
     /** The hardest share as the work it takes on average to find one
      * that hard, in the wallet's hash unit; with auto scale on, scaled to
@@ -204,6 +221,11 @@ export default defineComponent({
     },
   },
   watch: {
+    "record.bestHash": {
+      handler() {
+        this.loadBest();
+      },
+    },
     deliveredTih(now: number, before: number) {
       // While the mine streams shares, they're already here.
       if (
@@ -226,7 +248,18 @@ export default defineComponent({
     this.refresh();
   },
   methods: {
-    ...mapActions(useRedemptionSharesStore, ["load", "sync"]),
+    ...mapActions(useRedemptionSharesStore, ["load", "sync", "bestShare"]),
+    /** Reads the luckiest share's row (its time and the total then). */
+    async loadBest() {
+      const want = this.record?.bestHash;
+      if (!want) return;
+      try {
+        const row = (await this.bestShare(this.progressUrl)) ?? null;
+        if (this.record?.bestHash === want) this.bestRow = row;
+      } catch {
+        // No storage: the chip says what the value means only.
+      }
+    },
     async refresh() {
       this.lastSync = Date.now();
       try {

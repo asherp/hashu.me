@@ -113,45 +113,58 @@ describe("UnitsSettings", () => {
     setEhashShareScale(null);
   });
 
-  it("picks the speed unit; Auto follows the hash unit", async () => {
+  it("picks a unit system; each keeps its own unit and Auto scale", async () => {
     const w = await mountPage();
     const settings = useSettingsStore();
+    const systems = () => w.findAll('[data-testid="unit-system"]');
+    const units = () =>
+      w
+        .findAll('[data-testid="hashu-display-unit"]')
+        .map((u) => u.attributes("data-unit"));
+    expect(systems().map((u) => u.attributes("data-unit"))).toEqual([
+      "binary",
+      "decimal",
+      "energy",
+    ]);
+    expect(systems()[0].classes()).toContain("text-primary");
+    expect(units()).toEqual(["TiH", "PiH", "EiH", "ZiH", "EHASH"]);
     settings.hashuAutoScaleUnit = false;
     settings.hashuDisplayUnit = "PiH";
     await settle();
-    const units = w.findAll('[data-testid="speed-unit"]');
-    expect(units.map((u) => u.attributes("data-unit"))).toEqual([
-      "auto",
-      "TH/s",
-      "PH/s",
-      "EH/s",
-      "TiH/s",
-      "PiH/s",
-      "EiH/s",
-      "ZiH/s",
-      "W",
-      "kW",
-      "MW",
-      "GW",
-    ]);
-    expect(settings.hashuSpeedUnit).toBe("auto");
-    expect(settings.hashuAutoScaleSpeed).toBe(true);
-    await w.find('[data-testid="speed-auto-scale"]').trigger("click");
+    expect(w.find('[data-testid="speed-now"]').text()).toBe("Speeds in PiH/s");
     expect(settings.hashuAutoScaleSpeed).toBe(false);
-    expect(settings.hashuRateUnit).toBe("PiH/s");
-    expect(units[0].text()).toContain("Now PiH/s");
-    expect(units[0].classes()).toContain("text-primary");
-    await units[1].trigger("click");
-    expect(settings.hashuSpeedUnit).toBe("TH/s");
-    expect(settings.hashuRateUnit).toBe("TH/s");
-    // A stored value it doesn't know counts as Auto.
-    settings.hashuSpeedUnit = "nope" as any;
-    settings.hashuDisplayUnit = "THD";
+
+    // Decimal: its own units, its default, Auto scale on; speeds in TH/s.
+    await systems()[1].trigger("click");
     await settle();
+    expect(settings.hashuUnitSystem).toBe("decimal");
+    expect(settings.hashuDisplayUnit).toBe("THD");
+    expect(settings.hashuAutoScaleUnit).toBe(true);
+    expect(units()).toContain("THH");
+    expect(units()).not.toContain("TiH");
+    expect(units()).not.toContain("EHASH");
+    settings.hashuAutoScaleUnit = false;
     expect(settings.hashuRateUnit).toBe("TH/s");
-    expect(w.findAll('[data-testid="speed-unit"]')[0].classes()).toContain(
-      "text-primary"
-    );
+    await w
+      .findAll('[data-testid="hashu-display-unit"]')
+      .find((u) => u.attributes("data-unit") === "PHH")!
+      .trigger("click");
+
+    // Back to Binary: PiH with Auto scale off, as left; Decimal kept too.
+    await systems()[0].trigger("click");
+    expect(settings.hashuDisplayUnit).toBe("PiH");
+    expect(settings.hashuAutoScaleUnit).toBe(false);
+    await systems()[0].trigger("click");
+    expect(settings.hashuDisplayUnit).toBe("PiH");
+    await systems()[1].trigger("click");
+    expect(settings.hashuDisplayUnit).toBe("PHH");
+    expect(settings.hashuAutoScaleUnit).toBe(false);
+    // A saved pick from the wrong system falls back to the default.
+    settings.hashuUnitPicks = { energy: { unit: "TiH", auto: false } };
+    await systems()[2].trigger("click");
+    expect(settings.hashuDisplayUnit).toBe("KWH");
+    expect(settings.hashuAutoScaleUnit).toBe(false);
+    settings.hashuDisplayUnit = "TiH";
   });
 
   it("picks the monetary unit, with an example in each", async () => {
@@ -176,8 +189,9 @@ describe("UnitsSettings", () => {
     expect(w.vm.moneyUnitExample("sat")).toMatch(/ · /);
   });
 
-  it("offers energy as a hash unit and power as a speed unit", async () => {
+  it("offers energy units in the Energy system, speeds in W", async () => {
     const settings = useSettingsStore();
+    settings.setUnitSystem("energy");
     const MINE = "https://mine.example";
     useMintsStore().activeMintUrl = MINE;
     usePriceStore().hashuEfficiency = {};
@@ -189,12 +203,7 @@ describe("UnitsSettings", () => {
     expect(row('[data-testid="hashu-display-unit"]', "KWH").text()).toContain(
       "Shown where a mine states"
     );
-    expect(row('[data-testid="speed-unit"]', "W").text()).toContain(
-      "speeds show in TH/s"
-    );
-    expect(
-      row('[data-testid="hashu-display-unit"]', "PiH").text()
-    ).not.toContain("J/TH");
+    expect(w.find('[data-testid="speed-now"]').text()).toBe("Speeds in W");
     // The mine states 21.5 J/TH: 1 PiH ≈ 6.72 Wh; 1 TH/s draws 21.5 W.
     usePriceStore().hashuEfficiency = {
       [MINE]: { jPerTh: 21.5, watts: 150 },
@@ -203,13 +212,9 @@ describe("UnitsSettings", () => {
     expect(row('[data-testid="hashu-display-unit"]', "WH").text()).toContain(
       "At mine.example: 1 PiH = 6.724 Wh (21.5 J/TH"
     );
-    expect(row('[data-testid="speed-unit"]', "W").text()).toContain(
-      "At mine.example: 1 TH/s = 21.5 W (21.5 J/TH)"
-    );
     await row('[data-testid="hashu-display-unit"]', "KWH").trigger("click");
     expect(settings.hashuDisplayUnit).toBe("KWH");
-    await row('[data-testid="speed-unit"]', "kW").trigger("click");
-    expect(settings.hashuSpeedUnit).toBe("kW");
+    settings.hashuDisplayUnit = "TiH";
     setEnergyEfficiency(null);
   });
 });

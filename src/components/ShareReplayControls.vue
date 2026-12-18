@@ -30,13 +30,15 @@
         class="col q-mx-sm"
         :model-value="pos"
         :min="replay.startMs"
-        :max="Math.max(replay.endMs, replay.startMs + 1)"
+        :max="Math.max(endMs, replay.startMs + 1)"
+        :inner-max="liveMs"
         :step="0"
         dense
         color="primary"
         :aria-label="$t('ShareReplayControls.timeline')"
         data-testid="share-replay-slider"
-        @update:model-value="seek"
+        @update:model-value="dragTo"
+        @change="seek"
       />
       <span
         class="text-caption text-grey-6 share-replay__time"
@@ -70,6 +72,10 @@ const TICK_MS = 250;
  * Replay button, then a play/pause button and a timeline you can drag
  * over a redemption's recorded shares (real time). Hands the replay to
  * the bar through `v-model:replay`; closing hands back null (live).
+ *
+ * While the redemption is open the timeline runs to its estimated finish
+ * (`etaMs`) but can't be dragged past now, and shares recorded since
+ * join it, at their real times.
  */
 export default defineComponent({
   name: "ShareReplayControls",
@@ -77,13 +83,24 @@ export default defineComponent({
     /** The redemption's progress URL: its shares' key. */
     progressUrl: { type: String, required: true },
     replay: { type: Object as PropType<ShareReplay | null>, default: null },
+    /** The redemption is still delivering. */
+    open: { type: Boolean, default: false },
+    /** Its estimated finish, ms since epoch (null: unknown). */
+    etaMs: { type: Number as PropType<number | null>, default: null },
   },
   emits: ["update:replay"],
   data() {
     return {
       loading: false,
       pos: 0,
+      /** Timeline end, and the furthest it can go (now while open). */
+      endMs: 0,
+      liveMs: 0,
       playing: false,
+      /** The slider is being dragged. */
+      dragging: false,
+      /** It was playing when the drag began: plays on at the release. */
+      resume: false,
       timer: null as ReturnType<typeof setInterval> | null,
       unsub: null as null | (() => void),
     };
@@ -91,8 +108,11 @@ export default defineComponent({
   computed: {
     /** Shares are held for it. */
     canReplay(): boolean {
-      const rec = useRedemptionSharesStore().records[this.progressUrl];
-      return !!rec && rec.held > 0;
+      return this.held > 0;
+    },
+    /** Shares held for it. */
+    held(): number {
+      return useRedemptionSharesStore().records[this.progressUrl]?.held ?? 0;
     },
     clock(): string {
       return new Date(this.pos).toLocaleTimeString([], {
@@ -108,8 +128,19 @@ export default defineComponent({
       handler(r: ShareReplay | null) {
         this.unsub?.();
         this.unsub = r ? r.subscribe(() => this.refresh()) : null;
+        r?.live(this.open, this.etaMs);
         this.refresh();
       },
+    },
+    open() {
+      this.replay?.live(this.open, this.etaMs);
+    },
+    etaMs() {
+      this.replay?.live(this.open, this.etaMs);
+    },
+    /** Shares recorded since join the replay. */
+    held() {
+      void this.addNew();
     },
     progressUrl() {
       this.close();
@@ -134,6 +165,7 @@ export default defineComponent({
           return;
         }
         const r = markRaw(new ShareReplay(shares));
+        r.live(this.open, this.etaMs);
         this.$emit("update:replay", r);
         r.play(performance.now());
       } finally {
@@ -147,8 +179,35 @@ export default defineComponent({
       if (r.playing) r.pause(now);
       else r.play(now);
     },
+    /** While dragging: the shares passed go across (or back) as the
+     * finger moves. Playing waits until the release. */
+    dragTo(v: number | null) {
+      const r = this.replay;
+      if (v === null || !r) return;
+      const now = performance.now();
+      if (!this.dragging) {
+        this.dragging = true;
+        this.resume = r.playing;
+        r.pause(now);
+      }
+      this.pos = v;
+      r.seek(v, now, true);
+    },
+    /** Released: lands there and plays on if it was playing. */
     seek(v: number | null) {
-      if (this.replay && v !== null) this.replay.seek(v, performance.now());
+      const r = this.replay;
+      this.dragging = false;
+      if (!r || v === null) return;
+      const now = performance.now();
+      r.seek(v, now);
+      if (this.resume) r.play(now);
+      this.resume = false;
+    },
+    async addNew() {
+      const r = this.replay;
+      if (!r) return;
+      const rows = await useRedemptionSharesStore().sharesOf(this.progressUrl);
+      if (r === this.replay) r.add(replayShares(rows));
     },
     close() {
       this.replay?.pause(performance.now());
@@ -158,11 +217,15 @@ export default defineComponent({
     refresh() {
       const r = this.replay;
       const now = performance.now();
-      this.pos = r ? r.positionAt(now) : 0;
+      if (!this.dragging) this.pos = r ? r.positionAt(now) : 0;
+      this.endMs = r ? r.endMs : 0;
+      this.liveMs = r ? r.liveMs : 0;
       this.playing = !!r && r.playing && !r.endedAt(now);
-      if (this.playing && !this.timer) {
+      // Open: now moves on, so the timeline does too.
+      const tick = this.playing || (!!r && r.open);
+      if (tick && !this.timer) {
         this.timer = setInterval(() => this.refresh(), TICK_MS);
-      } else if (!this.playing) {
+      } else if (!tick) {
         this.stopTimer();
       }
     },

@@ -5,6 +5,19 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #237 Replay works while the redemption is still running.
+  - The timeline runs to its estimated finish.
+- #236 Luckiest share has a ? that says how often one turns up.
+- #235 Dragging the replay sends every share you pass, as you drag.
+  - Forward: across in order; back: they fly back.
+- #234 Units: pick Binary, Decimal or Energy.
+  - Speeds follow the system.
+  - Each keeps its own unit and Auto scale.
+- #233 Swipe right from the left edge to open the menu.
+  - Units moved into the menu.
+
+## 2026.12.17.1
+
 - #230 Pool cards show their place in the order: 1 where redemptions go, then backups.
   - Replaces the Primary and Backup chips.
 - #231 Audit has a ? that says why it passed or failed.

@@ -9,10 +9,15 @@
  * it along with the wall clock; {@link ShareReplay.seek} jumps it. After a
  * seek the bar starts again from the delivered total at that moment
  * ({@link ShareReplay.filledAt}) and plays on from there.
+ *
+ * While the redemption is still open ({@link ShareReplay.live}) the
+ * timeline runs on to its estimated finish, but only up to now can be
+ * reached: shares recorded since join it ({@link ShareReplay.add}) and
+ * play at their real times, so playing catches up and follows live.
  */
 
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_RETREAT_SHARES, type RetreatShare } from "src/js/share-retreat";
+import type { RetreatShare } from "src/js/share-retreat";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -59,28 +64,82 @@ export function replayShares(rows: ReplayRow[]): ReplayShare[] {
 
 export class ShareReplay {
   readonly shares: ReplayShare[];
-  /** Timeline ends, recorded clock. */
+  /** Timeline start, recorded clock. */
   readonly startMs: number;
-  readonly endMs: number;
   playing = false;
+  /** The redemption is still open (see {@link ShareReplay.live}). */
+  open = false;
+  /** Its estimated finish while open, ms since epoch (null: unknown). */
+  etaMs: number | null = null;
   /** Goes up on every seek: the bar starts over from `filledAt`. */
   seeks = 0;
-  /** After a seek back: the shares dragged over, latest first, to fly
-   * back from `filled` delivered (null after a seek forward). */
-  back: { filled: number; shares: RetreatShare[] } | null = null;
+  /** The last seek was a step of a drag still going (the bar carries on
+   * from the step before instead of starting over). */
+  scrubbing = false;
+  /** After a seek: the shares dragged over, to send across in
+   * succession from `filled` delivered. `dir` 1 (forward): earliest
+   * first, owed to delivered; -1 (back): latest first, flying back.
+   * Null when no share was dragged over. */
+  dragged: {
+    dir: 1 | -1;
+    filled: number;
+    shares: RetreatShare[];
+  } | null = null;
   /** Timeline position when last anchored, and the wall time then. */
   private posMs: number;
   private anchorNowMs = 0;
   /** Next share to send. */
   private next = 0;
   private listeners = new Set<() => void>();
+  /** The wall clock, ms since epoch (the recorded clock's now). */
+  private readonly wallNow: () => number;
 
-  constructor(shares: ReplayShare[]) {
+  constructor(shares: ReplayShare[], wallNow: () => number = Date.now) {
     this.shares = shares;
+    this.wallNow = wallNow;
     const first = shares.length ? shares[0].creditedMs : 0;
     this.startMs = first - REPLAY_LEAD_MS;
-    this.endMs = shares.length ? shares[shares.length - 1].creditedMs : 0;
     this.posMs = this.startMs;
+  }
+
+  /** The last recorded share's time (0 with none). */
+  private get lastMs(): number {
+    const n = this.shares.length;
+    return n ? this.shares[n - 1].creditedMs : 0;
+  }
+
+  /** Timeline end: the last share; while open, its estimated finish
+   * (now, if that's later or unknown). */
+  get endMs(): number {
+    if (!this.open) return this.lastMs;
+    return Math.max(this.lastMs, this.wallNow(), this.etaMs ?? 0);
+  }
+
+  /** The furthest it can go: now while open, else the end. */
+  get liveMs(): number {
+    return this.open ? Math.min(this.endMs, this.wallNow()) : this.endMs;
+  }
+
+  /** Open (still delivering) with its estimated finish, or closed. */
+  live(open: boolean, etaMs: number | null): void {
+    const eta = open && etaMs != null && Number.isFinite(etaMs) ? etaMs : null;
+    if (open === this.open && eta === this.etaMs) return;
+    this.open = open;
+    this.etaMs = eta;
+    this.changed();
+  }
+
+  /** Shares recorded since (all of them, in order, as replayShares gives
+   * them): the new ones join the end and play at their real times. */
+  add(all: ReplayShare[]): void {
+    if (all.length <= this.shares.length) return;
+    const last = this.lastMs;
+    const fresh = all
+      .slice(this.shares.length)
+      .filter((s) => s.creditedMs >= last);
+    if (!fresh.length) return;
+    this.shares.push(...fresh);
+    this.changed();
   }
 
   /** Calls `fn` after every play, pause and seek; returns the undo. */
@@ -95,13 +154,15 @@ export class ShareReplay {
 
   /** Where the timeline is at wall time `nowMs`. */
   positionAt(nowMs: number): number {
-    if (!this.playing) return this.posMs;
-    return Math.min(this.endMs, this.posMs + (nowMs - this.anchorNowMs));
+    const p = this.playing
+      ? this.posMs + (nowMs - this.anchorNowMs)
+      : this.posMs;
+    return Math.min(this.liveMs, p);
   }
 
-  /** At the end of the timeline. */
+  /** At the end of the timeline (never while open: it follows live). */
   endedAt(nowMs: number): boolean {
-    return this.positionAt(nowMs) >= this.endMs;
+    return !this.open && this.positionAt(nowMs) >= this.endMs;
   }
 
   /** Delivered TiH at timeline position `posMs`: the total after the
@@ -120,7 +181,7 @@ export class ShareReplay {
   /** Plays from where it is (from the start again once at the end). */
   play(nowMs: number): void {
     if (this.playing) return;
-    if (this.posMs >= this.endMs) this.seek(this.startMs, nowMs);
+    if (this.endedAt(nowMs)) this.seek(this.startMs, nowMs);
     this.playing = true;
     this.anchorNowMs = nowMs;
     this.changed();
@@ -133,10 +194,14 @@ export class ShareReplay {
     this.changed();
   }
 
-  /** Jumps to `posMs` (kept on the timeline); keeps playing if it was. */
-  seek(posMs: number, nowMs: number): void {
-    const p = Math.min(this.endMs, Math.max(this.startMs, posMs));
-    this.back = this.backOver(this.positionAt(nowMs), p);
+  /** Jumps to `posMs` (kept on the timeline, and not past now while
+   * open); keeps playing if it was. `scrub`: a step of a drag still
+   * going, so the shares it passes go across (or back) as the finger
+   * moves. */
+  seek(posMs: number, nowMs: number, scrub = false): void {
+    this.scrubbing = scrub;
+    const p = Math.min(this.liveMs, Math.max(this.startMs, posMs));
+    this.dragged = this.draggedOver(this.positionAt(nowMs), p);
     this.posMs = p;
     this.anchorNowMs = nowMs;
     let i = 0;
@@ -146,28 +211,27 @@ export class ShareReplay {
     this.changed();
   }
 
-  /** Shares accepted after `to` up to `from`, latest first, sized by
-   * how far each moved the delivered total; at most MAX_RETREAT_SHARES
-   * (the ones nearest `to`), starting from the total after the latest
-   * kept. Null when nothing goes back. */
-  private backOver(
-    from: number,
-    to: number
-  ): { filled: number; shares: RetreatShare[] } | null {
-    if (!(to < from)) return null;
+  /** The shares accepted between `from` and `to` (either way), in the
+   * order they cross: forward earliest first, back latest first. Each is
+   * sized by how far it moved the delivered total. All of them (Asher:
+   * no cap); `filled` is the total just before the first crosses. */
+  private draggedOver(from: number, to: number): ShareReplay["dragged"] {
+    if (to === from) return null;
+    const dir: 1 | -1 = to > from ? 1 : -1;
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
     const idx: number[] = [];
-    for (let i = this.shares.length - 1; i >= 0; i--) {
-      const c = this.shares[i].creditedMs;
-      if (c <= to) break;
-      if (c <= from) idx.push(i);
-    }
+    this.shares.forEach((s, i) => {
+      if (s.creditedMs > lo && s.creditedMs <= hi) idx.push(i);
+    });
     if (!idx.length) return null;
-    const kept = idx.slice(-MAX_RETREAT_SHARES);
+    if (dir < 0) idx.reverse();
+    const before = (i: number) => (i > 0 ? this.shares[i - 1].filledTih : 0);
     return {
-      filled: this.shares[kept[0]].filledTih,
-      shares: kept.map((i) => ({
-        value:
-          this.shares[i].filledTih - (i > 0 ? this.shares[i - 1].filledTih : 0),
+      dir,
+      filled: dir > 0 ? before(idx[0]) : this.shares[idx[0]].filledTih,
+      shares: idx.map((i) => ({
+        value: this.shares[i].filledTih - before(i),
         atMs: this.shares[i].creditedMs,
         flightMs: this.shares[i].flightMs ?? 0,
       })),
@@ -175,7 +239,7 @@ export class ShareReplay {
   }
 
   /** Shares accepted since the last call, up to wall time `nowMs`. Stops
-   * playing at the end. */
+   * playing at the end (not while open: it waits for new shares). */
   due(nowMs: number): ReplayShare[] {
     const p = this.positionAt(nowMs);
     const out: ReplayShare[] = [];
@@ -185,7 +249,7 @@ export class ShareReplay {
     ) {
       out.push(this.shares[this.next++]);
     }
-    if (this.playing && p >= this.endMs) {
+    if (this.playing && this.endedAt(nowMs)) {
       this.posMs = this.endMs;
       this.playing = false;
     }

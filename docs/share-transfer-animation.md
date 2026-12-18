@@ -167,10 +167,18 @@ A finished (or reopened) redemption can replay its recorded shares
 - Real time: each share is sent to the model at its recorded
   `credited_ms`, sized by its `filled_tih` minus the one before it.
   Shares without both aren't replayed.
-- A timeline slider jumps anywhere: the bar restarts from the recorded
-  `filled_tih` at that moment.
-- Dragged back, the shares dragged over fly back
-  ([`src/js/share-retreat.ts`](../src/js/share-retreat.ts)), latest
-  first: subtract from the delivered side, cross back, add to the owed
-  side, digit by digit as above. Their recorded gaps are squeezed into
-  1.5 s; at most 64 fly, the rest are jumped over.
+- A timeline slider: shares move while you drag. Each drag step, from
+  where the thumb was (A) to where it is now (B), sends every share
+  recorded between A and B in succession: forward, owed to delivered
+  as usual; back, latest first, delivered to owed
+  ([`src/js/share-retreat.ts`](../src/js/share-retreat.ts)), digit by
+  digit as above. Their recorded gaps are squeezed into the time since
+  the step before (at most 1.5 s), so they follow the finger, and they
+  overlap the shares still moving. All of them cross, however many.
+  Turning round mid-drag drops the shares still in the air. A drag
+  pauses playing; on release it plays on from there.
+- While the redemption is open, the timeline runs to its estimated
+  finish (what's left at the rigs' 5-minute hashrate, as in the sheet's
+  "about X left"), but can't go past now. Shares recorded since join it
+  and play at their real times, so playing catches up and follows live.
+  Nothing past now is drawn.

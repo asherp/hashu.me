@@ -514,14 +514,17 @@ describe("a redemption", () => {
     expect(w.vm.backupNotice).toBe(
       "pool.example:3333 isn't taking work (10 shares rejected in a row (Stale share)). Mining at backup backup.example:3333."
     );
-    // In the speed unit (Match hash unit: binary here), auto scaled.
+    // In the unit system's speed (Binary here), auto scaled.
     expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
-    useSettingsStore().hashuAutoScaleSpeed = false;
-    expect(w.vm.rateText).toMatch(/PiH\/s · about .* left$/);
-    useSettingsStore().hashuAutoScaleSpeed = true;
-    useSettingsStore().hashuSpeedUnit = "TH/s";
-    expect(w.vm.rateText).toMatch(/TH\/s · about .* left$/);
-    useSettingsStore().hashuSpeedUnit = "auto";
+    // The replay timeline runs to the same estimate: 3072 TiH at 2^40 H/s.
+    expect(w.vm.replayEtaMs).toBe(w.vm.progress.now_ms + 3072 * 1000);
+    useSettingsStore().hashuAutoScaleUnit = false;
+    expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
+    useSettingsStore().hashuAutoScaleUnit = true;
+    useSettingsStore().setUnitSystem("decimal");
+    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    expect(w.vm.rateText).not.toMatch(/iH\/s/);
+    useSettingsStore().setUnitSystem("binary");
     // "Live" sits at the end of the rate line only while the mine's share
     // stream is open; polled shares show no chip.
     const chip = () =>
@@ -831,6 +834,10 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.paused).toBe(true);
     expect(w.vm.pausedByOperator).toBe(true);
     expect(w.vm.rateText).toBe("");
+    expect(w.vm.replayEtaMs).toBeNull();
+    // Open with no rate yet: no estimate either.
+    w.vm.progress = { ...w.vm.progress, paused: false, track: null };
+    expect(w.vm.replayEtaMs).toBeNull();
   });
 
   it("sends the new pool, worker, password and backups", async () => {

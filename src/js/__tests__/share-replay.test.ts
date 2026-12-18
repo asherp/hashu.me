@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { REPLAY_LEAD_MS, ShareReplay, replayShares } from "src/js/share-replay";
 import { poolFlightMs } from "src/js/share-proofs";
-import { MAX_RETREAT_SHARES } from "src/js/share-retreat";
 
 const T0 = 1_700_000_000_000;
 const shares = () =>
@@ -109,34 +108,51 @@ describe("ShareReplay", () => {
     expect(r.due(REPLAY_LEAD_MS).map((s) => s.filledTih)).toEqual([1]);
   });
 
-  it("a seek back lists the shares dragged over, latest first, sized", () => {
+  it("a seek lists the shares dragged over, in crossing order, sized", () => {
     const r = new ShareReplay(shares());
+    // Forward from the start: every share, earliest first, from 0.
     r.seek(r.endMs, 0);
-    expect(r.back).toBeNull();
-    r.seek(T0 + 500, 0);
-    expect(r.back).toEqual({
-      filled: 3,
+    const last = {
+      value: 1,
+      atMs: T0 + 3000,
+      flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
+    };
+    expect(r.dragged).toEqual({
+      dir: 1,
+      filled: 0,
       shares: [
-        {
-          value: 1,
-          atMs: T0 + 3000,
-          flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
-        },
+        { value: 1, atMs: T0, flightMs: 0 },
         { value: 1, atMs: T0 + 1000, flightMs: 0 },
+        last,
       ],
     });
-    // Forward again, or back over no share: nothing flies back.
+    // Back: latest first, from the total there.
+    r.seek(T0 + 500, 0);
+    expect(r.dragged).toEqual({
+      dir: -1,
+      filled: 3,
+      shares: [last, { value: 1, atMs: T0 + 1000, flightMs: 0 }],
+    });
+    // Over no share, or nowhere: nothing crosses.
     r.seek(T0 + 900, 0);
-    expect(r.back).toBeNull();
+    expect(r.dragged).toBeNull();
+    r.seek(T0 + 900, 0);
+    expect(r.dragged).toBeNull();
     r.seek(T0 + 600, 0);
-    expect(r.back).toBeNull();
-    r.seek(r.startMs, 0);
-    expect(r.back?.shares).toEqual([{ value: 1, atMs: T0, flightMs: 0 }]);
+    expect(r.dragged).toBeNull();
+    // Forward from mid-way: from the total before the first crossed.
+    r.seek(T0 + 2000, 0);
+    expect(r.dragged).toEqual({
+      dir: 1,
+      filled: 1,
+      shares: [{ value: 1, atMs: T0 + 1000, flightMs: 0 }],
+    });
   });
 
-  it("a long drag back flies only the shares nearest where it stops", () => {
+  it("a long drag sends every share between the points", () => {
+    const n = 500;
     const many = replayShares(
-      Array.from({ length: MAX_RETREAT_SHARES + 10 }, (_, i) => ({
+      Array.from({ length: n }, (_, i) => ({
         seq: i,
         credited_ms: T0 + i * 10,
         filled_tih: i + 1,
@@ -144,9 +160,83 @@ describe("ShareReplay", () => {
     );
     const r = new ShareReplay(many);
     r.seek(r.endMs, 0);
+    expect(r.dragged?.shares).toHaveLength(n);
+    expect(r.dragged?.filled).toBe(0);
+    expect(r.dragged?.shares[n - 1].atMs).toBe(r.endMs);
     r.seek(r.startMs, 0);
-    expect(r.back?.shares).toHaveLength(MAX_RETREAT_SHARES);
-    expect(r.back?.filled).toBe(MAX_RETREAT_SHARES);
-    expect(r.back?.shares[MAX_RETREAT_SHARES - 1].atMs).toBe(T0);
+    expect(r.dragged?.shares).toHaveLength(n);
+    expect(r.dragged?.filled).toBe(n);
+    expect(r.dragged?.shares[n - 1].atMs).toBe(T0);
+  });
+});
+
+describe("ShareReplay while the redemption is open", () => {
+  it("runs on to the estimated finish, reachable only up to now", () => {
+    let wall = T0 + 5000;
+    const r = new ShareReplay(shares(), () => wall);
+    r.live(true, T0 + 60_000);
+    expect(r.endMs).toBe(T0 + 60_000);
+    expect(r.liveMs).toBe(T0 + 5000);
+    r.seek(T0 + 50_000, 0);
+    expect(r.positionAt(0)).toBe(T0 + 5000);
+    expect(r.endedAt(0)).toBe(false);
+    wall = T0 + 70_000; // past the estimate: the end is now
+    expect(r.endMs).toBe(T0 + 70_000);
+  });
+
+  it("with no estimate the timeline ends now", () => {
+    const r = new ShareReplay(shares(), () => T0 + 9000);
+    r.live(true, null);
+    expect(r.endMs).toBe(T0 + 9000);
+    r.live(true, Number.NaN);
+    expect(r.etaMs).toBeNull();
+  });
+
+  it("new shares join and play at their real times; it follows live", () => {
+    let wall = T0 + 3000;
+    const r = new ShareReplay(shares(), () => wall);
+    const seen = vi.fn();
+    r.subscribe(seen);
+    r.live(true, T0 + 20_000);
+    r.seek(T0 + 3000, 0);
+    r.play(0);
+    expect(r.due(0)).toEqual([]);
+    wall = T0 + 5000;
+    expect(r.due(1000)).toEqual([]); // nothing new yet: keeps playing
+    expect(r.playing).toBe(true);
+    r.add(
+      replayShares([
+        { seq: 0, credited_ms: T0, filled_tih: 1 },
+        { seq: 1, credited_ms: T0 + 1000, filled_tih: 2 },
+        { seq: 2, credited_ms: T0 + 3000, filled_tih: 3 },
+        { seq: 3, credited_ms: T0 + 4500, filled_tih: 4 },
+      ])
+    );
+    expect(r.due(2000).map((s) => s.filledTih)).toEqual([4]);
+    expect(r.positionAt(2000)).toBe(T0 + 5000);
+    expect(seen).toHaveBeenCalled();
+  });
+
+  it("ignores nothing-new and out-of-order adds", () => {
+    const r = new ShareReplay(shares(), () => T0);
+    const seen = vi.fn();
+    r.subscribe(seen);
+    r.add(shares());
+    r.add([...shares(), { creditedMs: T0 - 1, filledTih: 9, flightMs: null }]);
+    expect(r.shares).toHaveLength(3);
+    r.live(false, null);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it("closing ends it at the last share; play then restarts", () => {
+    const r = new ShareReplay(shares(), () => T0 + 10_000);
+    r.live(true, T0 + 20_000);
+    r.seek(T0 + 8000, 0);
+    r.live(false, T0 + 20_000);
+    expect(r.etaMs).toBeNull();
+    expect(r.endMs).toBe(T0 + 3000);
+    expect(r.endedAt(0)).toBe(true);
+    r.play(0);
+    expect(r.positionAt(0)).toBe(r.startMs);
   });
 });

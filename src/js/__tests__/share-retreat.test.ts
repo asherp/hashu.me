@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RETREAT_MS, ShareRetreat } from "src/js/share-retreat";
+import { DRAG_MS, ShareRetreat } from "src/js/share-retreat";
 import {
   BIT_STEP_MS,
   FLIGHT_MS,
@@ -41,7 +41,7 @@ describe("ShareRetreat", () => {
     expect(r.moving(200)).toBe(false);
   });
 
-  it("keeps recorded spacing, squeezed into RETREAT_MS, latest first", () => {
+  it("keeps recorded spacing, squeezed into DRAG_MS, latest first", () => {
     const r = new ShareRetreat(
       64,
       3,
@@ -52,15 +52,15 @@ describe("ShareRetreat", () => {
       ],
       0
     );
-    // Unknown flight -> FLIGHT_MS; departures at 0, RETREAT_MS/2, RETREAT_MS.
+    // Unknown flight -> FLIGHT_MS; departures at 0, DRAG_MS/2, DRAG_MS.
     expect(r.frame(10).flights).toHaveLength(1);
     expect(r.frame(FLIGHT_MS + 10).flights).toHaveLength(0);
     // The second (10 - 1: two digits) leaves one step after it starts.
-    expect(r.frame(RETREAT_MS / 2 + 10).flights).toHaveLength(0);
-    expect(r.frame(RETREAT_MS / 2 + BIT_STEP_MS + 10).flights).toHaveLength(1);
+    expect(r.frame(DRAG_MS / 2 + 10).flights).toHaveLength(0);
+    expect(r.frame(DRAG_MS / 2 + BIT_STEP_MS + 10).flights).toHaveLength(1);
     // Owed steps up 61 -> 62 -> 63 -> 64 as each lands.
     expect(n(r.frame(FLIGHT_MS + BIT_STEP_MS + 10).left)).toBe(62);
-    expect(r.frame(RETREAT_MS + FLIGHT_MS + 10).flights).toHaveLength(0);
+    expect(r.frame(DRAG_MS + FLIGHT_MS + 10).flights).toHaveLength(0);
     expect(n(r.frame(1e6).left)).toBe(64);
     expect(r.frame(1e6).right).toBe("");
   });
@@ -78,6 +78,25 @@ describe("ShareRetreat", () => {
     expect(r.endLeft).toBe(8);
     expect(r.frame(MAX_FLIGHT_MS - 1).flights).toHaveLength(1);
     expect(r.frame(MAX_FLIGHT_MS + 1).flights).toHaveLength(0);
+  });
+
+  it("lets sums overlap, so close shares don't queue", () => {
+    // 7 -> 6 -> 5 back from 7 delivered, 1 ms apart: 111 - 1 flips one
+    // digit, 110 - 1 flips two (70 ms). The second starts 1 ms after the
+    // first, not after it ends.
+    const r = new ShareRetreat(
+      8,
+      7,
+      [
+        { value: 1, atMs: 2, flightMs: 100 },
+        { value: 1, atMs: 1, flightMs: 100 },
+      ],
+      0
+    );
+    expect(r.frame(0).flights).toHaveLength(1);
+    expect(r.frame(BIT_STEP_MS + 2).flights).toHaveLength(2);
+    expect(r.moving(1000)).toBe(false);
+    expect(n(r.frame(1000).left)).toBe(3);
   });
 
   it("nothing to send back: still", () => {

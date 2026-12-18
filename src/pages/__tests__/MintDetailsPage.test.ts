@@ -223,7 +223,6 @@ describe("MintDetailsPage", () => {
     price.hashuEfficiency = {};
     const settings = useSettingsStore();
     settings.hashuDisplayUnit = "KWH";
-    settings.hashuSpeedUnit = "auto";
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({ ok: false, json: async () => ({}) }))
@@ -254,7 +253,6 @@ describe("MintDetailsPage", () => {
     );
     // A hash speed unit is kept as chosen.
     settings.hashuDisplayUnit = "PiH";
-    settings.hashuSpeedUnit = "auto";
     await settle();
     expect(w.vm.mintHashrateText).toMatch(/TiH\/s$/);
   });

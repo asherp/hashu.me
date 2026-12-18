@@ -1,7 +1,41 @@
 <template>
-  <!-- hashu.me: units get their own page, next to Pool on the Settings menu -->
+  <!-- hashu.me: units get their own page, opened from the burger menu -->
   <SettingsPageShell :title="$t('Settings.menu.units.title')">
-    <!-- hashu.me: display unit for TiH vouchers -->
+    <!-- hashu.me: unit system (like metric/imperial). The speed unit goes
+         with it; each system keeps its own unit and Auto scale. -->
+    <SettingsSection :title="$t('Settings.appearance.unit_system.title')">
+      <q-item
+        v-for="sys in unitSystems"
+        :key="sys"
+        clickable
+        data-testid="unit-system"
+        :data-unit="sys"
+        @click="setUnitSystem(sys)"
+        :active="hashuUnitSystem === sys"
+        active-class="text-weight-bold text-primary"
+      >
+        <q-item-section avatar>
+          <q-icon
+            :color="hashuUnitSystem === sys ? 'primary' : 'grey'"
+            :name="
+              hashuUnitSystem === sys
+                ? 'check_circle'
+                : 'radio_button_unchecked'
+            "
+          />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{
+            $t(`Settings.appearance.unit_system.${sys}.label`)
+          }}</q-item-label>
+          <q-item-label caption>{{
+            $t(`Settings.appearance.unit_system.${sys}.caption`)
+          }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
+    <!-- hashu.me: display unit for TiH vouchers, within the system -->
     <SettingsSection
       :title="$t('Settings.appearance.hashu_unit.title')"
       :caption="$t('Settings.appearance.hashu_unit.description')"
@@ -58,7 +92,7 @@
       <!-- Each ehash pool defines its own ehash (Hashpool per day), so
            ehash is picked per pool and its size read there, never assumed -->
       <q-item
-        v-for="row in ehashRows"
+        v-for="row in hashuUnitSystem === 'binary' ? ehashRows : []"
         :key="row.url || 'none'"
         clickable
         data-testid="hashu-display-unit"
@@ -82,62 +116,10 @@
           }}</q-item-label>
         </q-item-section>
       </q-item>
-    </SettingsSection>
-
-    <!-- hashu.me: speed unit for hashrates; Auto follows the hash unit -->
-    <SettingsSection
-      :title="$t('Settings.appearance.speed_unit.title')"
-      :caption="$t('Settings.appearance.speed_unit.description')"
-    >
-      <q-item tag="label">
+      <q-item dense>
         <q-item-section>
-          <q-item-label>{{
-            $t("Settings.appearance.speed_unit.auto_scale.toggle")
-          }}</q-item-label>
-          <q-item-label caption>{{
-            $t("Settings.appearance.speed_unit.auto_scale.description")
-          }}</q-item-label>
-        </q-item-section>
-        <q-item-section side>
-          <q-toggle
-            v-model="hashuAutoScaleSpeed"
-            color="primary"
-            data-testid="speed-auto-scale"
-          />
-        </q-item-section>
-      </q-item>
-      <q-item
-        v-for="unit in speedUnits"
-        :key="unit"
-        clickable
-        data-testid="speed-unit"
-        :data-unit="unit"
-        @click="hashuSpeedUnit = unit"
-        :active="activeSpeedUnit === unit"
-        active-class="text-weight-bold text-primary"
-      >
-        <q-item-section avatar>
-          <q-icon
-            :color="activeSpeedUnit === unit ? 'primary' : 'grey'"
-            :name="
-              activeSpeedUnit === unit
-                ? 'check_circle'
-                : 'radio_button_unchecked'
-            "
-          />
-        </q-item-section>
-        <q-item-section>
-          <q-item-label>{{
-            $t(`Settings.appearance.speed_unit.units.${unitKey(unit)}`)
-          }}</q-item-label>
-          <q-item-label
-            caption
-            v-if="powerCaption(unit)"
-            data-testid="speed-power-rate"
-            >{{ powerCaption(unit) }}</q-item-label
-          >
-          <q-item-label caption v-if="unit === 'auto'">{{
-            $t("Settings.appearance.speed_unit.auto_now", {
+          <q-item-label caption data-testid="speed-now">{{
+            $t("Settings.appearance.unit_system.speed", {
               unit: hashuRateUnit,
             })
           }}</q-item-label>
@@ -197,17 +179,13 @@ import {
   tihToDisplay,
   displayUnitLabel,
   TIH_PER_PIH,
+  ALL_UNIT_SYSTEMS,
+  UNIT_SYSTEMS,
 } from "src/js/hashu";
 import { MONEY_UNITS, formatSats, toMoneyUnit } from "src/js/money";
-import {
-  ALL_SPEED_UNITS,
-  formatHashrate,
-  isPowerUnit,
-  isSpeedUnit,
-} from "src/js/hashu-redeem";
 import { formatJPerTh } from "src/js/energy";
 import { defineComponent } from "vue";
-import { mapState, mapWritableState } from "pinia";
+import { mapActions, mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { useHashpoolStore } from "src/stores/hashpool";
@@ -236,10 +214,8 @@ export default defineComponent({
       "hashuDisplayUnit",
       "hashuEhashMint",
       "hashuAutoScaleUnit",
-      "hashuSpeedUnit",
-      "hashuAutoScaleSpeed",
     ]),
-    ...mapState(useSettingsStore, ["hashuRateUnit"]),
+    ...mapState(useSettingsStore, ["hashuRateUnit", "hashuUnitSystem"]),
     ...mapState(useMintsStore, ["activeMintUrl"]),
     ...mapState(usePriceStore, ["hashuPrices"]),
     moneyUnits() {
@@ -248,8 +224,12 @@ export default defineComponent({
     activeMoneyUnit() {
       return toMoneyUnit(this.moneyUnit);
     },
+    unitSystems() {
+      return ALL_UNIT_SYSTEMS;
+    },
+    /** The hash units of the system in use. */
     hashuDisplayUnits() {
-      return ALL_DISPLAY_UNITS.filter((u) => u !== "EHASH");
+      return UNIT_SYSTEMS[this.hashuUnitSystem];
     },
     /**
      * One ehash row per ehash pool in the wallet, named by its domain,
@@ -291,14 +271,9 @@ export default defineComponent({
         };
       });
     },
-    speedUnits(): string[] {
-      return ["auto", ...ALL_SPEED_UNITS];
-    },
-    activeSpeedUnit(): string {
-      return isSpeedUnit(this.hashuSpeedUnit) ? this.hashuSpeedUnit : "auto";
-    },
   },
   methods: {
+    ...mapActions(useSettingsStore, ["setUnitSystem"]),
     /** Count in ehash as this pool defines it. */
     pickEhash(url: string) {
       if (!url) return;
@@ -337,26 +312,6 @@ export default defineComponent({
         ),
         efficiency: formatJPerTh(eff.jPerTh, navigator.language),
       });
-    },
-    /** Under a power unit: what 1 TH/s draws at the active mine, or where
-     * it applies. "" otherwise. */
-    powerCaption(unit: string): string {
-      if (!isPowerUnit(unit)) return "";
-      const t = (k: string, v?: any) =>
-        this.$t(`Settings.appearance.speed_unit.${k}`, v ?? {}) as string;
-      const eff = this.activeEfficiency();
-      if (!eff) return t("power_unknown");
-      return t("power_rate", {
-        mine: eff.mine,
-        watts: atEfficiency(eff.jPerTh, () =>
-          formatHashrate(1e12, unit, navigator.language)
-        ),
-        efficiency: formatJPerTh(eff.jPerTh, navigator.language),
-      });
-    },
-    /** i18n key of a speed unit ("TiH/s" -> "TiH"). */
-    unitKey(unit: string): string {
-      return unit.replace("/s", "");
     },
     /** "1,234 sat · 46 sats/THd": an amount, and the active mint's price if known. */
     moneyUnitExample(unit) {

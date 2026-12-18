@@ -259,6 +259,8 @@
             v-if="progressUrl"
             v-model:replay="shareReplay"
             :progress-url="progressUrl"
+            :open="!settled"
+            :eta-ms="replayEtaMs"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -325,7 +327,8 @@
           :key="progressUrl"
           :progress-url="progressUrl"
           :delivered-tih="progress ? progress.filled_tih : 0"
-          :rate-hs="sharesRateHs"
+          :opened-ms="progress?.opened_ms ?? null"
+          :pauses="progress?.pauses ?? null"
         />
         <!-- redeemer controls -->
         <template v-if="showControls">
@@ -1021,12 +1024,13 @@ export default defineComponent({
         useRedemptionSharesStore().isLive(this.progressUrl)
       );
     },
-    /** Hashes per second going to the pool now, for "about one every"
-     * on the luckiest share; 0 while paused or finished. */
-    sharesRateHs(): number {
+    /** When the open redemption should finish at the rigs' 5-minute
+     * hashrate: where the replay timeline ends (null: unknown). */
+    replayEtaMs(): number | null {
       const p = this.progress;
-      if (!p || this.settled || this.paused) return 0;
-      return redemptionRate(p);
+      if (!p || this.settled || this.paused) return null;
+      const left = secondsLeft(p);
+      return left == null ? null : (p.now_ms ?? Date.now()) + left * 1000;
     },
     rateText(): string {
       const p = this.progress;

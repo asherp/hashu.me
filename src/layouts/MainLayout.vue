@@ -28,6 +28,7 @@ import { defineComponent, ref } from "vue";
 import MainHeader from "components/MainHeader.vue";
 import RedemptionsMenu from "components/RedemptionsMenu.vue";
 import { useUiStore } from "src/stores/ui";
+import { installEdgeSwipe } from "src/js/edge-swipe";
 
 export default defineComponent({
   name: "MainLayout",
@@ -43,6 +44,21 @@ export default defineComponent({
       done();
     };
     return { uiStore, pullRefresh };
+  },
+  data() {
+    return { removeEdgeSwipe: null as null | (() => void) };
+  },
+  mounted() {
+    // hashu.me: swipe right from the left edge opens the burger menu.
+    this.removeEdgeSwipe = installEdgeSwipe({
+      isOpen: () => this.uiStore.showMainMenu,
+      open: () => {
+        this.uiStore.showMainMenu = true;
+      },
+    });
+  },
+  unmounted() {
+    this.removeEdgeSwipe?.();
   },
 });
 </script>

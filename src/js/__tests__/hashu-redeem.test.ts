@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hashingMs,
   balanceRedeemEta,
   POOL_PRESETS,
   fallbackPoolsFor,
@@ -693,5 +694,23 @@ describe("servingBackup", () => {
       pool_url: "stratum+ssl://bk:2",
       worker_name: "me.main",
     });
+  });
+});
+
+describe("hashingMs", () => {
+  it("is the time since it opened, less its pauses up to then", () => {
+    expect(hashingMs(1000, [], 5000)).toBe(4000);
+    const pauses = [
+      { from_ms: 2000, to_ms: 2500 },
+      // Still paused: counts up to the time asked.
+      { from_ms: 4000, to_ms: null },
+    ];
+    expect(hashingMs(1000, pauses, 3000)).toBe(1500);
+    expect(hashingMs(1000, pauses, 4500)).toBe(2500);
+    // A pause after the time, or before it opened, doesn't count.
+    expect(hashingMs(1000, [{ from_ms: 0, to_ms: 500 }], 2000)).toBe(1000);
+    expect(hashingMs(1000, [{ from_ms: 3000, to_ms: 4000 }], 2000)).toBe(1000);
+    // Never below zero.
+    expect(hashingMs(5000, [], 1000)).toBe(0);
   });
 });
