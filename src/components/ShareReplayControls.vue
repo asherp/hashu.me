@@ -83,8 +83,11 @@ export default defineComponent({
     held(): number {
       return useRedemptionSharesStore().records[this.progressUrl]?.held ?? 0;
     },
+    /** At now (live): the timeline's end, the estimated finish while
+     * open (Asher 12-18). Replaying or dragging: the playhead's time. */
     clock(): string {
-      return new Date(this.pos).toLocaleTimeString([], {
+      const away = !!(this.replay || this.handed) || this.dragging;
+      return new Date(away ? this.pos : this.endMs).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",

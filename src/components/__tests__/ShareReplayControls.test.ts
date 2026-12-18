@@ -65,7 +65,13 @@ describe("ShareReplayControls", () => {
     expect(w.vm.pos).toBe(T0 + 1000);
     expect(w.props("replay")).toBeNull();
     expect(w.findAll("button")).toHaveLength(0);
-    expect(find(w, "share-replay-time").text()).not.toBe("");
+    expect(w.vm.clock).toBe(
+      new Date(T0 + 1000).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    );
   });
 
   it("dragging from now starts the replay there; the release plays on", async () => {
@@ -148,6 +154,20 @@ describe("ShareReplayControls", () => {
     expect(w.vm.endMs).toBe(T0 + 60_000);
     expect(w.vm.liveMs).toBe(T0 + 5000);
     expect(w.vm.pos).toBe(T0 + 5000);
+    // Live: the clock shows the estimated finish; dragging, the playhead.
+    const time = (ms: number) =>
+      new Date(ms).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    expect(w.vm.clock).toBe(time(T0 + 60_000));
+    w.vm.dragTo(T0 + 500);
+    expect(w.vm.clock).toBe(time(T0 + 500));
+    w.vm.close();
+    w.vm.dragging = false;
+    await settle();
+    expect(w.vm.clock).toBe(time(T0 + 60_000));
     const slider = w.findComponent({ name: "QSlider" });
     expect(slider.props("max")).toBe(T0 + 60_000);
     expect(slider.props("innerMax")).toBe(T0 + 5000);

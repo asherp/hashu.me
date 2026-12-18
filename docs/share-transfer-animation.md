@@ -187,3 +187,5 @@ A finished (or reopened) redemption can replay its recorded shares
   as controls for the redemption). While it's in the past the sheet's
   Live chip is greyed out, and tapping it jumps back to now; back at now
   by itself, it returns to live once the shares have landed (2 s).
+  The clock beside it shows the estimated finish while live, and the
+  playhead's time while dragging or replaying.
