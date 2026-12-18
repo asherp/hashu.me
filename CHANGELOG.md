@@ -7,6 +7,8 @@ with no entry here shows its PR title instead.
 
 ## 2026.12.18.1
 
+- #239 Share timeline is always there; drag it to replay.
+  - Live greys out in the past; tap it for now.
 - #237 Replay works while the redemption is still running.
   - The timeline runs to its estimated finish.
 - #236 Luckiest share has a ? that says how often one turns up.
