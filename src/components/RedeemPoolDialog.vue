@@ -278,14 +278,19 @@
           <div class="col">{{ rigWaitText }}</div>
         </div>
         <div
-          v-else-if="rateText || sharesLive"
+          v-else-if="rateText || sharesLive || shareReplay"
           class="row no-wrap items-center text-body2"
           data-testid="redeem-rate-row"
         >
           <div class="col text-grey-5" data-testid="redeem-rate">
             {{ rateText }}
           </div>
-          <LiveSharesChip v-if="sharesLive" class="q-ml-sm" />
+          <LiveSharesChip
+            v-if="sharesLive || shareReplay"
+            :past="!!shareReplay"
+            class="q-ml-sm"
+            @present="toPresent"
+          />
         </div>
         <div v-else-if="progressUnavailable" class="text-grey-5 text-body2">
           {{ $t("RedeemPoolDialog.status.no_progress") }}
@@ -1119,6 +1124,11 @@ export default defineComponent({
     this.stopInfo();
   },
   methods: {
+    /** Off the share timeline's replay, back to now. */
+    toPresent() {
+      this.shareReplay?.pause(performance.now());
+      this.shareReplay = null;
+    },
     ...mapActions(useWalletStore, ["redeemToPool", "checkOutgoingInvoice"]),
     ...mapActions(usePriceStore, ["fetchHashuInfo"]),
     poolLabel,

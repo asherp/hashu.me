@@ -1,77 +1,47 @@
 <template>
-  <div class="share-replay" data-testid="share-replay">
-    <q-btn
-      v-if="!replay"
-      v-show="canReplay"
-      flat
+  <div
+    v-if="timeline"
+    class="share-replay row no-wrap items-center"
+    data-testid="share-replay"
+  >
+    <q-slider
+      class="col q-mr-sm"
+      :model-value="pos"
+      :min="timeline.startMs"
+      :max="Math.max(endMs, timeline.startMs + 1)"
+      :inner-max="liveMs"
+      :step="0"
       dense
-      no-caps
-      size="sm"
-      icon="replay"
-      :label="$t('ShareReplayControls.replay')"
-      :loading="loading"
-      data-testid="share-replay-start"
-      @click="start"
+      color="primary"
+      :aria-label="$t('ShareReplayControls.timeline')"
+      data-testid="share-replay-slider"
+      @update:model-value="dragTo"
+      @change="seek"
     />
-    <div v-else class="row no-wrap items-center">
-      <q-btn
-        flat
-        dense
-        round
-        size="sm"
-        :icon="playing ? 'pause' : 'play_arrow'"
-        :aria-label="
-          $t(playing ? 'ShareReplayControls.pause' : 'ShareReplayControls.play')
-        "
-        data-testid="share-replay-play"
-        @click="toggle"
-      />
-      <q-slider
-        class="col q-mx-sm"
-        :model-value="pos"
-        :min="replay.startMs"
-        :max="Math.max(endMs, replay.startMs + 1)"
-        :inner-max="liveMs"
-        :step="0"
-        dense
-        color="primary"
-        :aria-label="$t('ShareReplayControls.timeline')"
-        data-testid="share-replay-slider"
-        @update:model-value="dragTo"
-        @change="seek"
-      />
-      <span
-        class="text-caption text-grey-6 share-replay__time"
-        data-testid="share-replay-time"
-        >{{ clock }}</span
-      >
-      <q-btn
-        flat
-        dense
-        round
-        size="sm"
-        icon="close"
-        :aria-label="$t('ShareReplayControls.close')"
-        data-testid="share-replay-close"
-        @click="close"
-      />
-    </div>
+    <span
+      class="text-caption text-grey-6 share-replay__time"
+      data-testid="share-replay-time"
+      >{{ clock }}</span
+    >
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent, markRaw, type PropType } from "vue";
-import { notifyWarning } from "src/js/notify";
 import { ShareReplay, replayShares } from "src/js/share-replay";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 
 /** How often the timeline position is redrawn while playing, ms. */
 const TICK_MS = 250;
+/** A replay back at now hands back to live after this long, ms (the
+ * shares still landing finish first). */
+const SETTLE_MS = 2000;
 
 /**
- * Replay button, then a play/pause button and a timeline you can drag
- * over a redemption's recorded shares (real time). Hands the replay to
- * the bar through `v-model:replay`; closing hands back null (live).
+ * A play/pause button and a timeline over a redemption's recorded
+ * shares, shown as soon as any are held. It sits at now (live) until
+ * you play or drag it; then it hands the replay to the bar through
+ * `v-model:replay` (real time). × hands back null: live again.
  *
  * While the redemption is open the timeline runs to its estimated finish
  * (`etaMs`) but can't be dragged past now, and shares recorded since
@@ -91,25 +61,24 @@ export default defineComponent({
   emits: ["update:replay"],
   data() {
     return {
-      loading: false,
+      /** The recorded shares, loaded as they're held; handed to the
+       * bar as the replay once you play or drag. */
+      timeline: null as ShareReplay | null,
+      /** Handed to the bar, before the prop comes back. */
+      handed: null as ShareReplay | null,
       pos: 0,
       /** Timeline end, and the furthest it can go (now while open). */
       endMs: 0,
       liveMs: 0,
-      playing: false,
       /** The slider is being dragged. */
       dragging: false,
-      /** It was playing when the drag began: plays on at the release. */
-      resume: false,
+      /** When the replay got back to now (0: it isn't there). */
+      atNowSince: 0,
       timer: null as ReturnType<typeof setInterval> | null,
       unsub: null as null | (() => void),
     };
   },
   computed: {
-    /** Shares are held for it. */
-    canReplay(): boolean {
-      return this.held > 0;
-    },
     /** Shares held for it. */
     held(): number {
       return useRedemptionSharesStore().records[this.progressUrl]?.held ?? 0;
@@ -126,24 +95,31 @@ export default defineComponent({
     replay: {
       immediate: true,
       handler(r: ShareReplay | null) {
+        if (!r) this.handed = null;
         this.unsub?.();
         this.unsub = r ? r.subscribe(() => this.refresh()) : null;
-        r?.live(this.open, this.etaMs);
         this.refresh();
       },
     },
     open() {
-      this.replay?.live(this.open, this.etaMs);
+      this.timeline?.live(this.open, this.etaMs);
+      this.refresh();
     },
     etaMs() {
-      this.replay?.live(this.open, this.etaMs);
+      this.timeline?.live(this.open, this.etaMs);
+      this.refresh();
     },
-    /** Shares recorded since join the replay. */
-    held() {
-      void this.addNew();
+    /** Shares recorded since join the timeline. */
+    held: {
+      immediate: true,
+      handler() {
+        void this.load();
+      },
     },
     progressUrl() {
       this.close();
+      this.timeline = null;
+      void this.load();
     },
   },
   beforeUnmount() {
@@ -153,76 +129,88 @@ export default defineComponent({
     this.replay?.pause(performance.now());
   },
   methods: {
-    async start() {
-      this.loading = true;
-      try {
-        const rows = await useRedemptionSharesStore().sharesOf(
-          this.progressUrl
-        );
-        const shares = replayShares(rows);
-        if (!shares.length) {
-          notifyWarning(this.$t("ShareReplayControls.none") as string);
-          return;
-        }
-        const r = markRaw(new ShareReplay(shares));
-        r.live(this.open, this.etaMs);
-        this.$emit("update:replay", r);
-        r.play(performance.now());
-      } finally {
-        this.loading = false;
+    /** Loads the held shares into the timeline, or adds new ones. */
+    async load() {
+      const key = this.progressUrl;
+      if (!(this.held > 0)) return;
+      const shares = replayShares(
+        await useRedemptionSharesStore().sharesOf(key)
+      );
+      if (key !== this.progressUrl || !shares.length) return;
+      if (this.timeline) {
+        this.timeline.add(shares);
+      } else {
+        this.timeline = markRaw(new ShareReplay(shares));
       }
+      this.timeline.live(this.open, this.etaMs);
+      this.refresh();
     },
-    toggle() {
-      const r = this.replay;
-      if (!r) return;
-      const now = performance.now();
-      if (r.playing) r.pause(now);
-      else r.play(now);
+    /** The replay, handed to the bar on first use, starting from now
+     * (what the bar already shows) with nothing to send across. */
+    begin(now: number): ShareReplay | null {
+      // The prop lags the emit: drag steps right after it reuse it.
+      if (this.replay || this.handed) return this.replay ?? this.handed;
+      const r = this.timeline;
+      if (!r) return null;
+      r.pause(now);
+      r.seek(r.liveMs, now);
+      r.dragged = null;
+      this.handed = markRaw(r);
+      this.$emit("update:replay", r);
+      return r;
     },
     /** While dragging: the shares passed go across (or back) as the
      * finger moves. Playing waits until the release. */
     dragTo(v: number | null) {
-      const r = this.replay;
-      if (v === null || !r) return;
       const now = performance.now();
+      const r = v === null ? null : this.begin(now);
+      if (v === null || !r) return;
       if (!this.dragging) {
         this.dragging = true;
-        this.resume = r.playing;
         r.pause(now);
       }
       this.pos = v;
       r.seek(v, now, true);
     },
-    /** Released: lands there and plays on if it was playing. */
+    /** Released: lands there and plays on in real time, back to now. */
     seek(v: number | null) {
-      const r = this.replay;
-      this.dragging = false;
-      if (!r || v === null) return;
       const now = performance.now();
+      this.dragging = false;
+      const r = v === null ? null : this.begin(now);
+      if (!r || v === null) return;
       r.seek(v, now);
-      if (this.resume) r.play(now);
-      this.resume = false;
+      r.play(now);
     },
-    async addNew() {
-      const r = this.replay;
-      if (!r) return;
-      const rows = await useRedemptionSharesStore().sharesOf(this.progressUrl);
-      if (r === this.replay) r.add(replayShares(rows));
-    },
+    /** Back to live. */
     close() {
-      this.replay?.pause(performance.now());
-      if (this.replay) this.$emit("update:replay", null);
+      const r = this.replay ?? this.handed;
+      this.handed = null;
+      r?.pause(performance.now());
+      if (r) this.$emit("update:replay", null);
+      this.refresh();
     },
-    /** Shows where the replay is; ticks while it plays. */
+    /** Shows where the replay is (at now while live); ticks while it
+     * plays or the redemption is open. Back at now for a while, the
+     * replay hands back to live. */
     refresh() {
       const r = this.replay;
+      const t = this.timeline;
       const now = performance.now();
-      if (!this.dragging) this.pos = r ? r.positionAt(now) : 0;
-      this.endMs = r ? r.endMs : 0;
-      this.liveMs = r ? r.liveMs : 0;
-      this.playing = !!r && r.playing && !r.endedAt(now);
+      if (!this.dragging) {
+        this.pos = r ? r.positionAt(now) : t ? t.liveMs : 0;
+      }
+      this.endMs = t ? t.endMs : 0;
+      this.liveMs = t ? t.liveMs : 0;
+      const atNow = !!r && !this.dragging && this.pos >= this.liveMs;
+      if (!atNow) this.atNowSince = 0;
+      else if (!this.atNowSince) this.atNowSince = now;
+      else if (now - this.atNowSince >= SETTLE_MS) {
+        this.atNowSince = 0;
+        this.close();
+        return;
+      }
       // Open: now moves on, so the timeline does too.
-      const tick = this.playing || (!!r && r.open);
+      const tick = !!r || (!!t && t.open);
       if (tick && !this.timer) {
         this.timer = setInterval(() => this.refresh(), TICK_MS);
       } else if (!tick) {

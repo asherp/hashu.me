@@ -175,10 +175,15 @@ A finished (or reopened) redemption can replay its recorded shares
   digit as above. Their recorded gaps are squeezed into the time since
   the step before (at most 1.5 s), so they follow the finger, and they
   overlap the shares still moving. All of them cross, however many.
-  Turning round mid-drag drops the shares still in the air. A drag
-  pauses playing; on release it plays on from there.
+  Turning round mid-drag drops the shares still in the air. On
+  release it plays on from there in real time.
 - While the redemption is open, the timeline runs to its estimated
   finish (what's left at the rigs' 5-minute hashrate, as in the sheet's
   "about X left"), but can't go past now. Shares recorded since join it
   and play at their real times, so playing catches up and follows live.
   Nothing past now is drawn.
+- The timeline shows as soon as shares are held, sitting at now (live)
+  until you drag it; there are no play/pause or close buttons (they read
+  as controls for the redemption). While it's in the past the sheet's
+  Live chip is greyed out, and tapping it jumps back to now; back at now
+  by itself, it returns to live once the shares have landed (2 s).

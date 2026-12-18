@@ -1870,6 +1870,7 @@ export default {
   LiveSharesChip: {
     label: "Live",
     explain: "Each share arrives as it's mined and is checked here.",
+    present: "Back to now",
   },
   RedeemPoolDialog: {
     title: "Redeem to pool",
@@ -2527,12 +2528,7 @@ export default {
     aria: "{ filled } of { amount } delivered",
   },
   ShareReplayControls: {
-    replay: "Replay",
-    play: "Play",
-    pause: "Pause",
-    close: "Close replay",
     timeline: "Share timeline",
-    none: "No share times recorded",
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",
