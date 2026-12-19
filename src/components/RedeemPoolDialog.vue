@@ -261,6 +261,7 @@
             :progress-url="progressUrl"
             :open="!settled"
             :eta-ms="replayEtaMs"
+            :paused-left-ms="replayPausedLeftMs"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -546,6 +547,7 @@ import {
   formatStartIn,
   formatHashrate,
   secondsLeft,
+  pausedSecondsLeft,
   redemptionRate,
   redemptionUrl,
   redemptionActionUrl,
@@ -609,6 +611,9 @@ export default defineComponent({
       pollTimer: null as ReturnType<typeof setInterval> | null,
       infoTimer: null as ReturnType<typeof setInterval> | null,
       progressUrl: "",
+      /** Seconds left at the last estimate before a pause (null: none
+       * yet). */
+      lastLeftS: null as number | null,
       /** Recorded shares replaying on the bar (null: live). */
       shareReplay: null as ShareReplay | null,
       trackedWorker: "",
@@ -1037,6 +1042,15 @@ export default defineComponent({
       const left = secondsLeft(p);
       return left == null ? null : (p.now_ms ?? Date.now()) + left * 1000;
     },
+    /** Paused: the time it still needs, ms, at the speed it had before
+     * the pause (else its average while hashing). The timeline's finish
+     * keeps moving later, it doesn't jump to now. */
+    replayPausedLeftMs(): number | null {
+      const p = this.progress;
+      if (!p || !this.paused) return null;
+      const left = this.lastLeftS ?? pausedSecondsLeft(p);
+      return left == null ? null : left * 1000;
+    },
     rateText(): string {
       const p = this.progress;
       if (!p || this.settled || this.paused) return "";
@@ -1112,6 +1126,10 @@ export default defineComponent({
       else this.stopInfo();
     },
     progress(p: RedemptionProgress | null) {
+      if (p && !this.settled && !p.paused) {
+        const left = secondsLeft(p);
+        if (left != null) this.lastLeftS = left;
+      }
       const e = this.entry;
       if (e && p) {
         void rememberPoolTih(e.quote, e.poolTih, p);
@@ -1237,6 +1255,7 @@ export default defineComponent({
       this.settled = !entry.active;
 
       this.progress = null;
+      this.lastLeftS = null;
       this.progressUnavailable = false;
       this.progressUrl = redemptionUrl(
         entry.mint,
@@ -1373,6 +1392,7 @@ export default defineComponent({
         this.started = false;
         this.settled = false;
         this.progress = null;
+        this.lastLeftS = null;
         this.progressUnavailable = false;
         this.amountTih = null;
         this.quoteId = "";

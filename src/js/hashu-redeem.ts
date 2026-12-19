@@ -555,6 +555,18 @@ export function secondsLeft(p: RedemptionProgress): number | null {
   return rate > 0 && remaining > 0 ? remaining / rate : null;
 }
 
+/** Seconds a paused redemption still needs at its average speed while
+ * hashing (time since it opened, less its pauses); null if unknown
+ * (an older mine, or nothing delivered yet). */
+export function pausedSecondsLeft(p: RedemptionProgress): number | null {
+  if (p.state === "completed" || p.state === "settled") return null;
+  if (p.opened_ms == null || !(p.filled_tih > 0)) return null;
+  const ms = hashingMs(p.opened_ms, p.pauses ?? [], p.now_ms ?? Date.now());
+  const remaining = p.amount_tih - p.filled_tih;
+  if (!(ms > 0) || !(remaining > 0)) return null;
+  return (remaining * ms) / p.filled_tih / 1000;
+}
+
 /** A hashrate unit: its label and hashes per second in one of it. */
 export type HashrateUnit = { label: string; hs: number };
 
