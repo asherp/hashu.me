@@ -1507,7 +1507,9 @@ export default {
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
     efficiency_tooltip:
       "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
-    efficiency_assumed: "Assumed. This mine states none. Set in Units.",
+    efficiency_assumed:
+      "This mine states no efficiency. Set an assumed efficiency in",
+    efficiency_units: "Units →",
     hashcost_tooltip:
       "Hashcost: the hashprice divided by the rigs' stated efficiency, what the mine charges per kWh its rigs use.",
     add: {

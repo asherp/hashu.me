@@ -345,6 +345,20 @@ describe("Mines, Pools and Mints tabs", () => {
       expect(w.find('[data-testid="mint-efficiency"]').text()).toContain(
         "mWh/TH*"
       );
+      // Tap: says so, links to Units.
+      await w.find('[data-testid="mint-efficiency"]').trigger("click");
+      await settle();
+      const note = document.querySelector(
+        '[data-testid="mint-efficiency-assumed"]'
+      );
+      expect(note?.textContent).toContain("This mine states no efficiency");
+      push.mockClear();
+      (
+        document.querySelector(
+          '[data-testid="mint-efficiency-units"]'
+        ) as HTMLElement
+      ).click();
+      expect(push).toHaveBeenCalledWith("/settings/units");
       // Stated: no mark.
       price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
       await settle();

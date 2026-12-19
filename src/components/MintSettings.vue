@@ -216,6 +216,14 @@
                             data-testid="mint-efficiency-assumed"
                           >
                             {{ $t("MintSettings.efficiency_assumed") }}
+                            <a
+                              href="#"
+                              class="text-primary"
+                              data-testid="mint-efficiency-units"
+                              v-close-popup
+                              @click.prevent="$router.push('/settings/units')"
+                              >{{ $t("MintSettings.efficiency_units") }}</a
+                            >
                           </div>
                         </q-menu>
                         <q-tooltip v-else>
