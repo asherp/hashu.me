@@ -3,6 +3,10 @@ import { createPinia, setActivePinia } from "pinia";
 import {
   TIH_PER_PIH,
   activeEnergyJPerTh,
+  assumedEnergyJPerTh,
+  assumedMark,
+  energyAssumed,
+  setAssumedEfficiency,
   atEfficiency,
   autoScaleDisplayUnit,
   displayUnitLabel,
@@ -35,7 +39,10 @@ beforeEach(() => {
   setActivePinia(createPinia());
   setEnergyEfficiency(null);
 });
-afterEach(() => setEnergyEfficiency(null));
+afterEach(() => {
+  setEnergyEfficiency(null);
+  setAssumedEfficiency(null);
+});
 
 describe("energy units", () => {
   it("knows which units are energy and power", () => {
@@ -133,5 +140,44 @@ describe("energy units", () => {
     // The speed goes with the unit system, auto scaled with it.
     expect(settings.hashuAutoScaleSpeed).toBe(false);
     expect(settings.hashuUnitSystem).toBe("energy");
+  });
+});
+
+describe("assumed efficiency", () => {
+  it("stands in only where no J/TH is stated, marked *", () => {
+    expect(assumedEnergyJPerTh()).toBeNull();
+    expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("1 PiH");
+    setAssumedEfficiency("20");
+    expect(assumedEnergyJPerTh()).toBe(20);
+    expect(energyJPerTh()).toBe(20);
+    expect(activeEnergyJPerTh()).toBe(20);
+    expect(energyAssumed()).toBe(true);
+    expect(assumedMark()).toBe("*");
+    // 1 PiH at 20 J/TH ≈ 6.25 Wh; 1 TH/s draws 20 W.
+    expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("6.255 Wh*");
+    expect(formatHashrate(1e12, "W", L)).toBe("20 W*");
+    expect(formatHashcost(600_000, L)).toMatch(/sats\/kWh\*$/);
+    // Hash units are never marked.
+    expect(formatTih(TIH_PER_PIH, L, "PiH")).toBe("1 PiH");
+    expect(formatHashrate(1e12, "TH/s", L)).toBe("1 TH/s");
+    // A stated figure wins and is not marked.
+    setEnergyEfficiency(30);
+    expect(energyJPerTh()).toBe(30);
+    expect(energyAssumed()).toBe(false);
+    expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("9.382 Wh");
+    // Another mine with none stated: assumed again.
+    expect(atEfficiency(null, () => formatTih(TIH_PER_PIH, L, "WH"))).toBe(
+      "6.255 Wh*"
+    );
+    expect(atEfficiency(25, () => energyAssumed())).toBe(false);
+  });
+
+  it("ignores figures that are not a positive number", () => {
+    for (const v of ["", "0", "-3", "abc", null, undefined]) {
+      setAssumedEfficiency(v);
+      expect(assumedEnergyJPerTh()).toBeNull();
+      expect(energyAssumed()).toBe(false);
+      expect(assumedMark()).toBe("");
+    }
   });
 });

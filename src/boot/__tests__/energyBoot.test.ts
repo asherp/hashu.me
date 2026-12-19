@@ -3,8 +3,14 @@ import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
-import { energyJPerTh, setEnergyEfficiency } from "src/js/hashu";
+import {
+  energyAssumed,
+  energyJPerTh,
+  setAssumedEfficiency,
+  setEnergyEfficiency,
+} from "src/js/hashu";
 import bootEnergy, {
+  watchAssumedEfficiency,
   watchEnergyAutoScale,
   watchEnergyEfficiency,
 } from "../energy";
@@ -16,7 +22,10 @@ beforeEach(() => {
   localStorage.clear();
   setActivePinia(createPinia());
 });
-afterEach(() => setEnergyEfficiency(null));
+afterEach(() => {
+  setEnergyEfficiency(null);
+  setAssumedEfficiency(null);
+});
 
 describe("energy boot", () => {
   it("follows the efficiency the active mine states", async () => {
@@ -51,6 +60,21 @@ describe("energy boot", () => {
     expect(formatTih(EIH, "en-US", "KJ")).toBe("23,058.43 kJ");
     settings.hashuAutoScaleUnit = true;
     await nextTick();
+    stop();
+  });
+
+  it("follows the assumed efficiency setting", async () => {
+    const { useSettingsStore } = await import("src/stores/settings");
+    const settings = useSettingsStore();
+    const stop = watchAssumedEfficiency();
+    expect(energyJPerTh()).toBeNull();
+    settings.hashuAssumedJPerTh = "25";
+    await nextTick();
+    expect(energyJPerTh()).toBe(25);
+    expect(energyAssumed()).toBe(true);
+    settings.hashuAssumedJPerTh = "";
+    await nextTick();
+    expect(energyJPerTh()).toBeNull();
     stop();
   });
 

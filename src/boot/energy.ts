@@ -3,12 +3,17 @@ import { watch } from "vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
-import { setEnergyAutoScale, setEnergyEfficiency } from "src/js/hashu";
+import {
+  setAssumedEfficiency,
+  setEnergyAutoScale,
+  setEnergyEfficiency,
+} from "src/js/hashu";
 
 /**
  * hashu.me: energy and power units convert at the efficiency the active
- * mine states for its rigs (`efficiency` in /checkout/api/info), never at
- * an assumed one. A boot file, not App.vue, so the stores load after Pinia.
+ * mine states for its rigs (`efficiency` in /checkout/api/info), or where
+ * it states none at the one the user assumes (Settings > Units), marked
+ * "*". A boot file, not App.vue, so the stores load after Pinia.
  */
 export function watchEnergyEfficiency(store?: any) {
   const mints = useMintsStore(store);
@@ -28,7 +33,16 @@ export function watchEnergyAutoScale(store?: any) {
   });
 }
 
+/** The J/TH the user assumes where a mine states none. */
+export function watchAssumedEfficiency(store?: any) {
+  const settings = useSettingsStore(store);
+  return watch(() => settings.hashuAssumedJPerTh, setAssumedEfficiency, {
+    immediate: true,
+  });
+}
+
 export default boot(({ store }) => {
+  watchAssumedEfficiency(store);
   watchEnergyEfficiency(store);
   watchEnergyAutoScale(store);
 });

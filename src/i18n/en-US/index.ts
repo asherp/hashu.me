@@ -665,8 +665,14 @@ export default {
         },
         energy_rate:
           "At {mine}: 1 PiH = {amount} ({efficiency}, as its operator states it)",
+        energy_rate_assumed:
+          "At {mine}: 1 PiH = {amount} (assumed {efficiency})",
         energy_unknown:
           "Shown where a mine states its rigs' efficiency (J/TH); elsewhere amounts show in hashes",
+        assumed: {
+          label: "Assumed efficiency",
+          hint: "Used where a mine states none. Marked *",
+        },
         ehash_at: "ehash at {pool}",
         ehash_rate: "Today 1 ehash = {tih} here (the pool sets this per day)",
         ehash_not_known:
@@ -1501,6 +1507,7 @@ export default {
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
     efficiency_tooltip:
       "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
+    efficiency_assumed: "Assumed. This mine states none. Set in Units.",
     hashcost_tooltip:
       "Hashcost: the hashprice divided by the rigs' stated efficiency, what the mine charges per kWh its rigs use.",
     add: {
@@ -2388,10 +2395,12 @@ export default {
       hashcost: {
         label: "Hashcost",
         caption: "Hashprice ÷ { efficiency }",
+        caption_assumed: "Hashprice ÷ { efficiency }, assumed",
       },
       power: {
         label: "Power",
         caption: "At { efficiency }, as stated",
+        caption_assumed: "At { efficiency }, assumed",
       },
       eta: {
         label: "Time to redeem",
