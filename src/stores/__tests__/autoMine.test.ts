@@ -254,6 +254,12 @@ describe("useAutoMineStore", () => {
     s.starting = { [MINE]: true };
     expect(await s.check(MINE)).toBe(false);
     s.starting = {};
+
+    // Miners offline: the mine would refuse it.
+    const price = usePriceStore();
+    price.hashuDelivery = { [MINE]: { rigs: 0 } as any };
+    expect(await s.check(MINE)).toBe(false);
+    price.hashuDelivery = { [MINE]: { rigs: 1 } as any };
     expect(wallet.redeemToPool).not.toHaveBeenCalled();
 
     expect(await s.check(MINE)).toBe(true);

@@ -76,6 +76,7 @@ describe("a Hashu mine's info", () => {
           open_redemptions: 1,
           rigs: 2,
           start_in_s: -5,
+          rigs_down_since_ms: "7200000",
         },
         capacity_ends_ms: 123,
       },
@@ -119,6 +120,7 @@ describe("a Hashu mine's info", () => {
       hashrate_hs: 7e12,
       rigs: 2,
       start_in_s: 0,
+      rigs_down_since_ms: 7200000,
       capacityEndsMs: 123,
     });
     expect(price.money(MINT).usdtPerPih).toBe(0.42);
@@ -156,6 +158,7 @@ describe("a Hashu mine's info", () => {
     expect(price.hashuDelivery[MINT]).toMatchObject({
       rigs: null,
       start_in_s: null,
+      rigs_down_since_ms: null,
       hashrate_hs: 0,
     });
     expect(price.msatPerPihForMint(MINT)).toBe(0);
