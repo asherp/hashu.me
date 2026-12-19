@@ -4,7 +4,7 @@
       v-model="position"
       :disable="disable"
       :min="0"
-      :max="STEPS"
+      :max="fewProofs ? stops.length - 1 : STEPS"
       :step="1"
       color="primary"
       track-size="6px"
@@ -66,20 +66,20 @@ export function tihAtPosition(
 }
 
 /**
- * hashu.me: the amount nearest `tih` that a voucher holds in at most two
- * proofs (a power of two, or one and a half times one), within min..max.
- * Fewer proofs make a shorter token, QR and words.
+ * hashu.me: every amount from min to max that a voucher holds in at most
+ * `proofs` proofs (keyset amounts are powers of two), plus both ends, in
+ * order. Fewer proofs make a shorter token, QR and words.
  */
-export function fewProofTih(tih: number, min: number, max: number): number {
-  const t = Math.max(1, tih);
-  const k = 2 ** Math.floor(Math.log2(t));
-  const steps = [k / 2, k, k * 1.5, k * 2].filter(
-    (a) => Number.isInteger(a) && a >= min && a <= max
-  );
-  if (!steps.length) return Math.min(max, Math.max(min, Math.round(t)));
-  return steps.reduce((best, a) =>
-    Math.abs(a - t) < Math.abs(best - t) ? a : best
-  );
+export function fewProofStops(min: number, max: number, proofs = 2): number[] {
+  const stops = new Set<number>([min, max]);
+  const add = (v: number, left: number, bit: number) => {
+    if (v > max) return;
+    if (v >= min) stops.add(v);
+    if (!left) return;
+    for (let k = bit; k >= 0; k--) add(v + 2 ** k, left - 1, k - 1);
+  };
+  if (max >= 1) add(0, proofs, Math.floor(Math.log2(max)));
+  return [...stops].filter((v) => v >= min && v <= max).sort((x, y) => x - y);
 }
 
 export function positionOfTih(tih: number, min: number, max: number): number {
@@ -100,7 +100,7 @@ export default defineComponent({
     testid: { type: String, default: "buy-amount-slider" },
     /** Show "****" for the max (when max is the hidden wallet balance). */
     maskMax: { type: Boolean, default: false },
-    /** Snap to amounts that need at most two proofs (ends stay exact). */
+    /** Stop only at amounts of at most two proofs (ends stay exact). */
     fewProofs: { type: Boolean, default: false },
     /** The keyset's unit; amounts are in it (TiH, sat, cents...). */
     keysetUnit: { type: String, default: UNIT_TIH },
@@ -114,19 +114,28 @@ export default defineComponent({
       const u = useSettingsStore().hashuUnit;
       return isDisplayUnit(u) ? u : "TiH";
     },
+    stops(): number[] {
+      return this.fewProofs ? fewProofStops(this.min, this.max) : [];
+    },
     position: {
       get(): number {
+        if (this.fewProofs) {
+          const i = this.stops.findIndex((v) => v >= this.modelValue);
+          return i < 0 ? this.stops.length - 1 : i;
+        }
         return positionOfTih(this.modelValue, this.min, this.max);
       },
       set(pos: number) {
-        let tih = tihAtPosition(
+        if (this.fewProofs) {
+          this.$emit("update:modelValue", this.stops[pos] ?? this.max);
+          return;
+        }
+        const tih = tihAtPosition(
           pos,
           this.min,
           this.max,
           this.keysetUnit === UNIT_TIH ? tihPerDisplayUnit(this.unit) : 1
         );
-        if (this.fewProofs && pos > 0 && pos < STEPS)
-          tih = fewProofTih(tih, this.min, this.max);
         this.$emit("update:modelValue", tih);
       },
     },
