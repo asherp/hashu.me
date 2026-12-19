@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.19.1
+
 - #239 Share timeline is always there; drag it to replay.
   - Live greys out in the past; tap it for now.
 
