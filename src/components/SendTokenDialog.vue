@@ -208,6 +208,29 @@
 
         <!-- Numeric keypad -->
         <div class="bottom-panel">
+          <div
+            v-if="showSendSlider"
+            class="send-slider q-px-lg q-pt-sm"
+            data-testid="send-slider-wrap"
+          >
+            <HashuAmountSlider
+              :model-value="
+                Math.round(
+                  (Number(sendData.amount) || 0) * activeUnitCurrencyMultiplyer
+                )
+              "
+              :min="1"
+              :max="activeBalance"
+              :mask-max="hideBalance"
+              :keyset-unit="activeUnit"
+              few-proofs
+              testid="send-amount-slider"
+              @update:model-value="
+                (v: number) =>
+                  (sendData.amount = v / activeUnitCurrencyMultiplyer)
+              "
+            />
+          </div>
           <div class="keypad-wrapper">
             <NumericKeyboard
               :force-visible="true"
@@ -305,6 +328,7 @@ import ChooseMint from "components/ChooseMint.vue";
 import NumericKeyboard from "components/NumericKeyboard.vue";
 import DisplayTokenComponent from "components/DisplayTokenComponent.vue";
 import AmountInputComponent from "components/AmountInputComponent.vue";
+import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import SendPaymentRequest from "components/SendPaymentRequest.vue";
 import PaymentRequestInfo from "components/PaymentRequestInfo.vue";
 import {
@@ -323,6 +347,7 @@ export default defineComponent({
     NumericKeyboard,
     DisplayTokenComponent,
     AmountInputComponent,
+    HashuAmountSlider,
     SendPaymentRequest,
     PaymentRequestInfo,
     ScanIcon,
@@ -339,6 +364,19 @@ export default defineComponent({
     };
   },
   computed: {
+    /**
+     * hashu.me: a slider up to the balance whose steps need few proofs
+     * (powers of two in the keyset's unit), for any unit; not for a payment
+     * request's set amount, nor once sent.
+     */
+    showSendSlider(): boolean {
+      return (
+        this.activeBalance > 1 &&
+        !this.sendData.tokens &&
+        !this.sendData.paymentRequest &&
+        !this.showLockInput
+      );
+    },
     /** hashu.me: hashes are typed in the display unit, unless it is TiH. */
     hashuDisplay(): { factor: number; label: string } | null {
       if (this.activeUnit !== UNIT_TIH) return null;
@@ -356,6 +394,7 @@ export default defineComponent({
       "globalMutexLock",
       "ndefSupported",
       "webShareSupported",
+      "hideBalance",
     ]),
     ...mapWritableState(useUiStore, ["showNumericKeyboard"]),
     ...mapState(useMintsStore, [
@@ -833,7 +872,11 @@ export default defineComponent({
   height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  flex-wrap: nowrap;
+  /* hashu.me: scrolls on short screens instead of the keypad and slider
+     covering the amount. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .floating-close-btn {
   position: absolute;
@@ -849,7 +892,7 @@ export default defineComponent({
   justify-content: center;
 }
 .amount-area {
-  flex: 1;
+  flex: 1 0 auto;
   position: relative;
 }
 .amount-container {
@@ -894,6 +937,11 @@ export default defineComponent({
   margin-top: auto;
   background: var(--q-color-grey-1);
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.send-slider {
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
 }
 .keypad-wrapper {
   width: 100%;
