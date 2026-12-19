@@ -185,6 +185,12 @@ describe("ShareReplayControls", () => {
     // A new estimate, then it ends.
     await w.setProps({ etaMs: T0 + 90_000 });
     expect(t.etaMs).toBe(T0 + 90_000);
+    // Paused: the finish moves on with now, the playhead stays at now.
+    await w.setProps({ etaMs: null, pausedLeftMs: 30_000 });
+    expect(t.pausedLeftMs).toBe(30_000);
+    expect(w.vm.endMs).toBe(T0 + 35_000);
+    expect(w.vm.pos).toBe(T0 + 5000);
+    await w.setProps({ etaMs: T0 + 90_000, pausedLeftMs: null });
     await w.setProps({ open: false });
     await settle();
     expect(t.open).toBe(false);

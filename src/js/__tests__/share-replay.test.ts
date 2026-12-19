@@ -184,6 +184,22 @@ describe("ShareReplay while the redemption is open", () => {
     expect(r.endMs).toBe(T0 + 70_000);
   });
 
+  it("paused: the finish keeps moving later, the playhead stays at now", () => {
+    let wall = T0 + 5000;
+    const r = new ShareReplay(shares(), () => wall);
+    r.live(true, null, 30_000);
+    expect(r.pausedLeftMs).toBe(30_000);
+    expect(r.endMs).toBe(T0 + 35_000);
+    expect(r.liveMs).toBe(T0 + 5000);
+    wall = T0 + 65_000; // a minute paused: a minute later
+    expect(r.endMs).toBe(T0 + 95_000);
+    expect(r.liveMs).toBe(T0 + 65_000);
+    r.live(true, null, Number.NaN);
+    expect(r.pausedLeftMs).toBeNull();
+    r.live(false, null, 30_000);
+    expect(r.pausedLeftMs).toBeNull();
+  });
+
   it("with no estimate the timeline ends now", () => {
     const r = new ShareReplay(shares(), () => T0 + 9000);
     r.live(true, null);

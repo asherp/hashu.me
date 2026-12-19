@@ -71,6 +71,9 @@ export class ShareReplay {
   open = false;
   /** Its estimated finish while open, ms since epoch (null: unknown). */
   etaMs: number | null = null;
+  /** Paused: time it still needs, ms; the finish moves on with now
+   * (null: not paused, or unknown). */
+  pausedLeftMs: number | null = null;
   /** Goes up on every seek: the bar starts over from `filledAt`. */
   seeks = 0;
   /** The last seek was a step of a drag still going (the bar carries on
@@ -112,7 +115,10 @@ export class ShareReplay {
    * (now, if that's later or unknown). */
   get endMs(): number {
     if (!this.open) return this.lastMs;
-    return Math.max(this.lastMs, this.wallNow(), this.etaMs ?? 0);
+    const now = this.wallNow();
+    const eta =
+      this.pausedLeftMs != null ? now + this.pausedLeftMs : this.etaMs ?? 0;
+    return Math.max(this.lastMs, now, eta);
   }
 
   /** The furthest it can go: now while open, else the end. */
@@ -120,12 +126,23 @@ export class ShareReplay {
     return this.open ? Math.min(this.endMs, this.wallNow()) : this.endMs;
   }
 
-  /** Open (still delivering) with its estimated finish, or closed. */
-  live(open: boolean, etaMs: number | null): void {
-    const eta = open && etaMs != null && Number.isFinite(etaMs) ? etaMs : null;
-    if (open === this.open && eta === this.etaMs) return;
+  /** Open (still delivering) with its estimated finish, or closed.
+   * Paused, `pausedLeftMs` instead: the time it still needs, so the
+   * finish keeps moving later while it waits. */
+  live(
+    open: boolean,
+    etaMs: number | null,
+    pausedLeftMs: number | null = null
+  ): void {
+    const ok = (v: number | null) =>
+      open && v != null && Number.isFinite(v) ? v : null;
+    const eta = ok(etaMs);
+    const left = ok(pausedLeftMs);
+    if (open === this.open && eta === this.etaMs && left === this.pausedLeftMs)
+      return;
     this.open = open;
     this.etaMs = eta;
+    this.pausedLeftMs = left;
     this.changed();
   }
 
