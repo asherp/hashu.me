@@ -872,7 +872,11 @@ export default defineComponent({
   height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  flex-wrap: nowrap;
+  /* hashu.me: scrolls on short screens instead of the keypad and slider
+     covering the amount. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .floating-close-btn {
   position: absolute;
@@ -888,7 +892,7 @@ export default defineComponent({
   justify-content: center;
 }
 .amount-area {
-  flex: 1;
+  flex: 1 0 auto;
   position: relative;
 }
 .amount-container {
