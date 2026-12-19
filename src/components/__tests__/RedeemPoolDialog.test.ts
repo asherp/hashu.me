@@ -520,6 +520,12 @@ describe("a redemption", () => {
     expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
     // The replay timeline runs to the same estimate: 3072 TiH at 2^40 H/s.
     expect(w.vm.replayEtaMs).toBe(w.vm.progress.now_ms + 3072 * 1000);
+    expect(w.vm.replayPausedLeftMs).toBeNull();
+    // Paused: the time left at that speed stays, the finish moves on.
+    w.vm.progress = { ...w.vm.progress, paused: true, rigs_hashrate_hs: null };
+    expect(w.vm.replayEtaMs).toBeNull();
+    expect(w.vm.replayPausedLeftMs).toBe(3072 * 1000);
+    w.vm.progress = { ...w.vm.progress, paused: false };
     useSettingsStore().hashuAutoScaleUnit = false;
     expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
     useSettingsStore().hashuAutoScaleUnit = true;
@@ -853,6 +859,7 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.pausedByOperator).toBe(true);
     expect(w.vm.rateText).toBe("");
     expect(w.vm.replayEtaMs).toBeNull();
+    expect(w.vm.replayPausedLeftMs).toBeNull();
     // Open with no rate yet: no estimate either.
     w.vm.progress = { ...w.vm.progress, paused: false, track: null };
     expect(w.vm.replayEtaMs).toBeNull();
