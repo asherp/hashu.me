@@ -628,7 +628,10 @@ export default defineComponent({
             mintWallet,
             sendAmount,
             true,
-            this.includeFeesInSendAmount
+            this.includeFeesInSendAmount,
+            "normal",
+            undefined,
+            true // fewest proofs: a short token, and short words
           );
       const serialized = this.serializeProofs(sendProofs);
       if (!serialized) {
@@ -734,7 +737,9 @@ export default defineComponent({
           sendAmount,
           true,
           this.includeFeesInSendAmount,
-          "foreground"
+          "foreground",
+          undefined,
+          true // fewest proofs: a short token, and short words
         );
 
         // update UI

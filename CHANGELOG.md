@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #241 Voucher words are plain text, no underlines.
+  - Sent vouchers use the fewest proofs: shorter words and QR.
+
 ## 2026.12.19.1
 
 - #239 Share timeline is always there; drag it to replay.
