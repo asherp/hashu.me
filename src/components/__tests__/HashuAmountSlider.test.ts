@@ -117,3 +117,26 @@ describe("few-proof steps", () => {
     w.unmount();
   });
 });
+
+describe("other units", () => {
+  it("labels the ends in the keyset's unit", async () => {
+    const { mountApp } = await import("app/test/vitest/helpers/mountApp");
+    const Slider = (await import("src/components/HashuAmountSlider.vue"))
+      .default;
+    const w = await mountApp(Slider, {
+      props: {
+        modelValue: 1,
+        min: 1,
+        max: 1000,
+        keysetUnit: "sat",
+        fewProofs: true,
+        testid: "s",
+      },
+    });
+    expect(w.find('[data-testid="s-max"]').text()).toMatch(/1,?000/);
+    (w.vm as any).position = 500;
+    const t = w.emitted("update:modelValue")!.at(-1)![0] as number;
+    expect(bits(t)).toBeLessThanOrEqual(2);
+    w.unmount();
+  });
+});

@@ -214,13 +214,21 @@
             data-testid="send-slider-wrap"
           >
             <HashuAmountSlider
-              :model-value="Number(sendData.amount) || 0"
+              :model-value="
+                Math.round(
+                  (Number(sendData.amount) || 0) * activeUnitCurrencyMultiplyer
+                )
+              "
               :min="1"
               :max="activeBalance"
               :mask-max="hideBalance"
+              :keyset-unit="activeUnit"
               few-proofs
               testid="send-amount-slider"
-              @update:model-value="(v: number) => (sendData.amount = v)"
+              @update:model-value="
+                (v: number) =>
+                  (sendData.amount = v / activeUnitCurrencyMultiplyer)
+              "
             />
           </div>
           <div class="keypad-wrapper">
@@ -357,12 +365,12 @@ export default defineComponent({
   },
   computed: {
     /**
-     * hashu.me: a slider up to the balance whose steps need few proofs, for
-     * hash vouchers (not a payment request's set amount, nor once sent).
+     * hashu.me: a slider up to the balance whose steps need few proofs
+     * (powers of two in the keyset's unit), for any unit; not for a payment
+     * request's set amount, nor once sent.
      */
     showSendSlider(): boolean {
       return (
-        this.activeUnit === UNIT_TIH &&
         this.activeBalance > 1 &&
         !this.sendData.tokens &&
         !this.sendData.paymentRequest &&

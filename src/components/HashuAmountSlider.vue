@@ -35,10 +35,12 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { useSettingsStore } from "src/stores/settings";
+import { useUiStore } from "src/stores/ui";
 import {
   tihPerDisplayUnit,
   formatTih,
   isDisplayUnit,
+  UNIT_TIH,
   type DisplayUnit,
 } from "src/js/hashu";
 
@@ -100,6 +102,8 @@ export default defineComponent({
     maskMax: { type: Boolean, default: false },
     /** Snap to amounts that need at most two proofs (ends stay exact). */
     fewProofs: { type: Boolean, default: false },
+    /** The keyset's unit; amounts are in it (TiH, sat, cents...). */
+    keysetUnit: { type: String, default: UNIT_TIH },
   },
   emits: ["update:modelValue"],
   data() {
@@ -119,7 +123,7 @@ export default defineComponent({
           pos,
           this.min,
           this.max,
-          tihPerDisplayUnit(this.unit)
+          this.keysetUnit === UNIT_TIH ? tihPerDisplayUnit(this.unit) : 1
         );
         if (this.fewProofs && pos > 0 && pos < STEPS)
           tih = fewProofTih(tih, this.min, this.max);
@@ -127,14 +131,21 @@ export default defineComponent({
       },
     },
     minLabel(): string {
-      return formatTih(this.min, navigator.language, this.unit);
+      return this.fmt(this.min);
     },
     maxLabel(): string {
       if (this.maskMax) return "**** (max)";
-      return `${formatTih(this.max, navigator.language, this.unit)} (max)`;
+      return `${this.fmt(this.max)} (max)`;
     },
     ariaText(): string {
-      return formatTih(this.modelValue || 0, navigator.language, this.unit);
+      return this.fmt(this.modelValue || 0);
+    },
+  },
+  methods: {
+    fmt(amount: number): string {
+      if (this.keysetUnit === UNIT_TIH)
+        return formatTih(amount, navigator.language, this.unit);
+      return useUiStore().formatCurrency(amount, this.keysetUnit, true);
     },
   },
 });
