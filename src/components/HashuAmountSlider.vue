@@ -4,7 +4,7 @@
       v-model="position"
       :disable="disable"
       :min="0"
-      :max="STEPS"
+      :max="fewProofs ? stops.length - 1 : STEPS"
       :step="1"
       color="primary"
       track-size="6px"
@@ -35,10 +35,12 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { useSettingsStore } from "src/stores/settings";
+import { useUiStore } from "src/stores/ui";
 import {
   tihPerDisplayUnit,
   formatTih,
   isDisplayUnit,
+  UNIT_TIH,
   type DisplayUnit,
 } from "src/js/hashu";
 
@@ -63,6 +65,23 @@ export function tihAtPosition(
   return Math.min(max, Math.max(min, snapped || Math.round(t)));
 }
 
+/**
+ * hashu.me: every amount from min to max that a voucher holds in at most
+ * `proofs` proofs (keyset amounts are powers of two), plus both ends, in
+ * order. Fewer proofs make a shorter token, QR and words.
+ */
+export function fewProofStops(min: number, max: number, proofs = 2): number[] {
+  const stops = new Set<number>([min, max]);
+  const add = (v: number, left: number, bit: number) => {
+    if (v > max) return;
+    if (v >= min) stops.add(v);
+    if (!left) return;
+    for (let k = bit; k >= 0; k--) add(v + 2 ** k, left - 1, k - 1);
+  };
+  if (max >= 1) add(0, proofs, Math.floor(Math.log2(max)));
+  return [...stops].filter((v) => v >= min && v <= max).sort((x, y) => x - y);
+}
+
 export function positionOfTih(tih: number, min: number, max: number): number {
   if (!(max > min)) return 0;
   const t = Math.min(max, Math.max(min, Number(tih) || min));
@@ -81,6 +100,10 @@ export default defineComponent({
     testid: { type: String, default: "buy-amount-slider" },
     /** Show "****" for the max (when max is the hidden wallet balance). */
     maskMax: { type: Boolean, default: false },
+    /** Stop only at amounts of at most two proofs (ends stay exact). */
+    fewProofs: { type: Boolean, default: false },
+    /** The keyset's unit; amounts are in it (TiH, sat, cents...). */
+    keysetUnit: { type: String, default: UNIT_TIH },
   },
   emits: ["update:modelValue"],
   data() {
@@ -91,26 +114,47 @@ export default defineComponent({
       const u = useSettingsStore().hashuUnit;
       return isDisplayUnit(u) ? u : "TiH";
     },
+    stops(): number[] {
+      return this.fewProofs ? fewProofStops(this.min, this.max) : [];
+    },
     position: {
       get(): number {
+        if (this.fewProofs) {
+          const i = this.stops.findIndex((v) => v >= this.modelValue);
+          return i < 0 ? this.stops.length - 1 : i;
+        }
         return positionOfTih(this.modelValue, this.min, this.max);
       },
       set(pos: number) {
-        this.$emit(
-          "update:modelValue",
-          tihAtPosition(pos, this.min, this.max, tihPerDisplayUnit(this.unit))
+        if (this.fewProofs) {
+          this.$emit("update:modelValue", this.stops[pos] ?? this.max);
+          return;
+        }
+        const tih = tihAtPosition(
+          pos,
+          this.min,
+          this.max,
+          this.keysetUnit === UNIT_TIH ? tihPerDisplayUnit(this.unit) : 1
         );
+        this.$emit("update:modelValue", tih);
       },
     },
     minLabel(): string {
-      return formatTih(this.min, navigator.language, this.unit);
+      return this.fmt(this.min);
     },
     maxLabel(): string {
       if (this.maskMax) return "**** (max)";
-      return `${formatTih(this.max, navigator.language, this.unit)} (max)`;
+      return `${this.fmt(this.max)} (max)`;
     },
     ariaText(): string {
-      return formatTih(this.modelValue || 0, navigator.language, this.unit);
+      return this.fmt(this.modelValue || 0);
+    },
+  },
+  methods: {
+    fmt(amount: number): string {
+      if (this.keysetUnit === UNIT_TIH)
+        return formatTih(amount, navigator.language, this.unit);
+      return useUiStore().formatCurrency(amount, this.keysetUnit, true);
     },
   },
 });

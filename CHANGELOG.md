@@ -6,6 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #243 Pausing keeps the timeline at now; the finish moves later.
+- #242 Send has a slider; its steps keep vouchers short.
 - #241 Voucher words are plain text, no underlines.
   - Sent vouchers use the fewest proofs: shorter words and QR.
 
