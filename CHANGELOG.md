@@ -6,7 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #245 Set an assumed efficiency in Units for mines that state none.
-  - Figures from it are marked \*; tap the efficiency chip to see why.
+  - Figures from it get an asterisk; tap the efficiency chip to see why.
 - #244 Small sat estimates show decimals (≈ 4.54 sat).
 - #243 Pausing keeps the timeline at now; the finish moves later.
 - #242 Send has a slider; its steps keep vouchers short.
