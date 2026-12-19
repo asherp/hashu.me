@@ -6,7 +6,7 @@
       class="token-background token-words"
       data-testid="receive-token-words"
     >
-      <GlossiaWords :text="words" />
+      {{ words }}
     </div>
     <div v-else class="token-background">
       {{ displayedToken }}
@@ -26,14 +26,12 @@
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from "vue";
 
 import token from "src/js/token";
-import GlossiaWords from "src/components/GlossiaWords.vue";
 import { mintDomain } from "src/js/wallet-helpers";
 import { useMintsStore } from "src/stores/mints";
 import { useUiStore } from "src/stores/ui";
 
 export default defineComponent({
   name: "TokenStringRender",
-  components: { GlossiaWords },
   props: {
     // Glossia words the voucher was pasted as; shown instead of the token.
     words: {

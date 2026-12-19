@@ -13,7 +13,7 @@
       </div>
       <p class="text-grey-5 text-caption q-mb-sm">{{ description }}</p>
       <div ref="box" class="words-text" data-testid="token-words">
-        <GlossiaWords :text="words" />
+        {{ words }}
       </div>
       <q-btn
         class="full-width q-mt-md"
@@ -30,7 +30,6 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import GlossiaWords from "src/components/GlossiaWords.vue";
 
 declare const windowMixin: any;
 
@@ -41,7 +40,6 @@ const MIN_FONT_PX = 10;
 export default defineComponent({
   name: "GlossiaWordsDialog",
   mixins: [windowMixin],
-  components: { GlossiaWords },
   props: {
     modelValue: { type: Boolean, required: true },
     title: { type: String, required: true },

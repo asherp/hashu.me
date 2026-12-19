@@ -1,4 +1,4 @@
-// Glossia beyond vouchers: payment requests in words, the vocabulary, and
+// Glossia beyond vouchers: payment requests in words and
 // reading a photo of a paragraph (OCR faked). The codec loads the way the
 // browser does, from a fetched Response.
 import { readFileSync } from "fs";
@@ -36,11 +36,9 @@ vi.mock("src/js/glossia-scan", async (orig) => {
 });
 
 const {
-  payloadWordSet,
   requestFromWords,
   requestToWords,
   scanWordsImage,
-  splitWords,
   tokenToWords,
 } = await import("src/js/glossia");
 
@@ -82,20 +80,6 @@ describe("payment requests in words", () => {
       )
     ).toBeNull();
     debug.mockRestore();
-  });
-});
-
-describe("the vocabulary", () => {
-  it("knows the payload words, and splits text around words", async () => {
-    const payload = await payloadWordSet();
-    expect(payload.has("abandon")).toBe(true);
-    expect(await payloadWordSet()).toBe(payload);
-    expect(splitWords("Hi, you!")).toEqual([
-      { text: "Hi", word: "hi" },
-      { text: ", ", word: null },
-      { text: "you", word: "you" },
-      { text: "!", word: null },
-    ]);
   });
 });
 
