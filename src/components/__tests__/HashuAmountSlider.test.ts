@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   tihAtPosition,
   positionOfTih,
+  fewProofTih,
 } from "src/components/HashuAmountSlider.vue";
+
+const bits = (n: number) => n.toString(2).replace(/0/g, "").length;
 
 describe("HashuAmountSlider mapping", () => {
   const min = 1024;
@@ -80,6 +83,37 @@ describe("HashuAmountSlider max button", () => {
     });
     await w.find('[data-testid="s-max"]').trigger("click");
     expect(w.emitted("update:modelValue")).toBeUndefined();
+    w.unmount();
+  });
+});
+
+describe("few-proof steps", () => {
+  it("snaps to the nearest amount of at most two proofs", () => {
+    expect(fewProofTih(1907, 1, 5000)).toBe(2048);
+    expect(fewProofTih(1700, 1, 5000)).toBe(1536);
+    expect(fewProofTih(3000, 1, 5000)).toBe(3072);
+    expect(fewProofTih(1, 1, 5000)).toBe(1);
+    // Within the range, even when the nearest step is outside it.
+    expect(fewProofTih(1907, 1, 1900)).toBe(1536);
+    expect(fewProofTih(700, 600, 650)).toBe(650);
+  });
+
+  it("every step in between needs at most two proofs", async () => {
+    const { mountApp } = await import("app/test/vitest/helpers/mountApp");
+    const Slider = (await import("src/components/HashuAmountSlider.vue"))
+      .default;
+    const w = await mountApp(Slider, {
+      props: { modelValue: 1, min: 1, max: 3070, fewProofs: true },
+    });
+    const vm = w.vm as any;
+    for (let p = 1; p < 1000; p += 37) {
+      vm.position = p;
+      const t = w.emitted("update:modelValue")!.at(-1)![0] as number;
+      expect(bits(t)).toBeLessThanOrEqual(2);
+      expect(t).toBeLessThanOrEqual(3070);
+    }
+    vm.position = 1000;
+    expect(w.emitted("update:modelValue")!.at(-1)).toEqual([3070]);
     w.unmount();
   });
 });

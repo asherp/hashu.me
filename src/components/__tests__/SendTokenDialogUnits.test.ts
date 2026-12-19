@@ -151,3 +151,32 @@ describe("SendTokenDialog display unit", () => {
     expect(vm.hashuBuffer).toBe("");
   });
 });
+
+describe("SendTokenDialog slider", () => {
+  it("drags hashes in few-proof steps up to the balance", async () => {
+    await open("tih", 3070);
+    const slider = document.body.querySelector(
+      '[data-testid="send-amount-slider"]'
+    );
+    expect(slider).not.toBe(null);
+    (
+      document.body.querySelector(
+        '[data-testid="send-amount-slider-max"]'
+      ) as HTMLElement
+    ).click();
+    await settle();
+    expect(useSendTokensStore().sendData.amount).toBe(3070);
+  });
+
+  it("is not shown for sats, or once a token is made", async () => {
+    await open("sat", 1000);
+    expect(
+      document.body.querySelector('[data-testid="send-amount-slider"]')
+    ).toBe(null);
+    wrapper?.unmount();
+    const vm = await open("tih", 3070);
+    useSendTokensStore().sendData.tokens = "x" as any;
+    await settle();
+    expect(vm.showSendSlider).toBe(false);
+  });
+});
