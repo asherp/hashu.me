@@ -1,4 +1,6 @@
 import "fake-indexeddb/auto";
+import { ShareReplay } from "src/js/share-replay";
+import { markRaw } from "vue";
 import {
   afterEach,
   beforeAll,
@@ -538,6 +540,22 @@ describe("a redemption", () => {
     await settle();
     expect(w.vm.sharesLive).toBe(true);
     expect(chip()?.textContent).toMatch(/Live/);
+    expect(chip()?.getAttribute("data-past")).toBeNull();
+    // Scrubbed into the past: greyed out; a tap goes back to now.
+    const replay = markRaw(
+      new ShareReplay([
+        { creditedMs: Date.now(), filledTih: 1, flightMs: null },
+      ])
+    );
+    const pause = vi.spyOn(replay, "pause");
+    w.vm.shareReplay = replay;
+    await settle();
+    expect(chip()?.getAttribute("data-past")).toBe("true");
+    (chip() as HTMLElement).click();
+    await settle();
+    expect(pause).toHaveBeenCalled();
+    expect(w.vm.shareReplay).toBeNull();
+    w.vm.toPresent(); // already there
     shares.streams[w.vm.progressUrl] = "unavailable";
     await settle();
     expect(chip()).toBeNull();

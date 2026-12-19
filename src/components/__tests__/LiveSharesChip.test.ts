@@ -42,4 +42,19 @@ describe("LiveSharesChip", () => {
     await settle();
     expect(chip.attributes("aria-expanded")).toBe("false");
   });
+
+  it("greyed out in the past: a tap goes back to now", async () => {
+    wrapper = await mountApp(LiveSharesChip, {
+      props: { past: true },
+      attachTo: document.body,
+    });
+    const chip = wrapper.find('[data-testid="live-shares-chip"]');
+    expect(chip.classes()).toContain("text-grey-6");
+    expect(chip.attributes("data-past")).toBe("true");
+    expect(chip.attributes("aria-label")).toBe("Back to now");
+    await chip.trigger("click");
+    await settle();
+    expect(wrapper.emitted("present")).toHaveLength(1);
+    expect(chip.attributes("aria-expanded")).toBe("false");
+  });
 });
