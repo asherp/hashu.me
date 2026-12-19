@@ -251,3 +251,28 @@ export function formatMsatAmount(
   if (unit === "bip177") return `₿${shown}`;
   return `${shown} sat`;
 }
+
+/**
+ * An estimate in sats (a TiH balance's worth, say) for "≈ …" lines, to
+ * three significant figures: "4.54 sat", "45.4 sat", "454 sat", whole sats
+ * from 100 up. Below a sat, msat ("540 msat"). Other money units as
+ * formatMsatAmount.
+ */
+export function formatSatsApprox(
+  sats: number,
+  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
+  locale?: string
+): string {
+  const { unit, usdPerBtc } = toMoney(money);
+  const abs = Math.abs(sats);
+  const usesSats =
+    unit === "sat" ||
+    unit === "bip177" ||
+    (unit === "usd" && !(usdPerBtc! > 0));
+  if (!usesSats || abs < 1) return formatMsatAmount(sats * 1000, money, locale);
+  const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
+  const shown = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: digits,
+  }).format(sats);
+  return unit === "bip177" ? `₿${shown}` : `${shown} sat`;
+}
