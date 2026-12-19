@@ -748,6 +748,102 @@ describe("wallet store", () => {
     expect(builder.keyset).toHaveBeenCalledWith("00ff");
   });
 
+  describe("fewest proofs", () => {
+    const exact = [
+      { id: "00aa", amount: 4, reserved: false, secret: "a" },
+      { id: "00aa", amount: 2, reserved: false, secret: "b" },
+      { id: "00aa", amount: 2, reserved: false, secret: "c" },
+    ];
+    const other = { id: "00aa", amount: 16, reserved: false, secret: "d" };
+    const setup = (run) => {
+      const wallet = useWalletStore();
+      const builder = {
+        asDeterministic: vi.fn(() => builder),
+        keyset: vi.fn(() => builder),
+        proofsWeHave: vi.fn(() => builder),
+        includeFees: vi.fn(() => builder),
+        run: vi.fn(run),
+      };
+      const mw = {
+        mint: { mintUrl: "https://mint-a.example" },
+        unit: "tih",
+        keysetId: "00aa",
+        selectProofsToSend: vi.fn(() => ({ send: exact, keep: [other] })),
+        ops: { send: vi.fn(() => builder) },
+      };
+      vi.spyOn(wallet, "mintWallet").mockResolvedValue(mw);
+      vi.spyOn(wallet, "getFeesForProofs").mockReturnValue(0);
+      return { wallet, builder, mw };
+    };
+
+    it("swaps an exact match of too many proofs into the fewest", async () => {
+      const fresh = [{ id: "00aa", amount: 8, secret: "n" }];
+      const { wallet, mw } = setup(async () => ({ keep: [], send: fresh }));
+      const r = await wallet.send(
+        [...exact, other],
+        mw,
+        8,
+        false,
+        false,
+        "normal",
+        undefined,
+        true
+      );
+      expect(r.sendProofs).toEqual(fresh);
+      const [amt, inputs] = mw.ops.send.mock.calls[0];
+      expect(amt).toBe(8);
+      expect(inputs.map((p) => p.secret)).toEqual(["a", "b", "c"]);
+      expect(
+        h.proofsStore.removeProofs.mock.calls[0][0].map((p) => p.secret)
+      ).toEqual(["a", "b", "c"]);
+      expect(h.proofsStore.setReserved).toHaveBeenCalledWith(fresh, true);
+    });
+
+    it("sends the exact match as it is when the swap fails", async () => {
+      const { wallet, mw } = setup(async () => {
+        throw new Error("offline");
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const r = await wallet.send(
+        [...exact, other],
+        mw,
+        8,
+        false,
+        false,
+        "normal",
+        undefined,
+        true
+      );
+      warn.mockRestore();
+      expect(r.sendProofs).toEqual(exact);
+      expect(h.proofsStore.removeProofs).not.toHaveBeenCalled();
+      expect(h.proofsStore.setReserved).toHaveBeenCalledWith(exact, true);
+    });
+
+    it("leaves the exact match alone unless asked", async () => {
+      const { wallet, mw } = setup(async () => ({ keep: [], send: [] }));
+      const r = await wallet.send([...exact, other], mw, 8);
+      expect(r.sendProofs).toEqual(exact);
+      expect(mw.ops.send).not.toHaveBeenCalled();
+    });
+
+    it("only when a free swap into the same keyset would shorten it", () => {
+      const { wallet, mw } = setup(async () => ({}));
+      const can = (proofs, amount, fees = false, ks) =>
+        wallet.canSendInFewerProofs(proofs, amount, mw, fees, ks);
+      expect(can(exact, 8)).toBe(true);
+      expect(can(exact.slice(0, 2), 6)).toBe(false); // already fewest
+      expect(can(exact, 8, true)).toBe(false); // fees included
+      expect(can(exact, 8, false, "00ff")).toBe(false); // other keyset
+      wallet.getFeesForProofs.mockReturnValueOnce(1);
+      expect(can(exact, 8)).toBe(false); // the swap would cost
+      wallet.getFeesForProofs.mockImplementationOnce(() => {
+        throw new Error("no keys");
+      });
+      expect(can(exact, 8)).toBe(false);
+    });
+  });
+
   it("gets fees using the provided mint context instead of the active mint", () => {
     const wallet = useWalletStore();
     h.mintsStore.mints.push({
