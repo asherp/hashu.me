@@ -35,12 +35,8 @@ vi.mock("src/js/glossia-scan", async (orig) => {
   };
 });
 
-const {
-  requestFromWords,
-  requestToWords,
-  scanWordsImage,
-  tokenToWords,
-} = await import("src/js/glossia");
+const { requestFromWords, requestToWords, scanWordsImage, tokenToWords } =
+  await import("src/js/glossia");
 
 const TOKEN =
   "cashuBpGFtdWh0dHA6Ly8xMjcuMC4wLjE6ODA4NWF1Y3RpaGFkaUhhc2h1IFRpSGF0gaJhaUgBwB8RqmW2DmFwgaRhYRkQAGFzeEA1NDc0NDk2ZjZlNDMzNGY3NjViMzU4MDg4OTQ3NTEyMDRjM2I3YTFhYWJjY2E3ZTRmMjFlNmFhZjViMWZhNDNmYWNYIQKa6pO6pQH4AHGZ8jIUFsQlRwJcn3lk8SqR-UoC-inpd2Fko2FlWCB0TvCwx7YWoTbDs3L3ylvLaIS7ljigyzazYiSNpHJr-mFzWCAAU_nwuGSH7C3Ydh8AHAb3v_9CR8hBllm6aYFw4Plbv2FyWCCnp-dkGOMpc_B-Wb3vk3AbsrG0xqCN4mVCicX36j5FfA==";
