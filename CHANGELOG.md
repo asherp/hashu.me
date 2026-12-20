@@ -6,6 +6,9 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #246 Redeem says "Miners offline" instead of "Unit unsupported".
+
+## 2026.12.20.1
+
 - #244 Small sat estimates show decimals (≈ 4.54 sat).
 - #243 Pausing keeps the timeline at now; the finish moves later.
 - #242 Send has a slider; its steps keep vouchers short.
