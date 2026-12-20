@@ -78,7 +78,8 @@ describe("energy units", () => {
     expect(hashTypingUnit("KWH")!.label).toBe("kWh");
     // Hashprice is per hash, so energy units price per TiH...
     for (const u of ["WH", "KWH", "J", "KJ", "MJ", "TJ"] as const) {
-      expect(formatHashprice(600, u, L)).toBe("0.586 msat/TiH");
+      expect(formatHashprice(600, u, L, "sat", false)).toBe("0.586 msat/TiH");
+      expect(formatHashprice(600, u, L)).toBe("614 sats/EiH");
     }
     // ...and hashcost (hashprice ÷ efficiency) is sats per kWh, in any
     // money unit: 600 msat/PiH at 20 J/TH ≈ 96 sats/kWh.

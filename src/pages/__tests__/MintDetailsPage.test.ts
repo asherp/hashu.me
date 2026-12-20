@@ -244,9 +244,10 @@ describe("MintDetailsPage", () => {
     expect(w.find('[data-testid="mint-details-power"]').text()).toContain(
       "20 J/TH"
     );
-    // Price is per hash; hashcost = price ÷ efficiency, per kWh.
+    // Price is per hash (auto scaled to at least 1); hashcost = price ÷
+    // efficiency, per kWh.
     expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
-      "msat/TiH"
+      "614 sats/EiH"
     );
     expect(w.find('[data-testid="mint-details-hashcost"]').text()).toContain(
       "96 sats/kWh"
