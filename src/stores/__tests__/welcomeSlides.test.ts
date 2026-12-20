@@ -9,19 +9,25 @@ describe("onboarding slides", () => {
     useWelcomeStore().resetWelcome();
   });
 
-  it("shows the pool step right after the intro, and it can be skipped", () => {
+  it("shows the pool step right after the mines, and it can be skipped", () => {
     const welcome = useWelcomeStore();
+    welcome.goToNextSlide();
+    expect(welcome.currentSlide).toBe(WELCOME_SLIDES.pwa);
+    welcome.setPath("recover");
+    welcome.setCurrentSlide(WELCOME_SLIDES.mints);
     welcome.goToNextSlide();
     expect(welcome.currentSlide).toBe(WELCOME_SLIDES.pool);
     expect(welcome.canProceed).toBe(true);
     welcome.goToNextSlide();
-    expect(welcome.currentSlide).toBe(WELCOME_SLIDES.pwa);
+    expect(welcome.currentSlide).toBe(WELCOME_SLIDES.restore);
   });
 
-  it("ends the new path on mints and the recover path on restore", () => {
+  it("ends the new path on the pool and the recover path on restore", () => {
     const welcome = useWelcomeStore();
     welcome.setPath("new");
     welcome.setCurrentSlide(WELCOME_SLIDES.mints);
+    expect(welcome.isLastSlide).toBe(false);
+    welcome.setCurrentSlide(WELCOME_SLIDES.pool);
     expect(welcome.isLastSlide).toBe(true);
     welcome.setPath("recover");
     expect(welcome.isLastSlide).toBe(false);

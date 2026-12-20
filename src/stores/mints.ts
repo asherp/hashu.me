@@ -505,6 +505,13 @@ export const useMintsStore = defineStore("mints", {
       }
       this.hashpoolDefaultAdded = true;
       this.triggerNostrBackup();
+      // A wallet with no pool yet redeems to Hashpool.
+      try {
+        const { useHashpoolMinerStore } = await import("./hashpoolMiner");
+        await useHashpoolMinerStore().useAsMainPool(url);
+      } catch (error) {
+        console.warn("Could not make Hashpool the main pool", error);
+      }
       return true;
     },
     activateMintUrl: async function (
