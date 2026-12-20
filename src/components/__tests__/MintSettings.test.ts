@@ -300,7 +300,8 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
     expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
     // Hashprice per TiH; hashcost (÷ efficiency) per kWh, Wh being chosen.
-    expect(w.vm.mintHashprice(MINE)).toBe("586 msat/TiH");
+    // Auto scaled up until the price reaches 1 (sat).
+    expect(w.vm.mintHashprice(MINE)).toBe("600 sats/PiH");
     expect(w.vm.mintHashcost(MINE)).toBe("95,923 sats/kWh");
     expect(w.find('[data-testid="mint-hashcost"]').text()).toContain(
       "sats/kWh"

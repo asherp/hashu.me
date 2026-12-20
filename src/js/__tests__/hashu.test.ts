@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { formatBigIntCurrency } from "src/js/format-currency";
+import { DEFAULT_MONEY_UNIT } from "src/js/money";
 import {
   autoScaleDisplayUnit,
   DEFAULT_MINT_URL,
@@ -147,8 +148,59 @@ describe("hashprice", () => {
   });
 
   it("uses msat for units worth under a sat, in the same unit", () => {
-    expect(formatHashprice(600, "PiH", "en-US")).toBe("600 msat/PiH");
-    expect(formatHashprice(600, "TiH", "en-US")).toBe("0.586 msat/TiH");
+    const off = [DEFAULT_MONEY_UNIT, false] as const;
+    expect(formatHashprice(600, "PiH", "en-US", ...off)).toBe("600 msat/PiH");
+    expect(formatHashprice(600, "TiH", "en-US", ...off)).toBe("0.586 msat/TiH");
+  });
+
+  it("auto scales up until the price is at least 1 in the money unit", () => {
+    expect(formatHashprice(600, "TiH", "en-US", "sat", true)).toBe(
+      "614 sats/EiH"
+    );
+    expect(formatHashprice(600, "TiH", "en-US", "msat", true)).toBe(
+      "600 msat/PiH"
+    );
+    expect(
+      formatHashprice(
+        600,
+        "TiH",
+        "en-US",
+        { unit: "usd", usdPerBtc: 100000 },
+        true
+      )
+    ).toBe("$629.15/ZiH");
+    expect(
+      formatHashprice(
+        600,
+        "TiH",
+        "en-US",
+        { unit: "usd", usdPerBtc: 100000, usdtPerPih: 0.0007 },
+        true
+      )
+    ).toBe("$734.00/ZiH");
+    // No dollar rate yet: sats, scaled the same way.
+    expect(formatHashprice(600, "TiH", "en-US", "usd", true)).toBe(
+      "614 sats/EiH"
+    );
+    // Already at least 1: the chosen unit stays, never scales down.
+    expect(formatHashprice(600, "PHD", "en-US", "sat", true)).toBe(
+      "46,043 sats/PHd"
+    );
+    expect(formatHashprice(600, "THD", "en-US", "sat", true)).toBe(
+      "46 sats/THd"
+    );
+    // Never reaches 1: the family's largest unit.
+    expect(formatHashprice(600, "THD", "en-US", "btc", true)).toBe(
+      "0.46 BTC/EHd"
+    );
+    // Energy units price per hash, scaled the same way.
+    expect(formatHashprice(600, "KWH", "en-US", "sat", true)).toBe(
+      "614 sats/EiH"
+    );
+    // Off: the chosen unit as is.
+    expect(formatHashprice(600, "TiH", "en-US", "sat", false)).toBe(
+      "0.586 msat/TiH"
+    );
   });
 });
 
@@ -173,27 +225,43 @@ describe("market-style day units", () => {
   it("formats amounts and hashprice in PH/s/Day", () => {
     expect(formatTih(TIH_PER_PHD, "en-US", "PHSD")).toBe("1 PH/s/Day");
     expect(formatHashprice(600, "THD", "en-US", "bip177")).toBe("₿46/THd");
-    expect(formatHashprice(600, "PHD", "en-US", "btc")).toBe("0.00046 BTC/PHd");
-    expect(formatHashprice(600, "THD", "en-US", "btc")).toBe(
+    expect(formatHashprice(600, "PHD", "en-US", "btc", false)).toBe(
+      "0.00046 BTC/PHd"
+    );
+    expect(formatHashprice(600, "THD", "en-US", "btc", false)).toBe(
       "0.00000046 BTC/THd"
     );
     expect(formatHashprice(600, "THD", "en-US", "msat")).toBe(
       "46,043 msat/THd"
     );
-    expect(formatHashprice(600, "PiH", "en-US", "bip177")).toBe("600 msat/PiH");
+    expect(formatHashprice(600, "PiH", "en-US", "bip177", false)).toBe(
+      "600 msat/PiH"
+    );
     // USD from the BTC price feed, or from the mint's own USDT price.
     expect(
       formatHashprice(600, "PHD", "en-US", { unit: "usd", usdPerBtc: 100000 })
     ).toBe("$46.04/PHd");
     expect(
-      formatHashprice(600, "THD", "en-US", { unit: "usd", usdPerBtc: 100000 })
+      formatHashprice(
+        600,
+        "THD",
+        "en-US",
+        { unit: "usd", usdPerBtc: 100000 },
+        false
+      )
     ).toBe("$0.046/THd");
     expect(
-      formatHashprice(600, "PiH", "en-US", {
-        unit: "usd",
-        usdPerBtc: 100000,
-        usdtPerPih: 0.0007,
-      })
+      formatHashprice(
+        600,
+        "PiH",
+        "en-US",
+        {
+          unit: "usd",
+          usdPerBtc: 100000,
+          usdtPerPih: 0.0007,
+        },
+        false
+      )
     ).toBe("$0.0007/PiH");
     // No rate yet: falls back to sats.
     expect(formatHashprice(600, "THD", "en-US", "usd")).toBe("46 sats/THd");
