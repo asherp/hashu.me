@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #257 New wallets start with Hashpool as the pool (no sign up, daily payouts).
+  - Pool step now comes after mines.
+
 ## 2026.12.20.3
 
 - #253 Menu items open after an update (pool card Settings).
