@@ -28,7 +28,7 @@
 
 ## About
 
-Hashu.me is a mining wallet that connects mines, wallets, and mints. A [Hashu](https://github.com/asherp/hashu) mine sells hashrate as Chaumian hash vouchers redeemable for live hashrate. When redeemed, the Hashu mine's proxy redirects hashrate to your pool of choice.
+Hashu.me is a mining wallet that connects mines, pools, and Cashu mints. A [Hashu](https://github.com/asherp/hashu) mine sells hashrate as Chaumian hash vouchers redeemable for live hashrate. When redeemed, the Hashu mine's proxy redirects hashrate to your pool of choice.
 
 Hashu.me is a fork of [Cashu.me](https://github.com/cashubtc/cashu.me), the open-source Cashu web wallet. Everything Cashu.me does still works: sat mints, Lightning, Nostr, P2PK, seed backup and the rest. Hashu.me adds hashes, mines, pools and an operator app on top, plus a larger test suite. It runs at [app.hashu.io](https://app.hashu.io).
 
