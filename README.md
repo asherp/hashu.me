@@ -58,7 +58,7 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
   <img src="docs/screenshots/redeem-live.png" alt="Redemption delivering shares" width="200" />
 </p>
 
-#### Share proofs
+#### Proof of work
 
 The wallet checks the shares the mine produced for each redemption and stores them as proofs: shares held, luckiest share, and an audit that passes or fails.
 
