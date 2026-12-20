@@ -3,7 +3,7 @@
 
 # Hashu.me
 
-**A wallet for Chaumian hash vouchers. A fork of [Cashu.me](https://github.com/cashubtc/cashu.me) with Hashu features.**
+**A mining wallet.**
 
 [![Build](https://github.com/asherp/hashu.me/actions/workflows/build.yaml/badge.svg)](https://github.com/asherp/hashu.me/actions/workflows/build.yaml)
 [![Tests](https://github.com/asherp/hashu.me/actions/workflows/test.yml/badge.svg)](https://github.com/asherp/hashu.me/actions/workflows/test.yml)
@@ -20,9 +20,11 @@
 
 ## About
 
-Hashu.me is the wallet for [Hashu](https://github.com/asherp/hashu), a hashrate proxy built on [CDK](https://github.com/cashubtc/cdk). A Hashu mine sells computation as Chaumian hash vouchers: Cashu tokens in the unit TiH (2^40 SHA-256 hashes). Holders redeem them by pointing the mine's hashrate at a pool of their choice.
+Hashu.me is a Cashu wallet that connects mines, pools, and mints. A [Hashu](https://github.com/asherp/hashu) mine sells vouchers redeemable for live hashrate. When redeemed, the Hashu mine's proxy redirects hashrate to your pool of choice.
 
-Hashu.me is a fork of [Cashu.me](https://github.com/cashubtc/cashu.me), the open-source Cashu web wallet. Everything Cashu.me does still works: sat mints, Lightning, Nostr, P2PK, seed backup and the rest. Hashu.me adds hashes, mines, pools and an operator app on top, plus a larger test suite. It runs at [app.hashu.io](https://app.hashu.io).
+The default pool is [Hashpool](https://github.com/vnprc/hashpool), which needs no sign-up and pays out daily.
+
+Hashu.me is a fork of [Cashu.me](https://github.com/cashubtc/cashu.me), the open-source Cashu web wallet. Everything Cashu.me does still works: sat mints, Lightning, Nostr, P2PK, seed backup and the rest. Hashu.me adds hashes, mines, pools and an operator app on top. It also adds resiliency through test coverage, including the multi-unit UX needed for hashrate accounting. It runs at [app.hashu.io](https://app.hashu.io).
 
 In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical term, and the Mints section is for ordinary sat mints.
 
@@ -50,12 +52,33 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
 - **Pool cards** for OCEAN, public-pool and Braiins, showing the TiH sent to each pool
 - **Burger menu** with TiH sent to each pool, and settings behind a gear
 
+<p>
+  <img src="docs/screenshots/redeem.png" alt="Redeem to pool" width="200" />
+  <img src="docs/screenshots/redeem-waiting.png" alt="Redemption waiting for shares" width="200" />
+  <img src="docs/screenshots/redeem-live.png" alt="Redemption delivering shares" width="200" />
+</p>
+
+#### Proof of work
+
+The wallet checks the shares the mine produced for each redemption and stores them as proofs: shares held, luckiest share, and an audit that passes or fails.
+
+Each mine's details page has a Reliability section: work delivered, redemptions finished, and a link to the mine's hourly record of its hardest shares, timestamped on Bitcoin with OpenTimestamps.
+
+<p>
+  <img src="docs/screenshots/redeem-audit.png" alt="Finished redemption with share audit" width="200" />
+</p>
+
 ### Accounts
 
 - An **Accounts** tab with three sections, **Mines**, **Pools** and **Mints**, each with its own Add and Discover
 - Mines are named by their domain (e.g. `mine.hashu.io`), with the self-reported name only as a secondary label, so a mine can't pass itself off as another
 - A mine card with a Message button, ETA, and a per-epoch breakdown
 - **Sat and msat combined**: when one mint holds both, they show as one sats balance, exact to the msat, with fiat; Send spends from whichever holds more
+
+<p>
+  <img src="docs/screenshots/mines.png" alt="Mines tab" width="200" />
+  <img src="docs/screenshots/pools.png" alt="Pools tab" width="200" />
+</p>
 
 ### Epochs
 
