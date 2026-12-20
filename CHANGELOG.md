@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #255 No Live chip once delivery is done.
+
 ## 2026.12.20.3
 
 - #253 Menu items open after an update (pool card Settings).
