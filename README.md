@@ -62,6 +62,8 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
 
 The wallet checks the shares the mine produced for each redemption and stores them as proofs: shares held, luckiest share, and an audit that passes or fails.
 
+Each mine's details page has a Reliability section: work delivered, redemptions finished, and a link to the mine's hourly record of its hardest shares, timestamped on Bitcoin with OpenTimestamps.
+
 <p>
   <img src="docs/screenshots/redeem-audit.png" alt="Finished redemption with share audit" width="200" />
 </p>
