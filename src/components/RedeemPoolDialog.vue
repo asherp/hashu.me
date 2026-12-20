@@ -279,7 +279,7 @@
           <div class="col">{{ rigWaitText }}</div>
         </div>
         <div
-          v-else-if="rateText || sharesLive || shareReplay"
+          v-else-if="rateText || showLiveChip"
           class="row no-wrap items-center text-body2"
           data-testid="redeem-rate-row"
         >
@@ -287,7 +287,7 @@
             {{ rateText }}
           </div>
           <LiveSharesChip
-            v-if="sharesLive || shareReplay"
+            v-if="showLiveChip"
             :past="!!shareReplay"
             class="q-ml-sm"
             @present="toPresent"
@@ -1027,6 +1027,10 @@ export default defineComponent({
         : this.$t("RedeemPoolDialog.status.rig_wait_unknown");
     },
     /** Shares arrive over the mine's open stream right now (not polled). */
+    // "Live" means nothing once delivery is done, even mid-replay.
+    showLiveChip(): boolean {
+      return !this.settled && (this.sharesLive || !!this.shareReplay);
+    },
     sharesLive(): boolean {
       return (
         !!this.progressUrl &&

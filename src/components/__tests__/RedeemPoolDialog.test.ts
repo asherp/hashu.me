@@ -632,6 +632,17 @@ describe("a redemption", () => {
     expect(w.vm.settled).toBe(true);
     expect(w.vm.settledText).toMatch(/^Stopped after delivering/);
     expect(w.vm.settledText).toMatch(/came back to your wallet/);
+    // No "Live" chip once delivered, even while replaying shares.
+    w.vm.shareReplay = markRaw(
+      new ShareReplay([
+        { creditedMs: Date.now(), filledTih: 1, flightMs: null },
+      ])
+    );
+    await settle();
+    expect(w.vm.showLiveChip).toBe(false);
+    expect(
+      document.querySelector('[data-testid="live-shares-chip"]')
+    ).toBeNull();
   });
 
   it("says when the mine doesn't show progress", async () => {
