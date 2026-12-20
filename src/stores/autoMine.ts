@@ -28,7 +28,7 @@ import {
   type PoolCheckResult,
 } from "src/js/hashu-redeem";
 import { epochStatus } from "src/js/hashu-epochs";
-import { TIH_PER_PIH, UNIT_TIH } from "src/js/hashu";
+import { TIH_PER_PIH, UNIT_TIH, minersOffline } from "src/js/hashu";
 import { notifySuccess, notifyWarning } from "src/js/notify";
 import { useUiStore } from "./ui";
 import { i18n } from "src/boot/i18n";
@@ -187,6 +187,8 @@ export const useAutoMineStore = defineStore("autoMine", {
         if (!price.hashuPrices[mintUrl]) await price.fetchHashuInfo(mintUrl);
         const floor = price.hashuPrices[mintUrl]?.minRedeemTih || TIH_PER_PIH;
         if (amountTih < floor) return false;
+        // The mine opens no redemption while its miners are offline.
+        if (minersOffline(price.hashuDelivery[mintUrl])) return false;
         const max = price.hashuMaxFallbackPools[mintUrl] ?? 0;
         const settings = useSettingsStore();
         const link = price.hashuPoolCheck[mintUrl]

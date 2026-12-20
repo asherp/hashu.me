@@ -18,8 +18,39 @@ import {
   type RedemptionProgress,
   servingBackup,
 } from "src/js/hashu-redeem";
-import { UNIT_TIH } from "src/js/hashu";
+import { UNIT_TIH, minersOffline } from "src/js/hashu";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
+import { usePriceStore } from "src/stores/price";
+import { i18n } from "src/boot/i18n";
+
+/** cdk's code for every refused hashrate quote ("Unit unsupported"),
+ * whatever the mine's reason. */
+const QUOTE_REFUSED = 11013;
+
+/**
+ * What a refused hashrate quote means, as the error to show. cdk turns
+ * the mine's reason into 11013 "Unit unsupported", so on that code the
+ * wallet asks the mine whether its miners are offline (the usual cause)
+ * and otherwise says only that the mine refused.
+ */
+export async function quoteRefusal(error: any, mintUrl: string): Promise<any> {
+  const t = i18n.global.t;
+  if (/rigs have been offline/i.test(String(error?.message ?? ""))) {
+    return new Error(t("RedeemPoolDialog.errors.offline"));
+  }
+  if (Number(error?.code) !== QUOTE_REFUSED) return error;
+  const price = usePriceStore();
+  try {
+    await price.fetchHashuInfo(mintUrl);
+  } catch {
+    // Keep what the wallet last heard.
+  }
+  return new Error(
+    minersOffline(price.hashuDelivery[mintUrl])
+      ? t("RedeemPoolDialog.errors.offline")
+      : t("RedeemPoolDialog.errors.refused")
+  );
+}
 
 /** Save the mint's per-pool totals with the redemption's history entry,
  * so the wallet keeps a record of which pools got its hashes after the
@@ -108,7 +139,10 @@ export async function meltQuoteHashrate(
     quote.request = request;
     return { quote, request, mintWallet };
   } catch (error) {
-    notifyApiError(error, "Could not start redemption");
+    notifyApiError(
+      await quoteRefusal(error, input.mintUrl || mintStore.activeMintUrl),
+      "Could not start redemption"
+    );
     throw error;
   }
 }

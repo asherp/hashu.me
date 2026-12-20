@@ -570,7 +570,12 @@ import {
   type RedemptionProgress,
   workerNameValid,
 } from "src/js/hashu-redeem";
-import { TIH_PER_PIH, UNIT_TIH, hashTypingUnit } from "src/js/hashu";
+import {
+  TIH_PER_PIH,
+  UNIT_TIH,
+  hashTypingUnit,
+  minersOffline,
+} from "src/js/hashu";
 import { deliveredJPerTh } from "src/js/energy";
 
 const POLL_MS = 5000;
@@ -815,6 +820,8 @@ export default defineComponent({
       return this.plainPolicy === "allow" ? "text-grey-6" : "text-warning";
     },
     redeemLabel(): string {
+      if (this.offline)
+        return this.$t("RedeemPoolDialog.actions.offline.label");
       if (this.checkingPool)
         return this.$t("RedeemPoolDialog.actions.checking_pool.label");
       if (this.poolCheckNeedsAck)
@@ -955,9 +962,7 @@ export default defineComponent({
       const d = this.delivery;
       const a = this.amountTih;
       if (!d || !a || a <= 0 || this.amountError !== "") return "";
-      if (this.etaSeconds == null) {
-        return this.$t("RedeemPoolDialog.estimate.short.no_hashrate");
-      }
+      if (this.etaSeconds == null) return "";
       // Every rig is busy with earlier redemptions: say when this starts.
       const start = d.start_in_s;
       if (start != null && start >= 60) {
@@ -977,9 +982,14 @@ export default defineComponent({
     workerValid(): boolean {
       return workerNameValid(this.poolId, this.workerName);
     },
+    /** The mine's miners are offline: it opens no redemption now. */
+    offline(): boolean {
+      return minersOffline(this.delivery);
+    },
     canRedeem(): boolean {
       return (
         !this.busy &&
+        !this.offline &&
         this.poolUrlValid &&
         this.workerValid &&
         this.amountTih != null &&
@@ -994,7 +1004,7 @@ export default defineComponent({
       const a = this.amountTih;
       if (!d || !a || a <= 0 || this.amountError !== "") return "";
       const secs = estimateRedeemSeconds(a, d);
-      if (secs == null) return this.$t("RedeemPoolDialog.estimate.no_hashrate");
+      if (secs == null) return "";
       let t = this.$t("RedeemPoolDialog.estimate.time", {
         time: formatDuration(secs),
         rate: formatHashrate(

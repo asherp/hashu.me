@@ -1933,22 +1933,24 @@ export default {
       },
     },
     guide: "Pool setup guide",
+    errors: {
+      offline: "Miners offline",
+      refused: "Mine refused it",
+    },
     estimate: {
       time: "Estimated time to redeem: about { time } at the mine's current { rate }.",
       queue:
         "That includes { queue } still owed to earlier redemptions, which go first.",
       past_rental:
         "That runs past the mine's current hashrate rental, so it may take longer.",
-      no_hashrate:
-        "The mine has no hashrate right now, so delivery starts when its miners are back.",
       short: {
         rigs_busy: "All rigs busy · starts in about { time }",
         queue: "{ queue } queued ahead",
-        no_hashrate: "Starts when the mine's miners are back",
       },
     },
     actions: {
       redeem: { label: "Redeem" },
+      offline: { label: "Miners offline" },
       close: { label: "Close" },
       pause: { label: "Pause" },
       resume: { label: "Resume" },

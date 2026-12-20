@@ -241,6 +241,10 @@ export const usePriceStore = defineStore("price", {
               rigs: d.rigs == null ? null : Number(d.rigs) || 0,
               start_in_s:
                 d.start_in_s == null ? null : Math.max(0, Number(d.start_in_s)),
+              rigs_down_since_ms:
+                d.rigs_down_since_ms == null
+                  ? null
+                  : Number(d.rigs_down_since_ms) || null,
               capacityEndsMs: Number(data?.capacity_ends_ms) || undefined,
               updated: Date.now(),
             },

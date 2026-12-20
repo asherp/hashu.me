@@ -653,7 +653,17 @@ export type MintDelivery = {
   /** Seconds until a redemption opened now gets its first rig: 0 when a
    * rig is free; null when the mint has no estimate (or is older). */
   start_in_s?: number | null;
+  /** Unix ms since every rig has been offline long enough that the mine
+   * refuses new redemptions; null while any is up (newer mines). */
+  rigs_down_since_ms?: number | null;
 };
+
+/** The mine's miners are offline, so it won't open a redemption: no rig
+ * fills its orders, or (newer mines) it says since when they have been
+ * down. Old mines without a rig count are never offline here. */
+export function minersOffline(d: MintDelivery | null | undefined): boolean {
+  return !!d && (d.rigs === 0 || d.rigs_down_since_ms != null);
+}
 
 /** URL of a mint's hash price per epoch (`GET /v1/hashu/hashprice`). */
 export function hashpriceUrl(mintUrl: string): string {
