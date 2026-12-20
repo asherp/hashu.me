@@ -71,6 +71,8 @@
       Rate per rig over the last 5 min, from accepted shares.
     </div>
 
+    <DefaultPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
+
     <RigEfficiencyCard :mint="mint" @current="(c) => (energy = c)" />
 
     <RigRecordsCard :mint="mint" />
@@ -112,6 +114,7 @@ import HashrateChart from "./HashrateChart.vue";
 import AddWorkerDialog, { type WorkerRules } from "./AddWorkerDialog.vue";
 import RigEfficiencyCard, { type EffNow } from "./RigEfficiencyCard.vue";
 import RigRecordsCard from "./RigRecordsCard.vue";
+import DefaultPoolCard from "./DefaultPoolCard.vue";
 import type { OperatorMint } from "../api";
 import { call } from "../api";
 import type { MintSnapshot } from "../store";
@@ -152,6 +155,7 @@ export default defineComponent({
     AddWorkerDialog,
     RigEfficiencyCard,
     RigRecordsCard,
+    DefaultPoolCard,
   },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },

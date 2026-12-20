@@ -2135,7 +2135,7 @@ export default {
     words: {
       show: "Show as words",
       title: "Voucher as words",
-      text: "Anyone with these words may redeem the voucher. Underlined words encode it; the rest is filler.",
+      text: "Anyone with these words may redeem the voucher.",
       copy: "Copy words",
     },
   },
@@ -2240,7 +2240,7 @@ export default {
   PaymentRequestDialog: {
     words: {
       title: "Request as words",
-      text: "Paste them in a Hashu wallet to pay the request. Underlined words encode it; the rest is filler.",
+      text: "Paste them in a Hashu wallet to pay the request.",
     },
     payment_request: {
       caption: "Payment Request",
