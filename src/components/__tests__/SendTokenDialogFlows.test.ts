@@ -112,7 +112,9 @@ describe("SendTokenDialog sending", () => {
       21,
       true,
       expect.any(Boolean),
-      "foreground"
+      "foreground",
+      undefined,
+      true
     );
     expect(send.sendData.tokensBase64).toBe("cashuBsent");
     expect(send.sendData.historyAmount).toBe(-21);

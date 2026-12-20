@@ -196,6 +196,7 @@ beforeAll(async () => {
     "RigEfficiencyCard",
     "RigRecordsCard",
     "TermsCard",
+    "DefaultPoolCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -538,15 +539,16 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sat mints, ehash pools, expired epochs and terms cards load
-    // theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(4);
+    // The sat mints, ehash pools, default pool, expired epochs and terms
+    // cards load theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledWith(mint, "/api/default-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/terms");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(4);
+    expect(call).toHaveBeenCalledTimes(5);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -2344,5 +2346,83 @@ describe("RigEfficiencyCard", () => {
     expect(tile.text()).toContain("No J/TH stated");
     expect(tile.text()).not.toContain("0.21 kW");
     expect(w.find('[data-testid="rig-efficiency"]').exists()).toBe(true);
+  });
+});
+
+describe("DefaultPoolCard", () => {
+  const dp = (extra: any = {}) => ({
+    available: true,
+    url: "stratum+ssl://stratum.braiins.com:3443",
+    account: null,
+    source: "env",
+    upstream: "tls://stratum.braiins.com:3443",
+    encrypted: true,
+    env: { url: "stratum+ssl://stratum.braiins.com:3443" },
+    ...extra,
+  });
+
+  it("shows the running pool and saves a new account", async () => {
+    call.mockResolvedValue(dp());
+    const w = await mountIt(C.DefaultPoolCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/default-pool");
+    expect(w.find('[data-testid="default-pool"]').exists()).toBe(true);
+    expect(w.vm.url).toBe("stratum+ssl://stratum.braiins.com:3443");
+    expect(w.vm.changed).toBe(false);
+    expect(w.vm.urlHint).toBe("From HASHU_UPSTREAM");
+    expect(w.find('[data-testid="default-pool-reset"]').exists()).toBe(false);
+    w.vm.account = " hashu ";
+    expect(w.vm.changed).toBe(true);
+    expect(w.vm.accountHint).toBe("Your rigs mine as hashu.bitaxe");
+    call.mockResolvedValue(dp({ account: "hashu", source: "settings" }));
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {
+      body: { url: "stratum+ssl://stratum.braiins.com:3443", account: "hashu" },
+    });
+    await settle();
+    expect(w.vm.account).toBe("hashu");
+    expect(w.vm.busy).toBe("");
+    expect(w.find('[data-testid="default-pool-reset"]').exists()).toBe(true);
+    // Nothing to save: no call.
+    call.mockClear();
+    await w.vm.save();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("clears the account to null, resets, and shows errors", async () => {
+    call.mockResolvedValue(
+      dp({ account: "hashu", source: "settings", encrypted: false })
+    );
+    const w = await mountIt(C.DefaultPoolCard, { mint });
+    expect(w.vm.urlHint).toBe("Not encrypted");
+    w.vm.account = "";
+    expect(w.vm.accountHint).toBe("");
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValue(new ApiError(400, "the pool refused account x"));
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {
+      body: { url: "stratum+ssl://stratum.braiins.com:3443", account: null },
+    });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "the pool refused account x" })
+    );
+    expect(w.vm.busy).toBe("");
+    call.mockResolvedValue(dp());
+    await w.vm.reset();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {
+      body: { reset: true },
+    });
+    expect(w.vm.account).toBe("");
+    expect(w.vm.pool.source).toBe("env");
+  });
+
+  it("hides on a mine without a proxy or from before this setting", async () => {
+    call.mockResolvedValue(dp({ available: false }));
+    let w = await mountIt(C.DefaultPoolCard, { mint });
+    expect(w.find('[data-testid="default-pool"]').exists()).toBe(false);
+    wrapper?.unmount();
+    call.mockReset();
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    w = await mountIt(C.DefaultPoolCard, { mint });
+    expect(w.vm.pool).toBe(null);
   });
 });

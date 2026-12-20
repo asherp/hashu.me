@@ -57,6 +57,9 @@ export default defineComponent({
     open: { type: Boolean, default: false },
     /** Its estimated finish, ms since epoch (null: unknown). */
     etaMs: { type: Number as PropType<number | null>, default: null },
+    /** Paused: the time it still needs, ms; the finish moves on with now
+     * (Asher 12-19: a pause delays it, it doesn't end it). */
+    pausedLeftMs: { type: Number as PropType<number | null>, default: null },
   },
   emits: ["update:replay"],
   data() {
@@ -105,11 +108,15 @@ export default defineComponent({
       },
     },
     open() {
-      this.timeline?.live(this.open, this.etaMs);
+      this.timeline?.live(this.open, this.etaMs, this.pausedLeftMs);
+      this.refresh();
+    },
+    pausedLeftMs() {
+      this.timeline?.live(this.open, this.etaMs, this.pausedLeftMs);
       this.refresh();
     },
     etaMs() {
-      this.timeline?.live(this.open, this.etaMs);
+      this.timeline?.live(this.open, this.etaMs, this.pausedLeftMs);
       this.refresh();
     },
     /** Shares recorded since join the timeline. */
@@ -145,7 +152,7 @@ export default defineComponent({
       } else {
         this.timeline = markRaw(new ShareReplay(shares));
       }
-      this.timeline.live(this.open, this.etaMs);
+      this.timeline.live(this.open, this.etaMs, this.pausedLeftMs);
       this.refresh();
     },
     /** The replay, handed to the bar on first use, starting from now

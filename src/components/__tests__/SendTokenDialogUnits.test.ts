@@ -151,3 +151,48 @@ describe("SendTokenDialog display unit", () => {
     expect(vm.hashuBuffer).toBe("");
   });
 });
+
+describe("SendTokenDialog slider", () => {
+  it("drags hashes in few-proof steps up to the balance", async () => {
+    await open("tih", 3070);
+    const slider = document.body.querySelector(
+      '[data-testid="send-amount-slider"]'
+    );
+    expect(slider).not.toBe(null);
+    (
+      document.body.querySelector(
+        '[data-testid="send-amount-slider-max"]'
+      ) as HTMLElement
+    ).click();
+    await settle();
+    expect(useSendTokensStore().sendData.amount).toBe(3070);
+  });
+
+  it("works in sats and cents too, in the keyset's unit", async () => {
+    await open("sat", 1000);
+    (
+      document.body.querySelector(
+        '[data-testid="send-amount-slider-max"]'
+      ) as HTMLElement
+    ).click();
+    await settle();
+    expect(useSendTokensStore().sendData.amount).toBe(1000);
+    wrapper?.unmount();
+    await open("usd", 250);
+    (
+      document.body.querySelector(
+        '[data-testid="send-amount-slider-max"]'
+      ) as HTMLElement
+    ).click();
+    await settle();
+    // 250 cents = $2.50
+    expect(useSendTokensStore().sendData.amount).toBe(2.5);
+  });
+
+  it("is not shown once a token is made", async () => {
+    const vm = await open("tih", 3070);
+    useSendTokensStore().sendData.tokens = "x" as any;
+    await settle();
+    expect(vm.showSendSlider).toBe(false);
+  });
+});

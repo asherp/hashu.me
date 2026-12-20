@@ -306,7 +306,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { isShareUnit } from "src/js/hashpool";
 import { type PoolBalance, poolBalances } from "src/js/pool-balance";
 import { UNIT_TIH, tihToSats, formatHashprice, unitName } from "src/js/hashu";
-import { formatMsatAmount, formatSats } from "src/js/money";
+import { formatMsatAmount, formatSatsApprox } from "src/js/money";
 import { sumProofAmounts } from "src/js/proofs";
 import { useProofsStore } from "src/stores/proofs";
 import {
@@ -781,18 +781,14 @@ export default defineComponent({
       if (this.isTihUnit(unit)) {
         // Derived from the balance, so it hides with it.
         if (this.hideBalance) return "≈ ****";
-        return `≈ ${formatSats(
-          Math.round(val),
-          this.money,
-          navigator.language
-        )}`;
+        return `≈ ${formatSatsApprox(val, this.money, navigator.language)}`;
       }
       return this.formatCurrency(val, this.secondaryUnit(unit));
     },
     secondaryBalanceValue(unit: string) {
       const balance = this.totalBalanceForUnit(unit);
       if (this.isTihUnit(unit)) {
-        return Math.round(tihToSats(balance, this.msatPerPih));
+        return tihToSats(balance, this.msatPerPih);
       }
       const bitcoinPrice = this.bitcoinPriceForUnit(unit);
       if (!bitcoinPrice) return 0;

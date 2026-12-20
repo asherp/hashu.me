@@ -115,6 +115,17 @@ describe("AddMintDialog", () => {
 });
 
 describe("TokenStringRender", () => {
+  it("shows voucher words as plain text, nothing underlined", async () => {
+    const Render = (await import("../TokenStringRender.vue")).default;
+    wrapper = await mountApp(Render, {
+      props: { tokenString: "", words: "abandon the ability, able about." },
+    });
+    await settle();
+    const box = wrapper.find('[data-testid="receive-token-words"]');
+    expect(box.text()).toBe("abandon the ability, able about.");
+    expect(box.find("u").exists()).toBe(false);
+  });
+
   it("shows the amount and mine domain and reveals the string", async () => {
     let frame: FrameRequestCallback | null = null;
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -137,7 +148,6 @@ describe("TokenStringRender", () => {
     const Render = (await import("../TokenStringRender.vue")).default;
     wrapper = await mountApp(Render, {
       props: { tokenString: token },
-      global: { stubs: { GlossiaWords: true } },
     });
     await settle();
     const vm = wrapper.vm as any;

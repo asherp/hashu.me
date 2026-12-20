@@ -106,7 +106,9 @@ describe("SendTokenDialog", () => {
         21,
         true,
         false,
-        "foreground"
+        "foreground",
+        undefined,
+        true
       );
     });
     expect(context.sendingEcash).toBe(true);

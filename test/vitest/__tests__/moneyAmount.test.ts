@@ -20,3 +20,27 @@ describe("formatMsatAmount", () => {
     expect(formatMsatAmount(600, "usd", "en-US")).toBe("600 msat");
   });
 });
+
+import { formatSatsApprox } from "src/js/money";
+
+describe("formatSatsApprox", () => {
+  it("keeps three significant figures", () => {
+    expect(formatSatsApprox(4.537, "sat", "en-US")).toBe("4.54 sat");
+    expect(formatSatsApprox(45.37, "sat", "en-US")).toBe("45.4 sat");
+    expect(formatSatsApprox(453.7, "sat", "en-US")).toBe("454 sat");
+    expect(formatSatsApprox(4537.4, "sat", "en-US")).toBe("4,537 sat");
+    expect(formatSatsApprox(4.537, "bip177", "en-US")).toBe("₿4.54");
+    expect(formatSatsApprox(2, "sat", "en-US")).toBe("2 sat");
+  });
+  it("uses msat below one sat", () => {
+    expect(formatSatsApprox(0.54, "sat", "en-US")).toBe("540 msat");
+    expect(formatSatsApprox(0, "sat", "en-US")).toBe("0 sat");
+  });
+  it("other units like formatMsatAmount", () => {
+    expect(formatSatsApprox(4.54, "msat", "en-US")).toBe("4,540 msat");
+    expect(
+      formatSatsApprox(1000, { unit: "usd", usdPerBtc: 100_000 }, "en-US")
+    ).toBe(formatMsatAmount(1e6, { unit: "usd", usdPerBtc: 100_000 }, "en-US"));
+    expect(formatSatsApprox(4.537, "usd", "en-US")).toBe("4.54 sat");
+  });
+});

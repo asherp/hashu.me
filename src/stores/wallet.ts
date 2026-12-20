@@ -675,6 +675,32 @@ export const useWalletStore = defineStore("wallet", {
       }
       return spendableProofs;
     },
+    /**
+     * hashu.me: whether `proofs` (an exact match for `amount`) could be
+     * sent as fewer proofs by a free swap into the same keyset. Amounts are
+     * powers of two, so the fewest is the count of 1 bits in `amount`.
+     */
+    canSendInFewerProofs: function (
+      proofs: ProofLike[],
+      amount: number,
+      wallet: Wallet,
+      includeFees: boolean,
+      keysetId?: string
+    ): boolean {
+      if (includeFees) return false;
+      let fewest = 0;
+      for (let a = amount; a > 0; a = Math.floor(a / 2)) fewest += a % 2;
+      if (proofs.length <= fewest) return false;
+      const keyset = keysetId ?? wallet.keysetId;
+      if (proofs.some((p) => p.id !== keyset)) return false;
+      try {
+        return (
+          this.getFeesForProofs(proofs, wallet.mint.mintUrl, wallet.unit) === 0
+        );
+      } catch {
+        return false;
+      }
+    },
     getFeesForProofs: function (
       proofs: Array<Pick<ProofLike, "id">>,
       mintUrl?: string,
@@ -742,8 +768,12 @@ export const useWalletStore = defineStore("wallet", {
       invalidate: boolean = false,
       includeFees: boolean = false,
       mutexPriority: MutexPriority = "normal",
-      keysetId?: string
+      keysetId?: string,
+      fewestProofs: boolean = false
     ): Promise<{ keepProofs: ProofLike[]; sendProofs: ProofLike[] }> {
+      // hashu.me: `fewestProofs` swaps an exact match made of more proofs
+      // than the amount needs (a short token, and short words), when the
+      // swap is free. Offline, the exact match is sent as it is.
       // Returns sendProofs summing to `amount` (plus input fees when
       // includeFees=true). Tries an offline exact-match first; otherwise
       // swaps via the mint. Reserves sendProofs in proofsStore on success,
@@ -776,7 +806,17 @@ export const useWalletStore = defineStore("wallet", {
         } catch {
           // exact-match search timed out; the swap will handle it
         }
-        if (exactMatch.length > 0) {
+        const compact =
+          fewestProofs &&
+          exactMatch.length > 0 &&
+          this.canSendInFewerProofs(
+            exactMatch,
+            amount,
+            wallet,
+            includeFees,
+            keysetId
+          );
+        if (exactMatch.length > 0 && !compact) {
           sendProofs = exactMatch;
         } else {
           // we need to swap!
@@ -790,35 +830,46 @@ export const useWalletStore = defineStore("wallet", {
           // includeFees=true inflates send outputs so sendProofs sum to
           // amount + fees(sendProofs): required for melt and includeFees sends.
           const outputKeyset = keysetId ?? swapWallet.keysetId;
-          const swapResult = await this.retryOnceOnRecoverableError(
-            outputKeyset,
-            async () =>
+          // A compact swap spends only the exact match, so its change is nil.
+          const swapInputs = compact ? toProofs(exactMatch) : spendableProofs;
+          const swap = () =>
+            this.retryOnceOnRecoverableError(outputKeyset, async () =>
               swapWallet.ops
-                .send(amount, spendableProofs)
+                .send(amount, swapInputs)
                 .asDeterministic()
                 .keyset(outputKeyset)
                 .proofsWeHave(spendableProofs)
                 .includeFees(includeFees)
                 .run()
-          );
-          // swapResult.keep mixes fresh proofs (new secrets) with any
-          // un-selected passthrough proofs (already in spendableProofs).
-          const spendableSecrets = new Set(
-            spendableProofs.map((p) => p.secret)
-          );
-          const returnedKeepSecrets = new Set(
-            swapResult.keep.map((k) => k.secret)
-          );
-          sendProofs = swapResult.send;
-          keepProofs = swapResult.keep.filter(
-            (k) => !spendableSecrets.has(k.secret)
-          );
-          const swappedProofs = spendableProofs.filter(
-            (p) => !returnedKeepSecrets.has(p.secret)
-          );
-          await proofsStore.addProofs(keepProofs);
-          await proofsStore.addProofs(sendProofs);
-          await proofsStore.removeProofs(swappedProofs);
+            );
+          let swapResult: Awaited<ReturnType<typeof swap>> | null = null;
+          try {
+            swapResult = await swap();
+          } catch (e) {
+            if (!compact) throw e;
+            // Offline or refused: the exact match still works, just longer.
+            console.warn("fewest-proofs swap failed, sending as is", e);
+          }
+          if (!swapResult) {
+            sendProofs = exactMatch;
+          } else {
+            // swapResult.keep mixes fresh proofs (new secrets) with any
+            // un-selected passthrough proofs (already in spendableProofs).
+            const inputSecrets = new Set(swapInputs.map((p) => p.secret));
+            const returnedKeepSecrets = new Set(
+              swapResult.keep.map((k) => k.secret)
+            );
+            sendProofs = swapResult.send;
+            keepProofs = swapResult.keep.filter(
+              (k) => !inputSecrets.has(k.secret)
+            );
+            const swappedProofs = swapInputs.filter(
+              (p) => !returnedKeepSecrets.has(p.secret)
+            );
+            await proofsStore.addProofs(keepProofs);
+            await proofsStore.addProofs(sendProofs);
+            await proofsStore.removeProofs(swappedProofs);
+          }
         }
         // Proofs are being sent externally, remove from store
         if (invalidate) {

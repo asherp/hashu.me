@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  pausedSecondsLeft,
   hashingMs,
   balanceRedeemEta,
   POOL_PRESETS,
@@ -712,5 +713,36 @@ describe("hashingMs", () => {
     expect(hashingMs(1000, [{ from_ms: 3000, to_ms: 4000 }], 2000)).toBe(1000);
     // Never below zero.
     expect(hashingMs(5000, [], 1000)).toBe(0);
+  });
+});
+
+describe("pausedSecondsLeft", () => {
+  const p = (over: any = {}) =>
+    ({
+      state: "open",
+      amount_tih: 300,
+      filled_tih: 100,
+      opened_ms: 0,
+      pauses: [{ from_ms: 60_000, to_ms: null }],
+      now_ms: 120_000,
+      ...over,
+    } as any);
+  it("owed at the average speed while hashing", () => {
+    // 100 TiH in 60 s hashing: 200 TiH more is 120 s.
+    expect(pausedSecondsLeft(p())).toBe(120);
+  });
+  it("unknown without an open time, delivery, or anything owed", () => {
+    expect(pausedSecondsLeft(p({ opened_ms: null }))).toBeNull();
+    expect(pausedSecondsLeft(p({ filled_tih: 0 }))).toBeNull();
+    expect(pausedSecondsLeft(p({ filled_tih: 300 }))).toBeNull();
+    expect(pausedSecondsLeft(p({ state: "completed" }))).toBeNull();
+    expect(
+      pausedSecondsLeft(p({ pauses: [{ from_ms: 0, to_ms: null }] }))
+    ).toBeNull();
+  });
+  it("uses the wall clock and no pauses when the mine omits them", () => {
+    vi.spyOn(Date, "now").mockReturnValue(50_000);
+    expect(pausedSecondsLeft(p({ now_ms: undefined, pauses: null }))).toBe(100);
+    vi.restoreAllMocks();
   });
 });
