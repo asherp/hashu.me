@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.20.3
+
 - #253 Menu items open after an update (pool card Settings).
 - #252 Prices auto scale up to at least 1 (617 sats/EiH, not 0.588 msat/TiH).
 
