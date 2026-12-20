@@ -20,7 +20,7 @@
 
 ## About
 
-Hashu.me is a mining wallet that connects mines, pools, and Cashu mints. A [Hashu](https://github.com/asherp/hashu) mine sells hashrate as Chaumian hash vouchers redeemable for live hashrate. When redeemed, the Hashu mine's proxy redirects hashrate to your pool of choice.
+Hashu.me is a mining wallet that connects mines, pools, and Cashu mints. A [Hashu](https://github.com/asherp/hashu) mine sells vouchers redeemable for live hashrate. When redeemed, the Hashu mine's proxy redirects hashrate to your pool of choice.
 
 The default pool is [Hashpool](https://github.com/vnprc/hashpool), which needs no sign-up and pays out daily.
 
