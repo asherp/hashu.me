@@ -14,6 +14,14 @@
 
 [Live wallet](https://app.hashu.io) &middot; [Hashu mine](https://github.com/asherp/hashu) &middot; [Upstream Cashu.me](https://github.com/cashubtc/cashu.me)
 
+<p>
+  <img src="docs/screenshots/mines.png" alt="Mines tab" width="150" />
+  <img src="docs/screenshots/redeem.png" alt="Redeem to pool" width="150" />
+  <img src="docs/screenshots/redeem-waiting.png" alt="Redemption waiting for shares" width="150" />
+  <img src="docs/screenshots/redeem-live.png" alt="Redemption delivering shares" width="150" />
+  <img src="docs/screenshots/pools.png" alt="Pools tab" width="150" />
+</p>
+
 </div>
 
 ---
