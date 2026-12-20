@@ -1,6 +1,7 @@
 import {
   DEFAULT_MONEY_UNIT,
   formatPricePer,
+  priceInMoneyUnit,
   toMoney,
   type Money,
   type MoneyUnit,
@@ -512,23 +513,43 @@ export function satsPerThd(msatPerPih: number): number {
  * Below a sat per unit (TiH, PiH) sat and ₿ prices show msat: "600 msat/PiH".
  * Hashprice is what the mine charges per hash, so energy units (Wh, J
  * sizes) price per TiH: "0.586 msat/TiH". The price per kWh is the
- * hashcost (formatHashcost).
+ * hashcost (formatHashcost). With `autoScale` (Settings > Units Auto
+ * scale), a price under 1 in the money unit moves up the unit's family
+ * until it reaches 1: "617 sats/EiH", "$0.286/EiH".
  */
 export function formatHashprice(
   msatPerPih: number,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
   locale?: string,
-  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT
+  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
+  autoScale = energyAutoScale
 ): string {
   unit = usableDisplayUnit(unit);
   if (isEnergyDisplayUnit(unit)) unit = "TiH";
-  const perUnit = tihPerDisplayUnit(unit);
-  const msat = tihToSats(perUnit, msatPerPih) * 1000;
   const { usdtPerPih } = toMoney(money);
-  const usd =
-    usdtPerPih && usdtPerPih > 0
-      ? (perUnit / TIH_PER_PIH) * usdtPerPih
-      : undefined;
+  const priced = (u: DisplayUnit) => {
+    const perUnit = tihPerDisplayUnit(u);
+    const msat = tihToSats(perUnit, msatPerPih) * 1000;
+    const usd =
+      usdtPerPih && usdtPerPih > 0
+        ? (perUnit / TIH_PER_PIH) * usdtPerPih
+        : undefined;
+    return { msat, usd };
+  };
+  if (autoScale && msatPerPih > 0) {
+    // Below 1 in the money unit, the next larger unit of the family that
+    // reaches 1 (617 sats/EiH, not 0.000588 sat/TiH), else the largest.
+    const family = DISPLAY_UNIT_FAMILIES.find((f) => f.includes(unit)) ?? [
+      unit,
+    ];
+    const from = family.slice(family.indexOf(unit));
+    unit =
+      from.find((u) => {
+        const { msat, usd } = priced(u);
+        return priceInMoneyUnit(msat, money, usd) >= 1;
+      }) ?? from[from.length - 1];
+  }
+  const { msat, usd } = priced(unit);
   return formatPricePer(msat, displayUnitLabel(unit), money, locale, usd);
 }
 
