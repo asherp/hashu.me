@@ -27,6 +27,7 @@ import {
   type MinerKey,
 } from "src/js/hashpool-miner";
 import { sumProofAmounts } from "src/js/proofs";
+import { setDefaultPool } from "src/js/pool-accounts";
 import {
   ehashSwapUrl,
   nothingSpent,
@@ -138,6 +139,24 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         settings.hashuWorkerName = (await this.stratum(mintUrl)).user;
       }
       return next;
+    },
+    /**
+     * Makes this Hashpool mine the pool redemptions go to (no sign up,
+     * daily payouts), with this wallet's mining login, unless a main pool
+     * with a worker is set already. Returns whether it did.
+     */
+    async useAsMainPool(mintUrl: string): Promise<boolean> {
+      const settings = useSettingsStore();
+      if ((settings.hashuWorkerName ?? "").trim()) return false;
+      const s = await this.stratum(mintUrl);
+      if ((settings.hashuWorkerName ?? "").trim()) return false;
+      setDefaultPool(settings as any, {
+        poolId: hashpoolPoolId(mintUrl),
+        poolUrl: `stratum+tcp://${s.host}:${s.port}`,
+        workerName: s.user,
+      });
+      settings.hashuWorkerPassword = s.password;
+      return true;
     },
     /** Username, password, host and port to type into the miner. */
     async stratum(mintUrl: string) {

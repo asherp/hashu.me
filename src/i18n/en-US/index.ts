@@ -1100,7 +1100,7 @@ export default {
   },
   WelcomePoolSetup: {
     title: "Choose your pool",
-    text: "When you redeem vouchers, the mine points hashrate at your pool account and the pool pays you. Pick your pool and enter the worker name it expects. You can skip this and set it later in Settings > Pool.",
+    text: "Redeemed hashes go to your pool, which pays you. Hashpool is the default: no sign up, daily payouts. Change it here or later in Settings > Pool.",
   },
   WelcomeMintSetup: {
     title: "Add mines",

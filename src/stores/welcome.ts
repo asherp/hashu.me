@@ -15,13 +15,15 @@ export type WelcomeState = {
 };
 
 /** Onboarding slide indices (the carousel names in WelcomePage.vue). */
+// The pool comes after the mines: Hashpool, the default pool, is added
+// with them, so the pool step shows it already picked.
 export const WELCOME_SLIDES = {
   intro: 0,
-  pool: 1,
-  pwa: 2,
-  choice: 3,
-  seed: 4,
-  mints: 5,
+  pwa: 1,
+  choice: 2,
+  seed: 3,
+  mints: 4,
+  pool: 5,
   restore: 6,
 } as const;
 
@@ -56,13 +58,13 @@ export const useWelcomeStore = defineStore("welcome", {
     // Determines if the current slide is the last one
     isLastSlide: (state) => {
       // Slides:
-      // 0 Intro, 1 Pool, 2 PWA, 3 Choice,
-      // New: 4 Seed, 5 Mints (no more terms screen)
-      // Recover: 4 SeedIn, 5 Mints, 6 Restore (no more terms screen)
+      // 0 Intro, 1 PWA, 2 Choice,
+      // New: 3 Seed, 4 Mints, 5 Pool
+      // Recover: 3 SeedIn, 4 Mints, 5 Pool, 6 Restore
       if (state.onboardingPath === "recover")
         return state.currentSlide === WELCOME_SLIDES.restore;
       if (state.onboardingPath === "new")
-        return state.currentSlide === WELCOME_SLIDES.mints;
+        return state.currentSlide === WELCOME_SLIDES.pool;
       // before choosing a path
       return false;
     },
@@ -71,9 +73,6 @@ export const useWelcomeStore = defineStore("welcome", {
     canProceed: (state) => {
       switch (state.currentSlide) {
         case WELCOME_SLIDES.intro:
-          return true;
-        // The pool can be set later in Settings > Pool.
-        case WELCOME_SLIDES.pool:
           return true;
         case WELCOME_SLIDES.pwa:
           return true;
@@ -84,9 +83,13 @@ export const useWelcomeStore = defineStore("welcome", {
           if (state.onboardingPath === "new") return state.seedPhraseValidated;
           if (state.onboardingPath === "recover") return state.seedEnteredValid;
           return false;
-        // mints setup for both paths - last step for "new" path
+        // mints setup for both paths
         case WELCOME_SLIDES.mints:
           return state.mintSetupCompleted || true;
+        // Pool for both paths, last step for "new". It can be set later
+        // in Settings > Pool.
+        case WELCOME_SLIDES.pool:
+          return true;
         // restore step for recover path - last step for "recover" path
         case WELCOME_SLIDES.restore:
           if (state.onboardingPath === "recover")
