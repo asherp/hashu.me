@@ -71,11 +71,6 @@ export type DefaultPool = {
   env: { url: string; account?: string | null } | null;
 };
 
-/** The rig label a worker name shows under an account. */
-export function exampleWorker(account: string, rig = "bitaxe"): string {
-  return `${account}.${rig}`;
-}
-
 export default defineComponent({
   name: "DefaultPoolCard",
   props: {
@@ -105,7 +100,7 @@ export default defineComponent({
     },
     accountHint(): string {
       const a = this.account.trim();
-      return a ? `Your rigs mine as ${exampleWorker(a)}` : "";
+      return a ? `Your rigs mine as ${a}.<rig>` : "";
     },
   },
   mounted() {

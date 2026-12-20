@@ -227,6 +227,8 @@ describe("OverviewTab", () => {
   it("shows tiles, rigs and mine facts, and polls the chart", async () => {
     call.mockResolvedValue({ samples: samples(10) });
     const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    // The Default pool card sits here and loads its setting.
+    expect(call).toHaveBeenCalledWith(mint, "/api/default-pool");
     const text = w.text();
     expect(text).toContain("Hashrate now");
     expect(text).toContain("1 rig online");
@@ -539,16 +541,15 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sat mints, ehash pools, default pool, expired epochs and terms
-    // cards load theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(5);
-    expect(call).toHaveBeenCalledWith(mint, "/api/default-pool");
+    // The sat mints, ehash pools, expired epochs and terms cards load
+    // theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(4);
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/terms");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledTimes(4);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -2372,7 +2373,7 @@ describe("DefaultPoolCard", () => {
     expect(w.find('[data-testid="default-pool-reset"]').exists()).toBe(false);
     w.vm.account = " hashu ";
     expect(w.vm.changed).toBe(true);
-    expect(w.vm.accountHint).toBe("Your rigs mine as hashu.bitaxe");
+    expect(w.vm.accountHint).toBe("Your rigs mine as hashu.<rig>");
     call.mockResolvedValue(dp({ account: "hashu", source: "settings" }));
     await w.vm.save();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {

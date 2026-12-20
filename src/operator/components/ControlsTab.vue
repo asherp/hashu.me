@@ -103,7 +103,6 @@
 
     <SatMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <EhashMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
-    <DefaultPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
     <ExpiredPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
     <TermsCard v-if="mint.kind === 'operator'" :mint="mint" />
   </div>
@@ -117,7 +116,6 @@ import { fmtSats, chosenUnit } from "../format";
 import SatMintsCard from "./SatMintsCard.vue";
 import EhashMintsCard from "./EhashMintsCard.vue";
 import ExpiredPoolCard from "./ExpiredPoolCard.vue";
-import DefaultPoolCard from "./DefaultPoolCard.vue";
 import TermsCard from "./TermsCard.vue";
 import { TIH_PER_PIH, displayUnitLabel, tihPerDisplayUnit } from "src/js/hashu";
 
@@ -146,7 +144,6 @@ export default defineComponent({
   components: {
     SatMintsCard,
     EhashMintsCard,
-    DefaultPoolCard,
     ExpiredPoolCard,
     TermsCard,
   },
