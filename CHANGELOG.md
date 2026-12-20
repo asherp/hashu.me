@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #250 Words dialog: one line, no underline note.
 - #245 Set an assumed efficiency in Units for mines that state none.
   - Figures from it get an asterisk; tap the efficiency chip to see why.
 
