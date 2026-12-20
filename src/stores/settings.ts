@@ -123,6 +123,12 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.autoScaleUnit",
         true
       ),
+      // hashu.me: J/TH to assume for energy units where a mine states none
+      // ("" = none: those amounts show hashes). Figures from it show "*".
+      hashuAssumedJPerTh: useLocalStorage<string>(
+        "hashu.settings.assumedJPerTh",
+        ""
+      ),
       // hashu.me: each unit system's last pick (unit + auto scale), kept
       // while another system is in use. The system in use lives in
       // hashuDisplayUnit / hashuAutoScaleUnit.
@@ -221,8 +227,8 @@ export const useSettingsStore = defineStore("settings", {
         ? state.hashuDisplayUnit
         : DEFAULT_DISPLAY_UNIT;
       // An energy unit stays chosen while the active mine states no
-      // efficiency: amounts at a mine that does state one (atEfficiency)
-      // show energy, the rest show hashes (see formatTih).
+      // efficiency (and none is assumed): amounts at a mine that does
+      // state one (atEfficiency) show energy, the rest hashes (formatTih).
       if (isEnergyDisplayUnit(raw) && activeEnergyJPerTh() === null) {
         return raw;
       }

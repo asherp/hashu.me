@@ -204,7 +204,29 @@
                             class="q-mr-xs hashrate-icon"
                           />{{ mintEfficiency(mint.url) }}
                         </span>
-                        <q-tooltip>
+                        <!-- Assumed (no stated figure): tap says so -->
+                        <q-menu
+                          v-if="mineJPerTh(mint.url) === null"
+                          anchor="bottom middle"
+                          self="top middle"
+                          max-width="260px"
+                        >
+                          <div
+                            class="q-pa-md text-body2"
+                            data-testid="mint-efficiency-assumed"
+                          >
+                            {{ $t("MintSettings.efficiency_assumed") }}
+                            <a
+                              href="#"
+                              class="text-primary"
+                              data-testid="mint-efficiency-units"
+                              v-close-popup
+                              @click.prevent="$router.push('/settings/units')"
+                              >{{ $t("MintSettings.efficiency_units") }}</a
+                            >
+                          </div>
+                        </q-menu>
+                        <q-tooltip v-else>
                           {{ $t("MintSettings.efficiency_tooltip") }}
                         </q-tooltip>
                       </div>
@@ -797,6 +819,8 @@ const sameMintUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
 import {
   UNIT_TIH,
   atEfficiency,
+  assumedEnergyJPerTh,
+  ASSUMED_MARK,
   formatHashcost,
   formatHashprice,
   isEnergyDisplayUnit,
@@ -1029,14 +1053,19 @@ export default defineComponent({
       return this.hashuEfficiency[url]?.jPerTh ?? null;
     },
     /** The J/TH a mine states for its rigs, per TiH or TH and in J or
-     * Wh as the hash unit goes; "" when it states none. */
+     * Wh as the hash unit goes; the assumed one marked "*" when it
+     * states none; "" with neither. */
     mintEfficiency(url: string): string {
-      const j = this.mineJPerTh(url);
+      const stated = this.mineJPerTh(url);
+      // None stated: the assumed figure (Settings > Units), marked "*".
+      const j = stated ?? assumedEnergyJPerTh();
       if (j === null) return "";
-      return formatEfficiency(
-        j,
-        useSettingsStore().hashuDisplayUnit,
-        this.$i18n.locale
+      return (
+        formatEfficiency(
+          j,
+          useSettingsStore().hashuDisplayUnit,
+          this.$i18n.locale
+        ) + (stated === null ? ASSUMED_MARK : "")
       );
     },
     /** A mine's hashrate in the speed unit (power at its own J/TH). */
