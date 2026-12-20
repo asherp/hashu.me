@@ -30,9 +30,6 @@ export class WalletPage {
   async onboard(mintUrl: string) {
     await this.goto();
     await this.page.getByTestId("onboarding-start").click();
-    // Pool step: optional, skip it.
-    await expect(this.page.getByTestId("onboarding-pool")).toBeVisible();
-    await this.page.getByTestId("onboarding-next").click();
     await this.page.getByTestId("onboarding-next").click();
     await this.page.getByTestId("onboarding-create-wallet").click();
     await this.page.getByTestId("onboarding-seed-confirmed").click();
@@ -51,6 +48,9 @@ export class WalletPage {
       this.page.locator(".mint-setup-slide .mint-item .mint-name")
     ).toHaveText(new URL(mintUrl).host);
 
+    await this.page.getByTestId("onboarding-next").click();
+    // Pool step, after the mines: optional, skip it.
+    await expect(this.page.getByTestId("onboarding-pool")).toBeVisible();
     await this.page.getByTestId("onboarding-next").click();
     await expect(this.page.getByTestId("wallet-send")).toBeVisible();
     await expect(this.balance).toBeVisible();

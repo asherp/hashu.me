@@ -362,6 +362,30 @@ describe("hashpool miner store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("becomes the main pool only while no worker is set", async () => {
+    const s = useHashpoolMinerStore();
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "ocean";
+    settings.hashuPoolUrl = "";
+    settings.hashuWorkerName = "";
+    settings.hashuFallbackPools = [];
+    expect(await s.useAsMainPool(MINT)).toBe(true);
+    const login = await s.stratum(MINT);
+    expect(settings.hashuPoolId).toBe(hashpoolPoolId(MINT));
+    expect(settings.hashuPoolUrl).toBe(
+      `stratum+tcp://${login.host}:${login.port}`
+    );
+    expect(settings.hashuWorkerName).toBe(login.user);
+    expect(settings.hashuWorkerPassword).toBe("x");
+    expect(settings.hashuFallbackPools).toEqual([]);
+    // A pool the user set stays.
+    settings.hashuPoolId = "braiins";
+    settings.hashuWorkerName = "me.rig";
+    expect(await s.useAsMainPool(MINT)).toBe(false);
+    expect(settings.hashuPoolId).toBe("braiins");
+    expect(settings.hashuWorkerName).toBe("me.rig");
+  });
+
   it("rotates to a fresh key and still collects from the old ones", async () => {
     const s = useHashpoolMinerStore();
     const settings = useSettingsStore();

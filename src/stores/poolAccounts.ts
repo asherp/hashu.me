@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { useLocalStorage } from "@vueuse/core";
 import {
   type AutoPoolCard,
+  type PoolChoice,
   type HashpoolStratum,
   type PoolAccount,
   type PoolSent,
@@ -29,6 +30,7 @@ import {
 import { type OrderCard, sortCards } from "src/js/pool-order";
 import { isStratumUrl, redemptionEntries } from "src/js/hashu-redeem";
 import { isHashpoolMintInfo } from "src/js/hashpool";
+import { hashpoolPoolId } from "src/js/hashpool-miner";
 import { useWalletStore } from "./wallet";
 import { useMintsStore } from "./mints";
 import { useSettingsStore } from "./settings";
@@ -59,6 +61,20 @@ function newId(): string {
  * (see src/js/pool-accounts.ts). The accounts persist; their stats are
  * fetched while the tab is open and kept only in memory.
  */
+/**
+ * A Hashpool card nothing was sent to yet stands for the main pool when
+ * that is its mine (the default on a new wallet), so it ranks as Primary.
+ */
+function hashpoolMainChoice(
+  c: AutoPoolCard,
+  s: { hashuPoolId: string; hashuPoolUrl: string; hashuWorkerName: string }
+): PoolChoice | null {
+  if (!c.mintUrl || s.hashuPoolId !== hashpoolPoolId(c.mintUrl)) return null;
+  const workerName = (s.hashuWorkerName ?? "").trim();
+  if (!workerName) return null;
+  return { poolId: s.hashuPoolId, poolUrl: s.hashuPoolUrl ?? "", workerName };
+}
+
 export const usePoolAccountsStore = defineStore("poolAccounts", {
   state: () => ({
     accounts: useLocalStorage<PoolAccount[]>("hashu.poolAccounts", []),
@@ -147,6 +163,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
             : accountPoolChoice(a, username),
         };
       });
+      const settings = useSettingsStore();
       const autos: PoolListCard[] = this.autoCards.map((c) => ({
         key: `auto:${c.key}`,
         auto: c,
@@ -157,7 +174,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
               c.sent[0].workerName,
               this.hashpoolStratums
             )
-          : null,
+          : hashpoolMainChoice(c, settings),
       }));
       return [...accounts, ...autos];
     },

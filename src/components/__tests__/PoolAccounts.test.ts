@@ -14,6 +14,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 import { OTHER_POOL_ID } from "src/js/hashu-redeem";
+import { cardRank } from "src/js/pool-order";
 
 const ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
 const ZPUB =
@@ -1412,6 +1413,45 @@ describe("Hashpool's stratum card", () => {
     expect(wrapper.find('[data-testid="auto-pool-pending"]').text()).toContain(
       "****"
     );
+    mints.mints = [];
+  });
+});
+
+describe("Hashpool as the default main pool", () => {
+  it("ranks its empty card as Primary while it is the main pool", async () => {
+    const HP_MINT = "https://mint.hashpool.dev";
+    const { useMintsStore } = await import("src/stores/mints");
+    const mints = useMintsStore();
+    mints.mints = [
+      {
+        url: HP_MINT,
+        keys: [],
+        keysets: [],
+        info: {
+          nuts: { 4: { methods: [{ method: "ehash", unit: "hash_x" }] } },
+        },
+      } as any,
+    ];
+    const settings = useSettingsStore();
+    const store = usePoolAccountsStore();
+    const card = () =>
+      store.cards.find((c) => c.key === "auto:host:stratum.hashpool.dev")!;
+    settings.hashuPoolId = "ocean";
+    settings.hashuWorkerName = "";
+    expect(card().choice).toBeNull();
+    settings.hashuPoolId = `hashpool:${HP_MINT}`;
+    expect(card().choice).toBeNull();
+    settings.hashuPoolUrl = "stratum+tcp://stratum.hashpool.dev:34256";
+    settings.hashuWorkerName = "02ab.hashu";
+    expect(card().choice).toEqual({
+      poolId: `hashpool:${HP_MINT}`,
+      poolUrl: "stratum+tcp://stratum.hashpool.dev:34256",
+      workerName: "02ab.hashu",
+    });
+    expect(cardRank(card(), settings as any)).toBe(0);
+    settings.hashuPoolId = "ocean";
+    settings.hashuPoolUrl = "";
+    settings.hashuWorkerName = "";
     mints.mints = [];
   });
 });
