@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #NNN Words dialog: one line, no underline note.
+
 ## 2026.12.20.1
 
 - #244 Small sat estimates show decimals (≈ 4.54 sat).
