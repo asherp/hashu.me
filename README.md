@@ -14,14 +14,6 @@
 
 [Live wallet](https://app.hashu.io) &middot; [Hashu mine](https://github.com/asherp/hashu) &middot; [Upstream Cashu.me](https://github.com/cashubtc/cashu.me)
 
-<p>
-  <img src="docs/screenshots/mines.png" alt="Mines tab" width="150" />
-  <img src="docs/screenshots/redeem.png" alt="Redeem to pool" width="150" />
-  <img src="docs/screenshots/redeem-waiting.png" alt="Redemption waiting for shares" width="150" />
-  <img src="docs/screenshots/redeem-live.png" alt="Redemption delivering shares" width="150" />
-  <img src="docs/screenshots/pools.png" alt="Pools tab" width="150" />
-</p>
-
 </div>
 
 ---
@@ -58,12 +50,23 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
 - **Pool cards** for OCEAN, public-pool and Braiins, showing the TiH sent to each pool
 - **Burger menu** with TiH sent to each pool, and settings behind a gear
 
+<p>
+  <img src="docs/screenshots/redeem.png" alt="Redeem to pool" width="200" />
+  <img src="docs/screenshots/redeem-waiting.png" alt="Redemption waiting for shares" width="200" />
+  <img src="docs/screenshots/redeem-live.png" alt="Redemption delivering shares" width="200" />
+</p>
+
 ### Accounts
 
 - An **Accounts** tab with three sections, **Mines**, **Pools** and **Mints**, each with its own Add and Discover
 - Mines are named by their domain (e.g. `mine.hashu.io`), with the self-reported name only as a secondary label, so a mine can't pass itself off as another
 - A mine card with a Message button, ETA, and a per-epoch breakdown
 - **Sat and msat combined**: when one mint holds both, they show as one sats balance, exact to the msat, with fiat; Send spends from whichever holds more
+
+<p>
+  <img src="docs/screenshots/mines.png" alt="Mines tab" width="200" />
+  <img src="docs/screenshots/pools.png" alt="Pools tab" width="200" />
+</p>
 
 ### Epochs
 
