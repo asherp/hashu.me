@@ -5,8 +5,21 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #250 Words dialog: one line, no underline note.
 - #246 Redeem says "Miners offline" instead of "Unit unsupported".
+- #255 No Live chip once delivery is done.
+- #257 New wallets start with Hashpool as the pool (no sign up, daily payouts).
+  - Pool step now comes after mines.
+
+## 2026.12.20.3
+
+- #253 Menu items open after an update (pool card Settings).
+- #252 Prices auto scale up to at least 1 (617 sats/EiH, not 0.588 msat/TiH).
+
+## 2026.12.20.2
+
+- #250 Words dialog: one line, no underline note.
+- #245 Set an assumed efficiency in Units for mines that state none.
+  - Figures from it get an asterisk; tap the efficiency chip to see why.
 
 ## 2026.12.20.1
 

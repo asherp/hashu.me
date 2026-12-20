@@ -244,9 +244,10 @@ describe("MintDetailsPage", () => {
     expect(w.find('[data-testid="mint-details-power"]').text()).toContain(
       "20 J/TH"
     );
-    // Price is per hash; hashcost = price ÷ efficiency, per kWh.
+    // Price is per hash (auto scaled to at least 1); hashcost = price ÷
+    // efficiency, per kWh.
     expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
-      "msat/TiH"
+      "614 sats/EiH"
     );
     expect(w.find('[data-testid="mint-details-hashcost"]').text()).toContain(
       "96 sats/kWh"
@@ -255,6 +256,42 @@ describe("MintDetailsPage", () => {
     settings.hashuDisplayUnit = "PiH";
     await settle();
     expect(w.vm.mintHashrateText).toMatch(/TiH\/s$/);
+  });
+
+  it("shows power and hashcost at the assumed J/TH, marked assumed", async () => {
+    const { setAssumedEfficiency } = await import("src/js/hashu");
+    const price = usePriceStore();
+    price.hashuDelivery = {
+      [MINT]: {
+        hashrate_hs: 7.2e12,
+        window_s: 300,
+        open_redemptions: 1,
+        queue_tih: 0,
+        updated: Date.now(),
+      },
+    } as any;
+    price.hashuPrices = {
+      [MINT]: { msatPerPih: 600, updated: Date.now() },
+    } as any;
+    price.hashuEfficiency = {};
+    useSettingsStore().hashuDisplayUnit = "KWH";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, json: async () => ({}) }))
+    );
+    setAssumedEfficiency(20);
+    try {
+      const w = await mountPage();
+      const power = w.find('[data-testid="mint-details-power"]').text();
+      expect(power).toContain("144 W*");
+      expect(power).toContain("20 J/TH*, assumed");
+      const cost = w.find('[data-testid="mint-details-hashcost"]').text();
+      expect(cost).toContain("96 sats/kWh*");
+      expect(cost).toContain("assumed");
+    } finally {
+      setAssumedEfficiency(null);
+      useSettingsStore().hashuDisplayUnit = "TiH";
+    }
   });
 
   it("explains a Hashu mine without a published record and its first hour", async () => {

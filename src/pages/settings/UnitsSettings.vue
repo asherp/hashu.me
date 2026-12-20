@@ -116,6 +116,25 @@
           }}</q-item-label>
         </q-item-section>
       </q-item>
+      <!-- Energy units where a mine states no J/TH: an assumed figure,
+           and everything worked out from it is marked "*" -->
+      <q-item v-if="hashuUnitSystem === 'energy'">
+        <q-item-section>
+          <q-input
+            v-model="assumedJPerTh"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            dense
+            outlined
+            clearable
+            :label="$t('Settings.appearance.hashu_unit.assumed.label')"
+            :hint="$t('Settings.appearance.hashu_unit.assumed.hint')"
+            suffix="J/TH"
+            data-testid="hashu-assumed-efficiency"
+          />
+        </q-item-section>
+      </q-item>
       <q-item dense>
         <q-item-section>
           <q-item-label caption data-testid="speed-now">{{
@@ -172,6 +191,7 @@ import {
   ALL_DISPLAY_UNITS,
   formatHashprice,
   formatTih,
+  ASSUMED_MARK,
   tihPerEhash,
   isDisplayUnit,
   isEnergyDisplayUnit,
@@ -216,6 +236,17 @@ export default defineComponent({
       "hashuAutoScaleUnit",
     ]),
     ...mapState(useSettingsStore, ["hashuRateUnit", "hashuUnitSystem"]),
+    /** J/TH assumed where a mine states none; "" for none. */
+    assumedJPerTh: {
+      get(): string {
+        return useSettingsStore().hashuAssumedJPerTh;
+      },
+      set(v: string | number | null) {
+        const n = Number(v);
+        useSettingsStore().hashuAssumedJPerTh =
+          v != null && v !== "" && Number.isFinite(n) && n > 0 ? String(n) : "";
+      },
+    },
     ...mapState(useMintsStore, ["activeMintUrl"]),
     ...mapState(usePriceStore, ["hashuPrices"]),
     moneyUnits() {
@@ -283,11 +314,19 @@ export default defineComponent({
         .refresh(url)
         .catch(() => {});
     },
-    /** The active mine's stated J/TH, and its domain; null if none. */
-    activeEfficiency(): { jPerTh: number; mine: string } | null {
+    /** The active mine's stated J/TH (else the assumed one, `assumed`),
+     * and its domain; null if neither. */
+    activeEfficiency(): {
+      jPerTh: number;
+      mine: string;
+      assumed: boolean;
+    } | null {
+      const mine = mintHost(this.activeMintUrl);
       const eff = usePriceStore().hashuEfficiency[this.activeMintUrl];
-      return eff
-        ? { jPerTh: eff.jPerTh, mine: mintHost(this.activeMintUrl) }
+      if (eff) return { jPerTh: eff.jPerTh, mine, assumed: false };
+      const n = Number(this.assumedJPerTh);
+      return this.assumedJPerTh && n > 0
+        ? { jPerTh: n, mine, assumed: true }
         : null;
     },
     /** Under an energy unit: what 1 PiH is at the active mine, or where
@@ -298,7 +337,7 @@ export default defineComponent({
         this.$t(`Settings.appearance.hashu_unit.${k}`, v ?? {}) as string;
       const eff = this.activeEfficiency();
       if (!eff) return t("energy_unknown");
-      return t("energy_rate", {
+      return t(eff.assumed ? "energy_rate_assumed" : "energy_rate", {
         mine: eff.mine,
         // In this very unit, not auto scaled: what one of it is worth.
         amount: atEfficiency(
@@ -308,7 +347,7 @@ export default defineComponent({
               maximumSignificantDigits: 4,
             }).format(tihToDisplay(TIH_PER_PIH, unit))} ${displayUnitLabel(
               unit
-            )}`
+            )}${eff.assumed ? ASSUMED_MARK : ""}`
         ),
         efficiency: formatJPerTh(eff.jPerTh, navigator.language),
       });

@@ -163,6 +163,27 @@ export function formatMsat(
 }
 
 /**
+ * The number a price of `msat` shows in the chosen money unit, as
+ * formatPricePer would write it before any msat fallback: sats for sat and
+ * ₿, msat, BTC, or dollars (`usd` when given, else at the BTC rate, else
+ * sats).
+ */
+export function priceInMoneyUnit(
+  msat: number,
+  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
+  usd?: number
+): number {
+  const { unit, usdPerBtc } = toMoney(money);
+  if (unit === "usd") {
+    if (usd != null && usd > 0) return usd;
+    if (usdPerBtc && usdPerBtc > 0) return (msat / 1e11) * usdPerBtc;
+  }
+  if (unit === "msat") return msat;
+  if (unit === "btc") return msat / 1e11;
+  return msat / 1000;
+}
+
+/**
  * A price in msat per one `perLabel` (a hashrate display unit such as
  * "THd"), written as money unit / hash unit. Below a sat, sat and ₿ prices
  * fall back to msat ("0.586 msat/TiH"); BTC and msat always use their unit.

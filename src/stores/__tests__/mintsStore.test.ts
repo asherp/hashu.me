@@ -250,8 +250,20 @@ describe("mints store: Hashpool's mint by default", () => {
     expect(s.mints).toHaveLength(0);
     expect(s.hashpoolDefaultAdded).toBe(false);
     mines[HP].fail = false;
+    // It is offered as the main pool (kept only if none is set).
+    const { useHashpoolMinerStore } = await import("src/stores/hashpoolMiner");
+    const main = vi
+      .spyOn(useHashpoolMinerStore(), "useAsMainPool")
+      .mockRejectedValueOnce(new Error("no seed"))
+      .mockResolvedValueOnce(true);
     expect(await s.addDefaultPoolMint()).toBe(true);
     expect(s.mints.map((m) => m.url)).toEqual([HP]);
+    expect(main).toHaveBeenCalledWith(HP);
+    // A failed try still keeps the mint.
+    s.hashpoolDefaultAdded = false;
+    s.mints = [];
+    expect(await s.addDefaultPoolMint()).toBe(true);
+    expect(main).toHaveBeenCalledTimes(2);
   });
 
   it("counts a wallet that already has it as done", async () => {

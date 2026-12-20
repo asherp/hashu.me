@@ -300,7 +300,8 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
     expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
     // Hashprice per TiH; hashcost (÷ efficiency) per kWh, Wh being chosen.
-    expect(w.vm.mintHashprice(MINE)).toBe("586 msat/TiH");
+    // Auto scaled up until the price reaches 1 (sat).
+    expect(w.vm.mintHashprice(MINE)).toBe("600 sats/PiH");
     expect(w.vm.mintHashcost(MINE)).toBe("95,923 sats/kWh");
     expect(w.find('[data-testid="mint-hashcost"]').text()).toContain(
       "sats/kWh"
@@ -318,6 +319,57 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.mintEfficiency(CASHU)).toBe("");
     settings.hashuDisplayUnit = "TiH";
     settings.hashuAutoScaleUnit = true;
+  });
+
+  it("uses the assumed J/TH where a mine states none, marked *", async () => {
+    const { setEnergyEfficiency, setAssumedEfficiency } = await import(
+      "src/js/hashu"
+    );
+    const price = usePriceStore();
+    const settings = useSettingsStore();
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 7.2e12, queue_tih: 0 } as any,
+    };
+    price.hashuPrices = { [MINE]: { msatPerPih: 600_000 } as any };
+    price.hashuEfficiency = {};
+    setEnergyEfficiency(null);
+    setAssumedEfficiency(20);
+    settings.hashuDisplayUnit = "WH";
+    settings.hashuAutoScaleUnit = false;
+    try {
+      const w = await mountTab();
+      const mine = useMintsStore().mints.find((m) => m.url === MINE)!;
+      expect(w.vm.mineJPerTh(MINE)).toBeNull();
+      expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh*");
+      expect(w.vm.mintHashrateText(MINE)).toBe("144 W*");
+      expect(w.vm.mintEfficiency(MINE)).toBe("5.56 mWh/TH*");
+      expect(w.find('[data-testid="mint-efficiency"]').text()).toContain(
+        "mWh/TH*"
+      );
+      // Tap: says so, links to Units.
+      await w.find('[data-testid="mint-efficiency"]').trigger("click");
+      await settle();
+      const note = document.querySelector(
+        '[data-testid="mint-efficiency-assumed"]'
+      );
+      expect(note?.textContent).toContain("This mine states no efficiency");
+      push.mockClear();
+      (
+        document.querySelector(
+          '[data-testid="mint-efficiency-units"]'
+        ) as HTMLElement
+      ).click();
+      expect(push).toHaveBeenCalledWith("/settings/units");
+      // Stated: no mark.
+      price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
+      await settle();
+      expect(w.vm.mintEfficiency(MINE)).toBe("5.56 mWh/TH");
+      expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
+    } finally {
+      setAssumedEfficiency(null);
+      settings.hashuDisplayUnit = "TiH";
+      settings.hashuAutoScaleUnit = true;
+    }
   });
 
   it("shows the .onion chip only while the mine is reached over its onion", async () => {

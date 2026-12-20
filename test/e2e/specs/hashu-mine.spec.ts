@@ -40,10 +40,11 @@ test("connects to a Hashu mine by its address and shows its price", async ({
   await expect(wallet.balance).toHaveText(/^\s*0 TiH\s*$/);
   // The mine is named by its address; its own name ("Hashu") is secondary.
   await expect(page.getByText(`Mine: 127.0.0.1:8088`)).toBeVisible();
-  // 600 msat/PiH, the mine's price, per TiH.
+  // 600 msat/PiH, the mine's price, auto scaled up until it is at least
+  // 1 sat: per EiH.
   // The mine card's chip shows it; the mine line under the balance doesn't.
   await expect(page.getByTestId("mint-hashprice").first()).toContainText(
-    "0.586 msat/TiH"
+    "614 sats/EiH"
   );
   await expect(page.getByTestId("balance-hashprice")).toHaveCount(0);
 });
