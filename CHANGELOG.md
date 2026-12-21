@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.21.1
+
 - #246 Redeem says "Miners offline" instead of "Unit unsupported".
 - #255 No Live chip once delivery is done.
 - #257 New wallets start with Hashpool as the pool (no sign up, daily payouts).
