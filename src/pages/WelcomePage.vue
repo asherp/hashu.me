@@ -20,9 +20,6 @@
         <q-carousel-slide :name="slides.intro">
           <WelcomeSlide1 />
         </q-carousel-slide>
-        <q-carousel-slide :name="slides.pool">
-          <WelcomePoolSetup />
-        </q-carousel-slide>
         <q-carousel-slide :name="slides.pwa">
           <WelcomeSlide2 />
         </q-carousel-slide>
@@ -49,6 +46,13 @@
           v-if="welcomeStore.onboardingPath"
         >
           <WelcomeMintSetup />
+        </q-carousel-slide>
+        <!-- Pool (both paths), after the mines: Hashpool comes with them -->
+        <q-carousel-slide
+          :name="slides.pool"
+          v-if="welcomeStore.onboardingPath"
+        >
+          <WelcomePoolSetup />
         </q-carousel-slide>
         <!-- Recover flow: restore ecash -->
         <q-carousel-slide

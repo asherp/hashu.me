@@ -158,6 +158,30 @@ describe("redeem form", () => {
     expect(w.vm.canRedeem).toBe(false);
   });
 
+  it("won't redeem while the mine's miners are offline", async () => {
+    const w = await open();
+    w.vm.amountTih = 2048;
+    const price = usePriceStore();
+    price.hashuDelivery = { [MINT]: { hashrate_hs: 0, rigs: 0 } as any };
+    await settle();
+    expect(w.vm.canRedeem).toBe(false);
+    expect(w.vm.redeemLabel).toBe("Miners offline");
+    expect(
+      document.querySelector('[data-testid="redeem-submit"]')?.textContent
+    ).toContain("Miners offline");
+    // Down past the mine's limit, even with a rig counted.
+    price.hashuDelivery = {
+      [MINT]: { hashrate_hs: 1, rigs: 1, rigs_down_since_ms: 5 } as any,
+    };
+    expect(w.vm.canRedeem).toBe(false);
+    // Back up; an older mine with no rig count never reads as offline.
+    price.hashuDelivery = { [MINT]: { hashrate_hs: 1, rigs: 1 } as any };
+    expect(w.vm.canRedeem).toBe(true);
+    expect(w.vm.redeemLabel).toBe("Redeem");
+    price.hashuDelivery = { [MINT]: { hashrate_hs: 0 } as any };
+    expect(w.vm.canRedeem).toBe(true);
+  });
+
   it("types the amount in the display unit", async () => {
     const settings = useSettingsStore();
     settings.hashuDisplayUnit = "PiH" as any;
@@ -192,8 +216,8 @@ describe("redeem form", () => {
     price.hashuDelivery = {
       [MINT]: { hashrate_hs: 0, queue_tih: 0 } as any,
     };
-    expect(w.vm.estimateText).toMatch(/no hashrate/);
-    expect(w.vm.etaNote).toMatch(/miners are back/);
+    expect(w.vm.estimateText).toBe("");
+    expect(w.vm.etaNote).toBe("");
     price.hashuDelivery = {
       [MINT]: {
         hashrate_hs: 2 ** 40,
@@ -632,6 +656,17 @@ describe("a redemption", () => {
     expect(w.vm.settled).toBe(true);
     expect(w.vm.settledText).toMatch(/^Stopped after delivering/);
     expect(w.vm.settledText).toMatch(/came back to your wallet/);
+    // No "Live" chip once delivered, even while replaying shares.
+    w.vm.shareReplay = markRaw(
+      new ShareReplay([
+        { creditedMs: Date.now(), filledTih: 1, flightMs: null },
+      ])
+    );
+    await settle();
+    expect(w.vm.showLiveChip).toBe(false);
+    expect(
+      document.querySelector('[data-testid="live-shares-chip"]')
+    ).toBeNull();
   });
 
   it("says when the mine doesn't show progress", async () => {

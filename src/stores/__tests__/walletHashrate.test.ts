@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { MeltQuoteState } from "@cashu/cashu-ts";
+import { setActivePinia, createPinia } from "pinia";
 import {
   meltQuoteHashrate,
+  quoteRefusal,
   redeemToPool,
   rememberBackup,
 } from "src/stores/walletHashrate";
+import { usePriceStore } from "src/stores/price";
 
 const updatePayment = vi.fn(async (..._a: any[]) => {});
 vi.mock("src/stores/paymentHistory", () => ({
@@ -110,6 +113,73 @@ describe("meltQuoteHashrate", () => {
       mintUrl: "https://other.example",
     });
     expect(self.mintWallet.mock.calls[0][0]).toBe("https://other.example");
+  });
+});
+
+describe("quoteRefusal", () => {
+  const refused = Object.assign(new Error("Unit unsupported"), {
+    code: 11013,
+  });
+  function price(rigs: number | null) {
+    setActivePinia(createPinia());
+    const p = usePriceStore();
+    p.fetchHashuInfo = vi.fn(async (url: string) => {
+      p.hashuDelivery = { [url]: { rigs } as any };
+    }) as any;
+    return p;
+  }
+
+  it("asks the mine and says its miners are offline", async () => {
+    const p = price(0);
+    const e = await quoteRefusal(refused, "https://m");
+    expect(p.fetchHashuInfo).toHaveBeenCalledWith("https://m");
+    expect(e.message).toBe("Miners offline");
+  });
+
+  it("says only that the mine refused when its miners are up", async () => {
+    price(2);
+    expect((await quoteRefusal(refused, "https://m")).message).toBe(
+      "Mine refused it"
+    );
+  });
+
+  it("keeps what it last heard when the mine can't be asked", async () => {
+    const p = price(0);
+    p.hashuDelivery = { "https://m": { rigs: 0 } as any };
+    p.fetchHashuInfo = vi.fn(async () => {
+      throw new Error("down");
+    }) as any;
+    expect((await quoteRefusal(refused, "https://m")).message).toBe(
+      "Miners offline"
+    );
+  });
+
+  it("reads the mine's own reason and leaves other errors alone", async () => {
+    price(2);
+    const own = new Error(
+      "this mint's rigs have been offline since 02:00 UTC, so it is not taking redemptions"
+    );
+    expect((await quoteRefusal(own, "https://m")).message).toBe(
+      "Miners offline"
+    );
+    const other = new Error("boom");
+    expect(await quoteRefusal(other, "https://m")).toBe(other);
+  });
+
+  it("shows the refusal when a hashrate quote fails", async () => {
+    price(0);
+    const createMeltQuote = vi.fn(async () => {
+      throw refused;
+    });
+    const self: any = { mintWallet: vi.fn(async () => ({ createMeltQuote })) };
+    await expect(
+      meltQuoteHashrate.call(self, {
+        poolUrl: "stratum+tcp://h:1",
+        workerName: "w",
+        amountTih: 1024,
+        mintUrl: "https://m",
+      })
+    ).rejects.toBe(refused);
   });
 });
 

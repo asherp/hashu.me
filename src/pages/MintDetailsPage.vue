@@ -414,9 +414,12 @@
               {{ mintPowerText }}
               <div class="text-caption text-grey-6">
                 {{
-                  $t("MintDetailsDialog.details.power.caption", {
-                    efficiency: mintEfficiencyText,
-                  })
+                  $t(
+                    `MintDetailsDialog.details.power.${efficiencyCaptionKey}`,
+                    {
+                      efficiency: mintEfficiencyText,
+                    }
+                  )
                 }}
               </div>
             </div>
@@ -469,9 +472,12 @@
               {{ mintHashcost }}
               <div class="text-caption text-grey-6">
                 {{
-                  $t("MintDetailsDialog.details.hashcost.caption", {
-                    efficiency: mintEfficiencyText,
-                  })
+                  $t(
+                    `MintDetailsDialog.details.hashcost.${efficiencyCaptionKey}`,
+                    {
+                      efficiency: mintEfficiencyText,
+                    }
+                  )
                 }}
               </div>
             </div>
@@ -799,6 +805,8 @@ import {
 import {
   UNIT_TIH,
   atEfficiency,
+  assumedEnergyJPerTh,
+  ASSUMED_MARK,
   formatHashcost,
   formatHashprice,
   unitName,
@@ -994,14 +1002,27 @@ export default defineComponent({
         : 0;
     },
     /** J/TH this mine states for its rigs; null if none. */
-    mintJPerTh(): number | null {
+    mintStatedJPerTh(): number | null {
       const url = this.mintData?.url;
       return (url && this.hashuEfficiency[url]?.jPerTh) || null;
     },
+    /** True when this mine states none and the assumed J/TH stands in. */
+    mintEfficiencyAssumed(): boolean {
+      return this.mintStatedJPerTh === null && !!assumedEnergyJPerTh();
+    },
+    /** Stated J/TH, else the assumed one (Settings > Units); null. */
+    mintJPerTh(): number | null {
+      return this.mintStatedJPerTh ?? assumedEnergyJPerTh();
+    },
     mintEfficiencyText(): string {
       return this.mintJPerTh
-        ? formatJPerTh(this.mintJPerTh, this.$i18n.locale)
+        ? formatJPerTh(this.mintJPerTh, this.$i18n.locale) +
+            (this.mintEfficiencyAssumed ? ASSUMED_MARK : "")
         : "";
+    },
+    /** "power" or "hashcost" row caption: stated or assumed. */
+    efficiencyCaptionKey(): string {
+      return this.mintEfficiencyAssumed ? "caption_assumed" : "caption";
     },
     /** Hashrate in hashes: a power speed unit reads in base 10 (TH/s)
      * here, since power has its own row. */
@@ -1009,7 +1030,7 @@ export default defineComponent({
       if (!this.mintDelivery) return "";
       const unit = this.settings.hashuRateUnit;
       const power = isPowerUnit(unit);
-      return atEfficiency(this.mintJPerTh, () =>
+      return atEfficiency(this.mintStatedJPerTh, () =>
         formatHashrate(
           this.mintDelivery.hashrate_hs,
           power ? "TH/s" : unit,
@@ -1021,7 +1042,7 @@ export default defineComponent({
     /** Power the rigs draw now, at the stated J/TH; "" with none stated. */
     mintPowerText(): string {
       if (!this.mintDelivery || !this.mintJPerTh) return "";
-      return atEfficiency(this.mintJPerTh, () =>
+      return atEfficiency(this.mintStatedJPerTh, () =>
         formatHashrate(
           this.mintDelivery.hashrate_hs,
           "W",
@@ -1032,7 +1053,7 @@ export default defineComponent({
     },
     /** Hashprice ÷ stated efficiency, "78 sats/kWh"; "" with none stated. */
     mintHashcost(): string {
-      return atEfficiency(this.mintJPerTh, () =>
+      return atEfficiency(this.mintStatedJPerTh, () =>
         formatHashcost(this.mintMsatPerPih, this.$i18n.locale)
       );
     },

@@ -111,7 +111,9 @@ export function ehashTih(): number | null {
  * figure in force is the active mine's (set by src/boot/energy.ts), or
  * one passed for an amount with {@link atEfficiency} (another mine's, or
  * the efficiency its delivered work was mined at). With none, an energy
- * unit shows hashes instead: never a guessed figure.
+ * unit converts at the efficiency the user assumes (Settings > Units),
+ * and every figure from it is marked "*" ({@link ASSUMED_MARK}); with no
+ * assumed figure either, it shows hashes.
  */
 export const J_PER_ENERGY_UNIT = {
   WH: 3600,
@@ -137,6 +139,11 @@ export function isEnergyDisplayUnit(u: unknown): u is EnergyDisplayUnit {
 const jPerThNow = shallowRef<number | null>(null);
 /** Set by {@link atEfficiency} while it runs. */
 let jPerThOverride: { jPerTh: number | null } | null = null;
+/** J/TH the user assumes where a mine states none (Settings > Units). */
+const assumedJPerTh = shallowRef<number | null>(null);
+
+/** Marks a figure worked out at the assumed efficiency, not a stated one. */
+export const ASSUMED_MARK = "*";
 
 function statedJPerTh(v: unknown): number | null {
   const n = Number(v);
@@ -157,19 +164,44 @@ export function setEnergyEfficiency(jPerTh: unknown): void {
   jPerThNow.value = statedJPerTh(jPerTh);
 }
 
-/** The active mine's stated J/TH (ignoring {@link atEfficiency}). */
-export function activeEnergyJPerTh(): number | null {
-  return jPerThNow.value;
+/** Set the J/TH to assume where a mine states none (null: none). */
+export function setAssumedEfficiency(jPerTh: unknown): void {
+  assumedJPerTh.value = statedJPerTh(jPerTh);
 }
 
-/** The J/TH energy units convert at now, or null when none is stated. */
-export function energyJPerTh(): number | null {
+/** The J/TH assumed where a mine states none, or null. */
+export function assumedEnergyJPerTh(): number | null {
+  return assumedJPerTh.value;
+}
+
+/** The active mine's J/TH (ignoring {@link atEfficiency}): stated, else
+ * assumed, else null. */
+export function activeEnergyJPerTh(): number | null {
+  return jPerThNow.value ?? assumedJPerTh.value;
+}
+
+function statedNow(): number | null {
   return jPerThOverride ? jPerThOverride.jPerTh : jPerThNow.value;
+}
+
+/** The J/TH energy units convert at now: stated, else assumed, else null. */
+export function energyJPerTh(): number | null {
+  return statedNow() ?? assumedJPerTh.value;
+}
+
+/** True when energy units convert at the assumed J/TH right now. */
+export function energyAssumed(): boolean {
+  return statedNow() === null && assumedJPerTh.value !== null;
+}
+
+/** "*" when energy units convert at the assumed J/TH now, else "". */
+export function assumedMark(): string {
+  return energyAssumed() ? ASSUMED_MARK : "";
 }
 
 /**
  * Run `fn` with energy units converting at `jPerTh` (null or missing:
- * none stated, so energy units show hashes): for amounts at another mine,
+ * none stated, so the assumed J/TH, or hashes): for amounts at another mine,
  * or work delivered at the efficiency of the rigs that mined it.
  */
 export function atEfficiency<T>(jPerTh: unknown, fn: () => T): T {
@@ -420,7 +452,9 @@ export function formatTih(
       : { maximumSignificantDigits: 3 };
   return `${new Intl.NumberFormat(locale, options).format(
     shown
-  )} ${displayUnitLabel(unit)}`;
+  )} ${displayUnitLabel(unit)}${
+    isEnergyDisplayUnit(unit) ? assumedMark() : ""
+  }`;
 }
 
 /**
@@ -561,7 +595,7 @@ export function formatHashprice(
 export function formatHashcost(msatPerPih: number, locale?: string): string {
   if (energyJPerTh() === null || !(msatPerPih > 0)) return "";
   const msatPerKwh = tihToSats(tihPerDisplayUnit("KWH"), msatPerPih) * 1000;
-  return formatPricePer(msatPerKwh, "kWh", "sat", locale);
+  return `${formatPricePer(msatPerKwh, "kWh", "sat", locale)}${assumedMark()}`;
 }
 
 /**
@@ -619,7 +653,17 @@ export type MintDelivery = {
   /** Seconds until a redemption opened now gets its first rig: 0 when a
    * rig is free; null when the mint has no estimate (or is older). */
   start_in_s?: number | null;
+  /** Unix ms since every rig has been offline long enough that the mine
+   * refuses new redemptions; null while any is up (newer mines). */
+  rigs_down_since_ms?: number | null;
 };
+
+/** The mine's miners are offline, so it won't open a redemption: no rig
+ * fills its orders, or (newer mines) it says since when they have been
+ * down. Old mines without a rig count are never offline here. */
+export function minersOffline(d: MintDelivery | null | undefined): boolean {
+  return !!d && (d.rigs === 0 || d.rigs_down_since_ms != null);
+}
 
 /** URL of a mint's hash price per epoch (`GET /v1/hashu/hashprice`). */
 export function hashpriceUrl(mintUrl: string): string {

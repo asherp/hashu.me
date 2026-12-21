@@ -665,8 +665,14 @@ export default {
         },
         energy_rate:
           "At {mine}: 1 PiH = {amount} ({efficiency}, as its operator states it)",
+        energy_rate_assumed:
+          "At {mine}: 1 PiH = {amount} (assumed {efficiency})",
         energy_unknown:
           "Shown where a mine states its rigs' efficiency (J/TH); elsewhere amounts show in hashes",
+        assumed: {
+          label: "Assumed efficiency",
+          hint: "Used where a mine states none. Marked *",
+        },
         ehash_at: "ehash at {pool}",
         ehash_rate: "Today 1 ehash = {tih} here (the pool sets this per day)",
         ehash_not_known:
@@ -1100,7 +1106,7 @@ export default {
   },
   WelcomePoolSetup: {
     title: "Choose your pool",
-    text: "When you redeem vouchers, the mine points hashrate at your pool account and the pool pays you. Pick your pool and enter the worker name it expects. You can skip this and set it later in Settings > Pool.",
+    text: "Redeemed hashes go to your pool, which pays you. Hashpool is the default: no sign up, daily payouts. Change it here or later in Settings > Pool.",
   },
   WelcomeMintSetup: {
     title: "Add mines",
@@ -1501,6 +1507,9 @@ export default {
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
     efficiency_tooltip:
       "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
+    efficiency_assumed:
+      "This mine states no efficiency. Set an assumed efficiency in",
+    efficiency_units: "Units →",
     hashcost_tooltip:
       "Hashcost: the hashprice divided by the rigs' stated efficiency, what the mine charges per kWh its rigs use.",
     add: {
@@ -1924,22 +1933,24 @@ export default {
       },
     },
     guide: "Pool setup guide",
+    errors: {
+      offline: "Miners offline",
+      refused: "Mine refused it",
+    },
     estimate: {
       time: "Estimated time to redeem: about { time } at the mine's current { rate }.",
       queue:
         "That includes { queue } still owed to earlier redemptions, which go first.",
       past_rental:
         "That runs past the mine's current hashrate rental, so it may take longer.",
-      no_hashrate:
-        "The mine has no hashrate right now, so delivery starts when its miners are back.",
       short: {
         rigs_busy: "All rigs busy · starts in about { time }",
         queue: "{ queue } queued ahead",
-        no_hashrate: "Starts when the mine's miners are back",
       },
     },
     actions: {
       redeem: { label: "Redeem" },
+      offline: { label: "Miners offline" },
       close: { label: "Close" },
       pause: { label: "Pause" },
       resume: { label: "Resume" },
@@ -2388,10 +2399,12 @@ export default {
       hashcost: {
         label: "Hashcost",
         caption: "Hashprice ÷ { efficiency }",
+        caption_assumed: "Hashprice ÷ { efficiency }, assumed",
       },
       power: {
         label: "Power",
         caption: "At { efficiency }, as stated",
+        caption_assumed: "At { efficiency }, assumed",
       },
       eta: {
         label: "Time to redeem",
