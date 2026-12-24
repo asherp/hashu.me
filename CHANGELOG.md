@@ -5,6 +5,10 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #262 Restore from file in Settings > Backup & Restore.
+  - Pick history, settings or mined shares.
+  - Adds what's missing; your hashes stay.
+
 ## 2026.12.21.1
 
 - #246 Redeem says "Miners offline" instead of "Unit unsupported".
