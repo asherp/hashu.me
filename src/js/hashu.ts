@@ -624,6 +624,9 @@ export type HashuMintPrice = {
   /** True when the mint redeems only to stratum+ssl:// or stratum2+tcp://
    * pools. */
   encrypted_pools_only?: boolean | null;
+  /** Pools the mine redeems to, as `host` or `host:port`; null or
+   * missing: any pool. */
+  redeem_pools?: string[] | null;
   capacity_ends_ms?: number | null;
   delivery?: MintDelivery | null;
   /** Ehash pools whose ehash the mine swaps for TiH (hashu #227). */

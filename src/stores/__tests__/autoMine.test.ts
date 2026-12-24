@@ -232,6 +232,17 @@ describe("useAutoMineStore", () => {
     expect(await s.check(MINE)).toBe(false);
   });
 
+  it("leaves out backups the mine doesn't redeem to", async () => {
+    hold([{ id: "k2", amount: 2048 }]);
+    const price = usePriceStore();
+    price.hashuMaxFallbackPools = { [MINE]: 2 };
+    price.hashuRedeemPools = { [MINE]: ["pool.example"] };
+    const s = useAutoMineStore();
+    expect(await s.setOn(MINE, true)).toBe(true);
+    const [input] = wallet.redeemToPool.mock.calls[0] as any;
+    expect(input.fallbackPools).toEqual([]);
+  });
+
   it("waits below the floor and without seed words, pool or support", async () => {
     const s = useAutoMineStore();
     hold([{ id: "k2", amount: 1000 }]);

@@ -9,6 +9,11 @@ with no entry here shows its PR title instead.
   - Pick history, settings or mined shares.
   - Adds what's missing; your hashes stay.
 
+## 2026.12.24.1
+
+- #259 Pools a mine doesn't redeem to are left out of the pool list.
+  - Another pool: message the mine. Wallet terms updated to match.
+
 ## 2026.12.21.1
 
 - #246 Redeem says "Miners offline" instead of "Unit unsupported".
