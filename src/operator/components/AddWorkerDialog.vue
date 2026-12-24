@@ -138,6 +138,8 @@ export default defineComponent({
   props: {
     modelValue: { type: Boolean, default: false },
     rules: { type: Object as PropType<WorkerRules>, required: true },
+    /** A rig secret the operator just set, to fill in (never stored). */
+    presetSecret: { type: String, default: "" },
   },
   emits: ["update:modelValue"],
   data() {
@@ -156,11 +158,9 @@ export default defineComponent({
       }
       return "Letters, digits, dot, dash and underscore";
     },
-    /** Supplier rigs always prove their name with `pw=`; an operator rig
-     * under the (deprecated) worker prefix is the operator's without it. */
+    /** A rig is the mine's (or a supplier's) only with `pw=<secret>`. */
     needsSecret(): boolean {
-      if (!this.rules.secret) return false;
-      return this.rules.kind === "supplier" || !this.fixedPrefix;
+      return !!this.rules.secret;
     },
     secretLabel(): string {
       return this.rules.secretLabel || "Rig secret";
@@ -217,11 +217,11 @@ export default defineComponent({
       if (this.rules.kind === "supplier") {
         return "Use the rig secret you got at sign-up. Your rigs show up under Rigs once they send shares.";
       }
-      if (this.fixedPrefix) {
-        return `Workers named ${this.fixedPrefix}.<rig> mine for this mint. The rig shows up under Rigs once it sends shares.`;
-      }
       if (this.needsSecret) {
         return "The pw= rig secret makes this one of the mine's own rigs. The rig shows up under Rigs once it sends shares.";
+      }
+      if (this.fixedPrefix) {
+        return "Set a rig secret first: without one, no rig fills orders.";
       }
       return "Any rig on this Stratum mines for the mine. It shows up under Rigs once it sends shares.";
     },
@@ -230,7 +230,7 @@ export default defineComponent({
     modelValue(open: boolean) {
       if (open) {
         this.rig = "";
-        this.secret = "";
+        this.secret = this.presetSecret;
         this.poolPassword = "";
       }
     },
