@@ -21,6 +21,7 @@ import axios from "axios";
 import {
   fallbackPoolsFor,
   isStratumUrl,
+  poolListed,
   poolCheckAllows,
   poolCheckUrl,
   resolvePoolUrl,
@@ -198,10 +199,12 @@ export const useAutoMineStore = defineStore("autoMine", {
           {
             ...pool,
             amountTih,
-            fallbackPools: fallbackPoolsFor(settings.hashuFallbackPools).slice(
-              0,
-              max
-            ),
+            // Backups the mine doesn't redeem to are left out.
+            fallbackPools: fallbackPoolsFor(settings.hashuFallbackPools)
+              .filter((f) =>
+                poolListed(f.pool_url, price.hashuRedeemPools[mintUrl])
+              )
+              .slice(0, max),
             stopKey: price.hashuRedeemerControls[mintUrl] === true,
             mintUrl,
             proofs,

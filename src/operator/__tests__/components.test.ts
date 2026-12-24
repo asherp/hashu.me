@@ -197,6 +197,7 @@ beforeAll(async () => {
     "RigRecordsCard",
     "TermsCard",
     "DefaultPoolCard",
+    "RigSecretCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -996,8 +997,15 @@ describe("AddWorkerDialog", () => {
     await w.setProps({
       rules: { kind: "operator", prefix: "op", secret: true },
     });
+    expect(w.vm.needsSecret).toBe(true);
+    expect(w.vm.worker).toBe("op.rig1");
+    await w.setProps({ rules: { kind: "operator", prefix: "op" } });
     expect(w.vm.needsSecret).toBe(false);
-    expect(w.vm.note).toContain("Workers named op.<rig>");
+    expect(w.vm.note).toContain("Set a rig secret first");
+    // A secret just set in Rig secret fills in when the dialog opens.
+    await w.setProps({ modelValue: false, presetSecret: "fresh-one" });
+    await w.setProps({ modelValue: true });
+    expect(w.vm.secret).toBe("fresh-one");
     await w.setProps({ rules: { kind: "operator", open: true } });
     expect(w.vm.note).toContain("Any rig on this Stratum");
     await w.setProps({
@@ -1015,6 +1023,138 @@ describe("AddWorkerDialog", () => {
     w.vm.copy("x", "Worker");
     await settle();
     expect(notify).toHaveBeenCalled();
+  });
+});
+
+describe("RigSecretCard", () => {
+  const rs = (extra: any = {}) => ({
+    available: true,
+    set: true,
+    source: "env",
+    env: true,
+    previous_secret_rigs: 0,
+    ...extra,
+  });
+
+  it("generates a secret, shows it once and drops the old one", async () => {
+    call.mockResolvedValue(rs());
+    const w = await mountIt(C.RigSecretCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-secret");
+    expect(w.vm.status).toContain("HASHU_OPERATOR_SECRET_SHA256");
+    expect(w.find('[data-testid="rig-secret-clear"]').exists()).toBe(false);
+    call.mockResolvedValue(
+      rs({ source: "settings", previous_secret_rigs: 2, secret: "abc_DEF" })
+    );
+    await w.vm.generate();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/rig-secret", {
+      body: { generate: true },
+    });
+    await settle();
+    expect(w.vm.shown).toBe("abc_DEF");
+    expect(w.vm.state.secret).toBeUndefined();
+    expect(w.emitted("secret")?.[0]).toEqual(["abc_DEF"]);
+    expect(w.vm.status).toBe("Set here.");
+    expect(w.text()).toContain("pw=abc_DEF");
+    expect(w.text()).toContain("2 rigs still on the old secret");
+    expect(localStorage.length).toBe(0);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    w.vm.copy();
+    await settle();
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("pw=abc_DEF");
+    call.mockResolvedValue(rs({ source: "settings", previous_secret_rigs: 1 }));
+    await w.vm.drop();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/rig-secret", {
+      body: { drop_previous: true },
+    });
+    expect(w.vm.previousText).toBe("1 rig still on the old secret");
+    // Clear goes back to the env secret and forgets the shown one.
+    await settle();
+    expect(w.find('[data-testid="rig-secret-clear"]').exists()).toBe(true);
+    call.mockResolvedValue(rs());
+    await w.vm.clear();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/rig-secret", {
+      body: { clear: true },
+    });
+    expect(w.vm.shown).toBe("");
+    expect(w.emitted("secret")?.at(-1)).toEqual([""]);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Using the env secret" })
+    );
+  });
+
+  it("checks a typed secret and shows errors", async () => {
+    call.mockResolvedValue(rs());
+    const w = await mountIt(C.RigSecretCard, { mint });
+    w.vm.typing = true;
+    w.vm.typed = "short";
+    expect(w.vm.typedError).toBe("12 to 128 characters");
+    w.vm.typed = "has space in it";
+    expect(w.vm.typedError).toBe("No spaces or commas");
+    call.mockClear();
+    await w.vm.saveTyped();
+    expect(call).not.toHaveBeenCalled();
+    w.vm.typed = " my-own-secret-1 ";
+    expect(w.vm.typedError).toBe("");
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValue(new ApiError(400, "nope"));
+    await w.vm.saveTyped();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "nope" })
+    );
+    expect(w.vm.typing).toBe(true);
+    call.mockResolvedValue(
+      rs({ source: "settings", secret: "my-own-secret-1" })
+    );
+    await w.vm.saveTyped();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/rig-secret", {
+      body: { secret: "my-own-secret-1" },
+    });
+    expect(w.vm.typing).toBe(false);
+    expect(w.vm.typed).toBe("");
+    expect(w.vm.shown).toBe("my-own-secret-1");
+  });
+
+  it("asks before closing an open mine", async () => {
+    call.mockResolvedValue(
+      rs({ set: false, source: null, env: false, previous_secret_rigs: 0 })
+    );
+    const w = await mountIt(C.RigSecretCard, { mint });
+    expect(w.vm.status).toContain("any rig");
+    expect(w.vm.note).toContain("With a secret");
+    const handlers: any = {};
+    const chain: any = {
+      onOk: (f: any) => ((handlers.ok = f), chain),
+      onCancel: (f: any) => ((handlers.cancel = f), chain),
+      onDismiss: (f: any) => ((handlers.dismiss = f), chain),
+    };
+    const dialog = vi.spyOn(w.vm.$q, "dialog").mockReturnValue(chain);
+    call.mockClear();
+    const no = w.vm.generate();
+    handlers.cancel();
+    await no;
+    expect(dialog).toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+    call.mockResolvedValue(rs({ source: "settings", secret: "s" }));
+    const yes = w.vm.generate();
+    handlers.ok();
+    await yes;
+    expect(call).toHaveBeenCalledWith(mint, "/api/rig-secret", {
+      body: { generate: true },
+    });
+  });
+
+  it("is hidden on a mine without the setting", async () => {
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    const w = await mountIt(C.RigSecretCard, { mint });
+    expect(w.find('[data-testid="rig-secret"]').exists()).toBe(false);
+    call.mockResolvedValue({ available: false });
+    await w.vm.load();
+    await settle();
+    expect(w.find('[data-testid="rig-secret"]').exists()).toBe(false);
   });
 });
 
@@ -1658,7 +1798,10 @@ describe("ExpiredPoolCard", () => {
     call.mockRejectedValueOnce(new Error("can't change yet"));
     await w.vm.save();
     expect(notify).toHaveBeenLastCalledWith(
-      expect.objectContaining({ type: "negative", message: "can't change yet" })
+      expect.objectContaining({
+        type: "negative",
+        message: "can't change yet",
+      })
     );
     expect(w.vm.dirty).toBe(true);
     call.mockResolvedValueOnce({
@@ -2196,7 +2339,9 @@ describe("RigEfficiencyCard", () => {
 
   it("shows the mine's efficiency and power once every rig is stated", async () => {
     call.mockResolvedValue(
-      eff({ current: { j_per_th: 21.3, watts: 2130, rigs: 2, rigs_stated: 2 } })
+      eff({
+        current: { j_per_th: 21.3, watts: 2130, rigs: 2, rigs_stated: 2 },
+      })
     );
     const w = await mountIt(C.RigEfficiencyCard, { mint });
     expect(w.find('[data-testid="eff-now"]').text()).toContain("21.3 J/TH");

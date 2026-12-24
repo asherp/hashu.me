@@ -45,7 +45,7 @@ In the UI a Hashu server is called a **mine**. "Mint" stays the Cashu technical 
 
 ### Redeeming to pools
 
-- **Redeem to any pool** over Stratum: pick a saved pool, set the amount with a slider, see the ETA, and test the pool before paying. Unencrypted pools get a warning, and Braiins is reached over TLS
+- **Redeem to the mine's listed pools** over Stratum: pick a saved pool, set the amount with a slider, see the ETA, and test the pool before paying. Unencrypted pools get a warning, and Braiins is reached over TLS
 - **Redemption tracking**: progress, hashes by pool, and what happened when a redemption finished
 - **Control a redemption**: stop, pause, resume, or move it to another pool
 - **Fallback pools** for when the main pool is down

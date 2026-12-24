@@ -39,6 +39,13 @@
       :error-message="$t('RedeemPoolDialog.inputs.pool_url.invalid')"
       data-testid="pool-url"
     />
+    <div
+      v-if="unlisted"
+      class="text-negative text-caption"
+      data-testid="pool-unlisted"
+    >
+      {{ $t("RedeemPoolDialog.inputs.pool.unlisted", { host: unlisted }) }}
+    </div>
     <WorkerNameField
       v-model="workerInput"
       :options="workerOptions"
@@ -117,10 +124,13 @@ import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
 import { useSettingsStore } from "src/stores/settings";
+import { usePriceStore } from "src/stores/price";
 import {
   OTHER_POOL_ID,
   POOL_PRESETS,
   isStratumUrl,
+  poolHost,
+  poolListed,
   poolPreset,
   resolvePoolUrl,
   workerInputFor,
@@ -218,6 +228,17 @@ export default defineComponent({
     ]),
     ...mapState(useMintsStore, ["mints"]),
     ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
+    ...mapState(usePriceStore, ["hashuRedeemPools"]),
+    /** Pools this mine redeems to; null: any pool. */
+    listedPools(): string[] | null {
+      return this.mintUrl ? this.hashuRedeemPools[this.mintUrl] ?? null : null;
+    },
+    /** The chosen pool's host when this mine doesn't redeem to it. */
+    unlisted(): string {
+      const url = resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl);
+      if (!isStratumUrl(url) || poolListed(url, this.listedPools)) return "";
+      return poolHost(url);
+    },
     /** The picker's choice: a typed-in URL on a Hashpool mine's stratum
      * host is that mine. */
     selectedPool: {
@@ -255,10 +276,25 @@ export default defineComponent({
         ? hashpoolStratumAddress(this.hashpoolMintUrl)
         : "";
     },
+    /** Pools this mine redeems to (all of them without a list), and
+     * the chosen one either way, so the picker shows it. */
     poolOptions() {
+      const listed = this.listedPools;
+      const keep = (id: string, url: string) =>
+        id === this.selectedPool || poolListed(url, listed);
       return [
-        ...this.hashpoolOptions,
-        ...POOL_PRESETS.map((p) => ({ label: p.name, value: p.id })),
+        ...this.hashpoolOptions.filter((o) =>
+          keep(
+            o.value,
+            `stratum+tcp://${hashpoolStratumAddress(
+              hashpoolMintFromPoolId(o.value)
+            )}`
+          )
+        ),
+        ...POOL_PRESETS.filter((p) => keep(p.id, p.url)).map((p) => ({
+          label: p.name,
+          value: p.id,
+        })),
         {
           label: this.$t("RedeemPoolDialog.inputs.other_pool"),
           value: OTHER_POOL_ID,

@@ -51,9 +51,10 @@
     <p>
       The wallet's main job is to hold Chaumian hash vouchers: Cashu tokens
       counted in TiH (2<sup>40</sup> SHA-256 hashes). A voucher can only be
-      redeemed for hashing, pointed at the pool and worker you choose. It is not
-      money, not bitcoin, and not a claim on bitcoin. Hashu never pays out sats
-      for vouchers.
+      redeemed for hashing, pointed at a pool the mine lists and the worker you
+      choose. To use another pool, message the mine. It is not money, not
+      bitcoin, and not a claim on bitcoin. Hashu never pays out sats for
+      vouchers.
     </p>
     <p>
       The wallet can show the same hashes in other units, such as PiH,
@@ -179,7 +180,7 @@
 import { defineComponent } from "vue";
 
 /** Date these terms last changed; shown at the top. */
-export const WALLET_TERMS_UPDATED = "2026-12-13";
+export const WALLET_TERMS_UPDATED = "2026-12-24";
 
 export default defineComponent({
   name: "WalletTermsText",

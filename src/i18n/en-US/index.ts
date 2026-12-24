@@ -1906,7 +1906,11 @@ export default {
     hashpool_note:
       "Hashes go to { mine } under this wallet's key. They come back here as ehash, which converts to sat-backed ecash once the day is paid.",
     inputs: {
-      pool: { label: "Pool" },
+      pool: {
+        label: "Pool",
+        unlisted:
+          "This mine doesn't redeem to {host}. Message the mine to add it.",
+      },
       other_pool: "Other pool",
       hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",
       pool_url: {

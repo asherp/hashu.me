@@ -247,6 +247,48 @@ export function resolvePoolUrl(poolId: string, customUrl: string): string {
   return poolPreset(poolId)?.url ?? customUrl.trim();
 }
 
+/** Lowercase host and port of a pool URL or a `host[:port]` entry. */
+function poolHostPort(s: string): { host: string; port: number | null } | null {
+  const rest = s.includes("://") ? s.split("://")[1] : s;
+  const hp = rest.split("/")[0];
+  let host = hp;
+  let port: number | null = null;
+  const v6 = /^\[([^\]]+)\](?::(\d+))?$/.exec(hp);
+  if (v6) {
+    host = v6[1];
+    port = v6[2] ? Number(v6[2]) : null;
+  } else if (hp.includes("[")) {
+    return null;
+  } else {
+    const i = hp.lastIndexOf(":");
+    if (i >= 0) {
+      host = hp.slice(0, i);
+      if (!/^\d{1,5}$/.test(hp.slice(i + 1))) return null;
+      port = Number(hp.slice(i + 1));
+    }
+  }
+  host = host.replace(/\.+$/, "").toLowerCase();
+  return host ? { host, port } : null;
+}
+
+/**
+ * Whether a mine with pool list `listed` (`redeem_pools` in its info:
+ * `host` or `host:port` entries) redeems to `url`. No list: any pool.
+ * Matches the mine's own check.
+ */
+export function poolListed(
+  url: string,
+  listed: string[] | null | undefined
+): boolean {
+  if (!listed) return true;
+  const u = poolHostPort(url.trim());
+  if (!u) return false;
+  return listed.some((entry) => {
+    const e = poolHostPort(entry);
+    return !!e && e.host === u.host && (e.port === null || e.port === u.port);
+  });
+}
+
 /**
  * A stratum URL the mint's proxy can dial: Stratum V1 over TCP or TLS
  * with a port, or Stratum V2 with the pool's authority key as the path
