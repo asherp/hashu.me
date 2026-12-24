@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM Pools a mine doesn't redeem to are left out of the pool list.
+- #259 Pools a mine doesn't redeem to are left out of the pool list.
   - Another pool: message the mine.
 
 ## 2026.12.21.1
