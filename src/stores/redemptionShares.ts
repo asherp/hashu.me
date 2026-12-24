@@ -635,6 +635,66 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
       const rows = await this.sharesOf(key);
       return merkleRootHex(rows.map((r) => leafHash(r)));
     },
+    /**
+     * Takes back one redemption's shares from an export
+     * ({@link exportJson}): only shares past what's held, each checked
+     * as a sync would. Returns how many were added. The next sync
+     * compares them with the mine.
+     */
+    importJson(entry: {
+      progress_url: string;
+      status?: string;
+      leaf_count?: number;
+      mine_root?: string | null;
+      shares: any[];
+      rejected?: any[];
+    }): Promise<number> {
+      const key = entry.progress_url;
+      return withLock(key, async () => {
+        const rec = { ...(await this.load(key)) };
+        const before = rec.held;
+        const page = parseSharesPage({
+          from: 0,
+          leaf_count: entry.shares.length,
+          shares: entry.shares.map((s) => ({ ...s })),
+        });
+        if (!page) return 0;
+        page.shares.sort((a, b) => a.seq - b.seq);
+        // A file with a share that isn't a header is left out whole, so
+        // it can't mark the record bad.
+        if (
+          page.shares.some((s) => {
+            const c = checkShare(s);
+            return !c.ok && c.reason !== "above_target";
+          })
+        ) {
+          return 0;
+        }
+        const { bad } = await this.store(key, rec, page.shares, false, false);
+        const rejected = parseRejectedPage({
+          from: 0,
+          next: entry.rejected?.length ?? 0,
+          count: entry.rejected?.length ?? 0,
+          more: false,
+          shares: (entry.rejected ?? []).map((s) => ({ ...s })),
+        });
+        if (rejected) {
+          rejected.shares.sort((a, b) => a.seq - b.seq);
+          await this.storeRejected(key, rec, rejected.shares, rejected.count);
+        }
+        // Verified when exported: its root was the mine's then.
+        if (
+          bad === undefined &&
+          entry.status === "verified" &&
+          entry.leaf_count === rec.held &&
+          typeof entry.mine_root === "string"
+        ) {
+          await this.settle(key, rec, rec.held, entry.mine_root);
+        }
+        await this.save(rec);
+        return rec.held - before;
+      });
+    },
     /** Every redemption's shares, one export per redemption, in one
      * file. */
     async exportAllJson(): Promise<string> {

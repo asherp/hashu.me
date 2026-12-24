@@ -333,6 +333,25 @@ export default {
           "The restore wizard lets you recover lost vouchers from a mnemonic seed phrase. The seed phrase of your current wallet will remain unaffected, the wizard will only allow you to restore vouchers from another seed phrase.",
         button: "Restore",
       },
+      restore_file: {
+        title: "Restore from file",
+        description:
+          "Bring back history, settings or shares from a backup file. Adds what's missing; keeps your current hashes.",
+        choose: "Choose file",
+        history: "History",
+        history_caption:
+          "{redemptions} redemptions, {other} other rows. Only missing ones are added.",
+        settings: "Settings",
+        settings_caption:
+          "Replaces current settings. Seed and keys stay; mines are merged.",
+        shares: "Mined shares",
+        shares_caption: "{shares} shares, {redemptions} redemptions",
+        no_vouchers:
+          "Vouchers come back with Restore vouchers, not from a file.",
+        restore: "Restore",
+        done: "Restored {n} items",
+        unrecognized: "Not a wallet backup or shares file",
+      },
     },
     lightning_address: {
       title: "Lightning address",
@@ -2525,9 +2544,9 @@ export default {
     settings: "Settings",
     export: {
       title: "Backup",
-      never: "Never backed up",
-      today: "Last backup today",
-      days_ago: "Last backup {n} day ago | Last backup {n} days ago",
+      never: "Wallet never backed up",
+      today: "Wallet backed up today",
+      days_ago: "Wallet backed up {n} day ago | Wallet backed up {n} days ago",
       shares: "Mined shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",
