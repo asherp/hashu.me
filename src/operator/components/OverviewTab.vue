@@ -71,6 +71,12 @@
       Rate per rig over the last 5 min, from accepted shares.
     </div>
 
+    <RigSecretCard
+      v-if="mint.kind === 'operator'"
+      :mint="mint"
+      @secret="(v) => (rigSecret = v)"
+    />
+
     <DefaultPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
 
     <RigEfficiencyCard :mint="mint" @current="(c) => (energy = c)" />
@@ -103,7 +109,11 @@
         </q-item-section>
       </q-item>
     </q-list>
-    <AddWorkerDialog v-model="addWorker" :rules="workerRules" />
+    <AddWorkerDialog
+      v-model="addWorker"
+      :rules="workerRules"
+      :preset-secret="rigSecret"
+    />
   </div>
 </template>
 
@@ -115,6 +125,7 @@ import AddWorkerDialog, { type WorkerRules } from "./AddWorkerDialog.vue";
 import RigEfficiencyCard, { type EffNow } from "./RigEfficiencyCard.vue";
 import RigRecordsCard from "./RigRecordsCard.vue";
 import DefaultPoolCard from "./DefaultPoolCard.vue";
+import RigSecretCard from "./RigSecretCard.vue";
 import type { OperatorMint } from "../api";
 import { call } from "../api";
 import type { MintSnapshot } from "../store";
@@ -156,6 +167,7 @@ export default defineComponent({
     RigEfficiencyCard,
     RigRecordsCard,
     DefaultPoolCard,
+    RigSecretCard,
   },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
@@ -167,6 +179,8 @@ export default defineComponent({
       timer: 0 as number,
       busy: false,
       addWorker: false,
+      /** A rig secret just set here, for Add worker; memory only. */
+      rigSecret: "",
       /** The mine's current efficiency; null fields: not stated. */
       energy: null as EffNow | null,
     };
