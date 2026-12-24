@@ -271,6 +271,41 @@ describe("redeem form", () => {
   });
 });
 
+describe("mine with a pool list", () => {
+  it("won't redeem to an unlisted main or backup pool", async () => {
+    useSettingsStore().hashuFallbackPools = [
+      {
+        poolId: "custom",
+        poolUrl: "stratum+ssl://backup.example:3333",
+        workerName: "me.b",
+      },
+    ] as any;
+    const price = usePriceStore();
+    price.hashuMaxFallbackPools = { [MINT]: 1 };
+    const w = await open();
+    w.vm.amountTih = 2048;
+    await settle();
+    expect(w.vm.canRedeem).toBe(true);
+    const host = "pool.example";
+    price.hashuRedeemPools = { [MINT]: ["backup.example"] };
+    await settle();
+    expect(w.vm.poolListedHere(MINT)).toBe(false);
+    expect(w.vm.canRedeem).toBe(false);
+    price.hashuRedeemPools = { [MINT]: [host] };
+    await settle();
+    expect(w.vm.unlistedBackup).toBe("backup.example");
+    expect(
+      document.querySelector('[data-testid="redeem-backup-unlisted"]')
+        ?.textContent
+    ).toContain("doesn't redeem to backup.example");
+    expect(w.vm.canRedeem).toBe(false);
+    price.hashuRedeemPools = { [MINT]: [host, "backup.example"] };
+    await settle();
+    expect(w.vm.unlistedBackup).toBe("");
+    expect(w.vm.canRedeem).toBe(true);
+  });
+});
+
 describe("ended epochs", () => {
   it("leaves their vouchers out of what's available and says so", async () => {
     const now = Math.floor(Date.now() / 1000);

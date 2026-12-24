@@ -12,6 +12,7 @@ import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { usePriceStore } from "src/stores/price";
 
 const KEY = "02" + "ab".repeat(32);
 const POOL = "https://pool.example";
@@ -134,6 +135,47 @@ describe("pool form", () => {
     expect(w.find('[data-testid="pool-hashpool-error"]').text()).toBe(
       "no wallet key"
     );
+  });
+});
+
+describe("mine with a pool list", () => {
+  const MINE = "https://mine.example";
+
+  it("offers only listed pools, keeps the chosen one, and says it's refused", async () => {
+    useMintsStore().mints = [hashpoolMint as any];
+    usePriceStore().hashuRedeemPools = {
+      [MINE]: ["mine.ocean.xyz", "stratum.pool.example:34256"],
+    };
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "ocean";
+    const w = await mountIt(PoolSettingsForm, { mintUrl: MINE });
+    expect(w.vm.poolOptions.map((o: any) => o.value)).toEqual([
+      `hashpool:${POOL}`,
+      "ocean",
+      "other",
+    ]);
+    expect(w.find('[data-testid="pool-unlisted"]').exists()).toBe(false);
+
+    settings.hashuPoolId = "other";
+    settings.hashuPoolUrl = "stratum+tcp://mine.hashu.io:3333";
+    await settle();
+    expect(w.vm.unlisted).toBe("mine.hashu.io");
+    expect(w.find('[data-testid="pool-unlisted"]').text()).toMatch(
+      /doesn't redeem to mine\.hashu\.io/
+    );
+
+    // A preset the mine doesn't list stays in the picker while chosen.
+    settings.hashuPoolId = "viabtc";
+    await settle();
+    expect(w.vm.poolOptions.map((o: any) => o.value)).toContain("viabtc");
+    expect(w.vm.unlisted).toBe("btc.viabtc.io");
+  });
+
+  it("offers every pool without a list or a mine", async () => {
+    usePriceStore().hashuRedeemPools = { [MINE]: ["mine.ocean.xyz"] };
+    const w = await mountIt(PoolSettingsForm);
+    expect(w.vm.poolOptions.map((o: any) => o.value)).toContain("viabtc");
+    expect(w.vm.unlisted).toBe("");
   });
 });
 
