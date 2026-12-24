@@ -7,6 +7,7 @@ import {
   fallbackPoolsFor,
   hashrateRequest,
   isStratumUrl,
+  poolListed,
   parseHashrateRequest,
   redemptionId,
   redemptionUrl,
@@ -744,5 +745,32 @@ describe("pausedSecondsLeft", () => {
     vi.spyOn(Date, "now").mockReturnValue(50_000);
     expect(pausedSecondsLeft(p({ now_ms: undefined, pauses: null }))).toBe(100);
     vi.restoreAllMocks();
+  });
+});
+
+describe("poolListed", () => {
+  const list = ["mine.ocean.xyz", "my.pool:4444", "[2001:db8::1]:3333"];
+  it("takes any pool without a list", () => {
+    expect(poolListed("stratum+tcp://x.y:1", null)).toBe(true);
+    expect(poolListed("stratum+tcp://x.y:1", undefined)).toBe(true);
+  });
+  it("matches hosts, ports and IPv6 like the mine", () => {
+    expect(poolListed("stratum+tcp://Mine.Ocean.xyz.:3334", list)).toBe(true);
+    expect(poolListed("stratum+tcp://my.pool:4444", list)).toBe(true);
+    expect(poolListed("stratum+tcp://my.pool:3333", list)).toBe(false);
+    expect(poolListed("stratum+tcp://[2001:db8::1]:3333", list)).toBe(true);
+    expect(
+      poolListed(
+        "stratum2+tcp://mine.ocean.xyz/9awtMD5KQgvRUh2yFbjVeT7b6hjipWcAsQHd6wEhgtDT9soosna",
+        list
+      )
+    ).toBe(true);
+    expect(poolListed("stratum+tcp://evil.mine.ocean.xyz:3334", list)).toBe(
+      false
+    );
+    expect(poolListed("stratum+tcp://mine.hashu.io:3333", list)).toBe(false);
+    expect(poolListed("stratum+tcp://[::1:3333", list)).toBe(false);
+    expect(poolListed("stratum+tcp://my.pool:port", list)).toBe(false);
+    expect(poolListed("", list)).toBe(false);
   });
 });

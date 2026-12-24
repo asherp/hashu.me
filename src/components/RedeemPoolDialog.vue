@@ -91,6 +91,17 @@
         >
           {{ $t("FallbackPools.unsupported") }}
         </div>
+        <div
+          v-if="unlistedBackup"
+          class="text-negative text-caption"
+          data-testid="redeem-backup-unlisted"
+        >
+          {{
+            $t("RedeemPoolDialog.inputs.pool.unlisted", {
+              host: unlistedBackup,
+            })
+          }}
+        </div>
         <HashAmountInput
           v-model="amountTih"
           outlined
@@ -428,7 +439,11 @@
                   color="primary"
                   class="full-width"
                   :loading="actionBusy === 'pool'"
-                  :disable="!poolUrlValid || !workerValid"
+                  :disable="
+                    !poolUrlValid ||
+                    !workerValid ||
+                    !poolListedHere(sheetMintUrl)
+                  "
                   :label="$t('RedeemPoolDialog.actions.apply_pool.label')"
                   data-testid="redeem-pool-apply"
                   @click="act('pool')"
@@ -541,6 +556,7 @@ import {
   isStratumUrl,
   resolvePoolUrl,
   fallbackPoolsFor,
+  poolListed,
   redemptionId,
   estimateRedeemSeconds,
   formatDuration,
@@ -759,6 +775,7 @@ export default defineComponent({
       "hashuMaxFallbackPools",
       "hashuRedeemerControls",
       "hashuPoolCheck",
+      "hashuRedeemPools",
     ]),
     currentPoolKey(): string {
       return poolCheckKey(
@@ -986,11 +1003,19 @@ export default defineComponent({
     offline(): boolean {
       return minersOffline(this.delivery);
     },
+    /** A backup pool this mine doesn't redeem to, by host. */
+    unlistedBackup(): string {
+      const listed = this.hashuRedeemPools[this.activeMintUrl];
+      const f = this.sentFallbacks.find((p) => !poolListed(p.pool_url, listed));
+      return f ? poolHost(f.pool_url) : "";
+    },
     canRedeem(): boolean {
       return (
         !this.busy &&
         !this.offline &&
         this.poolUrlValid &&
+        this.poolListedHere(this.activeMintUrl) &&
+        !this.unlistedBackup &&
         this.workerValid &&
         this.amountTih != null &&
         this.amountError === ""
@@ -1156,6 +1181,10 @@ export default defineComponent({
     this.stopInfo();
   },
   methods: {
+    /** Whether mine `mint` redeems to the chosen pool. */
+    poolListedHere(mint: string): boolean {
+      return poolListed(this.resolvedPoolUrl, this.hashuRedeemPools[mint]);
+    },
     /** Off the share timeline's replay, back to now. */
     toPresent() {
       this.shareReplay?.pause(performance.now());

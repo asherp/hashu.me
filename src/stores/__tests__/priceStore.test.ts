@@ -68,6 +68,7 @@ describe("a Hashu mine's info", () => {
         redeemer_controls: true,
         pool_check: true,
         max_fallback_pools: 2.9,
+        redeem_pools: ["mine.ocean.xyz", 7],
         onchain: { network: "bitcoin", confirmations: 0, min_sats: "2500" },
         delivery: {
           hashrate_hs: "7e12",
@@ -116,6 +117,7 @@ describe("a Hashu mine's info", () => {
     expect(price.hashuRedeemerControls[MINT]).toBe(true);
     expect(price.hashuPoolCheck[MINT]).toBe(true);
     expect(price.hashuMaxFallbackPools[MINT]).toBe(2);
+    expect(price.hashuRedeemPools[MINT]).toEqual(["mine.ocean.xyz"]);
     expect(price.hashuDelivery[MINT]).toMatchObject({
       hashrate_hs: 7e12,
       rigs: 2,

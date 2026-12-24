@@ -61,6 +61,8 @@ export const usePriceStore = defineStore("price", {
     // Mints that test a pool before a redemption (pool-check API). Not
     // persisted.
     hashuPoolCheck: {} as Record<string, boolean>,
+    /** Pools each mine redeems to (`redeem_pools`); absent: any pool. */
+    hashuRedeemPools: {} as Record<string, string[]>,
     // On-chain rail of each Hashu mint (`onchain` in /checkout/api/info):
     // network, confirmations and the smallest order in sats. Missing when
     // the mint has the rail off. Not persisted.
@@ -161,6 +163,13 @@ export const usePriceStore = defineStore("price", {
           ...this.hashuPoolCheck,
           [mintUrl]: data?.pool_check === true,
         };
+        const redeemPools = { ...this.hashuRedeemPools };
+        if (Array.isArray(data?.redeem_pools))
+          redeemPools[mintUrl] = data.redeem_pools.filter(
+            (p): p is string => typeof p === "string"
+          );
+        else delete redeemPools[mintUrl];
+        this.hashuRedeemPools = redeemPools;
         this.hashuMaxFallbackPools = {
           ...this.hashuMaxFallbackPools,
           [mintUrl]: Math.max(
