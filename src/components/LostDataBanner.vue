@@ -28,9 +28,10 @@
         flat
         no-caps
         color="primary"
-        data-testid="lost-data-file"
-        :label="$t('LostDataBanner.restore_file')"
-        @click="go('/settings/backup')"
+        data-testid="lost-data-nostr"
+        :loading="restoring"
+        :label="$t('LostDataBanner.restore_nostr')"
+        @click="restoreNostr"
       />
       <q-btn
         flat
@@ -48,9 +49,11 @@
 import { defineComponent } from "vue";
 import { mapActions, mapState } from "pinia";
 import { useStorageHealthStore } from "src/stores/storageHealth";
+import { restoreHistoryFromNostr } from "src/js/history-backup-ui";
 
 export default defineComponent({
   name: "LostDataBanner",
+  data: () => ({ restoring: false }),
   computed: {
     ...mapState(useStorageHealthStore, ["showLostWarning", "lostAt"]),
     when(): string {
@@ -62,6 +65,17 @@ export default defineComponent({
   },
   methods: {
     ...mapActions(useStorageHealthStore, ["dismissLostWarning"]),
+    async restoreNostr() {
+      this.restoring = true;
+      try {
+        const n = await restoreHistoryFromNostr((k, v) =>
+          this.$t(`Settings.backup_restore.nostr_backup.${k}`, v ?? {})
+        );
+        if (n !== null) this.dismissLostWarning();
+      } finally {
+        this.restoring = false;
+      }
+    },
     go(path: string) {
       this.$router.push(path);
     },

@@ -67,6 +67,65 @@
       </q-item>
     </SettingsSection>
 
+    <!-- hashu.me: encrypted history backup on Nostr relays -->
+    <SettingsSection
+      :title="$t('Settings.backup_restore.nostr_backup.title')"
+      :caption="$t('Settings.backup_restore.nostr_backup.description')"
+    >
+      <q-item tag="label" data-testid="nostr-backup-toggle">
+        <q-item-section>
+          <q-item-label>{{
+            $t("Settings.backup_restore.nostr_backup.toggle")
+          }}</q-item-label>
+          <q-item-label caption data-testid="nostr-backup-last">{{
+            lastBackupLabel
+          }}</q-item-label>
+          <q-item-label
+            v-if="remoteAhead"
+            caption
+            class="text-warning"
+            data-testid="nostr-backup-ahead"
+            >{{
+              $t("Settings.backup_restore.nostr_backup.remote_ahead")
+            }}</q-item-label
+          >
+        </q-item-section>
+        <q-item-section side>
+          <q-toggle v-model="historyBackupEnabled" color="primary" />
+        </q-item-section>
+      </q-item>
+      <q-item>
+        <q-item-section>
+          <div class="row q-gutter-sm justify-end">
+            <q-btn
+              class="q-px-md"
+              color="primary"
+              size="sm"
+              rounded
+              outline
+              :loading="backupBusy"
+              data-testid="nostr-backup-now"
+              @click="backupToNostr"
+              >{{
+                $t("Settings.backup_restore.nostr_backup.backup_now")
+              }}</q-btn
+            >
+            <q-btn
+              class="q-px-md"
+              color="primary"
+              size="sm"
+              rounded
+              outline
+              :loading="backupBusy"
+              data-testid="nostr-backup-restore"
+              @click="restoreFromNostr"
+              >{{ $t("Settings.backup_restore.nostr_backup.restore") }}</q-btn
+            >
+          </div>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
     <!-- hashu.me: whether the browser keeps the wallet's storage -->
     <SettingsSection
       :title="$t('Settings.backup_restore.storage.title')"
@@ -197,6 +256,8 @@ import { mapActions, mapState } from "pinia";
 import { useWalletStore } from "src/stores/wallet";
 import { useStorageStore } from "src/stores/storage";
 import { useStorageHealthStore } from "src/stores/storageHealth";
+import { useHistoryBackupStore } from "src/stores/historyBackup";
+import { restoreHistoryFromNostr } from "src/js/history-backup-ui";
 import {
   parseBackupFile,
   summarize,
@@ -229,6 +290,31 @@ export default defineComponent({
   computed: {
     ...mapState(useWalletStore, ["mnemonic"]),
     ...mapState(useStorageHealthStore, ["persisted", "lostAt"]),
+    ...mapState(useHistoryBackupStore, ["lastBackupAt", "remoteAhead"]),
+    backupBusy(): boolean {
+      return useHistoryBackupStore().busy;
+    },
+    historyBackupEnabled: {
+      get(): boolean {
+        return useHistoryBackupStore().enabled;
+      },
+      set(v: boolean) {
+        const b = useHistoryBackupStore();
+        b.enabled = v;
+        if (v) b.schedule();
+      },
+    },
+    lastBackupLabel(): string {
+      const t = (k: string, v: Record<string, string> = {}) =>
+        this.$t(`Settings.backup_restore.nostr_backup.${k}`, v);
+      if (!this.lastBackupAt) return t("never");
+      return t("last", {
+        when: new Date(this.lastBackupAt).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      });
+    },
     storageLabel(): string {
       const k =
         this.persisted === true
@@ -315,6 +401,19 @@ export default defineComponent({
     ]),
     toggleMnemonicVisibility: function () {
       this.hideMnemonic = !this.hideMnemonic;
+    },
+    async backupToNostr() {
+      try {
+        await useHistoryBackupStore().backupNow(true);
+        notifySuccess(this.$t("Settings.backup_restore.nostr_backup.saved"));
+      } catch (err: any) {
+        notifyError(String(err?.message ?? err));
+      }
+    },
+    async restoreFromNostr() {
+      await restoreHistoryFromNostr((k, v) =>
+        this.$t(`Settings.backup_restore.nostr_backup.${k}`, v ?? {})
+      );
     },
     pickFile() {
       (this.$refs.fileInput as HTMLInputElement).click();
