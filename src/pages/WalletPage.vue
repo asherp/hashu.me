@@ -310,6 +310,7 @@ import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useTokensStore } from "src/stores/tokens";
 import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
 import { useStorageHealthStore } from "src/stores/storageHealth";
+import { useAutoBackupStore } from "src/stores/autoBackup";
 import LostDataBanner from "src/components/LostDataBanner.vue";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
@@ -1041,6 +1042,10 @@ export default {
     rebuildHistoryFromMessages().catch((e) =>
       console.warn("history from messages", e)
     );
+    // hashu.me: rewrite the backup file the user picked, if any.
+    useAutoBackupStore()
+      .start()
+      .catch((e) => console.warn("auto backup", e));
     this.historyHydrated = true;
     // hashu.me: Hashpool's mint and pool card, once, for wallets made
     // before they came by default. In the background: it needs the network.

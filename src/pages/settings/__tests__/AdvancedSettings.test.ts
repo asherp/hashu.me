@@ -116,3 +116,28 @@ describe("AdvancedSettings", () => {
     expect(clearLocalStorage).toHaveBeenCalledOnce();
   });
 });
+
+describe("AdvancedSettings wallet export", () => {
+  it("asks a password, then exports the whole wallet behind it", () => {
+    let ok: ((v: string) => unknown) | null = null;
+    const exportWalletState = vi.fn();
+    AdvancedSettings.methods.exportWithPassword.call({
+      exportWalletState,
+      $t: (k: string) => k,
+      $q: { dialog: () => ({ onOk: (f: any) => (ok = f) }) },
+    });
+    ok!("pw");
+    expect(exportWalletState).toHaveBeenCalledWith({ password: "pw" });
+  });
+
+  it("hands any file to the import", async () => {
+    const restoreFromBackup = vi.fn();
+    AdvancedSettings.methods.readBackupFile.call(
+      { restoreFromBackup, notifyError: vi.fn() },
+      new File(['{"cashu.mints":"[]"}'], "b.json")
+    );
+    await vi.waitFor(() =>
+      expect(restoreFromBackup).toHaveBeenCalledWith({ "cashu.mints": "[]" })
+    );
+  });
+});

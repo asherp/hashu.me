@@ -24,6 +24,29 @@ import {
   type ParsedBackup,
 } from "src/js/backup-restore";
 import { useRedemptionSharesStore } from "./redemptionShares";
+import {
+  asBackupFile,
+  backupFileName,
+  BackupLockedError,
+  openBackup,
+  sealBackup,
+} from "src/js/backup-file";
+import { Dialog } from "quasar";
+
+/** Ask for a backup file's password; null when cancelled. */
+export function askBackupPassword(): Promise<string | null> {
+  return new Promise((resolve) => {
+    Dialog.create({
+      title: "Password",
+      prompt: { model: "", type: "password" },
+      cancel: true,
+    })
+      .onOk((v: string) => resolve(v || null))
+      .onCancel(() => resolve(null))
+      .onDismiss(() => resolve(null));
+  });
+}
+import { downloadText } from "src/js/download";
 
 export function stringifyBackupTable(rows: unknown[]): string {
   const serialized = JSONInt.stringify(rows);
@@ -51,10 +74,32 @@ export const useStorageStore = defineStore("storage", {
     lastWalletBackup: useLocalStorage<number>("hashu.lastWalletBackup", 0),
   }),
   actions: {
-    restoreFromBackup: async function (backup: any) {
+    restoreFromBackup: async function (
+      backup: any,
+      askPassword: () => Promise<string | null> = askBackupPassword
+    ) {
       const proofsStore = useProofsStore();
+      const locked = asBackupFile(backup);
+      if (locked?.lock === "password") {
+        // hashu.me: a password file holds the whole wallet, seed too.
+        const password = await askPassword();
+        if (!password) return;
+        try {
+          backup = await openBackup(locked, { password });
+        } catch (e) {
+          notifyError(
+            e instanceof BackupLockedError && e.reason === "newer"
+              ? "Made by a newer wallet. Update first."
+              : "Wrong password"
+          );
+          return;
+        }
+      }
       if (!backup) {
         notifyError("Unrecognized Backup Format!");
+      } else if (locked?.lock === "seed") {
+        // hashu.me: seed-locked files open in Backup & Restore.
+        notifyError("Open this file with Backup & Restore > Restore from file");
       } else {
         const keys = Object.keys(backup);
         for (const key of keys) {
@@ -196,25 +241,32 @@ export const useStorageStore = defineStore("storage", {
 
       return jsonToSave;
     },
-    exportWalletState: async function () {
-      const jsonToSave = await this.collectWalletState();
-      const textToSave = JSON.stringify(jsonToSave);
-      const textToSaveAsBlob = new Blob([textToSave], {
-        type: "text/plain",
-      });
-      const textToSaveAsURL = window.URL.createObjectURL(textToSaveAsBlob);
-
-      const fileName = `cashu_me_backup_${currentDateStr()}.json`;
-      const downloadLink = document.createElement("a");
-      downloadLink.download = fileName;
-      downloadLink.innerHTML = "Download File";
-      downloadLink.href = textToSaveAsURL;
-      downloadLink.onclick = function () {
-        document.body.removeChild(event.target);
-      };
-      downloadLink.style.display = "none";
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
+    /**
+     * hashu.me: the wallet as a backup file's text. Locked with the seed
+     * (no seed, no vouchers inside) unless a password is given, which
+     * puts everything in, the seed too.
+     */
+    sealWalletState: async function (password?: string): Promise<string> {
+      const data = await this.collectWalletState();
+      if (password) return sealBackup(data, { password });
+      return sealBackup(data, { seed: useWalletStore().seed });
+    },
+    /**
+     * Download a wallet backup. `plain` writes the old unencrypted file
+     * (seed included); only the wallet's own safety copies use it.
+     */
+    exportWalletState: async function (
+      opts: { password?: string; plain?: boolean } = {}
+    ) {
+      if (opts.plain) {
+        const text = JSON.stringify(await this.collectWalletState());
+        downloadText(`cashu_me_backup_${currentDateStr()}.json`, text);
+      } else {
+        downloadText(
+          backupFileName(),
+          await this.sealWalletState(opts.password)
+        );
+      }
       this.lastWalletBackup = Date.now();
       notifySuccess("Wallet backup exported");
     },

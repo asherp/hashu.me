@@ -151,7 +151,7 @@
       </q-item>
 
       <!-- export wallet data -->
-      <q-item clickable v-ripple @click="exportWalletState">
+      <q-item clickable v-ripple @click="exportWithPassword">
         <q-item-section>
           <q-item-label>{{
             $t("Settings.advanced.developer.export_wallet.button")
@@ -381,7 +381,7 @@ export default defineComponent({
     },
     nukeWallet: async function () {
       // create a backup just in case
-      await this.exportWalletState();
+      await this.exportWalletState({ plain: true });
       // clear dexie tables
       await this.deleteAllTables();
       // clear nostr user databases
@@ -404,6 +404,20 @@ export default defineComponent({
       if (file) {
         this.readBackupFile(file);
       }
+    },
+    // hashu.me: the whole wallet, seed and vouchers too, so only behind a
+    // password. Import below opens it.
+    exportWithPassword: function () {
+      this.$q
+        .dialog({
+          title: this.$t("Settings.backup_restore.backup_file.with_seed"),
+          message: this.$t(
+            "Settings.backup_restore.backup_file.with_seed_caption"
+          ),
+          prompt: { model: "", type: "password", isValid: (v) => !!v },
+          cancel: true,
+        })
+        .onOk((password) => this.exportWalletState({ password }));
     },
     readBackupFile: function (file) {
       const reader = new FileReader();
