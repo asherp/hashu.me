@@ -333,6 +333,18 @@ export default {
           "The restore wizard lets you recover lost vouchers from a mnemonic seed phrase. The seed phrase of your current wallet will remain unaffected, the wizard will only allow you to restore vouchers from another seed phrase.",
         button: "Restore",
       },
+      storage: {
+        title: "Storage",
+        description:
+          "Whether this browser keeps the wallet's data when space runs low.",
+        protected: "Protected",
+        not_protected: "Not protected",
+        unknown: "Can't tell",
+        not_protected_caption:
+          "The browser may clear history and vouchers. Install the app, and back up often.",
+        ask: "Ask again",
+        lost_at: "Last cleared by the browser: {when}",
+      },
       restore_file: {
         title: "Restore from file",
         description:
@@ -2541,6 +2553,14 @@ export default {
         "{ count } redemption · { active } active | { count } redemptions · { active } active",
       count: "{ count } redemption | { count } redemptions",
     },
+  },
+  LostDataBanner: {
+    title: "This browser cleared the wallet's data",
+    caption:
+      "Found {when}. Your seed brings back hashes; a backup file brings back history.",
+    restore_seed: "Restore hashes",
+    restore_file: "Restore from file",
+    dismiss: "Dismiss",
   },
   RedemptionsMenu: {
     accounting: "Accounting",

@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #263 Warns when the browser cleared the wallet's data.
+  - Settings > Backup & Restore shows if storage is protected.
 - #262 Restore from file in Settings > Backup & Restore.
   - Pick history, settings or mined shares.
   - Adds what's missing; your hashes stay.
