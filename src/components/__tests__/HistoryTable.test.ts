@@ -17,6 +17,7 @@ import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import token from "src/js/token";
+import { rowsThatFit, MIN_PAGE_SIZE } from "src/js/history-page-size";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({
@@ -203,7 +204,10 @@ describe("HistoryTable", () => {
   });
 
   it("merges, sorts, labels and pages all transactions", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(300);
     const w = await mountTable();
+    w.vm.fitPageSize();
+    await settle();
     const all = w.vm.unifiedTransactions;
     expect(all).toHaveLength(12);
     expect(all.map((t: any) => t.id).slice(0, 3)).toEqual(["t1", "t2", "t3"]);
@@ -433,5 +437,38 @@ describe("HistoryTable", () => {
     w.vm.endLongPress(t);
     w.vm.startLongPress({ type: "lightning" });
     vi.useRealTimers();
+  });
+
+  it("fits as many rows as the screen holds", async () => {
+    expect(rowsThatFit(300, 0, 56)).toBe(MIN_PAGE_SIZE);
+    expect(rowsThatFit(940, 100, 56)).toBe(13);
+    expect(rowsThatFit(940, 100, 0)).toBe(13);
+
+    const h = vi.spyOn(window, "innerHeight", "get").mockReturnValue(300);
+    const w = await mountTable();
+    w.vm.fitPageSize();
+    await settle();
+    expect(w.vm.pageSize).toBe(MIN_PAGE_SIZE);
+    w.vm.handlePageChange(3);
+    await settle();
+
+    // A taller screen shows more rows and keeps row 11 in view.
+    h.mockReturnValue(1200);
+    window.dispatchEvent(new Event("resize"));
+    await settle();
+    expect(w.vm.pageSize).toBeGreaterThan(MIN_PAGE_SIZE);
+    expect(w.vm.currentPage).toBe(1);
+    expect(w.findAll('[data-testid="history-row"]')).toHaveLength(12);
+
+    // Same size again changes nothing.
+    w.vm.currentPage = 1;
+    w.vm.fitPageSize();
+    expect(w.vm.currentPage).toBe(1);
+
+    // Gone after unmount.
+    const off = vi.spyOn(window, "removeEventListener");
+    w.unmount();
+    wrapper = null;
+    expect(off).toHaveBeenCalledWith("resize", expect.any(Function));
   });
 });

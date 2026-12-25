@@ -1,16 +1,16 @@
 <template>
   <div class="q-pa-xs" style="max-width: 500px; margin: 0 auto">
-    <q-list>
+    <q-list ref="list">
       <q-item
         v-for="transaction in paginatedTransactions"
         :key="getTransactionKey(transaction)"
         data-testid="history-row"
         clickable
         v-ripple
-        class="q-px-md q-py-md"
+        class="q-px-sm q-py-sm"
       >
         <!-- Icon Section -->
-        <q-item-section avatar class="q-pr-md" style="min-width: 40px">
+        <q-item-section avatar style="min-width: 40px">
           <q-avatar size="32px">
             <PickaxeIcon
               v-if="transaction.method === PaymentMethod.Hashrate"
@@ -101,7 +101,12 @@
         </q-item-section>
 
         <!-- Actions Section -->
-        <q-item-section side top style="min-width: 40px">
+        <q-item-section
+          v-if="transaction.status === 'pending'"
+          side
+          top
+          style="min-width: 40px"
+        >
           <q-btn
             flat
             dense
@@ -118,7 +123,6 @@
             @touchstart="startLongPress(transaction)"
             @touchend="endLongTap(transaction)"
             class="cursor-pointer"
-            v-if="transaction.status === 'pending'"
             size="sm"
           >
             <q-tooltip>{{
@@ -132,7 +136,7 @@
     </q-list>
 
     <!-- Filter Controls -->
-    <div class="text-center q-mt-lg">
+    <div class="text-center q-mt-md">
       <q-btn
         rounded
         outline
@@ -170,7 +174,7 @@
     </div>
 
     <!-- Pagination -->
-    <div v-else-if="maxPages > 1" class="text-center q-mt-lg">
+    <div v-else-if="maxPages > 1" class="text-center q-mt-md">
       <div style="display: flex; justify-content: center">
         <q-pagination
           v-model="currentPage"
@@ -210,6 +214,7 @@ import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { mintQuoteForHistoryInvoice } from "src/js/invoice-history";
 import { UNIT_TIH } from "src/js/hashu";
 import { isShareUnit } from "src/js/hashpool";
+import { MIN_PAGE_SIZE, rowsThatFit } from "src/js/history-page-size";
 
 export default defineComponent({
   name: "HistoryTable",
@@ -226,7 +231,7 @@ export default defineComponent({
     return {
       PaymentMethod,
       currentPage: 1,
-      pageSize: 5,
+      pageSize: MIN_PAGE_SIZE,
       filterPending: false,
       filterPendingEcash: false,
       cachedUnifiedTransactions: [],
@@ -363,6 +368,22 @@ export default defineComponent({
 
     shortenString: function (s) {
       return shortenString(s, 20, 10);
+    },
+
+    fitPageSize() {
+      const list = this.$refs.list?.$el;
+      if (!list) return;
+      const row = list.querySelector('[data-testid="history-row"]');
+      const size = rowsThatFit(
+        window.innerHeight,
+        list.getBoundingClientRect().top,
+        row?.offsetHeight
+      );
+      if (size === this.pageSize) return;
+      // Keep the first row on screen in view after resizing.
+      const first = (this.currentPage - 1) * this.pageSize;
+      this.pageSize = size;
+      this.currentPage = Math.floor(first / size) + 1;
     },
 
     handlePageChange(page) {
@@ -626,7 +647,16 @@ export default defineComponent({
       );
     },
   },
-  created: function () {},
+  mounted() {
+    window.addEventListener("resize", this.fitPageSize);
+    // The sheet slides in; measure once it has settled.
+    this.$nextTick(this.fitPageSize);
+    this.fitTimer = setTimeout(this.fitPageSize, 400);
+  },
+  beforeUnmount() {
+    window.removeEventListener("resize", this.fitPageSize);
+    clearTimeout(this.fitTimer);
+  },
 });
 </script>
 
