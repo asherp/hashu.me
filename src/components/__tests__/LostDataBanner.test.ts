@@ -1,0 +1,29 @@
+import { describe, expect, it, vi } from "vitest";
+import { mountApp, bootApp, settle } from "app/test/vitest/helpers/mountApp";
+import LostDataBanner from "src/components/LostDataBanner.vue";
+import { useStorageHealthStore } from "src/stores/storageHealth";
+
+vi.mock("src/stores/dexie", () => ({ cashuDb: {} }));
+
+describe("LostDataBanner", () => {
+  it("shows when the database was cleared and links to both restores", async () => {
+    await bootApp();
+    const push = vi.fn();
+    const w = await mountApp(LostDataBanner, {
+      global: { mocks: { $router: { push } } },
+    });
+    const s = useStorageHealthStore();
+    expect(w.find('[data-testid="lost-data-banner"]').exists()).toBe(false);
+    s.lostAt = Date.UTC(2026, 11, 24);
+    await settle();
+    expect(w.text()).toContain("This browser cleared the wallet's data");
+    await w.find('[data-testid="lost-data-seed"]').trigger("click");
+    expect(push).toHaveBeenCalledWith("/restore");
+    await w.find('[data-testid="lost-data-file"]').trigger("click");
+    expect(push).toHaveBeenCalledWith("/settings/backup");
+    await w.find('[data-testid="lost-data-dismiss"]').trigger("click");
+    await settle();
+    expect(w.find('[data-testid="lost-data-banner"]').exists()).toBe(false);
+    w.unmount();
+  });
+});

@@ -67,6 +67,44 @@
       </q-item>
     </SettingsSection>
 
+    <!-- hashu.me: whether the browser keeps the wallet's storage -->
+    <SettingsSection
+      :title="$t('Settings.backup_restore.storage.title')"
+      :caption="$t('Settings.backup_restore.storage.description')"
+    >
+      <q-item data-testid="storage-status">
+        <q-item-section avatar>
+          <q-icon
+            :name="persisted ? 'verified_user' : 'warning'"
+            :color="persisted ? 'positive' : 'warning'"
+          />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{ storageLabel }}</q-item-label>
+          <q-item-label v-if="!persisted" caption>{{
+            $t("Settings.backup_restore.storage.not_protected_caption")
+          }}</q-item-label>
+          <q-item-label v-if="lostAt" caption data-testid="storage-lost-at">{{
+            $t("Settings.backup_restore.storage.lost_at", {
+              when: new Date(lostAt).toLocaleString(),
+            })
+          }}</q-item-label>
+        </q-item-section>
+        <q-item-section v-if="!persisted" side>
+          <q-btn
+            class="q-px-md"
+            color="primary"
+            size="sm"
+            rounded
+            outline
+            data-testid="storage-ask"
+            @click="requestPersist"
+            >{{ $t("Settings.backup_restore.storage.ask") }}</q-btn
+          >
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
     <!-- hashu.me: restore parts of a backup file -->
     <SettingsSection
       :title="$t('Settings.backup_restore.restore_file.title')"
@@ -155,9 +193,10 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { mapState } from "pinia";
+import { mapActions, mapState } from "pinia";
 import { useWalletStore } from "src/stores/wallet";
 import { useStorageStore } from "src/stores/storage";
+import { useStorageHealthStore } from "src/stores/storageHealth";
 import {
   parseBackupFile,
   summarize,
@@ -189,6 +228,16 @@ export default defineComponent({
   },
   computed: {
     ...mapState(useWalletStore, ["mnemonic"]),
+    ...mapState(useStorageHealthStore, ["persisted", "lostAt"]),
+    storageLabel(): string {
+      const k =
+        this.persisted === true
+          ? "protected"
+          : this.persisted === false
+          ? "not_protected"
+          : "unknown";
+      return this.$t(`Settings.backup_restore.storage.${k}`);
+    },
     hiddenMnemonic() {
       if (this.hideMnemonic) {
         return this.mnemonic
@@ -241,7 +290,14 @@ export default defineComponent({
       ];
     },
   },
+  mounted() {
+    this.refreshPersisted();
+  },
   methods: {
+    ...mapActions(useStorageHealthStore, [
+      "refreshPersisted",
+      "requestPersist",
+    ]),
     toggleMnemonicVisibility: function () {
       this.hideMnemonic = !this.hideMnemonic;
     },

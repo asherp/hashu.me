@@ -225,6 +225,46 @@ describe("other settings pages", () => {
     await settle();
   });
 
+  describe("storage status", () => {
+    it("shows not protected with Ask again, then protected", async () => {
+      let kept = false;
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        storage: {
+          persisted: async () => kept,
+          persist: async () => (kept = true),
+        },
+      });
+      const vm = await mountPage("BackupRestoreSettings");
+      await settle();
+      const row = () => wrapper!.find('[data-testid="storage-status"]').text();
+      expect(row()).toContain("Not protected");
+      expect(wrapper!.find('[data-testid="storage-lost-at"]').exists()).toBe(
+        false
+      );
+      await wrapper!.find('[data-testid="storage-ask"]').trigger("click");
+      await settle();
+      expect(vm.persisted).toBe(true);
+      expect(row()).toContain("Protected");
+      vi.unstubAllGlobals();
+    });
+
+    it("says can't tell without a Storage API, and when it was cleared", async () => {
+      vi.stubGlobal("navigator", { ...navigator, storage: undefined });
+      const { useStorageHealthStore } = await import(
+        "src/stores/storageHealth"
+      );
+      useStorageHealthStore().lostAt = Date.UTC(2026, 11, 24);
+      await mountPage("BackupRestoreSettings");
+      await settle();
+      const row = wrapper!.find('[data-testid="storage-status"]').text();
+      expect(row).toContain("Can't tell");
+      expect(row).toContain("Last cleared by the browser");
+      useStorageHealthStore().lostAt = 0;
+      vi.unstubAllGlobals();
+    });
+  });
+
   describe("restore from file", () => {
     const fileEvent = (text: string, name = "cashu_me_backup.json") => {
       const input = { files: [new File([text], name)], value: "x" };
