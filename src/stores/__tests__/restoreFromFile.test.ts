@@ -9,11 +9,16 @@ import {
 import { useStorageStore } from "src/stores/storage";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { useTokensStore } from "src/stores/tokens";
-import { parseBackupFile } from "src/js/backup-restore";
+import { parseBackupFile, SHARES_KEY } from "src/js/backup-restore";
 import { leafHash, merkleRootHex, type MinedShare } from "src/js/share-proofs";
 
 const wallet = vi.hoisted(() => ({ syncPaymentHistoryCache: vi.fn() }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
+vi.mock("src/js/notify", async (orig) => ({
+  ...(await orig<any>()),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
+}));
 
 const GENESIS =
   "0100000000000000000000000000000000000000000000000000000000000000" +
@@ -133,5 +138,44 @@ describe("storage restoreParts", () => {
     const storage = useStorageStore();
     expect((await storage.restoreParts(backup, [])).shares).toBe(0);
     expect((await storage.restoreParts(backup, ["shares"])).shares).toBe(1);
+  });
+
+  it("restores shares from a wallet backup that holds them", async () => {
+    const s = useRedemptionSharesStore();
+    await s.importJson({ progress_url: URL_, shares: [share(0), share(1)] });
+    const held = await s.exportAllJson(false);
+    expect(held).not.toContain("\n");
+    await sharesDb.shares.clear();
+    await sharesDb.records.clear();
+    setActivePinia(createPinia());
+    const backup = parseBackupFile(
+      JSON.stringify({ "cashu.mints": "[]", [SHARES_KEY]: held })
+    )!;
+    const storage = useStorageStore();
+    expect((await storage.restoreParts(backup, ["history"])).shares).toBe(0);
+    expect((await storage.restoreParts(backup, ["shares"])).shares).toBe(2);
+    expect(localStorage.getItem(SHARES_KEY)).toBeNull();
+  });
+
+  it("old import puts backup shares in their database, not localStorage", async () => {
+    const s = useRedemptionSharesStore();
+    await s.importJson({ progress_url: URL_, shares: [share(0)] });
+    const held = await s.exportAllJson(false);
+    await sharesDb.shares.clear();
+    await sharesDb.records.clear();
+    setActivePinia(createPinia());
+    const loc = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...loc, reload: vi.fn() },
+    });
+    await useStorageStore().restoreFromBackup({ [SHARES_KEY]: held });
+    expect(localStorage.getItem(SHARES_KEY)).toBeNull();
+    expect((await useRedemptionSharesStore().load(URL_)).held).toBe(1);
+    await useStorageStore().restoreFromBackup({ [SHARES_KEY]: "{oops" });
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: loc,
+    });
   });
 });

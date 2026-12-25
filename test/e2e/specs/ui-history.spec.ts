@@ -159,6 +159,9 @@ test("paginates history and resets correctly when filtering an empty result", as
   const wallet = new WalletUi(page);
   await wallet.onboard(MINT_A_URL);
   for (let i = 1; i <= 6; i++) await wallet.mintBolt11(i);
+  // Rows per page grow with screen height; a short screen keeps the minimum 5.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size?.width ?? 1280, height: 500 });
   await wallet.home("History");
   await expect(page.getByTestId("history-row")).toHaveCount(5);
   await page

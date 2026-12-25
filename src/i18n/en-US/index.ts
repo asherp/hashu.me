@@ -356,7 +356,7 @@ export default {
         settings: "Settings",
         settings_caption:
           "Replaces current settings. Seed and keys stay; mines are merged.",
-        shares: "Mined shares",
+        shares: "Shares",
         shares_caption: "{shares} shares, {redemptions} redemptions",
         no_vouchers:
           "Vouchers come back with Restore vouchers, not from a file.",
@@ -2557,7 +2557,7 @@ export default {
   LostDataBanner: {
     title: "This browser cleared the wallet's data",
     caption:
-      "Found {when}. Your seed brings back hashes; a backup file brings back history.",
+      "Found {when}. Your seed brings back hashes and redemptions; a backup file brings back history.",
     restore_seed: "Restore hashes",
     restore_file: "Restore from file",
     dismiss: "Dismiss",
@@ -2571,10 +2571,10 @@ export default {
       never: "Wallet never backed up",
       today: "Wallet backed up today",
       days_ago: "Wallet backed up {n} day ago | Wallet backed up {n} days ago",
-      shares: "Mined shares",
+      shares: "Export shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",
-      wallet_caption: "Vouchers, mines and history (JSON)",
+      wallet_caption: "Vouchers, mines, history and shares (JSON)",
     },
   },
   ShareTransferBar: {
@@ -2836,6 +2836,8 @@ export default {
       "Checking proofs { startIndex } to { endIndex } for keyset { keysetId }",
     no_proofs_info_text: "No proofs found to restore",
     restored_amount_success_text: "Restored { amount }",
+    restored_redemptions_text:
+      "Found { count } redemption | Found { count } redemptions",
   },
   swap: {
     in_progress_warning_text: "Swap in progress",

@@ -7,7 +7,9 @@ import {
   restoreSettings,
   settingsKeys,
   sharesEntries,
+  SHARES_KEY,
   summarize,
+  walletShares,
 } from "src/js/backup-restore";
 
 const redemption = (id: string) => ({
@@ -132,7 +134,28 @@ describe("summarize", () => {
       vouchers: 1,
       // poolUrl + nostr key + merged counters/mines/keys
       settings: 3,
+      shares: 0,
+      shareRedemptions: 0,
     });
+  });
+
+  it("counts the shares a newer wallet backup holds", () => {
+    const shares = JSON.stringify({
+      v: 1,
+      kind: "hashu-wallet-shares",
+      redemptions: [
+        { progress_url: "https://m/x", shares: [{ seq: 0 }, { seq: 1 }] },
+        { progress_url: "nope", shares: [{ seq: 0 }] },
+      ],
+    });
+    const b = parseBackupFile(walletFile({ [SHARES_KEY]: shares }));
+    if (b?.kind !== "wallet") throw new Error();
+    expect(summarize(b)).toMatchObject({ shares: 2, shareRedemptions: 1 });
+    // Never a setting.
+    expect(settingsKeys(b.data)).not.toContain(SHARES_KEY);
+    expect(walletShares({ [SHARES_KEY]: "{oops" })).toBeNull();
+    expect(walletShares({ [SHARES_KEY]: '{"kind":"other"}' })).toBeNull();
+    expect(walletShares({})).toBeNull();
   });
 
   it("treats broken tables as empty", () => {
