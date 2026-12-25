@@ -265,6 +265,85 @@ describe("other settings pages", () => {
     });
   });
 
+  describe("backup file", () => {
+    it("downloads without the seed, or with it behind a password", async () => {
+      const { useStorageStore } = await import("src/stores/storage");
+      const exp = vi
+        .spyOn(useStorageStore(), "exportWalletState")
+        .mockResolvedValue(undefined);
+      const vm = await mountPage("BackupRestoreSettings");
+      expect(wrapper!.text()).toContain("Backup file");
+      await wrapper!.find('[data-testid="backup-download"]').trigger("click");
+      await settle();
+      expect(exp).toHaveBeenCalledWith({ password: undefined });
+      await wrapper!.find('[data-testid="backup-with-seed"]').trigger("click");
+      await settle();
+      expect(vm.showPassword).toBe(true);
+      vm.password = "pw";
+      vm.password2 = "pw";
+      await vm.passwordGo();
+      expect(exp).toHaveBeenLastCalledWith({ password: "pw" });
+      expect(vm.showPassword).toBe(false);
+      // A failed download keeps the dialog and says why.
+      exp.mockRejectedValue(new Error("no seed"));
+      vm.openPasswordDialog();
+      vm.password = vm.password2 = "pw";
+      await vm.passwordGo();
+      expect(vm.showPassword).toBe(true);
+      exp.mockRestore();
+    });
+
+    it("says when the browser can't save on its own", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      expect(vm.autoCaption).toBe("This browser can't save on its own");
+      expect(wrapper!.find('[data-testid="auto-backup-choose"]').exists()).toBe(
+        false
+      );
+    });
+
+    it("automatic backup: choose, last saved, allow, turn off", async () => {
+      (window as any).showSaveFilePicker = () => 0;
+      const { useAutoBackupStore } = await import("src/stores/autoBackup");
+      const a = useAutoBackupStore();
+      a.choose = vi.fn(async () => {
+        a.fileName = "b.json";
+        return true;
+      }) as any;
+      a.allow = vi.fn(async () => {
+        a.needsPermission = false;
+      }) as any;
+      a.turnOff = vi.fn(async () => {
+        a.fileName = "";
+      }) as any;
+      a.loadHandle = vi.fn(async () => null) as any;
+      a.fileName = "";
+      a.lastAt = 0;
+      const vm = await mountPage("BackupRestoreSettings");
+      expect(vm.autoCaption).toBe(
+        "Updates a file you pick after History changes"
+      );
+      await wrapper!
+        .find('[data-testid="auto-backup-choose"]')
+        .trigger("click");
+      await settle();
+      expect(a.choose).toHaveBeenCalled();
+      expect(vm.autoCaption).toBe("Not saved yet");
+      a.lastAt = Date.UTC(2026, 11, 25);
+      await settle();
+      expect(vm.autoCaption).toContain("to b.json");
+      a.needsPermission = true;
+      await settle();
+      expect(vm.autoCaption).toBe("Allow saving again");
+      await wrapper!.find('[data-testid="auto-backup-allow"]').trigger("click");
+      await settle();
+      expect(a.allow).toHaveBeenCalled();
+      await wrapper!.find('[data-testid="auto-backup-off"]').trigger("click");
+      await settle();
+      expect(a.turnOff).toHaveBeenCalled();
+      delete (window as any).showSaveFilePicker;
+    });
+  });
+
   describe("restore from file", () => {
     const fileEvent = (text: string, name = "cashu_me_backup.json") => {
       const input = { files: [new File([text], name)], value: "x" };
@@ -358,6 +437,67 @@ describe("other settings pages", () => {
       await vm.restore();
       expect(vm.restoring).toBe(false);
       expect(vm.showParts).toBe(true);
+    });
+
+    it("opens a file locked with this seed", async () => {
+      const { sealBackup } = await import("src/js/backup-file");
+      const vm = await mountPage("BackupRestoreSettings");
+      const text = await sealBackup(JSON.parse(walletFile), {
+        seed: wallet.store.seed,
+      });
+      await vm.onFile(fileEvent(text, "hashu-wallet-backup.json"));
+      expect(vm.showParts).toBe(true);
+      // The seed was never in it, so Settings counts only the pool.
+      expect(vm.partRows.map((p: any) => [p.part, p.count])).toEqual([
+        ["history", 1],
+        ["settings", 1],
+      ]);
+    });
+
+    it("won't open a file locked with another seed", async () => {
+      const { sealBackup } = await import("src/js/backup-file");
+      const notify = await import("src/js/notify");
+      const err = vi.spyOn(notify, "notifyError");
+      const vm = await mountPage("BackupRestoreSettings");
+      const text = await sealBackup(JSON.parse(walletFile), {
+        seed: new Uint8Array(64).fill(9),
+      });
+      await vm.onFile(fileEvent(text));
+      expect(vm.showParts).toBe(false);
+      expect(err).toHaveBeenCalledWith(
+        "Made with another seed. Restore that seed first."
+      );
+      err.mockRestore();
+    });
+
+    it("asks the password of a password file", async () => {
+      const { sealBackup } = await import("src/js/backup-file");
+      const vm = await mountPage("BackupRestoreSettings");
+      const text = await sealBackup(
+        JSON.parse(walletFile),
+        {
+          password: "pw",
+        },
+        1000
+      );
+      await vm.onFile(fileEvent(text));
+      expect(vm.showPassword).toBe(true);
+      expect(vm.unlocking).toBeTruthy();
+      vm.password = "wrong";
+      await vm.passwordGo();
+      expect(vm.showPassword).toBe(true);
+      vm.password = "pw";
+      await vm.passwordGo();
+      expect(vm.showPassword).toBe(false);
+      expect(vm.showParts).toBe(true);
+      expect(vm.partRows[0].count).toBe(1);
+    });
+
+    it("not JSON: unrecognized", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      await vm.onFile(fileEvent("not json"));
+      expect(vm.showParts).toBe(false);
+      expect(vm.showPassword).toBe(false);
     });
 
     it("opens the file picker", async () => {

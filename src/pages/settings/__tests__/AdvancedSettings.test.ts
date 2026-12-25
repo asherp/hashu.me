@@ -116,3 +116,88 @@ describe("AdvancedSettings", () => {
     expect(clearLocalStorage).toHaveBeenCalledOnce();
   });
 });
+
+describe("AdvancedSettings wallet export", () => {
+  it("asks a password, then exports the whole wallet behind it", () => {
+    let ok: ((v: string) => unknown) | null = null;
+    const exportWalletState = vi.fn();
+    AdvancedSettings.methods.exportWithPassword.call({
+      exportWalletState,
+      $t: (k: string) => k,
+      $q: { dialog: () => ({ onOk: (f: any) => (ok = f) }) },
+    });
+    ok!("pw");
+    expect(exportWalletState).toHaveBeenCalledWith({ password: "pw" });
+  });
+
+  it("hands any file to the import", async () => {
+    const restoreFromBackup = vi.fn();
+    AdvancedSettings.methods.readBackupFile.call(
+      { restoreFromBackup, notifyError: vi.fn() },
+      new File(['{"cashu.mints":"[]"}'], "b.json")
+    );
+    await vi.waitFor(() =>
+      expect(restoreFromBackup).toHaveBeenCalledWith({ "cashu.mints": "[]" })
+    );
+  });
+});
+
+describe("AdvancedSettings backup before delete", () => {
+  const ctx = (exportWalletState: any) => {
+    const c: any = {
+      showNukeBackup: false,
+      nukePassword: "x",
+      nuking: false,
+      exportWalletState,
+      nukeWallet: vi.fn(async () => undefined),
+      notifyError: vi.fn(),
+    };
+    for (const m of [
+      "askBackupFirst",
+      "backupAndDelete",
+      "deleteWithoutBackup",
+    ])
+      c[m] = AdvancedSettings.methods[m].bind(c);
+    return c;
+  };
+
+  it("asks first, with an empty password", () => {
+    const c = ctx(vi.fn());
+    c.askBackupFirst();
+    expect(c.showNukeBackup).toBe(true);
+    expect(c.nukePassword).toBe("");
+  });
+
+  it("with a password: locked file, then delete", async () => {
+    const c = ctx(vi.fn(async () => undefined));
+    c.nukePassword = "pw";
+    await c.backupAndDelete();
+    expect(c.exportWalletState).toHaveBeenCalledWith({ password: "pw" });
+    expect(c.nukeWallet).toHaveBeenCalled();
+  });
+
+  it("without one: plain file, then delete", async () => {
+    const c = ctx(vi.fn(async () => undefined));
+    c.nukePassword = "";
+    await c.backupAndDelete();
+    expect(c.exportWalletState).toHaveBeenCalledWith({ plain: true });
+    expect(c.nukeWallet).toHaveBeenCalled();
+  });
+
+  it("a failed backup deletes nothing", async () => {
+    const c = ctx(vi.fn(async () => Promise.reject(new Error("no space"))));
+    await c.backupAndDelete();
+    expect(c.notifyError).toHaveBeenCalledWith("no space");
+    expect(c.nukeWallet).not.toHaveBeenCalled();
+    expect(c.nuking).toBe(false);
+  });
+
+  it("can delete without a backup", async () => {
+    const c = ctx(vi.fn());
+    c.showNukeBackup = true;
+    await c.deleteWithoutBackup();
+    expect(c.exportWalletState).not.toHaveBeenCalled();
+    expect(c.nukeWallet).toHaveBeenCalled();
+    expect(c.showNukeBackup).toBe(false);
+  });
+});
