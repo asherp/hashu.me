@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.25.3
+
 - #271 Delete wallet asks whether to back up first.
   - Password optional.
 - #270 Backup files leave your seed out.
