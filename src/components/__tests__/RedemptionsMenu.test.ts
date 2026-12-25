@@ -198,23 +198,23 @@ describe("RedemptionsMenu backup age", () => {
     const w = await mount(RedemptionsMenu);
     const age = () => w.find('[data-testid="menu-backup-age"]').text();
     const dot = () => w.find('[data-testid="menu-backup-stale"]').exists();
-    expect(age()).toBe("Never backed up");
+    expect(age()).toBe("Wallet never backed up");
     expect(dot()).toBe(true);
     const day = 86_400_000;
     storage.lastWalletBackup = Date.now() - 1000;
     await settle();
-    expect(age()).toBe("Last backup today");
+    expect(age()).toBe("Wallet backed up today");
     expect(dot()).toBe(false);
     storage.lastWalletBackup = Date.now() - 1 * day - 1000;
     await settle();
-    expect(age()).toBe("Last backup 1 day ago");
+    expect(age()).toBe("Wallet backed up 1 day ago");
     storage.lastWalletBackup = Date.now() - 6 * day - 1000;
     await settle();
-    expect(age()).toBe("Last backup 6 days ago");
+    expect(age()).toBe("Wallet backed up 6 days ago");
     expect(dot()).toBe(false);
     storage.lastWalletBackup = Date.now() - 7 * day - 1000;
     await settle();
-    expect(age()).toBe("Last backup 7 days ago");
+    expect(age()).toBe("Wallet backed up 7 days ago");
     expect(dot()).toBe(true);
     // Opening the menu re-reads the clock.
     const ui = useUiStore();

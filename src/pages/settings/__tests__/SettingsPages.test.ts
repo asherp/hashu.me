@@ -225,6 +225,133 @@ describe("other settings pages", () => {
     await settle();
   });
 
+  describe("storage status", () => {
+    it("shows not protected with Ask again, then protected", async () => {
+      let kept = false;
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        storage: {
+          persisted: async () => kept,
+          persist: async () => (kept = true),
+        },
+      });
+      const vm = await mountPage("BackupRestoreSettings");
+      await settle();
+      const row = () => wrapper!.find('[data-testid="storage-status"]').text();
+      expect(row()).toContain("Not protected");
+      expect(wrapper!.find('[data-testid="storage-lost-at"]').exists()).toBe(
+        false
+      );
+      await wrapper!.find('[data-testid="storage-ask"]').trigger("click");
+      await settle();
+      expect(vm.persisted).toBe(true);
+      expect(row()).toContain("Protected");
+      vi.unstubAllGlobals();
+    });
+
+    it("says can't tell without a Storage API, and when it was cleared", async () => {
+      vi.stubGlobal("navigator", { ...navigator, storage: undefined });
+      const { useStorageHealthStore } = await import(
+        "src/stores/storageHealth"
+      );
+      useStorageHealthStore().lostAt = Date.UTC(2026, 11, 24);
+      await mountPage("BackupRestoreSettings");
+      await settle();
+      const row = wrapper!.find('[data-testid="storage-status"]').text();
+      expect(row).toContain("Can't tell");
+      expect(row).toContain("Last cleared by the browser");
+      useStorageHealthStore().lostAt = 0;
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe("restore from file", () => {
+    const fileEvent = (text: string, name = "cashu_me_backup.json") => {
+      const input = { files: [new File([text], name)], value: "x" };
+      return { target: input } as any;
+    };
+    const walletFile = JSON.stringify({
+      "cashu.mnemonic": MNEMONIC,
+      "hashu.settings.poolUrl": "stratum+tcp://p:1",
+      "cashu.dexie.db.paymentHistory": JSON.stringify([
+        { id: "r1", method: "hashrate", quote: "q1", status: "paid" },
+      ]),
+      "cashu.dexie.db.ecashHistory": "[]",
+    });
+
+    it("offers history and settings, history picked, and restores it", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      expect(wrapper!.text()).toContain("Restore from file");
+      const { useStorageStore } = await import("src/stores/storage");
+      const restoreParts = vi
+        .spyOn(useStorageStore(), "restoreParts")
+        .mockResolvedValue({ history: 1, shares: 0, settings: 0 });
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload });
+      await vm.onFile(fileEvent(walletFile));
+      expect(vm.showParts).toBe(true);
+      expect(vm.fileName).toBe("cashu_me_backup.json");
+      expect(vm.partRows.map((p: any) => [p.part, p.count])).toEqual([
+        ["history", 1],
+        ["settings", 1],
+      ]);
+      expect(vm.partRows[0].caption).toContain("1 redemptions");
+      expect(vm.picked).toEqual(["history"]);
+      await vm.restore();
+      expect(restoreParts).toHaveBeenCalledWith(vm.backup, ["history"]);
+      expect(vm.showParts).toBe(false);
+      expect(reload).not.toHaveBeenCalled();
+
+      // Settings written: the page reloads to read them.
+      restoreParts.mockResolvedValue({ history: 0, shares: 0, settings: 2 });
+      vm.picked = ["settings"];
+      await vm.restore();
+      expect(reload).toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    });
+
+    it("offers shares for a shares file", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      await vm.onFile(
+        fileEvent(
+          JSON.stringify({
+            kind: "hashu-wallet-shares",
+            redemptions: [{ progress_url: "https://m/r", shares: [{}, {}] }],
+          })
+        )
+      );
+      expect(vm.partRows.map((p: any) => [p.part, p.count])).toEqual([
+        ["shares", 2],
+      ]);
+      expect(vm.picked).toEqual(["shares"]);
+    });
+
+    it("refuses other files and shows a failed restore", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      await vm.onFile(fileEvent("{}"));
+      expect(vm.showParts).toBe(false);
+      await vm.onFile({ target: { files: [], value: "" } });
+      expect(vm.showParts).toBe(false);
+      await vm.restore(); // nothing loaded: no-op
+      await vm.onFile(fileEvent(walletFile));
+      const { useStorageStore } = await import("src/stores/storage");
+      vi.spyOn(useStorageStore(), "restoreParts").mockRejectedValue(
+        new Error("boom")
+      );
+      await vm.restore();
+      expect(vm.restoring).toBe(false);
+      expect(vm.showParts).toBe(true);
+    });
+
+    it("opens the file picker", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      const click = vi.fn();
+      vm.$refs.fileInput.click = click;
+      vm.pickFile();
+      expect(click).toHaveBeenCalled();
+    });
+  });
+
   it("shows hardware options", async () => {
     await mountPage("HardwareSettings");
     expect(wrapper!.html().length).toBeGreaterThan(100);

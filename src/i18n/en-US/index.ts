@@ -333,6 +333,37 @@ export default {
           "The restore wizard lets you recover lost vouchers from a mnemonic seed phrase. The seed phrase of your current wallet will remain unaffected, the wizard will only allow you to restore vouchers from another seed phrase.",
         button: "Restore",
       },
+      storage: {
+        title: "Storage",
+        description:
+          "Whether this browser keeps the wallet's data when space runs low.",
+        protected: "Protected",
+        not_protected: "Not protected",
+        unknown: "Can't tell",
+        not_protected_caption:
+          "The browser may clear history and vouchers. Install the app, and back up often.",
+        ask: "Ask again",
+        lost_at: "Last cleared by the browser: {when}",
+      },
+      restore_file: {
+        title: "Restore from file",
+        description:
+          "Bring back history, settings or shares from a backup file. Adds what's missing; keeps your current hashes.",
+        choose: "Choose file",
+        history: "History",
+        history_caption:
+          "{redemptions} redemptions, {other} other rows. Only missing ones are added.",
+        settings: "Settings",
+        settings_caption:
+          "Replaces current settings. Seed and keys stay; mines are merged.",
+        shares: "Mined shares",
+        shares_caption: "{shares} shares, {redemptions} redemptions",
+        no_vouchers:
+          "Vouchers come back with Restore vouchers, not from a file.",
+        restore: "Restore",
+        done: "Restored {n} items",
+        unrecognized: "Not a wallet backup or shares file",
+      },
     },
     lightning_address: {
       title: "Lightning address",
@@ -2523,15 +2554,23 @@ export default {
       count: "{ count } redemption | { count } redemptions",
     },
   },
+  LostDataBanner: {
+    title: "This browser cleared the wallet's data",
+    caption:
+      "Found {when}. Your seed brings back hashes; a backup file brings back history.",
+    restore_seed: "Restore hashes",
+    restore_file: "Restore from file",
+    dismiss: "Dismiss",
+  },
   RedemptionsMenu: {
     accounting: "Accounting",
     units: "Units",
     settings: "Settings",
     export: {
       title: "Backup",
-      never: "Never backed up",
-      today: "Last backup today",
-      days_ago: "Last backup {n} day ago | Last backup {n} days ago",
+      never: "Wallet never backed up",
+      today: "Wallet backed up today",
+      days_ago: "Wallet backed up {n} day ago | Wallet backed up {n} days ago",
       shares: "Mined shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",

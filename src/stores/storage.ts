@@ -14,6 +14,14 @@ import {
 import { cashuDb } from "./dexie";
 import { deserializeProofs, JSONInt } from "@cashu/cashu-ts";
 import { normalizeCashuQuoteAmounts } from "src/js/cashu-amount";
+import {
+  restoreHistoryRows,
+  restoreSettings,
+  sharesEntries,
+  type BackupPart,
+  type ParsedBackup,
+} from "src/js/backup-restore";
+import { useRedemptionSharesStore } from "./redemptionShares";
 
 export function stringifyBackupTable(rows: unknown[]): string {
   const serialized = JSONInt.stringify(rows);
@@ -102,6 +110,41 @@ export const useStorageStore = defineStore("storage", {
         notifySuccess("Backup restored");
         window.location.reload();
       }
+    },
+    /**
+     * hashu.me: Restore from file. Brings back only `parts` of `backup`,
+     * never its vouchers (see src/js/backup-restore.ts). Returns what was
+     * added; reloads the page when settings were written.
+     */
+    restoreParts: async function (
+      backup: ParsedBackup,
+      parts: BackupPart[]
+    ): Promise<{ history: number; shares: number; settings: number }> {
+      const out = { history: 0, shares: 0, settings: 0 };
+      if (backup.kind === "shares") {
+        if (parts.includes("shares")) {
+          const shares = useRedemptionSharesStore();
+          for (const e of sharesEntries(backup.data)) {
+            out.shares += await shares.importJson(e);
+          }
+        }
+        return out;
+      }
+      if (parts.includes("history")) {
+        const added = await restoreHistoryRows(
+          backup.data,
+          cashuDb,
+          normalizeCashuQuoteAmounts
+        );
+        out.history = added.paymentHistory + added.ecashHistory;
+        await usePaymentHistoryStore().refreshFromDexie();
+        useWalletStore().syncPaymentHistoryCache();
+        await useTokensStore().refreshEcashHistory();
+      }
+      if (parts.includes("settings")) {
+        out.settings = restoreSettings(backup.data, localStorage).length;
+      }
+      return out;
     },
     exportWalletState: async function () {
       const jsonToSave: any = {};

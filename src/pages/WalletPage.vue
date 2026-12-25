@@ -1,6 +1,7 @@
 <template>
   <div class="row q-col-gutter-y-md justify-center q-pt-sm q-pb-md">
     <div class="col-12 col-sm-11 col-md-8 text-center q-gutter-y-md">
+      <LostDataBanner />
       <NoMintWarnBanner v-if="mints.length == 0" />
       <BalanceView v-else :set-tab="setTab" />
       <div
@@ -308,6 +309,8 @@ import { useSendTokensStore } from "src/stores/sendTokensStore";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useTokensStore } from "src/stores/tokens";
 import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
+import { useStorageHealthStore } from "src/stores/storageHealth";
+import LostDataBanner from "src/components/LostDataBanner.vue";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useProofsStore } from "src/stores/proofs";
@@ -363,6 +366,7 @@ export default {
     HistoryTable,
     RedemptionsTable,
     NoMintWarnBanner,
+    LostDataBanner,
     WelcomeDialog,
     SendTokenDialog,
     ReceiveTokenDialog,
@@ -1027,6 +1031,11 @@ export default {
     migrationsStore.initMigrations();
     await migrationsStore.runMigrations();
     await Promise.all([this.initPaymentHistory(), this.initEcashHistory()]);
+    // hashu.me: find out whether the browser cleared the database, before
+    // anything below adds rows back.
+    await useStorageHealthStore()
+      .checkDatabase()
+      .catch((e) => console.warn("storage check", e));
     // hashu.me: rows for hashes received in mine chats that history lost
     // (e.g. the browser cleared its database). Runs in the background.
     rebuildHistoryFromMessages().catch((e) =>
