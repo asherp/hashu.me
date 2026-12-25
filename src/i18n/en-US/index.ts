@@ -345,6 +345,21 @@ export default {
         ask: "Ask again",
         lost_at: "Last cleared by the browser: {when}",
       },
+      nostr_backup: {
+        title: "Nostr backup",
+        description:
+          "History and settings, encrypted with your seed, saved to your Nostr relays after each change.",
+        toggle: "Back up to Nostr",
+        never: "Not backed up yet",
+        last: "Last backed up {when}",
+        remote_ahead:
+          "Your relays hold a fuller backup. Restore it, or back up now to replace it.",
+        backup_now: "Back up now",
+        restore: "Restore",
+        saved: "Backed up",
+        none: "No backup found",
+        restored: "Restored {n} rows",
+      },
       restore_file: {
         title: "Restore from file",
         description:
@@ -2557,9 +2572,10 @@ export default {
   LostDataBanner: {
     title: "This browser cleared the wallet's data",
     caption:
-      "Found {when}. Your seed brings back hashes; a backup file brings back history.",
+      "Found {when}. Your seed brings back hashes and redemptions; your Nostr backup brings back history.",
     restore_seed: "Restore hashes",
     restore_file: "Restore from file",
+    restore_nostr: "Restore history",
     dismiss: "Dismiss",
   },
   RedemptionsMenu: {

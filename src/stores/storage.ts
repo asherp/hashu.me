@@ -155,7 +155,11 @@ export const useStorageStore = defineStore("storage", {
       }
       return out;
     },
-    exportWalletState: async function () {
+    /** Everything a wallet backup holds: localStorage, the Dexie tables
+     * and (with `shares`) every share. */
+    collectWalletState: async function (
+      shares = true
+    ): Promise<Record<string, string>> {
       const jsonToSave: any = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
@@ -182,14 +186,18 @@ export const useStorageStore = defineStore("storage", {
       );
       // hashu.me: every share too, so one file brings redemptions back
       // whole. A backup without them beats no backup.
-      try {
-        jsonToSave[SHARES_KEY] = await useRedemptionSharesStore().exportAllJson(
-          false
-        );
-      } catch (e) {
-        console.warn("Shares left out of backup", e);
-      }
+      if (shares)
+        try {
+          jsonToSave[SHARES_KEY] =
+            await useRedemptionSharesStore().exportAllJson(false);
+        } catch (e) {
+          console.warn("Shares left out of backup", e);
+        }
 
+      return jsonToSave;
+    },
+    exportWalletState: async function () {
+      const jsonToSave = await this.collectWalletState();
       const textToSave = JSON.stringify(jsonToSave);
       const textToSaveAsBlob = new Blob([textToSave], {
         type: "text/plain",
