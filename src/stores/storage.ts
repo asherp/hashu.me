@@ -18,6 +18,8 @@ import {
   restoreHistoryRows,
   restoreSettings,
   sharesEntries,
+  SHARES_KEY,
+  walletShares,
   type BackupPart,
   type ParsedBackup,
 } from "src/js/backup-restore";
@@ -72,6 +74,13 @@ export const useStorageStore = defineStore("storage", {
             );
           } else if (key === "cashu.dexie.db.ecashHistory") {
             await cashuDb.ecashHistory.bulkPut(parseBackupTable(backup[key]));
+          } else if (key === SHARES_KEY) {
+            // Shares go back to their own database, never localStorage.
+            const file = walletShares(backup);
+            const shares = useRedemptionSharesStore();
+            for (const e of file ? sharesEntries(file) : []) {
+              await shares.importJson(e);
+            }
           } else if (key === "cashu.invoiceHistory") {
             const rows = (
               JSON.parse(backup[key]) as LegacyInvoiceHistory[]
@@ -121,15 +130,15 @@ export const useStorageStore = defineStore("storage", {
       parts: BackupPart[]
     ): Promise<{ history: number; shares: number; settings: number }> {
       const out = { history: 0, shares: 0, settings: 0 };
-      if (backup.kind === "shares") {
-        if (parts.includes("shares")) {
-          const shares = useRedemptionSharesStore();
-          for (const e of sharesEntries(backup.data)) {
-            out.shares += await shares.importJson(e);
-          }
+      const sharesFile =
+        backup.kind === "shares" ? backup.data : walletShares(backup.data);
+      if (sharesFile && parts.includes("shares")) {
+        const shares = useRedemptionSharesStore();
+        for (const e of sharesEntries(sharesFile)) {
+          out.shares += await shares.importJson(e);
         }
-        return out;
       }
+      if (backup.kind === "shares") return out;
       if (parts.includes("history")) {
         const added = await restoreHistoryRows(
           backup.data,
@@ -171,6 +180,15 @@ export const useStorageStore = defineStore("storage", {
       jsonToSave["cashu.dexie.db.ecashHistory"] = stringifyBackupTable(
         await cashuDb.ecashHistory.toArray()
       );
+      // hashu.me: every share too, so one file brings redemptions back
+      // whole. A backup without them beats no backup.
+      try {
+        jsonToSave[SHARES_KEY] = await useRedemptionSharesStore().exportAllJson(
+          false
+        );
+      } catch (e) {
+        console.warn("Shares left out of backup", e);
+      }
 
       const textToSave = JSON.stringify(jsonToSave);
       const textToSaveAsBlob = new Blob([textToSave], {
