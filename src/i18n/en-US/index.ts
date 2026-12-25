@@ -813,6 +813,12 @@ export default {
           confirm_question: "Are you sure you want to delete your wallet data?",
           cancel: "Cancel",
           confirm: "Delete wallet",
+          backup_first: "Back up first?",
+          password: "Password (optional)",
+          no_password:
+            "Without a password, anyone with this file can take everything in this wallet.",
+          skip: "Delete without backup",
+          backup: "Back up and delete",
         },
         export_wallet: {
           button: "Export wallet data",

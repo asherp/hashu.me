@@ -242,9 +242,10 @@
                 outline
                 class="q-px-md"
                 color="negative"
+                data-testid="reset-wallet-confirm"
                 @click.stop="
                   confirmNuke = false;
-                  nukeWallet();
+                  askBackupFirst();
                 "
                 >{{
                   $t("Settings.advanced.developer.reset_wallet.confirm")
@@ -255,6 +256,55 @@
         </q-item-section>
       </q-item>
     </SettingsSection>
+
+    <!-- hashu.me: offer a backup before deleting; password optional -->
+    <q-dialog v-model="showNukeBackup">
+      <q-card style="min-width: 300px; max-width: 420px">
+        <q-card-section class="text-subtitle1">{{
+          $t("Settings.advanced.developer.reset_wallet.backup_first")
+        }}</q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model="nukePassword"
+            type="password"
+            outlined
+            dense
+            data-testid="reset-backup-password"
+            :label="$t('Settings.advanced.developer.reset_wallet.password')"
+          />
+          <div
+            v-if="!nukePassword"
+            class="text-caption text-warning q-mt-sm"
+            data-testid="reset-backup-warning"
+          >
+            {{ $t("Settings.advanced.developer.reset_wallet.no_password") }}
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            v-close-popup
+            :label="$t('Settings.advanced.developer.reset_wallet.cancel')"
+          />
+          <q-btn
+            flat
+            color="negative"
+            data-testid="reset-skip-backup"
+            :disable="nuking"
+            :label="$t('Settings.advanced.developer.reset_wallet.skip')"
+            @click="deleteWithoutBackup"
+          />
+          <q-btn
+            flat
+            color="primary"
+            data-testid="reset-backup-delete"
+            :loading="nuking"
+            :label="$t('Settings.advanced.developer.reset_wallet.backup')"
+            @click="backupAndDelete"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </SettingsPageShell>
 </template>
 
@@ -287,6 +337,9 @@ export default defineComponent({
       confirmMnemonic: false,
       confirmNuke: false,
       confirmImport: false,
+      showNukeBackup: false,
+      nukePassword: "",
+      nuking: false,
     };
   },
   computed: {
@@ -379,9 +432,30 @@ export default defineComponent({
       welcomeStore.resetWelcome();
       this.$router.push("/welcome");
     },
+    askBackupFirst: function () {
+      this.nukePassword = "";
+      this.showNukeBackup = true;
+    },
+    // hashu.me: delete only once the backup went through.
+    backupAndDelete: async function () {
+      this.nuking = true;
+      try {
+        await this.exportWalletState(
+          this.nukePassword ? { password: this.nukePassword } : { plain: true }
+        );
+      } catch (e) {
+        this.notifyError(String(e?.message ?? e));
+        this.nuking = false;
+        return;
+      }
+      this.showNukeBackup = false;
+      await this.nukeWallet();
+    },
+    deleteWithoutBackup: async function () {
+      this.showNukeBackup = false;
+      await this.nukeWallet();
+    },
     nukeWallet: async function () {
-      // create a backup just in case
-      await this.exportWalletState({ plain: true });
       // clear dexie tables
       await this.deleteAllTables();
       // clear nostr user databases
