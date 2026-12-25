@@ -265,52 +265,6 @@ describe("other settings pages", () => {
     });
   });
 
-  describe("Nostr backup", () => {
-    it("shows when it last saved, saves now, restores, and turns off", async () => {
-      const { useHistoryBackupStore } = await import(
-        "src/stores/historyBackup"
-      );
-      const b = useHistoryBackupStore();
-      b.lastBackupAt = 0;
-      b.remoteAhead = true;
-      b.backupNow = vi.fn(async () => {
-        b.lastBackupAt = Date.UTC(2026, 11, 25, 12);
-        b.remoteAhead = false;
-        return "saved";
-      }) as any;
-      b.restore = vi.fn(async () => ({ history: 4, settings: 0 })) as any;
-      const schedule = vi.fn();
-      b.schedule = schedule as any;
-      const vm = await mountPage("BackupRestoreSettings");
-      const last = () =>
-        wrapper!.find('[data-testid="nostr-backup-last"]').text();
-      expect(last()).toBe("Not backed up yet");
-      expect(wrapper!.find('[data-testid="nostr-backup-ahead"]').exists()).toBe(
-        true
-      );
-      await wrapper!.find('[data-testid="nostr-backup-now"]').trigger("click");
-      await settle();
-      expect(b.backupNow).toHaveBeenCalledWith(true);
-      expect(last()).toContain("Last backed up");
-      expect(wrapper!.find('[data-testid="nostr-backup-ahead"]').exists()).toBe(
-        false
-      );
-      await wrapper!
-        .find('[data-testid="nostr-backup-restore"]')
-        .trigger("click");
-      await settle();
-      expect(b.restore).toHaveBeenCalled();
-      vm.historyBackupEnabled = false;
-      expect(b.enabled).toBe(false);
-      vm.historyBackupEnabled = true;
-      expect(schedule).toHaveBeenCalled();
-      b.backupNow = vi.fn(async () => {
-        throw new Error("No relay took the backup");
-      }) as any;
-      await vm.backupToNostr();
-    });
-  });
-
   describe("restore from file", () => {
     const fileEvent = (text: string, name = "cashu_me_backup.json") => {
       const input = { files: [new File([text], name)], value: "x" };

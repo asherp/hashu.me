@@ -6,8 +6,6 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #267 Restore with seed brings back redemptions.
-  - History and settings back up to Nostr, encrypted.
-  - Restore history from the cleared-data banner.
 - #266 Wallet backup includes shares.
   - Restore from file brings them back.
   - Mined shares is now Export shares.
