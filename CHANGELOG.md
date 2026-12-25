@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.25.2
+
 - #267 Restore with seed brings back redemptions.
 - #266 Wallet backup includes shares.
   - Restore from file brings them back.
