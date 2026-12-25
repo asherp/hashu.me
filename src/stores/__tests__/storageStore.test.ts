@@ -25,6 +25,9 @@ const { useProofsStore } = await import("src/stores/proofs");
 const { useTokensStore } = await import("src/stores/tokens");
 const { usePaymentHistoryStore } = await import("src/stores/paymentHistory");
 const { cashuDb } = await import("src/stores/dexie");
+const { asBackupFile, openBackup, sealBackup } = await import(
+  "src/js/backup-file"
+);
 
 const reload = vi.fn();
 const plainStorage = window.localStorage;
@@ -136,35 +139,51 @@ describe("restoring a backup", () => {
 });
 
 describe("exporting a backup", () => {
-  it("downloads localStorage and every table as one JSON file", async () => {
-    useBrowserStorage();
-    localStorage.setItem("cashu.mints", "[]");
-    await cashuDb.ecashHistory.put({ id: "e1", amount: 1 } as any);
-    useProofsStore().getProofs = vi.fn(async () => [
-      { id: "ks", amount: 8, secret: "s", C: "c" },
-    ]) as any;
-    let saved = "";
+  function capture() {
+    const out = { saved: "", name: "" };
     const RealBlob = Blob;
     vi.stubGlobal(
       "Blob",
       class extends RealBlob {
         constructor(parts: any[], opts?: any) {
           super(parts, opts);
-          saved = parts.join("");
+          if (typeof parts[0] === "string") out.saved = parts.join("");
         }
       }
     );
     URL.createObjectURL = vi.fn(() => "blob:backup") as any;
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => undefined);
+    URL.revokeObjectURL = vi.fn() as any;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      out.name = this.download;
+    });
+    return out;
+  }
+  function seedWallet() {
+    useBrowserStorage();
+    localStorage.setItem("cashu.mints", "[]");
+    localStorage.setItem("cashu.mnemonic", "seed words");
+    useProofsStore().getProofs = vi.fn(async () => [
+      { id: "ks", amount: 8, secret: "s", C: "c" },
+    ]) as any;
+    wallet.store = {
+      ...(wallet.store ?? {}),
+      seed: new Uint8Array(64).fill(7),
+    };
+  }
+
+  it("plain: localStorage and every table as one JSON file", async () => {
+    seedWallet();
+    await cashuDb.ecashHistory.put({ id: "e1", amount: 1 } as any);
+    const out = capture();
     const before = Date.now();
-    await useStorageStore().exportWalletState();
+    await useStorageStore().exportWalletState({ plain: true });
     vi.unstubAllGlobals();
-    expect(click).toHaveBeenCalled();
     // The menu's Backup item reads when this last ran.
     expect(useStorageStore().lastWalletBackup).toBeGreaterThanOrEqual(before);
-    const json = JSON.parse(saved);
+    const json = JSON.parse(out.saved);
+    expect(out.name).toMatch(/^cashu_me_backup_.*\.json$/);
     expect(json["cashu.mints"]).toBe("[]");
     expect(JSON.parse(json["cashu.dexie.db.proofs"])).toHaveLength(1);
     expect(JSON.parse(json["cashu.dexie.db.ecashHistory"])).toHaveLength(1);
@@ -172,12 +191,50 @@ describe("exporting a backup", () => {
     expect(JSON.parse(json["hashu.dexie.shares"]).kind).toBe(
       "hashu-wallet-shares"
     );
-    const link = document.querySelector("a[download]") as HTMLAnchorElement;
-    expect(link.download).toMatch(/^cashu_me_backup_.*\.json$/);
-    (globalThis as any).event = { target: link };
-    link.onclick?.(new MouseEvent("click"));
     expect(document.querySelector("a[download]")).toBe(null);
     expect(notes.notifySuccess).toHaveBeenCalledWith("Wallet backup exported");
+  });
+
+  it("by default: locked with the seed, no seed or vouchers inside", async () => {
+    seedWallet();
+    const out = capture();
+    await useStorageStore().exportWalletState();
+    vi.unstubAllGlobals();
+    expect(out.name).toMatch(/^hashu-wallet-backup-.*\.json$/);
+    expect(out.saved).not.toContain("seed words");
+    const file = asBackupFile(JSON.parse(out.saved))!;
+    expect(file.lock).toBe("seed");
+    const data = await openBackup(file, { seed: new Uint8Array(64).fill(7) });
+    expect(data["cashu.mints"]).toBe("[]");
+    expect(data["cashu.mnemonic"]).toBeUndefined();
+    expect(data["cashu.dexie.db.proofs"]).toBeUndefined();
+  });
+
+  it("with a password: everything, the seed too", async () => {
+    seedWallet();
+    const out = capture();
+    await useStorageStore().exportWalletState({ password: "pw" });
+    vi.unstubAllGlobals();
+    expect(out.saved).not.toContain("seed words");
+    const file = asBackupFile(JSON.parse(out.saved))!;
+    expect(file.lock).toBe("password");
+    const data = await openBackup(file, { password: "pw" });
+    expect(data["cashu.mnemonic"]).toBe("seed words");
+    expect(JSON.parse(data["cashu.dexie.db.proofs"])).toHaveLength(1);
+  });
+
+  it("the old import sends encrypted files to Restore from file", async () => {
+    seedWallet();
+    const file = asBackupFile(
+      JSON.parse(
+        await sealBackup({ "cashu.x": "1" }, { seed: new Uint8Array(64) })
+      )
+    );
+    await useStorageStore().restoreFromBackup(file);
+    expect(notes.notifyError).toHaveBeenCalledWith(
+      "Open this file with Backup & Restore > Restore from file"
+    );
+    expect(localStorage.getItem("cashu.x")).toBe(null);
   });
 });
 

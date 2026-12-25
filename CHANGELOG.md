@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #270 Backup files leave your seed out.
+  - Add it behind a password if you want.
+  - Automatic backup to a file you pick (Chrome, Edge).
 - #267 Restore with seed brings back redemptions.
 - #266 Wallet backup includes shares.
   - Restore from file brings them back.

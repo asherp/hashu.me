@@ -105,6 +105,151 @@
       </q-item>
     </SettingsSection>
 
+    <!-- hashu.me: encrypted backup files, by hand or automatic -->
+    <SettingsSection
+      :title="$t('Settings.backup_restore.backup_file.title')"
+      :caption="$t('Settings.backup_restore.backup_file.description')"
+    >
+      <q-item>
+        <q-item-section>
+          <q-item-label>{{ bf("download") }}</q-item-label>
+          <q-item-label caption>{{ bf("download_caption") }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-btn
+            class="q-px-md"
+            color="primary"
+            size="sm"
+            rounded
+            outline
+            data-testid="backup-download"
+            @click="download()"
+            >{{ bf("download") }}</q-btn
+          >
+        </q-item-section>
+      </q-item>
+      <q-item>
+        <q-item-section>
+          <q-item-label>{{ bf("with_seed") }}</q-item-label>
+          <q-item-label caption>{{ bf("with_seed_caption") }}</q-item-label>
+        </q-item-section>
+        <q-item-section side>
+          <q-btn
+            class="q-px-md"
+            color="primary"
+            size="sm"
+            rounded
+            outline
+            data-testid="backup-with-seed"
+            @click="openPasswordDialog"
+            >{{ bf("download") }}</q-btn
+          >
+        </q-item-section>
+      </q-item>
+      <q-item data-testid="auto-backup">
+        <q-item-section>
+          <q-item-label>{{ bf("auto") }}</q-item-label>
+          <q-item-label caption data-testid="auto-backup-status">{{
+            autoCaption
+          }}</q-item-label>
+          <q-item-label
+            v-if="autoError"
+            caption
+            class="text-negative"
+            data-testid="auto-backup-error"
+            >{{ autoError }}</q-item-label
+          >
+        </q-item-section>
+        <q-item-section v-if="autoSupported" side>
+          <div class="row no-wrap q-gutter-xs">
+            <q-btn
+              v-if="autoOn && needsPermission"
+              class="q-px-md"
+              color="primary"
+              size="sm"
+              rounded
+              outline
+              data-testid="auto-backup-allow"
+              @click="allowAuto"
+              >{{ bf("allow") }}</q-btn
+            >
+            <q-btn
+              v-if="autoOn"
+              class="q-px-md"
+              size="sm"
+              rounded
+              flat
+              data-testid="auto-backup-off"
+              @click="turnOffAuto"
+              >{{ bf("off") }}</q-btn
+            >
+            <q-btn
+              v-else
+              class="q-px-md"
+              color="primary"
+              size="sm"
+              rounded
+              outline
+              data-testid="auto-backup-choose"
+              @click="chooseAuto"
+              >{{ bf("choose") }}</q-btn
+            >
+          </div>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
+
+    <q-dialog v-model="showPassword">
+      <q-card style="min-width: 300px; max-width: 420px">
+        <q-card-section class="text-subtitle1">
+          {{ unlocking ? fileName : bf("with_seed") }}
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model="password"
+            type="password"
+            outlined
+            dense
+            autofocus
+            data-testid="backup-password"
+            :label="bf('password')"
+          />
+          <q-input
+            v-if="!unlocking"
+            v-model="password2"
+            type="password"
+            outlined
+            dense
+            class="q-mt-sm"
+            data-testid="backup-password2"
+            :label="bf('confirm')"
+            :error="!!password2 && password !== password2"
+            :error-message="bf('mismatch')"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            v-close-popup
+            :label="$t('global.actions.cancel.label')"
+          />
+          <q-btn
+            flat
+            color="primary"
+            data-testid="backup-password-go"
+            :disable="!password || (!unlocking && password !== password2)"
+            :loading="working"
+            :label="
+              unlocking
+                ? $t('Settings.backup_restore.restore_file.unlock')
+                : bf('download')
+            "
+            @click="passwordGo"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
     <!-- hashu.me: restore parts of a backup file -->
     <SettingsSection
       :title="$t('Settings.backup_restore.restore_file.title')"
@@ -205,6 +350,13 @@ import {
   type ParsedBackup,
 } from "src/js/backup-restore";
 import { notifyError, notifySuccess } from "src/js/notify";
+import {
+  asBackupFile,
+  BackupLockedError,
+  openBackup,
+  type BackupFile,
+} from "src/js/backup-file";
+import { useAutoBackupStore } from "src/stores/autoBackup";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
 
@@ -224,11 +376,35 @@ export default defineComponent({
       summary: null as BackupSummary | null,
       picked: [] as BackupPart[],
       restoring: false,
+      showPassword: false,
+      unlocking: null as BackupFile | null,
+      password: "",
+      password2: "",
+      working: false,
     };
   },
   computed: {
     ...mapState(useWalletStore, ["mnemonic"]),
     ...mapState(useStorageHealthStore, ["persisted", "lostAt"]),
+    ...mapState(useAutoBackupStore, {
+      autoSupported: "supported",
+      autoOn: "on",
+      autoLastAt: "lastAt",
+      autoFileName: "fileName",
+      autoError: "error",
+      needsPermission: "needsPermission",
+    }),
+    autoCaption(): string {
+      if (!this.autoSupported) return this.bf("auto_unsupported");
+      if (!this.autoOn) return this.bf("auto_caption");
+      if (this.needsPermission) return this.bf("auto_permission");
+      const at = Number(this.autoLastAt) || 0;
+      if (!at) return this.bf("auto_never");
+      return this.bf("auto_last", {
+        when: new Date(at).toLocaleString(),
+        name: this.autoFileName,
+      });
+    },
     storageLabel(): string {
       const k =
         this.persisted === true
@@ -307,12 +483,67 @@ export default defineComponent({
   },
   mounted() {
     this.refreshPersisted();
+    if (this.autoOn) useAutoBackupStore().loadHandle();
   },
   methods: {
     ...mapActions(useStorageHealthStore, [
       "refreshPersisted",
       "requestPersist",
     ]),
+    bf(k: string, v: Record<string, unknown> = {}): string {
+      return this.$t(`Settings.backup_restore.backup_file.${k}`, v);
+    },
+    async download(password?: string) {
+      try {
+        await useStorageStore().exportWalletState({ password });
+        return true;
+      } catch (err: any) {
+        notifyError(String(err?.message ?? err));
+        return false;
+      }
+    },
+    openPasswordDialog() {
+      this.unlocking = null;
+      this.password = "";
+      this.password2 = "";
+      this.showPassword = true;
+    },
+    async passwordGo() {
+      this.working = true;
+      try {
+        if (this.unlocking) {
+          await this.openLocked(this.unlocking, this.password);
+        } else if (await this.download(this.password)) {
+          this.showPassword = false;
+        }
+      } finally {
+        this.working = false;
+      }
+    },
+    /** Opens an encrypted file, then offers its parts. */
+    async openLocked(file: BackupFile, password?: string) {
+      try {
+        const data = await openBackup(
+          file,
+          password ? { password } : { seed: useWalletStore().seed }
+        );
+        this.showPassword = false;
+        this.offerParts({ kind: "wallet", data });
+      } catch (err: any) {
+        const reason =
+          err instanceof BackupLockedError ? err.reason : "unrecognized";
+        notifyError(this.$t(`Settings.backup_restore.restore_file.${reason}`));
+      }
+    },
+    async chooseAuto() {
+      await useAutoBackupStore().choose();
+    },
+    async allowAuto() {
+      await useAutoBackupStore().allow();
+    },
+    async turnOffAuto() {
+      await useAutoBackupStore().turnOff();
+    },
     toggleMnemonicVisibility: function () {
       this.hideMnemonic = !this.hideMnemonic;
     },
@@ -324,16 +555,36 @@ export default defineComponent({
       const file = input.files?.[0];
       input.value = "";
       if (!file) return;
-      const parsed = parseBackupFile(await file.text());
+      const text = await file.text();
+      this.fileName = file.name;
+      let locked: BackupFile | null = null;
+      try {
+        locked = asBackupFile(JSON.parse(text));
+      } catch {
+        // not JSON: parseBackupFile says so below
+      }
+      if (locked) {
+        if (locked.lock === "password") {
+          this.unlocking = locked;
+          this.password = "";
+          this.showPassword = true;
+        } else {
+          await this.openLocked(locked);
+        }
+        return;
+      }
+      const parsed = parseBackupFile(text);
       if (!parsed) {
         notifyError(
           this.$t("Settings.backup_restore.restore_file.unrecognized")
         );
         return;
       }
+      this.offerParts(parsed);
+    },
+    offerParts(parsed: ParsedBackup) {
       this.backup = parsed;
       this.summary = summarize(parsed);
-      this.fileName = file.name;
       // History and shares by default: settings replace current ones.
       this.picked = this.partRows
         .filter((p) => p.count > 0 && p.part !== "settings")

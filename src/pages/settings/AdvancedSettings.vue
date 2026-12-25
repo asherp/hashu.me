@@ -151,7 +151,7 @@
       </q-item>
 
       <!-- export wallet data -->
-      <q-item clickable v-ripple @click="exportWalletState">
+      <q-item clickable v-ripple @click="exportWalletState()">
         <q-item-section>
           <q-item-label>{{
             $t("Settings.advanced.developer.export_wallet.button")
@@ -272,6 +272,11 @@ import { useDexieStore } from "src/stores/dexie";
 import { useWelcomeStore } from "src/stores/welcome";
 import { useStorageStore } from "src/stores/storage";
 import { useNostrUserStore } from "src/stores/nostrUser";
+import {
+  asBackupFile,
+  BackupLockedError,
+  openBackup,
+} from "src/js/backup-file";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
 
@@ -381,7 +386,7 @@ export default defineComponent({
     },
     nukeWallet: async function () {
       // create a backup just in case
-      await this.exportWalletState();
+      await this.exportWalletState({ plain: true });
       // clear dexie tables
       await this.deleteAllTables();
       // clear nostr user databases
@@ -405,13 +410,38 @@ export default defineComponent({
         this.readBackupFile(file);
       }
     },
+    unlockAndImport: function (file) {
+      this.$q
+        .dialog({
+          title: this.$t("Settings.backup_restore.restore_file.password"),
+          prompt: { model: "", type: "password" },
+          cancel: true,
+        })
+        .onOk(async (password) => {
+          try {
+            this.restoreFromBackup(await openBackup(file, { password }));
+          } catch (e) {
+            const reason =
+              e instanceof BackupLockedError ? e.reason : "unrecognized";
+            this.notifyError(
+              this.$t(`Settings.backup_restore.restore_file.${reason}`)
+            );
+          }
+        });
+    },
     readBackupFile: function (file) {
       const reader = new FileReader();
       reader.onload = (f) => {
         try {
           const content = f.target.result;
           const backup = JSON.parse(content);
-          this.restoreFromBackup(backup);
+          const locked = asBackupFile(backup);
+          // hashu.me: a password file holds the whole wallet, seed too.
+          if (locked?.lock === "password") {
+            this.unlockAndImport(locked);
+          } else {
+            this.restoreFromBackup(backup);
+          }
         } catch (error) {
           console.error("Error reading backup file:", error);
           this.notifyError("Invalid backup file format");

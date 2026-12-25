@@ -107,7 +107,7 @@ export const useDexieStore = defineStore("dexie", {
       }
       // start migration
       const { useStorageStore } = await import("./storage");
-      await useStorageStore().exportWalletState();
+      await useStorageStore().exportWalletState({ plain: true });
       parsedProofs.forEach((proof) => {
         cashuDb.proofs.add(proof);
       });

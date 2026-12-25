@@ -116,3 +116,61 @@ describe("AdvancedSettings", () => {
     expect(clearLocalStorage).toHaveBeenCalledOnce();
   });
 });
+
+describe("AdvancedSettings import of a password file", () => {
+  async function run(password: string | null) {
+    const { sealBackup } = await import("src/js/backup-file");
+    const text = await sealBackup(
+      { "cashu.mnemonic": "m" },
+      { password: "pw" },
+      1000
+    );
+    const restoreFromBackup = vi.fn();
+    const notifyError = vi.fn();
+    let ok: ((v: string) => Promise<void>) | null = null;
+    const ctx: any = {
+      restoreFromBackup,
+      notifyError,
+      $t: (k: string) => k,
+      $q: {
+        dialog: () => ({
+          onOk: (f: any) => {
+            ok = f;
+          },
+        }),
+      },
+    };
+    ctx.unlockAndImport = AdvancedSettings.methods.unlockAndImport.bind(ctx);
+    AdvancedSettings.methods.readBackupFile.call(
+      ctx,
+      new File([text], "b.json")
+    );
+    await vi.waitFor(() => expect(ok).not.toBe(null));
+    if (password !== null) await ok!(password);
+    return { restoreFromBackup, notifyError };
+  }
+
+  it("asks the password, then imports the whole wallet", async () => {
+    const r = await run("pw");
+    expect(r.restoreFromBackup).toHaveBeenCalledWith({ "cashu.mnemonic": "m" });
+  });
+
+  it("wrong password: says so", async () => {
+    const r = await run("nope");
+    expect(r.restoreFromBackup).not.toHaveBeenCalled();
+    expect(r.notifyError).toHaveBeenCalledWith(
+      "Settings.backup_restore.restore_file.wrong_password"
+    );
+  });
+
+  it("plain files import as before", async () => {
+    const restoreFromBackup = vi.fn();
+    AdvancedSettings.methods.readBackupFile.call(
+      { restoreFromBackup, notifyError: vi.fn() },
+      new File(['{"cashu.mints":"[]"}'], "b.json")
+    );
+    await vi.waitFor(() =>
+      expect(restoreFromBackup).toHaveBeenCalledWith({ "cashu.mints": "[]" })
+    );
+  });
+});
