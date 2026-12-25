@@ -168,6 +168,10 @@ describe("exporting a backup", () => {
     expect(json["cashu.mints"]).toBe("[]");
     expect(JSON.parse(json["cashu.dexie.db.proofs"])).toHaveLength(1);
     expect(JSON.parse(json["cashu.dexie.db.ecashHistory"])).toHaveLength(1);
+    // Shares ride along, so one file restores redemptions whole.
+    expect(JSON.parse(json["hashu.dexie.shares"]).kind).toBe(
+      "hashu-wallet-shares"
+    );
     const link = document.querySelector("a[download]") as HTMLAnchorElement;
     expect(link.download).toMatch(/^cashu_me_backup_.*\.json$/);
     (globalThis as any).event = { target: link };

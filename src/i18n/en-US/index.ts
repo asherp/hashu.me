@@ -356,7 +356,7 @@ export default {
         settings: "Settings",
         settings_caption:
           "Replaces current settings. Seed and keys stay; mines are merged.",
-        shares: "Mined shares",
+        shares: "Shares",
         shares_caption: "{shares} shares, {redemptions} redemptions",
         no_vouchers:
           "Vouchers come back with Restore vouchers, not from a file.",
@@ -2571,10 +2571,10 @@ export default {
       never: "Wallet never backed up",
       today: "Wallet backed up today",
       days_ago: "Wallet backed up {n} day ago | Wallet backed up {n} days ago",
-      shares: "Mined shares",
+      shares: "Export shares",
       shares_caption: "Every share this wallet holds, all redemptions (JSON)",
       wallet: "Wallet backup",
-      wallet_caption: "Vouchers, mines and history (JSON)",
+      wallet_caption: "Vouchers, mines, history and shares (JSON)",
     },
   },
   ShareTransferBar: {

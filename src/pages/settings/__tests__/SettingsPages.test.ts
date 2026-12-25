@@ -326,6 +326,23 @@ describe("other settings pages", () => {
       expect(vm.picked).toEqual(["shares"]);
     });
 
+    it("offers shares from a wallet backup that holds them", async () => {
+      const vm = await mountPage("BackupRestoreSettings");
+      const withShares = JSON.parse(walletFile);
+      withShares["hashu.dexie.shares"] = JSON.stringify({
+        kind: "hashu-wallet-shares",
+        redemptions: [{ progress_url: "https://m/r", shares: [{}, {}, {}] }],
+      });
+      await vm.onFile(fileEvent(JSON.stringify(withShares)));
+      expect(vm.partRows.map((p: any) => [p.part, p.count])).toEqual([
+        ["history", 1],
+        ["settings", 1],
+        ["shares", 3],
+      ]);
+      expect(vm.partRows[2].caption).toContain("3 shares, 1 redemptions");
+      expect(vm.picked).toEqual(["history", "shares"]);
+    });
+
     it("refuses other files and shows a failed restore", async () => {
       const vm = await mountPage("BackupRestoreSettings");
       await vm.onFile(fileEvent("{}"));

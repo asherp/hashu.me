@@ -1,6 +1,6 @@
 // hashu.me: "Restore from file" (Settings > Backup & Restore). Reads a
-// wallet backup (Backup > Wallet backup) or a mined-shares file (Backup >
-// Mined shares) and brings back only the parts the user picks:
+// wallet backup (Backup > Wallet backup) or a shares file (Backup >
+// Export shares) and brings back only the parts the user picks:
 //
 // - History: payment rows (redemptions, purchases, Lightning) and voucher
 //   rows (received, sent, swaps). Only rows this wallet doesn't hold are
@@ -9,7 +9,8 @@
 //   is never touched, keyset counters only move forward, mines and P2PK
 //   keys are merged, sign-in keys and anything the wallet already holds a
 //   newer copy of are kept.
-// - Shares: the shares of each redemption, from a mined-shares file.
+// - Shares: the shares of each redemption, from a shares file or from a
+//   wallet backup made since backups hold them (SHARES_KEY).
 //
 // Vouchers are never restored from a file: an old file holds vouchers
 // spent since. Restore vouchers (seed) brings back the unspent ones.
@@ -28,6 +29,10 @@ export type WalletBackupSummary = {
   vouchers: number;
   /** localStorage keys the Settings part would write. */
   settings: number;
+  /** Shares in the file (0 in backups made before they held them). */
+  shares: number;
+  /** Redemptions with shares in the file. */
+  shareRedemptions: number;
 };
 
 export type SharesFileSummary = {
@@ -60,6 +65,9 @@ export type SharesFile = {
 
 const HASHRATE_METHOD = "hashrate";
 
+/** Wallet backup key holding every share, as a shares file's JSON. */
+export const SHARES_KEY = "hashu.dexie.shares";
+
 const TABLE_KEYS = {
   paymentHistory: "cashu.dexie.db.paymentHistory",
   mintQuotes: "cashu.dexie.db.mintQuotes",
@@ -88,6 +96,7 @@ const NEVER = new Set([
 /** Prefixes the Settings part never writes. */
 const NEVER_PREFIX = [
   "cashu.dexie.",
+  "hashu.dexie.",
   // Background queues of payments the wallet was checking then.
   "cashu.worker.",
   "cashu.welcome.",
@@ -142,6 +151,14 @@ export function settingsKeys(data: Record<string, string>): string[] {
   );
 }
 
+/** The shares a wallet backup holds; null in older backups. */
+export function walletShares(data: Record<string, string>): SharesFile | null {
+  const v = parseJson(data[SHARES_KEY] ?? "");
+  if (!v || v.kind !== "hashu-wallet-shares" || !Array.isArray(v.redemptions))
+    return null;
+  return v as SharesFile;
+}
+
 export function summarize(b: ParsedBackup): BackupSummary {
   if (b.kind === "shares") {
     const entries = b.data.redemptions.filter(validEntry);
@@ -155,12 +172,16 @@ export function summarize(b: ParsedBackup): BackupSummary {
   const redemptions = payments.filter(
     (p) => p?.method === HASHRATE_METHOD
   ).length;
+  const shared = walletShares(b.data);
+  const entries = shared ? sharesEntries(shared) : [];
   return {
     kind: "wallet",
     redemptions,
     payments: payments.length - redemptions,
     vouchers: parseTable(b.data[TABLE_KEYS.ecashHistory]).length,
     settings: settingsKeys(b.data).length + (mergeable(b.data) ? 1 : 0),
+    shares: entries.reduce((n, e) => n + e.shares.length, 0),
+    shareRedemptions: entries.length,
   };
 }
 

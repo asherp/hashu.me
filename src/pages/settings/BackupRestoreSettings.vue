@@ -271,6 +271,20 @@ export default defineComponent({
           },
         ];
       }
+      const shares =
+        s.shares > 0
+          ? [
+              {
+                part: "shares" as BackupPart,
+                label: t("shares"),
+                caption: t("shares_caption", {
+                  shares: s.shares,
+                  redemptions: s.shareRedemptions,
+                }),
+                count: s.shares,
+              },
+            ]
+          : [];
       return [
         {
           part: "history",
@@ -287,6 +301,7 @@ export default defineComponent({
           caption: t("settings_caption"),
           count: s.settings,
         },
+        ...shares,
       ];
     },
   },

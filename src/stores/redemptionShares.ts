@@ -696,8 +696,8 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
       });
     },
     /** Every redemption's shares, one export per redemption, in one
-     * file. */
-    async exportAllJson(): Promise<string> {
+     * file. Compact when not `pretty` (inside a wallet backup). */
+    async exportAllJson(pretty = true): Promise<string> {
       const keys = (await sharesDb.records.toArray()).map((r) => r.key);
       const redemptions = [];
       for (const k of keys)
@@ -705,7 +705,7 @@ export const useRedemptionSharesStore = defineStore("redemptionShares", {
       return JSON.stringify(
         { v: 1, kind: "hashu-wallet-shares", redemptions },
         null,
-        1
+        pretty ? 1 : undefined
       );
     },
     /** Everything a third party needs to recheck the work: the shares,
