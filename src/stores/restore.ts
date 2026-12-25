@@ -9,6 +9,13 @@ import { notify, notifyError, notifySuccess } from "src/js/notify";
 import { useUiStore } from "./ui";
 import { useProofsStore } from "./proofs";
 import { i18n } from "../boot/i18n";
+import {
+  findRedemptions,
+  historyInvoiceFor,
+  missingRedemptions,
+} from "src/js/redemption-restore";
+import { usePaymentHistoryStore } from "./paymentHistory";
+import { useTransactionWorkerStore } from "./transactionWorker";
 
 const BATCH_SIZE = 200;
 const MAX_GAP = 2;
@@ -65,6 +72,9 @@ export const useRestoreStore = defineStore("restore", {
       const mint = new Mint(url);
       const keysets = (await mint.getKeySets()).keysets;
       let restoredSomething = false;
+      // Secrets of vouchers already spent or held in a melt: they paid for
+      // this wallet's redemptions, which the mine finds by them.
+      const spentSecrets: string[] = [];
 
       // Calculate total steps for progress calculation
       let totalSteps = keysets.length * MAX_GAP;
@@ -156,9 +166,13 @@ export const useRestoreStore = defineStore("restore", {
           const proofStates = await wallet.checkProofsStates(
             checkRestoreProofs
           );
+          // PENDING vouchers are held by an open redemption: not spendable.
           const spentProofs = checkRestoreProofs.filter(
-            (p, i) => proofStates[i].state === CheckStateEnum.SPENT
+            (p, i) =>
+              proofStates[i].state === CheckStateEnum.SPENT ||
+              proofStates[i].state === CheckStateEnum.PENDING
           );
+          spentSecrets.push(...spentProofs.map((p) => p.secret));
           const spentProofsSecrets = spentProofs.map((p) => p.secret);
           const unspentProofs = checkRestoreProofs.filter(
             (p) => !spentProofsSecrets.includes(p.secret)
@@ -191,8 +205,54 @@ export const useRestoreStore = defineStore("restore", {
           restoredSomething = true;
         }
       }
-      if (!restoredSomething) {
+      const redemptions = await this.restoreRedemptions(url, spentSecrets);
+      if (!restoredSomething && redemptions === 0) {
         notify(i18n.global.t("restore.no_proofs_info_text"));
+      }
+    },
+    /**
+     * Put the redemptions `secrets` paid for at the mine `url` back in
+     * History. Returns how many were added. Never throws: vouchers are
+     * restored either way.
+     */
+    restoreRedemptions: async function (
+      url: string,
+      secrets: string[]
+    ): Promise<number> {
+      if (secrets.length === 0) return 0;
+      try {
+        const walletStore = useWalletStore();
+        const found = await findRedemptions(url, secrets);
+        const missing = missingRedemptions(
+          found,
+          walletStore.invoiceHistory.map((i: any) => i.quote)
+        );
+        const history = usePaymentHistoryStore();
+        for (const r of missing) {
+          const invoice = historyInvoiceFor(r, url);
+          walletStore.invoiceHistory.push(invoice as any);
+          await history.addPayment(invoice as any);
+          if (invoice.status === "pending") {
+            useTransactionWorkerStore().addOutgoingInvoiceToChecker?.(
+              r.quote,
+              true
+            );
+          }
+        }
+        if (missing.length) {
+          walletStore.syncPaymentHistoryCache?.();
+          notifySuccess(
+            i18n.global.t(
+              "restore.restored_redemptions_text",
+              { count: missing.length },
+              missing.length
+            )
+          );
+        }
+        return missing.length;
+      } catch (error) {
+        console.error("Could not restore redemptions", error);
+        return 0;
       }
     },
   },

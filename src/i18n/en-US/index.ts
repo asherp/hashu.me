@@ -2836,6 +2836,8 @@ export default {
       "Checking proofs { startIndex } to { endIndex } for keyset { keysetId }",
     no_proofs_info_text: "No proofs found to restore",
     restored_amount_success_text: "Restored { amount }",
+    restored_redemptions_text:
+      "Found { count } redemption | Found { count } redemptions",
   },
   swap: {
     in_progress_warning_text: "Swap in progress",
