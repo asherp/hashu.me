@@ -6,10 +6,8 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #266 Wallet backup includes shares.
-
   - Restore from file brings them back.
   - Mined shares is now Export shares.
-
 - #265 History fills the screen.
   - More rows per page, less empty space.
 
