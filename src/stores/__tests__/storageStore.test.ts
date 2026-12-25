@@ -223,7 +223,31 @@ describe("exporting a backup", () => {
     expect(JSON.parse(data["cashu.dexie.db.proofs"])).toHaveLength(1);
   });
 
-  it("the old import sends encrypted files to Restore from file", async () => {
+  it("the old import opens password files: whole wallet back", async () => {
+    seedWallet();
+    const file = asBackupFile(
+      JSON.parse(
+        await sealBackup(
+          { "cashu.mnemonic": "other words", "cashu.y": "2" },
+          { password: "pw" },
+          1000
+        )
+      )
+    );
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    // Cancelled: nothing happens.
+    await useStorageStore().restoreFromBackup(file, async () => null);
+    expect(localStorage.getItem("cashu.y")).toBe(null);
+    await useStorageStore().restoreFromBackup(file, async () => "nope");
+    expect(notes.notifyError).toHaveBeenCalledWith("Wrong password");
+    await useStorageStore().restoreFromBackup(file, async () => "pw");
+    vi.unstubAllGlobals();
+    expect(localStorage.getItem("cashu.y")).toBe("2");
+    expect(localStorage.getItem("cashu.mnemonic")).toBe("other words");
+  });
+
+  it("the old import sends seed-locked files to Restore from file", async () => {
     seedWallet();
     const file = asBackupFile(
       JSON.parse(
@@ -291,5 +315,30 @@ describe("local storage clean-up", () => {
 
   it("knows when it may read the clipboard", () => {
     expect(useStorageStore().canPasteFromClipboard).toBeFalsy();
+  });
+});
+
+describe("backup password prompt", () => {
+  it("resolves the typed password, or null when cancelled", async () => {
+    const { Dialog } = await import("quasar");
+    const { askBackupPassword } = await import("src/stores/storage");
+    const handlers: Record<string, (v?: any) => void> = {};
+    const chain: any = {
+      onOk: (f: any) => ((handlers.ok = f), chain),
+      onCancel: (f: any) => ((handlers.cancel = f), chain),
+      onDismiss: (f: any) => ((handlers.dismiss = f), chain),
+    };
+    const before = (Dialog as any).create;
+    (Dialog as any).create = vi.fn(() => chain);
+    const typed = askBackupPassword();
+    handlers.ok("pw");
+    expect(await typed).toBe("pw");
+    const cancelled = askBackupPassword();
+    handlers.cancel();
+    expect(await cancelled).toBe(null);
+    const empty = askBackupPassword();
+    handlers.ok("");
+    expect(await empty).toBe(null);
+    (Dialog as any).create = before;
   });
 });

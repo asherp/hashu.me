@@ -2,6 +2,22 @@ import { expect, test } from "../fixtures/test";
 import { MINT_B_URL } from "../fixtures/mint";
 import { WalletUi } from "../pages/WalletUi";
 
+const PASSWORD = "e2e password";
+
+function isPasswordFile(buffer: Buffer): boolean {
+  try {
+    return JSON.parse(buffer.toString()).lock === "password";
+  } catch {
+    return false;
+  }
+}
+
+async function enterPassword(page: import("@playwright/test").Page) {
+  const dialog = page.locator(".q-dialog").last();
+  await dialog.locator("input").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "OK" }).click();
+}
+
 async function importBackup(
   wallet: WalletUi,
   buffer: Buffer,
@@ -24,6 +40,8 @@ async function importBackup(
     mimeType: "application/json",
     buffer,
   });
+  // Exports are locked with a password; plain JSON imports straight away.
+  if (isPasswordFile(buffer)) await enterPassword(wallet.page);
   await reloaded;
 }
 
@@ -39,15 +57,19 @@ for (const repeatImport of [false, true]) {
       await wallet.settings("advanced");
       const downloaded = page.waitForEvent("download");
       await page.getByText("Export wallet data", { exact: true }).click();
+      await enterPassword(page);
       const download = await downloaded;
       expect(download.suggestedFilename()).toMatch(/\.json$/);
       const stream = await download.createReadStream();
       const chunks: Buffer[] = [];
       for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
       const backup = Buffer.concat(chunks);
-      expect(
-        Object.hasOwn(JSON.parse(backup.toString()), "cashu.dexie.db.proofs")
-      ).toBe(true);
+      // The whole wallet, locked: no seed in the clear.
+      expect(JSON.parse(backup.toString())).toMatchObject({
+        kind: "hashu-wallet-backup",
+        lock: "password",
+      });
+      expect(backup.toString()).not.toContain("cashu.mnemonic");
       const context = await browser.newContext({
         permissions: ["clipboard-read", "clipboard-write"],
         serviceWorkers: "block",

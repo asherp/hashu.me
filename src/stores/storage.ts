@@ -24,7 +24,28 @@ import {
   type ParsedBackup,
 } from "src/js/backup-restore";
 import { useRedemptionSharesStore } from "./redemptionShares";
-import { asBackupFile, backupFileName, sealBackup } from "src/js/backup-file";
+import {
+  asBackupFile,
+  backupFileName,
+  BackupLockedError,
+  openBackup,
+  sealBackup,
+} from "src/js/backup-file";
+import { Dialog } from "quasar";
+
+/** Ask for a backup file's password; null when cancelled. */
+export function askBackupPassword(): Promise<string | null> {
+  return new Promise((resolve) => {
+    Dialog.create({
+      title: "Password",
+      prompt: { model: "", type: "password" },
+      cancel: true,
+    })
+      .onOk((v: string) => resolve(v || null))
+      .onCancel(() => resolve(null))
+      .onDismiss(() => resolve(null));
+  });
+}
 import { downloadText } from "src/js/download";
 
 export function stringifyBackupTable(rows: unknown[]): string {
@@ -53,12 +74,31 @@ export const useStorageStore = defineStore("storage", {
     lastWalletBackup: useLocalStorage<number>("hashu.lastWalletBackup", 0),
   }),
   actions: {
-    restoreFromBackup: async function (backup: any) {
+    restoreFromBackup: async function (
+      backup: any,
+      askPassword: () => Promise<string | null> = askBackupPassword
+    ) {
       const proofsStore = useProofsStore();
+      const locked = asBackupFile(backup);
+      if (locked?.lock === "password") {
+        // hashu.me: a password file holds the whole wallet, seed too.
+        const password = await askPassword();
+        if (!password) return;
+        try {
+          backup = await openBackup(locked, { password });
+        } catch (e) {
+          notifyError(
+            e instanceof BackupLockedError && e.reason === "newer"
+              ? "Made by a newer wallet. Update first."
+              : "Wrong password"
+          );
+          return;
+        }
+      }
       if (!backup) {
         notifyError("Unrecognized Backup Format!");
-      } else if (asBackupFile(backup)) {
-        // hashu.me: encrypted files open in Backup & Restore.
+      } else if (locked?.lock === "seed") {
+        // hashu.me: seed-locked files open in Backup & Restore.
         notifyError("Open this file with Backup & Restore > Restore from file");
       } else {
         const keys = Object.keys(backup);
