@@ -97,6 +97,24 @@ describe("automatic backup", () => {
     expect(h.written).toHaveLength(2);
   });
 
+  it("suggests a dev- file name in the dev wallet only", async () => {
+    const picker = vi.fn(async () => fakeHandle());
+    (window as any).showSaveFilePicker = picker;
+    await useAutoBackupStore().choose();
+    expect(picker.mock.calls[0][0].suggestedName).toBe(
+      "hashu-wallet-backup.json"
+    );
+    process.env.HASHU_CHANNEL = "dev";
+    try {
+      await useAutoBackupStore().choose();
+    } finally {
+      delete process.env.HASHU_CHANNEL;
+    }
+    expect(picker.mock.calls[1][0].suggestedName).toBe(
+      "dev-hashu-wallet-backup.json"
+    );
+  });
+
   it("cancelled picker: nothing changes", async () => {
     (window as any).showSaveFilePicker = vi.fn(async () => {
       throw new Error("AbortError");

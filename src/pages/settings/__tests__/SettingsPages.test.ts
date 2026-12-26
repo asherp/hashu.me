@@ -489,6 +489,19 @@ describe("other settings pages", () => {
       ]);
     });
 
+    it("opens a dev wallet's backup (dev- file name) the same way", async () => {
+      const { sealBackup } = await import("src/js/backup-file");
+      const vm = await mountPage("BackupRestoreSettings");
+      const text = await sealBackup(JSON.parse(walletFile), {
+        seed: wallet.store.seed,
+      });
+      await vm.onFile(
+        fileEvent(text, "dev-hashu-wallet-backup-2026-12-26.json")
+      );
+      expect(vm.showParts).toBe(true);
+      expect(vm.fileName).toBe("dev-hashu-wallet-backup-2026-12-26.json");
+    });
+
     it("won't open a file locked with another seed", async () => {
       const { sealBackup } = await import("src/js/backup-file");
       const notify = await import("src/js/notify");
