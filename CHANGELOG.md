@@ -5,8 +5,6 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #275 Dev badge on dev.hashu.io, the preview of the next release.
-
 ## 2026.12.26.1
 
 - #273 Shares play notes as they land.
