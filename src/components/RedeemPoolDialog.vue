@@ -245,6 +245,7 @@
             :delivered-j-per-th="deliveredJPerTh"
             :replay="shareReplay"
             labels
+            solo
           >
             <template #start>
               <q-avatar

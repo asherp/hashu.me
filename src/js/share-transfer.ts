@@ -79,6 +79,8 @@ export type Flight = {
   /** The note it plays as it lands, and the share's key. */
   tone?: ShareTone | null;
   key?: string;
+  /** It has been drawn between the two piles (seen crossing). */
+  shown?: boolean;
 };
 
 /** A share being worked into one side, one digit every `stepMs` from
@@ -397,10 +399,13 @@ export class ShareTransfer {
   frame(nowMs: number): TransferFrame {
     const left = this.leftAt(nowMs);
     const right = partialSum(this.rightBase, this.adds, 1, nowMs);
+    const leftBits = left > 0n ? left.toString(2) : "";
+    const rightBits = right > 0n ? right.toString(2) : "";
+    const slots = slotsFor(this.total);
     return {
-      slots: slotsFor(this.total),
-      left: left > 0n ? left.toString(2) : "",
-      right: right > 0n ? right.toString(2) : "",
+      slots,
+      left: leftBits,
+      right: rightBits,
       // Drawn fastest first, so a faster share passes behind a slower one.
       flights: this.flights
         .filter((f) => f.launched)
@@ -409,7 +414,12 @@ export class ShareTransfer {
         .map(({ f }) => {
           const p = Math.min(1, Math.max(0, (nowMs - f.bornMs) / f.durationMs));
           // Steady speed, so back-to-back shares read as one stream.
-          return { bits: bits(f.value), x: f.from + (f.to - f.from) * p };
+          const x = f.from + (f.to - f.from) * p;
+          const b = bits(f.value);
+          // Only the gap between the piles shows flights.
+          if (x + b.length > leftBits.length && x < slots - rightBits.length)
+            f.shown = true;
+          return { bits: b, x };
         }),
     };
   }
