@@ -23,6 +23,7 @@ import { useNWCStore } from "src/stores/nwc";
 import { useP2PKStore } from "src/stores/p2pk";
 import { useUiStore } from "src/stores/ui";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
+import * as chime from "src/js/share-chime";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -181,7 +182,9 @@ describe("other settings pages", () => {
     wrapper!.unmount();
     const settings = useSettingsStore();
     settings.shareSounds = false;
+    vi.spyOn(chime, "canPreviewChime").mockResolvedValue(true);
     await mountPage("SoundSettings");
+    expect(wrapper!.find('[data-testid="chime-sample"]').exists()).toBe(false);
     expect(settings.shareSoundsBackground).toBe(true);
     await wrapper!.find('[data-testid="share-sounds"]').trigger("click");
     expect(settings.shareSounds).toBe(true);
@@ -189,6 +192,20 @@ describe("other settings pages", () => {
       .find('[data-testid="share-sounds-background"]')
       .trigger("click");
     expect(settings.shareSoundsBackground).toBe(false);
+    // Finishing chime: low to high by default, top five on pick; play
+    // previews a style.
+    expect(settings.shareChimeStyle).toBe("rising");
+    await wrapper!.find('[data-testid="chime-found"]').trigger("click");
+    expect(settings.shareChimeStyle).toBe("found");
+    await wrapper!.find('[data-testid="chime-unique"]').trigger("click");
+    expect(settings.shareChimeStyle).toBe("unique");
+    const preview = vi.spyOn(chime, "previewChime").mockResolvedValue(true);
+    (wrapper!.findComponent({ name: "SoundSettings" }).vm as any).preview(
+      "rising"
+    );
+    expect(preview).toHaveBeenCalledWith("rising");
+    preview.mockRestore();
+    settings.shareChimeStyle = "rising";
     settings.shareSounds = false;
     settings.shareSoundsBackground = true;
   });

@@ -6,7 +6,10 @@ import {
   holdSolo,
   mayPlay,
   pageHidden,
+  playChime,
   playShareTone,
+  CHIME_RING_S,
+  CHIME_STEP_S,
   resetShareAudio,
   unlockShareAudio,
 } from "src/js/share-audio";
@@ -129,6 +132,26 @@ describe("share audio", () => {
       .mockReturnValue("hidden");
     expect(pageHidden()).toBe(true);
     vis.mockRestore();
+  });
+
+  it("chimes once per key, notes in a run, the last one ringing", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    const tones = [
+      { step: 13, targetStep: 13 },
+      { step: 16, targetStep: 13 },
+    ];
+    expect(playChime(tones, "r")).toBe(true);
+    expect(oscs).toHaveLength(2);
+    expect(oscs[1].start).toHaveBeenCalledWith(1 + CHIME_STEP_S);
+    expect(oscs[1].stop).toHaveBeenCalledWith(
+      1 + CHIME_STEP_S + CHIME_RING_S + 0.05
+    );
+    expect(playChime(tones, "r")).toBe(false);
+    expect(playChime([], "s")).toBe(false);
+    audioDeps.create = () => null;
+    resetShareAudio();
+    expect(playChime(tones, "t")).toBe(false);
   });
 
   it("finds the browser's audio context", () => {
