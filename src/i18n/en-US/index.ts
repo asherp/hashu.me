@@ -174,6 +174,9 @@ export default {
         text: "Staging – don't use with real funds!",
       },
     },
+    dev: {
+      text: "Dev",
+    },
   },
   FullscreenHeader: {
     actions: {
