@@ -153,6 +153,12 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.shareSounds",
         false
       ),
+      // ...and keep playing while the wallet is out of view, each note as
+      // its share arrives (nothing is drawn then). On by default.
+      shareSoundsBackground: useLocalStorage<boolean>(
+        "hashu.settings.shareSoundsBackground",
+        true
+      ),
       // hashu.me: what happens to expired epochs while the app is open:
       // "ehash" claims the pool's ehash, "later" leaves the Claim button on
       // the mine card. Decide later by default. (A former "roll" choice,

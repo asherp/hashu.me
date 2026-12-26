@@ -77,11 +77,16 @@ export function holdSolo(): () => void {
   };
 }
 
+/** The wallet is out of view (another app in front, or locked). */
+export function pageHidden(): boolean {
+  return (
+    typeof document !== "undefined" && document.visibilityState === "hidden"
+  );
+}
+
 /** Whether a bar may play: a solo one always, others only while no solo
- * bar is mounted; never while the page is hidden. */
+ * bar is mounted. */
 export function mayPlay(solo: boolean): boolean {
-  if (typeof document !== "undefined" && document.visibilityState === "hidden")
-    return false;
   return solo || solos === 0;
 }
 

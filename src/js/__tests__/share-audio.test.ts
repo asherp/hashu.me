@@ -5,6 +5,7 @@ import {
   audioDeps,
   holdSolo,
   mayPlay,
+  pageHidden,
   playShareTone,
   resetShareAudio,
   unlockShareAudio,
@@ -114,7 +115,7 @@ describe("share audio", () => {
     expect(ctx.resume).toHaveBeenCalledTimes(4);
   });
 
-  it("lets only the sheet's bar play while it's mounted, none while hidden", () => {
+  it("lets only the sheet's bar play while it's mounted; knows when hidden", () => {
     expect(mayPlay(false)).toBe(true);
     const release = holdSolo();
     expect(mayPlay(false)).toBe(false);
@@ -122,10 +123,11 @@ describe("share audio", () => {
     release();
     release();
     expect(mayPlay(false)).toBe(true);
+    expect(pageHidden()).toBe(false);
     const vis = vi
       .spyOn(document, "visibilityState", "get")
       .mockReturnValue("hidden");
-    expect(mayPlay(true)).toBe(false);
+    expect(pageHidden()).toBe(true);
     vis.mockRestore();
   });
 

@@ -280,6 +280,55 @@ describe("ShareTransferBar", () => {
     settings.shareSounds = false;
   });
 
+  it("out of view: plays each share as it arrives, if background play is on", async () => {
+    const audio = await import("src/js/share-audio");
+    const play = vi.spyOn(audio, "playShareTone").mockReturnValue(true);
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const vis = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    const { listeners } = await shares();
+    const settings = useSettingsStore();
+    settings.shareSounds = true;
+    settings.shareSoundsBackground = true;
+    await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/h",
+    });
+    const tone = { step: 15, targetStep: 13 };
+    let seq = 0;
+    const send = (filledTih: number, t: any = tone) =>
+      listeners["https://m/r/h"]({
+        seq: seq++,
+        filledTih,
+        workTih: 1,
+        atMs: 0,
+        live: true,
+        creditedMs: 1000 + seq,
+        flightMs: 100,
+        tone: t,
+      });
+    send(256);
+    expect(play).toHaveBeenCalledWith(tone, "https://m/r/h#0");
+    // Its landing (frames running hidden) doesn't play it again.
+    for (let t = 200; t <= 5000; t += 50) frames.run(t);
+    expect(play).toHaveBeenCalledTimes(1);
+    send(300, null);
+    // Off, or covered by the sheet: quiet.
+    settings.shareSoundsBackground = false;
+    send(512);
+    settings.shareSoundsBackground = true;
+    const release = audio.holdSolo();
+    send(768);
+    release();
+    settings.shareSounds = false;
+    send(1024);
+    expect(play).toHaveBeenCalledTimes(1);
+    vis.mockRestore();
+  });
+
   it("holds the solo while mounted as the sheet's bar", async () => {
     const audio = await import("src/js/share-audio");
     const w = await mountBar({ amountTih: 4096, filledTih: 0, solo: true });

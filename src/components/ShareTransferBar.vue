@@ -107,7 +107,12 @@ import {
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
 import { DRAG_MS, ShareRetreat, type RetreatShare } from "src/js/share-retreat";
-import { holdSolo, mayPlay, playShareTone } from "src/js/share-audio";
+import {
+  holdSolo,
+  mayPlay,
+  pageHidden,
+  playShareTone,
+} from "src/js/share-audio";
 
 /** While dragging, each step's shares spread over the time since the
  * step before, at least this long, ms (the first step: SCRUB_FIRST_MS). */
@@ -289,6 +294,7 @@ export default defineComponent({
      * polled number instead. */
     arrived(s: ArrivedShare) {
       const now = performance.now();
+      this.soundAway(s);
       if (s.filledTih === null) {
         this.model.update(this.amountTih, this.filledTih);
       } else {
@@ -349,13 +355,22 @@ export default defineComponent({
      * the redemption sheet, while the page shows. */
     sound(now: number) {
       if (!this.model.landed.length || !useSettingsStore().shareSounds) return;
-      if (!mayPlay(this.solo)) return;
+      if (pageHidden() || !mayPlay(this.solo)) return;
       for (const f of this.model.landed) {
         // Landed long ago (frames stopped while the app was away): no
         // burst of late notes on return.
         const late = now - (f.bornMs + f.durationMs) > LATE_NOTE_MS;
         if (f.tone && f.shown && !late) playShareTone(f.tone, f.key);
       }
+    },
+    /** Out of view, with background play on: a share plays its note as it
+     * arrives (nothing can be seen crossing then). */
+    soundAway(s: ArrivedShare) {
+      const settings = useSettingsStore();
+      if (!s.tone || !pageHidden()) return;
+      if (!settings.shareSounds || !settings.shareSoundsBackground) return;
+      if (!mayPlay(this.solo)) return;
+      playShareTone(s.tone, `${this.progressUrl}#${s.seq}`);
     },
     /** After a seek (drag released, or a jump): start over from the
      * delivered total there, sending what was dragged over at once. */

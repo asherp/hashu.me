@@ -6,7 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #276 Share notes only for shares you see cross.
-  - Quiet while the app is in the background.
+  - Settings > Pools: keep playing in other apps (on by default).
 
 ## 2026.12.26.1
 
