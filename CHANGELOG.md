@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.26.1
+
 - #273 Shares play notes as they land.
   - Speaker button by the share timeline; off by default.
   - Harder hashes play higher, on one scale for every rig.
