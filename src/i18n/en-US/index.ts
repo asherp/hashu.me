@@ -274,7 +274,7 @@ export default {
       background: "In other apps",
       background_caption: "Each share plays as it arrives.",
       chime: "Finishing chime",
-      chime_rising: "Luckiest sorted",
+      chime_rising: "Rising",
       chime_rising_caption: "One per note, low to high",
       chime_found: "Luckiest five",
       chime_found_caption: "In the order found",
