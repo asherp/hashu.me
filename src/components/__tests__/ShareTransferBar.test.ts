@@ -235,6 +235,60 @@ describe("ShareTransferBar", () => {
     settings.shareSounds = false;
   });
 
+  it("stays quiet for shares not seen crossing, late, covered or hidden", async () => {
+    const audio = await import("src/js/share-audio");
+    const play = vi.spyOn(audio, "playShareTone").mockReturnValue(true);
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { listeners } = await shares();
+    const settings = useSettingsStore();
+    settings.shareSounds = true;
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/q",
+    });
+    const tone = { step: 15, targetStep: 13 };
+    let seq = 0;
+    const send = (filledTih: number) =>
+      listeners["https://m/r/q"]({
+        seq: seq++,
+        filledTih,
+        workTih: 1,
+        atMs: 0,
+        live: true,
+        creditedMs: 1000 + seq,
+        flightMs: 100,
+        tone,
+      });
+    // No frame while it crossed (the app was away): it lands unseen.
+    send(256);
+    frames.run(10_000);
+    expect(play).not.toHaveBeenCalled();
+    // Seen crossing, but frames stop before it lands: late, no note.
+    send(512);
+    const f = w.vm.model.flights[0];
+    frames.run(f.bornMs + 50);
+    frames.run(f.bornMs + f.durationMs + 1000);
+    expect(play).not.toHaveBeenCalled();
+    // The redemption sheet covers this bar.
+    const release = audio.holdSolo();
+    send(768);
+    for (let t = 11_000; t <= 20_000; t += 50) frames.run(t);
+    expect(play).not.toHaveBeenCalled();
+    release();
+    settings.shareSounds = false;
+  });
+
+  it("holds the solo while mounted as the sheet's bar", async () => {
+    const audio = await import("src/js/share-audio");
+    const w = await mountBar({ amountTih: 4096, filledTih: 0, solo: true });
+    expect(audio.mayPlay(false)).toBe(false);
+    w.unmount();
+    wrapper = null;
+    expect(audio.mayPlay(false)).toBe(true);
+  });
+
   it("lands a share at its accepted time after its expected find time", async () => {
     const frames = manualFrames();
     vi.spyOn(performance, "now").mockReturnValue(100);

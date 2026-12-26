@@ -421,6 +421,25 @@ describe("ShareTransfer", () => {
       expect(m.landed).toEqual([]);
     });
 
+    it("marks a share shown only once it's drawn between the piles", () => {
+      const m = new ShareTransfer();
+      m.update(4096, 0);
+      m.arrive(4096, 100, 1000, true, at(0, 500));
+      const f = m.flights[0];
+      m.step(1000);
+      m.frame(1000);
+      expect(f.shown).toBeFalsy();
+      m.step(f.bornMs + 250);
+      m.frame(f.bornMs + 250);
+      expect(f.shown).toBe(true);
+      // One that lands before any frame draws it was never seen.
+      m.arrive(4096, 200, 2000, true, at(10, 500));
+      const g = m.flights[m.flights.length - 1];
+      m.step(60_000);
+      expect(m.landed).toContain(g);
+      expect(g.shown).toBeFalsy();
+    });
+
     it("lands shares in the order the pool accepted them", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);

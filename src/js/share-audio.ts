@@ -30,6 +30,8 @@ export const audioDeps: { create: () => Ctx | null; now: () => number } = {
 };
 
 let ctx: Ctx | null = null;
+/** Bars that alone may play while mounted (the redemption sheet). */
+let solos = 0;
 let out: AudioNode | null = null;
 let voices = 0;
 const heard = new Map<string, number>();
@@ -64,6 +66,25 @@ function resumeOnTap(c: Ctx): void {
   );
 }
 
+/** A bar that alone may play while it's mounted (the redemption sheet,
+ * which covers the others); call the result when it goes. */
+export function holdSolo(): () => void {
+  solos++;
+  let held = true;
+  return () => {
+    if (held) solos = Math.max(0, solos - 1);
+    held = false;
+  };
+}
+
+/** Whether a bar may play: a solo one always, others only while no solo
+ * bar is mounted; never while the page is hidden. */
+export function mayPlay(solo: boolean): boolean {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden")
+    return false;
+  return solo || solos === 0;
+}
+
 /** Starts audio from a tap (browsers keep it silent until one). */
 export function unlockShareAudio(): void {
   const c = context();
@@ -75,6 +96,7 @@ export function resetShareAudio(): void {
   ctx = null;
   out = null;
   voices = 0;
+  solos = 0;
   waiting = false;
   heard.clear();
 }

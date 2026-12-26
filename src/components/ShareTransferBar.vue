@@ -107,12 +107,14 @@ import {
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
 import { DRAG_MS, ShareRetreat, type RetreatShare } from "src/js/share-retreat";
-import { playShareTone } from "src/js/share-audio";
+import { holdSolo, mayPlay, playShareTone } from "src/js/share-audio";
 
 /** While dragging, each step's shares spread over the time since the
  * step before, at least this long, ms (the first step: SCRUB_FIRST_MS). */
 const SCRUB_MIN_MS = 60;
 const SCRUB_FIRST_MS = 250;
+/** A share's note plays only this soon after it lands, ms. */
+const LATE_NOTE_MS = 250;
 
 let nextId = 0;
 
@@ -152,6 +154,9 @@ export default defineComponent({
     /** Replays recorded shares instead (src/js/share-replay.ts): while
      * set, the bar shows the replay, not the live redemption. */
     replay: { type: Object as () => ShareReplay | null, default: null },
+    /** While mounted, only this bar plays share notes (the redemption
+     * sheet, covering the others). */
+    solo: { type: Boolean, default: false },
   },
   data() {
     const model = new ShareTransfer();
@@ -170,6 +175,7 @@ export default defineComponent({
       retreat: null as ShareRetreat | null,
       /** When the drag's last step was (0: not dragging). */
       scrubAt: 0,
+      unsolo: null as null | (() => void),
     };
   },
   computed: {
@@ -238,11 +244,14 @@ export default defineComponent({
     },
   },
   mounted() {
+    if (this.solo) this.unsolo = holdSolo();
     this.followReplay();
     this.sync();
     this.listen();
   },
   beforeUnmount() {
+    this.unsolo?.();
+    this.unsolo = null;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.unwatch?.();
@@ -320,7 +329,7 @@ export default defineComponent({
     draw(now: number) {
       const playing = this.replay ? this.replayStep(now) : false;
       let moving = this.model.step(now) || playing;
-      this.sound();
+      this.sound(now);
       if (this.retreat && this.retreat.moving(now)) {
         this.frame = this.retreat.frame(now);
         moving = true;
@@ -336,11 +345,17 @@ export default defineComponent({
       }
     },
     /** Plays the notes of the shares that just landed, when share
-     * sounds are on. */
-    sound() {
+     * sounds are on: only shares seen crossing, on a bar not covered by
+     * the redemption sheet, while the page shows. */
+    sound(now: number) {
       if (!this.model.landed.length || !useSettingsStore().shareSounds) return;
-      for (const f of this.model.landed)
-        if (f.tone) playShareTone(f.tone, f.key);
+      if (!mayPlay(this.solo)) return;
+      for (const f of this.model.landed) {
+        // Landed long ago (frames stopped while the app was away): no
+        // burst of late notes on return.
+        const late = now - (f.bornMs + f.durationMs) > LATE_NOTE_MS;
+        if (f.tone && f.shown && !late) playShareTone(f.tone, f.key);
+      }
     },
     /** After a seek (drag released, or a jump): start over from the
      * delivered total there, sending what was dragged over at once. */

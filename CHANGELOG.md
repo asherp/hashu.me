@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #000 Share notes only for shares you see cross.
+  - Quiet while the app is in the background.
+
 ## 2026.12.26.1
 
 - #273 Shares play notes as they land.
