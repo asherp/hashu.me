@@ -1,9 +1,18 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { CHIME_FRESH_MS, chimeDeps, chimeFinished } from "src/js/share-chime";
+import {
+  CHIME_FRESH_MS,
+  chimeDeps,
+  chimeFinished,
+  previewChime,
+  canPreviewChime,
+} from "src/js/share-chime";
 import * as audio from "src/js/share-audio";
 import { useSettingsStore } from "src/stores/settings";
-import { useRedemptionSharesStore } from "src/stores/redemptionShares";
+import {
+  sharesDb,
+  useRedemptionSharesStore,
+} from "src/stores/redemptionShares";
 import { redemptionId, redemptionUrl } from "src/js/hashu-redeem";
 
 const GENESIS =
@@ -46,5 +55,32 @@ describe("chimeFinished", () => {
     settings.shareSoundsBackground = true;
     settings.shareSounds = false;
     expect(play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("previewChime", () => {
+  it("plays a style on the latest redemption's shares", async () => {
+    const play = vi.spyOn(audio, "playChime").mockReturnValue(true);
+    const unlock = vi.spyOn(audio, "unlockShareAudio");
+    const store = useRedemptionSharesStore();
+    const of = vi
+      .spyOn(store, "sharesOf")
+      .mockResolvedValue([{ header: GENESIS, target_bits: 0x1d00ffff }] as any);
+    const all = vi.spyOn(sharesDb.records, "toArray");
+    all.mockResolvedValue([] as any);
+    expect(await previewChime("found")).toBe(false);
+    expect(await canPreviewChime()).toBe(false);
+    all.mockRejectedValueOnce(new Error("no db"));
+    expect(await canPreviewChime()).toBe(false);
+    all.mockResolvedValue([
+      { key: "old", held: 3, updated: 1 },
+      { key: "new", held: 2, updated: 5 },
+      { key: "empty", held: 0, updated: 9 },
+    ] as any);
+    expect(await canPreviewChime()).toBe(true);
+    expect(await previewChime("found")).toBe(true);
+    expect(of).toHaveBeenCalledWith("new");
+    expect(play).toHaveBeenCalledWith([{ step: 11, targetStep: 0 }], "");
+    expect(unlock).toHaveBeenCalled();
   });
 });

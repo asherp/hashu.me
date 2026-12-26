@@ -152,12 +152,12 @@ export const CHIME_STEP_S = 0.18;
 export const CHIME_RING_S = 3;
 
 /** Plays a finishing chime: the notes in order, the last one ringing
- * longer. `key` names the redemption, so it chimes once. True when it
- * started. */
+ * longer. `key` names the redemption, so it chimes once ("" for a
+ * preview, which always plays). True when it started. */
 export function playChime(tones: ShareTone[], key: string): boolean {
   if (!tones.length) return false;
-  const k = `chime:${key}`;
-  if (heard.has(k)) return false;
+  const k = key && `chime:${key}`;
+  if (k && heard.has(k)) return false;
   let played = false;
   tones.forEach((tone, i) => {
     const last = i === tones.length - 1;
@@ -165,6 +165,6 @@ export function playChime(tones: ShareTone[], key: string): boolean {
       playShareTone(tone, "", i * CHIME_STEP_S, last ? CHIME_RING_S : NOTE_S) ||
       played;
   });
-  if (played) heard.set(k, audioDeps.now());
+  if (played && k) heard.set(k, audioDeps.now());
   return played;
 }

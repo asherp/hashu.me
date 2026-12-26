@@ -86,31 +86,51 @@ export type ChimeRow = {
   bad?: boolean;
 };
 
+/** Which shares a finishing chime plays, and in what order:
+ * "rising": the luckiest share on each of up to five notes, lowest first,
+ * so every run ends the same way;
+ * "found": the five luckiest shares in the order found, repeats and all;
+ * "unique": the luckiest share on each of up to five notes, in the order
+ * found. */
+export type ChimeStyle = "rising" | "found" | "unique";
+
+export const CHIME_STYLES: ChimeStyle[] = ["rising", "found", "unique"];
+
 /**
- * The notes of a redemption's luckiest shares (hardest hashes), one share
- * per note, lowest first so the run ends on the luckiest. Shares whose
- * header misses its target are left out.
+ * The notes of a redemption's luckiest shares (hardest hashes), picked
+ * and ordered as `style` says. Rows come in the order they were found.
+ * Shares whose header misses its target are left out.
  */
-export function chimeTones(rows: ChimeRow[], n = CHIME_SHARES): ShareTone[] {
-  const scored: { tone: ShareTone; d: number }[] = [];
-  for (const r of rows) {
-    if (r.bad) continue;
+export function chimeTones(
+  rows: ChimeRow[],
+  style: ChimeStyle = "rising",
+  n = CHIME_SHARES
+): ShareTone[] {
+  const scored: { tone: ShareTone; d: number; i: number }[] = [];
+  rows.forEach((r, i) => {
+    if (r.bad) return;
     const tone = shareTone(r.header, r.target_bits);
-    if (!tone) continue;
+    if (!tone) return;
     scored.push({
       tone,
       d: difficultyOf(headerHashValue(hexToBytes(r.header!))),
+      i,
     });
+  });
+  scored.sort((a, b) => b.d - a.d);
+  let picked = scored.slice(0, n);
+  if (style !== "found") {
+    // The luckiest share on each note, so no note repeats.
+    const notes = new Set<number>();
+    picked = [];
+    for (const s of scored) {
+      if (picked.length >= n) break;
+      if (notes.has(stepMidi(s.tone.step))) continue;
+      notes.add(stepMidi(s.tone.step));
+      picked.push(s);
+    }
   }
-  // The luckiest share on each note, so the run climbs instead of
-  // repeating one note.
-  const picked: ShareTone[] = [];
-  const steps = new Set<number>();
-  for (const { tone } of scored.sort((a, b) => b.d - a.d)) {
-    if (picked.length >= n) break;
-    if (steps.has(stepMidi(tone.step))) continue;
-    steps.add(stepMidi(tone.step));
-    picked.push(tone);
-  }
-  return picked.reverse();
+  if (style === "rising") picked.reverse();
+  else picked.sort((a, b) => a.i - b.i);
+  return picked.map((s) => s.tone);
 }
