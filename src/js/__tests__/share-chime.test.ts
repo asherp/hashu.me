@@ -6,8 +6,10 @@ import {
   chimeFinished,
   previewChime,
   canPreviewChime,
+  sampleShares,
 } from "src/js/share-chime";
 import * as audio from "src/js/share-audio";
+import { pickChime, stepMidi } from "src/js/share-notes";
 import { useSettingsStore } from "src/stores/settings";
 import {
   sharesDb,
@@ -68,8 +70,14 @@ describe("previewChime", () => {
       .mockResolvedValue([{ header: GENESIS, target_bits: 0x1d00ffff }] as any);
     const all = vi.spyOn(sharesDb.records, "toArray");
     all.mockResolvedValue([] as any);
-    expect(await previewChime("found")).toBe(false);
     expect(await canPreviewChime()).toBe(false);
+    // None held: the sample plays.
+    expect(await previewChime("found")).toBe(true);
+    expect(play).toHaveBeenLastCalledWith(
+      pickChime(sampleShares(), "found"),
+      ""
+    );
+    expect(of).not.toHaveBeenCalled();
     all.mockRejectedValueOnce(new Error("no db"));
     expect(await canPreviewChime()).toBe(false);
     all.mockResolvedValue([
@@ -82,5 +90,18 @@ describe("previewChime", () => {
     expect(of).toHaveBeenCalledWith("new");
     expect(play).toHaveBeenCalledWith([{ step: 11, targetStep: 0 }], "");
     expect(unlock).toHaveBeenCalled();
+  });
+});
+
+describe("sample chime", () => {
+  it("has five notes for each style", () => {
+    for (const style of ["rising", "found", "unique"] as const) {
+      expect(pickChime(sampleShares(), style)).toHaveLength(5);
+    }
+    const rising = pickChime(sampleShares(), "rising").map((t) =>
+      stepMidi(t.step)
+    );
+    expect(new Set(rising).size).toBe(5);
+    expect([...rising].sort((a, b) => a - b)).toEqual(rising);
   });
 });

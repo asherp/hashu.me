@@ -2,7 +2,8 @@
   <!-- hashu.me: each share landing on a redemption's bar plays a note
        (src/js/share-audio.ts); the speaker by the share timeline is the
        same switch. A finished redemption chimes (src/js/share-chime.ts);
-       play previews a style on the latest redemption's real shares. -->
+       play previews a style on the latest redemption's real shares, or on
+       a sample redemption (src/js/chime-sample.ts) when none are held. -->
   <SettingsPageShell
     :title="$t('Settings.menu.sounds.title')"
     :caption="$t('Settings.menu.sounds.caption')"
@@ -69,11 +70,18 @@
             round
             dense
             icon="play_arrow"
-            :disable="!shareSounds || !canPreview"
+            :disable="!shareSounds"
             :aria-label="$t('Settings.share_sounds.preview')"
             :data-testid="`chime-preview-${style}`"
             @click.stop.prevent="preview(style)"
           />
+        </q-item-section>
+      </q-item>
+      <q-item v-if="!canPreview" dense>
+        <q-item-section>
+          <q-item-label caption data-testid="chime-sample">{{
+            $t("Settings.share_sounds.sample")
+          }}</q-item-label>
         </q-item-section>
       </q-item>
     </SettingsSection>

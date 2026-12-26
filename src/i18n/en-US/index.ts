@@ -281,6 +281,7 @@ export default {
       chime_unique: "Unique luckiest",
       chime_unique_caption: "One per note, in the order found",
       preview: "Play",
+      sample: "Sample: a Hashu redemption until you have your own.",
     },
     hashpool: {
       title: "Hashpool mines",

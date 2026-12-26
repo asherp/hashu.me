@@ -96,28 +96,34 @@ export type ChimeStyle = "rising" | "found" | "unique";
 
 export const CHIME_STYLES: ChimeStyle[] = ["rising", "found", "unique"];
 
-/**
- * The notes of a redemption's luckiest shares (hardest hashes), picked
- * and ordered as `style` says. Rows come in the order they were found.
- * Shares whose header misses its target are left out.
- */
-export function chimeTones(
-  rows: ChimeRow[],
+/** A share as the chime weighs it: its tone and the difficulty its hash
+ * reached. */
+export type ChimeShare = { tone: ShareTone; d: number };
+
+/** The shares of `rows` a chime can play, in the order found. Shares
+ * whose header misses its target are left out. */
+export function chimeShares(rows: ChimeRow[]): ChimeShare[] {
+  const out: ChimeShare[] = [];
+  for (const r of rows) {
+    if (r.bad) continue;
+    const tone = shareTone(r.header, r.target_bits);
+    if (!tone) continue;
+    out.push({
+      tone,
+      d: difficultyOf(headerHashValue(hexToBytes(r.header!))),
+    });
+  }
+  return out;
+}
+
+/** The notes of the luckiest (hardest) `shares`, given in the order
+ * found, picked and ordered as `style` says. */
+export function pickChime(
+  shares: ChimeShare[],
   style: ChimeStyle = "rising",
   n = CHIME_SHARES
 ): ShareTone[] {
-  const scored: { tone: ShareTone; d: number; i: number }[] = [];
-  rows.forEach((r, i) => {
-    if (r.bad) return;
-    const tone = shareTone(r.header, r.target_bits);
-    if (!tone) return;
-    scored.push({
-      tone,
-      d: difficultyOf(headerHashValue(hexToBytes(r.header!))),
-      i,
-    });
-  });
-  scored.sort((a, b) => b.d - a.d);
+  const scored = shares.map((s, i) => ({ ...s, i })).sort((a, b) => b.d - a.d);
   let picked = scored.slice(0, n);
   if (style !== "found") {
     // The luckiest share on each note, so no note repeats.
@@ -133,4 +139,13 @@ export function chimeTones(
   if (style === "rising") picked.reverse();
   else picked.sort((a, b) => a.i - b.i);
   return picked.map((s) => s.tone);
+}
+
+/** The chime of a redemption's held shares (`rows` in the order found). */
+export function chimeTones(
+  rows: ChimeRow[],
+  style: ChimeStyle = "rising",
+  n = CHIME_SHARES
+): ShareTone[] {
+  return pickChime(chimeShares(rows), style, n);
 }

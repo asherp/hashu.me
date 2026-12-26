@@ -184,6 +184,7 @@ describe("other settings pages", () => {
     settings.shareSounds = false;
     vi.spyOn(chime, "canPreviewChime").mockResolvedValue(true);
     await mountPage("SoundSettings");
+    expect(wrapper!.find('[data-testid="chime-sample"]').exists()).toBe(false);
     expect(settings.shareSoundsBackground).toBe(true);
     await wrapper!.find('[data-testid="share-sounds"]').trigger("click");
     expect(settings.shareSounds).toBe(true);

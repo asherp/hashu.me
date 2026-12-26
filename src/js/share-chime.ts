@@ -4,7 +4,13 @@
  * per redemption, and only for one that just finished: a redemption the
  * wallet only learns has finished long after its last share stays quiet.
  */
-import { chimeTones, type ChimeStyle } from "src/js/share-notes";
+import {
+  chimeTones,
+  pickChime,
+  type ChimeShare,
+  type ChimeStyle,
+} from "src/js/share-notes";
+import { CHIME_SAMPLE } from "src/js/chime-sample";
 import { pageHidden, playChime, unlockShareAudio } from "src/js/share-audio";
 import { redemptionId, redemptionUrl } from "src/js/hashu-redeem";
 import { useSettingsStore } from "src/stores/settings";
@@ -43,17 +49,26 @@ async function latestHeld(): Promise<string | null> {
   return r ? r.key : null;
 }
 
-/** Whether there are shares to preview a chime on. */
+/** The sample redemption's shares (src/js/chime-sample.ts). */
+export function sampleShares(): ChimeShare[] {
+  return CHIME_SAMPLE.map(([step, targetStep, d]) => ({
+    tone: { step, targetStep },
+    d,
+  }));
+}
+
+/** Whether the wallet holds shares to preview a chime on; when not,
+ * {@link previewChime} plays the sample. */
 export async function canPreviewChime(): Promise<boolean> {
   return !!(await latestHeld().catch(() => null));
 }
 
-/** Plays `style` on the shares of the redemption that last got any, so
- * Settings can let you hear each. False when no shares are held. */
+/** Plays `style` on the shares of the redemption that last got any, or
+ * on the sample when none are held, so Settings can let you hear each. */
 export async function previewChime(style: ChimeStyle): Promise<boolean> {
   unlockShareAudio(); // still inside the tap
-  const key = await latestHeld();
-  if (!key) return false;
+  const key = await latestHeld().catch(() => null);
+  if (!key) return playChime(pickChime(sampleShares(), style), "");
   const rows = await useRedemptionSharesStore().sharesOf(key);
   return playChime(chimeTones(rows, style), "");
 }
