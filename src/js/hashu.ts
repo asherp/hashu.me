@@ -25,8 +25,8 @@ export const DEFAULT_MINT_URL = "https://mine.hashu.io";
  * dev.* host, e.g. dev.hashu.io. Its header shows a "Dev" badge so it
  * isn't mistaken for the released wallet: it uses the same mines.
  */
-export function isDevHost(host: string): boolean {
-  return host.toLowerCase().startsWith("dev.");
+export function isDevHost(host: string | undefined): boolean {
+  return (host ?? "").toLowerCase().startsWith("dev.");
 }
 
 /**

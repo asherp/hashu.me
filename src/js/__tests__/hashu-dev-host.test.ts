@@ -16,6 +16,7 @@ describe("isDevHost", () => {
     expect(isDevHost("localhost")).toBe(false);
     expect(isDevHost("devices.example.com")).toBe(false);
     expect(isDevHost("mydev.hashu.io")).toBe(false);
+    expect(isDevHost(undefined)).toBe(false);
   });
 
   it("drives the header's Dev badge", () => {
