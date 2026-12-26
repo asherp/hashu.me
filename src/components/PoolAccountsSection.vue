@@ -113,7 +113,13 @@ export default defineComponent({
     },
     /** A worker row on the primary or a backup card: that slot uses it. */
     pickWorker(c: ListCard, w: PoolSent) {
-      setCardWorker(c, w, this as any, this.store.hashpoolStratums);
+      setCardWorker(
+        c,
+        w,
+        this as any,
+        this.store.hashpoolStratums,
+        this.store.addedWorkers,
+      );
     },
     /** Backup number of a card (1..), or 0 when it isn't one. */
     backupOf(c: ListCard): number {
@@ -127,13 +133,13 @@ export default defineComponent({
     moveTo(from: number, to: number) {
       const next = moveCard(this.orderedCards, from, to);
       this.store.cardOrder = next.map((c) => c.key);
-      applyCardOrder(next, this as any);
+      applyCardOrder(next, this as any, this.store.addedWorkers);
     },
     /** Each card's stats, with OCEAN's earnings since this wallet's first
      * redemption there (for the realized hash price). */
     refreshAll() {
       return this.store.refreshAll(false, (a: PoolAccount) =>
-        sentSince(sentToAccount(this.sentRows, a))
+        sentSince(sentToAccount(this.sentRows, a)),
       );
     },
   },

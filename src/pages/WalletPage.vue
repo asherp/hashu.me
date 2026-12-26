@@ -333,7 +333,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
 import { hashpoolPoolId } from "src/js/hashpool-miner";
-import { setDefaultPool } from "src/js/pool-accounts";
+import { addedPassword, choiceUrl, setDefaultPool } from "src/js/pool-accounts";
 import { canRedeemTo, cardHashpoolMint, cardName } from "src/js/pool-actions";
 import { isShareUnit } from "src/js/hashpool";
 import { UNIT_TIH } from "src/js/hashu";
@@ -480,7 +480,7 @@ export default {
               label: t("payouts.label"),
               caption: t("payouts.caption"),
               icon: "payouts",
-            }
+            },
       );
       return rows;
     },
@@ -597,12 +597,12 @@ export default {
         ...new Set<string>(
           (mint?.keysets ?? [])
             .map((k: any) => k.unit)
-            .filter((u: string) => isShareUnit(u))
+            .filter((u: string) => isShareUnit(u)),
         ),
       ];
       const held = (u: string) =>
         sumProofAmounts(
-          mints.mintUnitProofs(mint, u).filter((p: any) => !p.reserved)
+          mints.mintUnitProofs(mint, u).filter((p: any) => !p.reserved),
         );
       const unit = units
         .map((u) => ({ u, n: held(u) }))
@@ -671,7 +671,15 @@ export default {
             return;
           }
         } else if (card.choice) {
-          setDefaultPool(settings, card.choice);
+          setDefaultPool(
+            settings,
+            card.choice,
+            addedPassword(
+              pools.addedWorkers,
+              choiceUrl(card.choice),
+              card.choice.workerName,
+            ),
+          );
         }
         pools.selectedCard = card.key;
       }
@@ -688,7 +696,7 @@ export default {
         this.mints as any[],
         "mines",
         this.activeMintUrl,
-        useUiStore().selectedByKind
+        useUiStore().selectedByKind,
       );
     },
     /** The right button: Send (Mine on Mines: the picked future epoch's
@@ -817,7 +825,7 @@ export default {
         this.mints as any[],
         tab,
         this.activeMintUrl,
-        useUiStore().selectedByKind
+        useUiStore().selectedByKind,
       );
       if (url) useMintsStore().selectMintUrl(url);
     },
@@ -870,13 +878,13 @@ export default {
         this.deferredPWAInstallPrompt = e;
         console.log(
           `'beforeinstallprompt' event was fired.`,
-          this.getPwaDisplayMode()
+          this.getPwaDisplayMode(),
         );
       });
     },
     getPwaDisplayMode: function () {
       const isStandalone = window.matchMedia(
-        "(display-mode: standalone)"
+        "(display-mode: standalone)",
       ).matches;
       // @ts-ignore
       if (document.referrer.startsWith("android-app://")) {
@@ -907,7 +915,7 @@ export default {
         sessionStorage.setItem(
           "tabId",
           Math.random().toString(36).substring(2) +
-            new Date().getTime().toString(36)
+            new Date().getTime().toString(36),
         );
       }
       const tabId = sessionStorage.getItem("tabId");
@@ -1010,7 +1018,7 @@ export default {
     window.removeEventListener("resize", this.equalizeButtonWidths);
     document.removeEventListener(
       "visibilitychange",
-      this.handleVisibilityChange
+      this.handleVisibilityChange,
     );
   },
 
@@ -1040,7 +1048,7 @@ export default {
     // hashu.me: rows for hashes received in mine chats that history lost
     // (e.g. the browser cleared its database). Runs in the background.
     rebuildHistoryFromMessages().catch((e) =>
-      console.warn("history from messages", e)
+      console.warn("history from messages", e),
     );
     // hashu.me: rewrite the backup file the user picked, if any.
     useAutoBackupStore()

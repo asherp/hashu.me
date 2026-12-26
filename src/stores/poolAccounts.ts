@@ -67,7 +67,7 @@ function newId(): string {
  */
 function hashpoolMainChoice(
   c: AutoPoolCard,
-  s: { hashuPoolId: string; hashuPoolUrl: string; hashuWorkerName: string }
+  s: { hashuPoolId: string; hashuPoolUrl: string; hashuWorkerName: string },
 ): PoolChoice | null {
   if (!c.mintUrl || s.hashuPoolId !== hashpoolPoolId(c.mintUrl)) return null;
   const workerName = (s.hashuWorkerName ?? "").trim();
@@ -100,7 +100,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     /** TiH the wallet's redemptions sent, per pool and worker. */
     sentRows(): PoolSent[] {
       return tihSentByPool(
-        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? [])
+        redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
       );
     },
     /** The rows pool cards show: what was sent, and the workers the
@@ -114,7 +114,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       const uses = workerUses(
         redemptionEntries((useWalletStore().invoiceHistory as any[]) ?? []),
         this.accounts,
-        this.addedWorkers
+        this.addedWorkers,
       );
       const hashpools = this.hashpoolStratums;
       const hidden = this.hiddenWorkers;
@@ -143,10 +143,10 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
         withHashpoolCards(
           autoPoolCards(this.cardRows, this.accounts, this.hiddenAuto),
           this.hashpoolStratums,
-          this.hiddenAuto
+          this.hiddenAuto,
         ),
         this.customPools,
-        this.hiddenAuto
+        this.hiddenAuto,
       );
     },
     cards(): PoolListCard[] {
@@ -172,7 +172,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           ? poolChoiceFor(
               c.sent[0].poolUrl,
               c.sent[0].workerName,
-              this.hashpoolStratums
+              this.hashpoolStratums,
             )
           : hashpoolMainChoice(c, settings),
       }));
@@ -205,25 +205,33 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
           x.provider === account.provider &&
           (account.address
             ? x.address === account.address
-            : x.token === account.token)
+            : x.token === account.token),
       );
       if (dup) return "duplicate";
       this.accounts = [...this.accounts, account];
       return account;
     },
-    /** Adds a worker to a pool's list (pool card > Add worker): it shows
-     * on the card and leads the worker suggestions for that pool. Returns
-     * an error key, or "" when added. */
-    addWorker(poolUrl: string, workerName: string): string {
+    /** Adds a worker to a pool's list (Add pool, or a card's Add worker):
+     * it shows on the card and leads the worker suggestions for that
+     * pool. A password goes with it to the primary or backup slot that
+     * picks it. Returns an error key, or "" when added. */
+    addWorker(poolUrl: string, workerName: string, password?: string): string {
       const name = (workerName ?? "").trim();
       const err = workerNameError(name);
       if (err) return err;
       if (!poolHost(poolUrl)) return "pool";
       const key = hiddenWorkerKey(poolUrl, name);
+      // No password given keeps the one it was added with before.
+      const pw =
+        password !== undefined
+          ? password
+          : (this.addedWorkers.find(
+              (w) => hiddenWorkerKey(w.poolUrl, w.workerName) === key,
+            )?.password ?? "");
       this.addedWorkers = [
-        { poolUrl, workerName: name },
+        { poolUrl, workerName: name, ...(pw ? { password: pw } : {}) },
         ...this.addedWorkers.filter(
-          (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key
+          (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key,
         ),
       ];
       this.unhideWorker(poolUrl, name);
@@ -234,7 +242,7 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     removeWorker(poolUrl: string, workerName: string) {
       const key = hiddenWorkerKey(poolUrl, workerName);
       this.addedWorkers = this.addedWorkers.filter(
-        (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key
+        (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key,
       );
       this.hideWorker(poolUrl, workerName);
     },
@@ -321,10 +329,10 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     },
     async refreshAll(
       force = false,
-      sinceFor?: (a: PoolAccount) => number | undefined
+      sinceFor?: (a: PoolAccount) => number | undefined,
     ): Promise<void> {
       await Promise.all(
-        this.accounts.map((a) => this.refresh(a.id, force, sinceFor?.(a)))
+        this.accounts.map((a) => this.refresh(a.id, force, sinceFor?.(a))),
       );
     },
   },
