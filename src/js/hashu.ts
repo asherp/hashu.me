@@ -21,6 +21,15 @@ import { SHARE_UNIT_PREFIX, formatShares } from "src/js/hashpool";
 export const DEFAULT_MINT_URL = "https://mine.hashu.io";
 
 /**
+ * The dev build of the wallet (hashu.me's dev branch) is served on a
+ * dev.* host, e.g. dev.hashu.io. Its header shows a "Dev" badge so it
+ * isn't mistaken for the released wallet: it uses the same mines.
+ */
+export function isDevHost(host: string): boolean {
+  return host.toLowerCase().startsWith("dev.");
+}
+
+/**
  * Cashu.me's multi-mint swaps (Settings > Mints "Swap", and the Receive
  * dialog's "Swap to a trusted mine") melt vouchers to Lightning at one mint
  * and pay a mint quote at another. Hashu mints never melt to Lightning and
