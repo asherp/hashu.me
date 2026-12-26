@@ -18,6 +18,7 @@ import { cashuDb } from "src/stores/dexie";
 import { useStorageStore } from "src/stores/storage";
 import { useWalletStore } from "src/stores/wallet";
 import { backupFileName } from "src/js/backup-file";
+import { channelFileName } from "src/js/download";
 
 /** Wait after a History change before writing. */
 export const DEBOUNCE_MS = 30_000;
@@ -85,7 +86,9 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       let handle: FileHandle;
       try {
         handle = await w.showSaveFilePicker({
-          suggestedName: backupFileName().replace(/-\d{4}-\d\d-\d\d/, ""),
+          suggestedName: channelFileName(
+            backupFileName().replace(/-\d{4}-\d\d-\d\d/, "")
+          ),
           types: [
             {
               description: "Wallet backup",

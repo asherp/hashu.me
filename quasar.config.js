@@ -111,8 +111,9 @@ module.exports = configure(function (/* ctx */) {
 
       vueRouterMode: "history", // available values: 'hash', 'history'
 
-      // Which app this build is (see HASHU_APP above).
-      env: { HASHU_APP },
+      // Which app this build is (see HASHU_APP above), and "dev" for the
+      // dev wallet (see DEV above; src/js/download.ts names files by it).
+      env: { HASHU_APP, HASHU_CHANNEL: DEV ? "dev" : "" },
       ...(OPERATOR ? { distDir: "dist/operator" } : {}),
       // vueRouterBase,
       // vueDevtools,
