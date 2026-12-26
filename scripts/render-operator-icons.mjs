@@ -3,7 +3,11 @@
 // orange Hash cup tile; Operator flips it: a dark badge with an orange ring
 // as its border and the orange cup inside, clear of the ring.
 //
-//   node scripts/render-operator-icons.mjs
+// With --dev it renders the dev wallet's set (HASHU_CHANNEL=dev, served at
+// dev.hashu.io) into public-dev/: Operator's colours without the ring, so
+// the three installed apps are told apart at a glance.
+//
+//   node scripts/render-operator-icons.mjs [--dev]
 //
 // Uses Playwright's Chromium to rasterise the SVGs. favicon.ico is packed
 // from the 16/32/48/64 renders.
@@ -12,10 +16,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const DEV = process.argv.includes("--dev");
 const OUT = join(
   dirname(fileURLToPath(import.meta.url)),
   "..",
-  "public-operator"
+  DEV ? "public-dev" : "public-operator"
 );
 const ORANGE = "#f7931a";
 const DARK = "#111111";
@@ -28,12 +33,15 @@ const CUP =
 // Below 48 px the ring is drawn heavier so it survives rasterising.
 function badge(px) {
   const ring = px < 48 ? 3 : 2;
-  const s = 0.66;
+  // Dev has no ring to clear, so its cup is drawn as large as the wallet's.
+  const s = DEV ? 0.9 : 0.66;
   const t = 16 - 16 * s;
+  // Dev: no ring, so the disc is the same dark as the tile behind it.
+  const stroke = DEV ? "none" : ORANGE;
   return (
     `<circle cx="16" cy="16" r="${
       16 - ring / 2
-    }" fill="${DARK}" stroke="${ORANGE}" stroke-width="${ring}"/>` +
+    }" fill="${DARK}" stroke="${stroke}" stroke-width="${ring}"/>` +
     `<g transform="translate(${t} ${t}) scale(${s})" stroke="${ORANGE}" fill="none" stroke-linecap="round" stroke-linejoin="round">${CUP}</g>`
   );
 }
@@ -158,15 +166,17 @@ pngs.forEach((png, i) => {
 });
 save("favicon.ico", Buffer.concat([header, ...pngs]));
 
-// Safari pinned tab: a one-colour mask, so ring plus cup in black.
+// Safari pinned tab: a one-colour mask, so ring (not for dev) plus cup in black.
 save(
   "icons/safari-pinned-tab.svg",
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
-    '<circle cx="16" cy="16" r="15" stroke="#000" stroke-width="2" fill="none"/>' +
+    (DEV
+      ? ""
+      : '<circle cx="16" cy="16" r="15" stroke="#000" stroke-width="2" fill="none"/>') +
     '<g transform="translate(5.44 5.44) scale(0.66)" stroke="#000" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
     CUP +
     "</g></svg>\n"
 );
 
 await browser.close();
-console.log("Wrote Operator icons to", OUT);
+console.log(`Wrote ${DEV ? "dev wallet" : "Operator"} icons to`, OUT);

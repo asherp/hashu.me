@@ -211,17 +211,25 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
       this.accounts = [...this.accounts, account];
       return account;
     },
-    /** Adds a worker to a pool's list (pool card > Add worker): it shows
-     * on the card and leads the worker suggestions for that pool. Returns
-     * an error key, or "" when added. */
-    addWorker(poolUrl: string, workerName: string): string {
+    /** Adds a worker to a pool's list (Add pool, or a card's Add worker):
+     * it shows on the card and leads the worker suggestions for that
+     * pool. A password goes with it to the primary or backup slot that
+     * picks it. Returns an error key, or "" when added. */
+    addWorker(poolUrl: string, workerName: string, password?: string): string {
       const name = (workerName ?? "").trim();
       const err = workerNameError(name);
       if (err) return err;
       if (!poolHost(poolUrl)) return "pool";
       const key = hiddenWorkerKey(poolUrl, name);
+      // No password given keeps the one it was added with before.
+      const pw =
+        password !== undefined
+          ? password
+          : this.addedWorkers.find(
+              (w) => hiddenWorkerKey(w.poolUrl, w.workerName) === key
+            )?.password ?? "";
       this.addedWorkers = [
-        { poolUrl, workerName: name },
+        { poolUrl, workerName: name, ...(pw ? { password: pw } : {}) },
         ...this.addedWorkers.filter(
           (w) => hiddenWorkerKey(w.poolUrl, w.workerName) !== key
         ),

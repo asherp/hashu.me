@@ -1235,9 +1235,14 @@ export function choiceUrl(c: PoolChoice): string {
  * top: the pool it replaces becomes backup 1 and the backups move down
  * one (at most MAX_FALLBACK_POOLS kept). A backup that is now the main
  * pool leaves the backups. The worker password stays when the pool is
- * the same one, else it is cleared (the old one goes with its pool).
+ * the same one, else it is cleared (the old one goes with its pool),
+ * unless `password` is given (an added worker's own).
  */
-export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
+export function setDefaultPool(
+  s: PoolSetting,
+  c: PoolChoice,
+  password?: string
+): void {
   const url = choiceUrl(c);
   const oldUrl = resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? "");
   const samePool = poolHost(oldUrl) === poolHost(url);
@@ -1251,7 +1256,9 @@ export function setDefaultPool(s: PoolSetting, c: PoolChoice): void {
   s.hashuPoolId = c.poolId;
   s.hashuPoolUrl = c.poolUrl;
   s.hashuWorkerName = c.workerName;
-  if (!samePool) s.hashuWorkerPassword = "";
+  if (password !== undefined && password !== "")
+    s.hashuWorkerPassword = password;
+  else if (!samePool) s.hashuWorkerPassword = "";
   const backups = s.hashuFallbackPools ?? [];
   const kept = backups.filter(
     (b) =>
@@ -1312,8 +1319,60 @@ export function poolCardForRedemption(
 }
 
 /** A pool and worker name the wallet has used: a redemption or a pool
- * card. */
-export type WorkerUse = { poolUrl: string; workerName: string };
+ * card. A worker the user added may carry its password. */
+export type WorkerUse = {
+  poolUrl: string;
+  workerName: string;
+  password?: string;
+};
+
+/** The password the user gave an added worker at a pool, else "". */
+export function addedPassword(
+  added: WorkerUse[] = [],
+  poolUrl: string,
+  workerName: string
+): string {
+  const host = poolHost(poolUrl);
+  if (!host) return "";
+  const w = (added ?? []).find(
+    (a) => poolHost(a.poolUrl) === host && sameWorker(a.workerName, workerName)
+  );
+  return w?.password ?? "";
+}
+
+/** Gives the primary pool or a backup this password, where it uses the
+ * worker. Returns whether one did. */
+export function setSlotPassword(
+  s: PoolSetting,
+  poolUrl: string,
+  workerName: string,
+  password: string
+): boolean {
+  let hit = false;
+  if (isDefaultPool(s, poolUrl, workerName)) {
+    s.hashuWorkerPassword = password;
+    hit = true;
+  }
+  const host = poolHost(poolUrl);
+  const backups = s.hashuFallbackPools ?? [];
+  if (
+    host &&
+    backups.some(
+      (b) =>
+        poolHost(resolvePoolUrl(b.poolId, b.poolUrl ?? "")) === host &&
+        sameWorker(b.workerName, workerName)
+    )
+  ) {
+    s.hashuFallbackPools = backups.map((b) =>
+      poolHost(resolvePoolUrl(b.poolId, b.poolUrl ?? "")) === host &&
+      sameWorker(b.workerName, workerName)
+        ? { ...b, workerPassword: password }
+        : b
+    );
+    hit = true;
+  }
+  return hit;
+}
 
 /**
  * The places this wallet has named a worker, most recent first: its

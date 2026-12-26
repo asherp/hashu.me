@@ -1,4 +1,5 @@
-# Ship each merge to main to app.hashu.io: start asherp/hashu's images
+# Ship each merge to main to app.hashu.io, and each merge to dev to the dev
+# copy (dev.hashu.io, asherp/hashu's HASHU_DEV_APP_DOMAIN): start asherp/hashu's images
 # workflow with wallet_only, which builds only the caddy image (this app
 # and the operator app are baked into it) and recreates only the caddy
 # container on the server. The mint and miners keep running.
@@ -11,7 +12,7 @@ name: deploy app
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions: {}

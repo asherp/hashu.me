@@ -174,6 +174,9 @@ export default {
         text: "Staging – don't use with real funds!",
       },
     },
+    dev: {
+      text: "Dev",
+    },
   },
   FullscreenHeader: {
     actions: {
@@ -261,6 +264,12 @@ export default {
         block:
           "Tap Redeem anyway to go ahead. Auto mine waits for you to redeem by hand.",
       },
+    },
+    share_sounds: {
+      title: "Share sounds",
+      toggle: "Play notes",
+      background: "In other apps",
+      background_caption: "Each share plays as it arrives.",
     },
     hashpool: {
       title: "Hashpool mines",
@@ -1446,6 +1455,17 @@ export default {
       checked: "Last checked",
       copy_address: "Copy payout address",
       missing: "This pool card was removed.",
+    },
+    add: {
+      description: "Where your redeemed hashes go.",
+      worker: "Worker",
+      address: "Payout address",
+      password: "Password (optional)",
+      submit: "Add {pool}",
+    },
+    stats: {
+      title: "Pool stats",
+      save: "Save",
     },
     form: {
       description:

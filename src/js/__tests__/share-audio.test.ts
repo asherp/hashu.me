@@ -3,6 +3,9 @@ import {
   MAX_VOICES,
   DEDUPE_MS,
   audioDeps,
+  holdSolo,
+  mayPlay,
+  pageHidden,
   playShareTone,
   resetShareAudio,
   unlockShareAudio,
@@ -110,6 +113,22 @@ describe("share audio", () => {
     expect(ctx.resume).toHaveBeenCalledTimes(3);
     unlockShareAudio();
     expect(ctx.resume).toHaveBeenCalledTimes(4);
+  });
+
+  it("lets only the sheet's bar play while it's mounted; knows when hidden", () => {
+    expect(mayPlay(false)).toBe(true);
+    const release = holdSolo();
+    expect(mayPlay(false)).toBe(false);
+    expect(mayPlay(true)).toBe(true);
+    release();
+    release();
+    expect(mayPlay(false)).toBe(true);
+    expect(pageHidden()).toBe(false);
+    const vis = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    expect(pageHidden()).toBe(true);
+    vis.mockRestore();
   });
 
   it("finds the browser's audio context", () => {

@@ -35,6 +35,15 @@
       >
         <span>{{ $t("MainHeader.staging.warning.text") }}</span>
       </q-badge>
+      <q-badge
+        v-if="isDev"
+        color="orange"
+        text-color="black"
+        class="q-mr-sm"
+        data-test="dev-badge"
+      >
+        <span>{{ $t("MainHeader.dev.text") }}</span>
+      </q-badge>
       <!-- <q-badge color="yellow" text-color="black" class="q-mr-sm">
         <span v-if="!isStaging()">Beta</span>
         <span v-else>Staging – don't use with real funds!</span>
@@ -81,6 +90,7 @@
 import { computed, defineComponent } from "vue";
 import { useUiStore } from "src/stores/ui";
 import UpdateReadyBadge from "components/UpdateReadyBadge.vue";
+import { isDevHost } from "src/js/hashu";
 
 export default defineComponent({
   name: "MainHeader",
@@ -94,11 +104,15 @@ export default defineComponent({
       return location.host.includes("staging");
     };
 
+    // dev.hashu.io serves the dev branch (see isDevHost).
+    const isDev = isDevHost(location.hostname);
+
     // The refresh button and pull to refresh share one countdown.
     const reload = () => uiStore.reloadApp();
 
     return {
       isStaging,
+      isDev,
       reload,
       countdown,
       uiStore,

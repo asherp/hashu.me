@@ -73,7 +73,9 @@
       @click="submit"
     >
       <q-icon name="add" size="20px" class="q-mr-sm" />
-      <span>{{ $t("PoolAccounts.form.add", { pool: poolLabel }) }}</span>
+      <span>{{
+        submitLabel || $t("PoolAccounts.form.add", { pool: poolLabel })
+      }}</span>
     </q-btn>
   </div>
 </template>
@@ -100,6 +102,8 @@ export default defineComponent({
      * wallet's redemptions mined to. */
     initialAddress: { type: String, default: "" },
     initialWorker: { type: String, default: "" },
+    /** The button's text, where "Add <pool> card" doesn't fit. */
+    submitLabel: { type: String, default: "" },
   },
   emits: ["added"],
   data() {

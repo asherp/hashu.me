@@ -15,6 +15,7 @@ const { calVer } = require("./calver.cjs");
 const NOT_WALLET = [
   /^src\/operator\//,
   /^public-operator\//,
+  /^public-dev\//,
   /^\.github\//,
   /^\.agents\//,
   /^test\//,
