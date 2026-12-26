@@ -118,7 +118,7 @@ export default defineComponent({
         w,
         this as any,
         this.store.hashpoolStratums,
-        this.store.addedWorkers,
+        this.store.addedWorkers
       );
     },
     /** Backup number of a card (1..), or 0 when it isn't one. */
@@ -139,7 +139,7 @@ export default defineComponent({
      * redemption there (for the realized hash price). */
     refreshAll() {
       return this.store.refreshAll(false, (a: PoolAccount) =>
-        sentSince(sentToAccount(this.sentRows, a)),
+        sentSince(sentToAccount(this.sentRows, a))
       );
     },
   },

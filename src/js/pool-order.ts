@@ -69,7 +69,7 @@ function mainEntry(s: PoolSetting): SavedPool {
 export function cardRank(card: OrderCard, s: PoolSetting): number {
   if (covers(card, savedUrl(mainEntry(s)), s.hashuWorkerName)) return 0;
   const i = (s.hashuFallbackPools ?? []).findIndex((b) =>
-    covers(card, savedUrl(b), b.workerName),
+    covers(card, savedUrl(b), b.workerName)
   );
   return i < 0 ? -1 : i + 1;
 }
@@ -82,7 +82,7 @@ export function cardRank(card: OrderCard, s: PoolSetting): number {
 export function sortCards<T extends OrderCard>(
   cards: T[],
   s: PoolSetting,
-  saved: string[] = [],
+  saved: string[] = []
 ): T[] {
   const pos = (c: T, i: number) => {
     const r = cardRank(c, s);
@@ -105,12 +105,12 @@ export function sortCards<T extends OrderCard>(
 function entryFor(
   card: OrderCard,
   s: PoolSetting,
-  added: WorkerUse[] = [],
+  added: WorkerUse[] = []
 ): SavedPool | null {
   const main = mainEntry(s);
   if (covers(card, savedUrl(main), main.workerName)) return main;
   const b = (s.hashuFallbackPools ?? []).find((f) =>
-    covers(card, savedUrl(f), f.workerName),
+    covers(card, savedUrl(f), f.workerName)
   );
   if (b) return b;
   const c = card.choice;
@@ -131,7 +131,7 @@ function entryFor(
 export function applyCardOrder(
   cards: OrderCard[],
   s: PoolSetting,
-  added: WorkerUse[] = [],
+  added: WorkerUse[] = []
 ): void {
   const entries = cards
     .map((c) => entryFor(c, s, added))
@@ -143,7 +143,7 @@ export function applyCardOrder(
     (b) =>
       poolHost(savedUrl(b)) &&
       (b.workerName ?? "").trim() &&
-      !cards.some((c) => covers(c, savedUrl(b), b.workerName)),
+      !cards.some((c) => covers(c, savedUrl(b), b.workerName))
   );
   const [main, ...rest] = entries;
   s.hashuPoolId = main.poolId;
@@ -173,7 +173,7 @@ export function setCardWorker(
   w: CardWorker,
   s: PoolSetting,
   hashpools: HashpoolStratum[] = [],
-  added: WorkerUse[] = [],
+  added: WorkerUse[] = []
 ): boolean {
   const rank = cardRank(card, s);
   if (rank < 0) return false;
@@ -207,6 +207,6 @@ export function isSlotWorker(w: CardWorker, s: PoolSetting): boolean {
     (u) =>
       poolHost(savedUrl(u)) === poolHost(w.poolUrl) &&
       !!poolHost(w.poolUrl) &&
-      sameWorker(u.workerName, w.workerName),
+      sameWorker(u.workerName, w.workerName)
   );
 }

@@ -160,7 +160,7 @@ export default defineComponent({
         setDefaultPool(
           settings,
           poolChoiceFor(this.poolUrl, name, pools.hashpoolStratums),
-          password,
+          password
         );
       } else {
         setSlotPassword(settings, this.poolUrl, name, password);

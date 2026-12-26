@@ -946,7 +946,7 @@ export default defineComponent({
       };
       for (const m of this.mints as any[]) groups[mintAccountKind(m)].push(m);
       return ACCOUNT_KINDS.filter((key) => !this.kind || key === this.kind).map(
-        (key) => ({ key, mints: groups[key] }),
+        (key) => ({ key, mints: groups[key] })
       );
     },
     ...mapState(useP2PKStore, ["p2pkKeys"]),
@@ -958,7 +958,7 @@ export default defineComponent({
     },
     redemptions(): RedemptionEntry[] {
       return redemptionEntries(
-        (useWalletStore().invoiceHistory as any[]) ?? [],
+        (useWalletStore().invoiceHistory as any[]) ?? []
       );
     },
     poolAddOptions(): { label: string; value: string }[] {
@@ -1042,7 +1042,7 @@ export default defineComponent({
     balanceChips(mint) {
       // Energy units convert at this mine's own stated efficiency.
       return atEfficiency(this.mineJPerTh(mint.url), () =>
-        this.balanceChipsHere(mint),
+        this.balanceChipsHere(mint)
       );
     },
     /** J/TH a mine states for its rigs now; null if none. */
@@ -1061,7 +1061,7 @@ export default defineComponent({
         formatEfficiency(
           j,
           useSettingsStore().hashuDisplayUnit,
-          this.$i18n.locale,
+          this.$i18n.locale
         ) + (stated === null ? ASSUMED_MARK : "")
       );
     },
@@ -1072,8 +1072,8 @@ export default defineComponent({
           this.mintHashrate(url) ?? 0,
           this.hashuRateUnit,
           this.$i18n.locale,
-          this.hashuAutoScaleSpeed,
-        ),
+          this.hashuAutoScaleSpeed
+        )
       );
     },
     balanceChipsHere(mint) {
@@ -1095,7 +1095,7 @@ export default defineComponent({
           if (unit !== sats[0]) continue;
           const msat = sats.reduce(
             (sum, u) => sum + toMsat(mc.unitBalance(u), u),
-            0,
+            0
           );
           chips.push({ key: unit, text: this.formatBalance(msat, "msat") });
           continue;
@@ -1143,7 +1143,7 @@ export default defineComponent({
           mint,
           PaymentMethod.Hashrate,
           "melt",
-          UNIT_TIH,
+          UNIT_TIH
         ) && this.mintClass(mint).unitBalance(UNIT_TIH) > 0
       );
     },
@@ -1167,7 +1167,7 @@ export default defineComponent({
       let data = null;
       try {
         const res = await fetch(
-          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`,
+          `${url.replace(/\/+$/, "")}/v1/hashu/reliability?limit=1`
         );
         if (res.ok) {
           const json = await res.json();
@@ -1201,7 +1201,7 @@ export default defineComponent({
     activeAt(mint): RedemptionEntry[] {
       const url = sameMintUrl(mint.url);
       return this.redemptions.filter(
-        (e) => e.active && sameMintUrl(e.mint) === url,
+        (e) => e.active && sameMintUrl(e.mint) === url
       );
     },
     /** The card opens to show epochs (open redemptions always show). */
@@ -1233,7 +1233,7 @@ export default defineComponent({
       return balanceRedeemEta(
         this.mintClass(mint).unitBalance(UNIT_TIH),
         d,
-        this.hashuPrices[mint.url]?.minRedeemTih,
+        this.hashuPrices[mint.url]?.minRedeemTih
       );
     },
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
@@ -1245,8 +1245,8 @@ export default defineComponent({
           msat,
           this.hashuUnit,
           navigator.language,
-          usePriceStore().money(url),
-        ),
+          usePriceStore().money(url)
+        )
       );
     },
     /** With an energy hash unit chosen: the mine's hashcost (hashprice ÷
@@ -1256,7 +1256,7 @@ export default defineComponent({
       const msat = this.hashuPrices[url]?.msatPerPih;
       if (!msat) return "";
       return atEfficiency(this.mineJPerTh(url), () =>
-        formatHashcost(msat, this.$i18n.locale),
+        formatHashcost(msat, this.$i18n.locale)
       );
     },
     /** What a Hashu mint's rigs deliver right now, in H/s; null if it doesn't say. */
@@ -1313,7 +1313,7 @@ export default defineComponent({
       }
       if (!this.validateMintUrl(this.addMintData.url)) {
         notifyError(
-          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url"),
+          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url")
         );
         return;
       }
@@ -1346,7 +1346,7 @@ export default defineComponent({
       if (!url.match(/^[a-zA-Z]+:\/\//)) url = "https://" + url;
       if (!this.validateMintUrl(url)) {
         notifyError(
-          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url"),
+          this.$i18n.t("MintSettings.add.actions.add_mint.error_invalid_url")
         );
         return;
       }
@@ -1379,7 +1379,7 @@ export default defineComponent({
       if (/^stratum/i.test(url)) {
         if (usePoolAccountsStore().addCustomPool(url) === "invalid") {
           notifyError(
-            this.$i18n.t("MintSettings.add_account.pools.invalid_stratum"),
+            this.$i18n.t("MintSettings.add_account.pools.invalid_stratum")
           );
           return;
         }
@@ -1442,14 +1442,14 @@ export default defineComponent({
         if (!recs || recs.length === 0) {
           this.notifyError(
             this.$i18n.t(
-              "MintSettings.discover.actions.discover.error_no_mints",
-            ),
+              "MintSettings.discover.actions.discover.error_no_mints"
+            )
           );
         } else {
           this.notifySuccess(
             this.$i18n.t("MintSettings.discover.actions.discover.success", {
               length: recs.length,
-            }),
+            })
           );
         }
         this.startSubscriptions();
