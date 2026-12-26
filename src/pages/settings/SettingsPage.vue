@@ -55,6 +55,7 @@ import {
   Info as InfoIcon,
   Pickaxe as PickaxeIcon,
   Bell as BellIcon,
+  Volume2 as Volume2Icon,
   ChevronRight as ChevronRightIcon,
 } from "lucide-vue-next";
 
@@ -81,6 +82,11 @@ export default defineComponent({
               key: "notifications",
               path: "/settings/notifications",
               icon: markRaw(BellIcon),
+            },
+            {
+              key: "sounds",
+              path: "/settings/sounds",
+              icon: markRaw(Volume2Icon),
             },
             {
               key: "backup",

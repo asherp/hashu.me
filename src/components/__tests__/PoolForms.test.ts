@@ -361,19 +361,6 @@ describe("pool settings pages", () => {
     expect(settings.hashpoolAutoConvert).toBe(!before);
   });
 
-  it("turns share sounds on, and on in other apps by default", async () => {
-    const settings = useSettingsStore();
-    settings.shareSounds = false;
-    const w = await mountIt(PoolSettings);
-    expect(settings.shareSoundsBackground).toBe(true);
-    await w.find('[data-testid="share-sounds"]').trigger("click");
-    expect(settings.shareSounds).toBe(true);
-    await w.find('[data-testid="share-sounds-background"]').trigger("click");
-    expect(settings.shareSoundsBackground).toBe(false);
-    settings.shareSounds = false;
-    settings.shareSoundsBackground = true;
-  });
-
   it("picks what happens with unencrypted pools", async () => {
     const w = await mountIt(PoolSettings);
     const settings = useSettingsStore();

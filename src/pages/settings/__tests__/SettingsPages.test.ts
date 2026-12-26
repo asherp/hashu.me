@@ -175,6 +175,24 @@ describe("other settings pages", () => {
     expect(wrapper!.html().length).toBeGreaterThan(100);
   });
 
+  it("has a Sounds row: share notes, and on in other apps by default", async () => {
+    await mountPage("SettingsPage");
+    expect(wrapper!.text()).toContain("Sounds");
+    wrapper!.unmount();
+    const settings = useSettingsStore();
+    settings.shareSounds = false;
+    await mountPage("SoundSettings");
+    expect(settings.shareSoundsBackground).toBe(true);
+    await wrapper!.find('[data-testid="share-sounds"]').trigger("click");
+    expect(settings.shareSounds).toBe(true);
+    await wrapper!
+      .find('[data-testid="share-sounds-background"]')
+      .trigger("click");
+    expect(settings.shareSoundsBackground).toBe(false);
+    settings.shareSounds = false;
+    settings.shareSoundsBackground = true;
+  });
+
   it("shows experimental toggles", async () => {
     await mountPage("ExperimentalSettings");
     expect(wrapper!.html().length).toBeGreaterThan(100);
