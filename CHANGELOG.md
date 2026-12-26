@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #000 Sounds has its own row in Settings.
+- #280 Sounds has its own row in Settings.
 
 ## 2026.12.26.2
 
