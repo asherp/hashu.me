@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #285 Dragging to the end plays the notes, then the chime.
 - #283 Share notes play as a quick run when you jump on the timeline.
   - Dragging back plays them in reverse.
   - A finished redemption chimes when opened or jumped to its end.
