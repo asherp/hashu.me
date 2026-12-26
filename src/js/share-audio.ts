@@ -108,7 +108,12 @@ export function resetShareAudio(): void {
 
 /** Plays a share's note now. `key` names the share (redemption + seq),
  * so the same one isn't played twice. True when it sounded. */
-export function playShareTone(tone: ShareTone, key = ""): boolean {
+export function playShareTone(
+  tone: ShareTone,
+  key = "",
+  delayS = 0,
+  ringS = NOTE_S
+): boolean {
   const now = audioDeps.now();
   if (key) {
     for (const [k, at] of heard) if (now - at > DEDUPE_MS) heard.delete(k);
@@ -120,14 +125,14 @@ export function playShareTone(tone: ShareTone, key = ""): boolean {
   // Silent until a tap (after a reload): the next tap starts it.
   if (c.state === "suspended") resumeOnTap(c);
   if (key) heard.set(key, now);
-  const t = c.currentTime;
+  const t = c.currentTime + Math.max(0, delayS);
   const osc = c.createOscillator();
   osc.type = toneWave(tone.targetStep);
   osc.frequency.value = midiHz(stepMidi(tone.step));
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(NOTE_GAIN, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + NOTE_S);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + ringS);
   osc.connect(g);
   g.connect(out);
   voices++;
@@ -137,6 +142,29 @@ export function playShareTone(tone: ShareTone, key = ""): boolean {
     g.disconnect();
   };
   osc.start(t);
-  osc.stop(t + NOTE_S + 0.05);
+  osc.stop(t + ringS + 0.05);
   return true;
+}
+
+/** Time between a chime's notes, s. */
+export const CHIME_STEP_S = 0.18;
+/** How long a chime's last note rings, s. */
+export const CHIME_RING_S = 3;
+
+/** Plays a finishing chime: the notes in order, the last one ringing
+ * longer. `key` names the redemption, so it chimes once. True when it
+ * started. */
+export function playChime(tones: ShareTone[], key: string): boolean {
+  if (!tones.length) return false;
+  const k = `chime:${key}`;
+  if (heard.has(k)) return false;
+  let played = false;
+  tones.forEach((tone, i) => {
+    const last = i === tones.length - 1;
+    played =
+      playShareTone(tone, "", i * CHIME_STEP_S, last ? CHIME_RING_S : NOTE_S) ||
+      played;
+  });
+  if (played) heard.set(k, audioDeps.now());
+  return played;
 }

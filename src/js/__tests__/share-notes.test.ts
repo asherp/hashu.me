@@ -3,6 +3,7 @@ import {
   MAX_MIDI,
   MIN_MIDI,
   REF_MIDI,
+  chimeTones,
   difficultyStep,
   midiHz,
   shareTone,
@@ -53,5 +54,20 @@ describe("share notes", () => {
     expect(shareTone(null, 0x1d00ffff)).toBeNull();
     expect(shareTone(GENESIS, undefined)).toBeNull();
     expect(shareTone(GENESIS, 0)).toBeNull();
+  });
+
+  it("chimes the luckiest shares, lowest first", () => {
+    const g = { header: GENESIS, target_bits: 0x1d00ffff };
+    expect(chimeTones([g, { ...g, bad: true }, { header: "x" }])).toEqual([
+      { step: 11, targetStep: 0 },
+    ]);
+    // One share per note.
+    expect(chimeTones([g, g, g])).toHaveLength(1);
+    const hard = {
+      header: GENESIS,
+      target_bits: 0x1d00ffff,
+    };
+    expect(chimeTones([hard, g], 0)).toEqual([]);
+    expect(chimeTones([])).toEqual([]);
   });
 });

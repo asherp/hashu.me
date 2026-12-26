@@ -75,3 +75,42 @@ export function midiHz(midi: number): number {
 export function toneWave(targetStep: number): "sine" | "triangle" {
   return Math.abs(targetStep) % 2 === 1 ? "triangle" : "sine";
 }
+
+/** Shares in a finishing chime. */
+export const CHIME_SHARES = 5;
+
+/** A held share, as far as the chime reads it. */
+export type ChimeRow = {
+  header?: string | null;
+  target_bits?: number | null;
+  bad?: boolean;
+};
+
+/**
+ * The notes of a redemption's luckiest shares (hardest hashes), one share
+ * per note, lowest first so the run ends on the luckiest. Shares whose
+ * header misses its target are left out.
+ */
+export function chimeTones(rows: ChimeRow[], n = CHIME_SHARES): ShareTone[] {
+  const scored: { tone: ShareTone; d: number }[] = [];
+  for (const r of rows) {
+    if (r.bad) continue;
+    const tone = shareTone(r.header, r.target_bits);
+    if (!tone) continue;
+    scored.push({
+      tone,
+      d: difficultyOf(headerHashValue(hexToBytes(r.header!))),
+    });
+  }
+  // The luckiest share on each note, so the run climbs instead of
+  // repeating one note.
+  const picked: ShareTone[] = [];
+  const steps = new Set<number>();
+  for (const { tone } of scored.sort((a, b) => b.d - a.d)) {
+    if (picked.length >= n) break;
+    if (steps.has(stepMidi(tone.step))) continue;
+    steps.add(stepMidi(tone.step));
+    picked.push(tone);
+  }
+  return picked.reverse();
+}

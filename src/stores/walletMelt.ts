@@ -29,6 +29,7 @@ import { type MutexPriority, useUiStore } from "src/stores/ui";
 import { cashuAmountToNumber } from "src/js/cashu-amount";
 import { parseHashrateRequest } from "src/js/hashu-redeem";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
+import { chimeFinished } from "src/js/share-chime";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 
 let isUnloading = false;
@@ -518,6 +519,11 @@ export async function checkOutgoingInvoiceGeneric(
           pool,
           quote
         );
+        // Its luckiest shares as a finishing chime, with share sounds on.
+        void chimeFinished(
+          invoice.mint,
+          invoice.request || meltQuote.request
+        ).catch(() => false);
       }
       if (finalizeData.spentProofs?.length == proofs.length) {
         useUiStore().vibrate();
