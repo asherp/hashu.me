@@ -42,6 +42,7 @@ import {
   type StreamMessage,
   type StreamStatus,
 } from "src/js/share-stream";
+import { shareTone, type ShareTone } from "src/js/share-notes";
 
 export type ShareRow = MinedShare & {
   key: string;
@@ -169,6 +170,8 @@ export type ArrivedShare = {
   flightMs: number | null;
   /** Straight off the stream (true) or replayed from a poll (false). */
   live: boolean;
+  /** The note it plays (null: its header misses its target). */
+  tone: ShareTone | null;
 };
 export type ShareListener = (s: ArrivedShare) => void;
 
@@ -230,6 +233,7 @@ function deliver(key: string, rows: ShareRow[], live: boolean): void {
         creditedMs: r.credited_ms ?? null,
         flightMs: poolFlightMs(r.sent_ms, r.credited_ms),
         live,
+        tone: c.ok ? shareTone(r.header, r.target_bits) : null,
       };
       for (const l of w.listeners) l(arrived);
     };

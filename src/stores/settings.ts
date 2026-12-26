@@ -147,6 +147,12 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.hashpoolAutoConvert",
         true
       ),
+      // hashu.me: each share landing on a redemption's bar plays a note
+      // (src/js/share-audio.ts). Off by default.
+      shareSounds: useLocalStorage<boolean>(
+        "hashu.settings.shareSounds",
+        false
+      ),
       // hashu.me: what happens to expired epochs while the app is open:
       // "ehash" claims the pool's ehash, "later" leaves the Claim button on
       // the mine card. Decide later by default. (A former "roll" choice,

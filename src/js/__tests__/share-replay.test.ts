@@ -25,6 +25,27 @@ describe("replayShares", () => {
     expect(s[0].flightMs).toBe(poolFlightMs(T0, T0 + 5));
     expect(s[1].flightMs).toBeNull();
   });
+
+  it("gives each share its note, none for one that misses its target", () => {
+    const header =
+      "0100000000000000000000000000000000000000000000000000000000000000" +
+      "000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa" +
+      "4b1e5e4a29ab5f49ffff001d1dac2b7c";
+    const row = {
+      credited_ms: T0,
+      filled_tih: 1,
+      header,
+      target_bits: 0x1d00ffff,
+    };
+    const [ok, bad, none] = replayShares([
+      { seq: 0, ...row },
+      { seq: 1, ...row, bad: true },
+      { seq: 2, credited_ms: T0, filled_tih: 1 },
+    ]);
+    expect(ok).toMatchObject({ seq: 0, tone: { step: 11, targetStep: 0 } });
+    expect(bad.tone).toBeNull();
+    expect(none.tone).toBeNull();
+  });
 });
 
 describe("ShareReplay", () => {
@@ -116,13 +137,15 @@ describe("ShareReplay", () => {
       value: 1,
       atMs: T0 + 3000,
       flightMs: poolFlightMs(T0 + 2900, T0 + 3000),
+      seq: 2,
+      tone: null,
     };
     expect(r.dragged).toEqual({
       dir: 1,
       filled: 0,
       shares: [
-        { value: 1, atMs: T0, flightMs: 0 },
-        { value: 1, atMs: T0 + 1000, flightMs: 0 },
+        { value: 1, atMs: T0, flightMs: 0, seq: 0, tone: null },
+        { value: 1, atMs: T0 + 1000, flightMs: 0, seq: 1, tone: null },
         last,
       ],
     });
@@ -131,7 +154,10 @@ describe("ShareReplay", () => {
     expect(r.dragged).toEqual({
       dir: -1,
       filled: 3,
-      shares: [last, { value: 1, atMs: T0 + 1000, flightMs: 0 }],
+      shares: [
+        last,
+        { value: 1, atMs: T0 + 1000, flightMs: 0, seq: 1, tone: null },
+      ],
     });
     // Over no share, or nowhere: nothing crosses.
     r.seek(T0 + 900, 0);
@@ -145,7 +171,7 @@ describe("ShareReplay", () => {
     expect(r.dragged).toEqual({
       dir: 1,
       filled: 1,
-      shares: [{ value: 1, atMs: T0 + 1000, flightMs: 0 }],
+      shares: [{ value: 1, atMs: T0 + 1000, flightMs: 0, seq: 1, tone: null }],
     });
   });
 

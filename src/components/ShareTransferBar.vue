@@ -107,6 +107,7 @@ import {
 } from "src/stores/redemptionShares";
 import type { ShareReplay } from "src/js/share-replay";
 import { DRAG_MS, ShareRetreat, type RetreatShare } from "src/js/share-retreat";
+import { playShareTone } from "src/js/share-audio";
 
 /** While dragging, each step's shares spread over the time since the
  * step before, at least this long, ms (the first step: SCRUB_FIRST_MS). */
@@ -286,7 +287,12 @@ export default defineComponent({
         // say when it sent the share gets an assumed 64 ms round trip.
         const timing =
           s.creditedMs != null
-            ? { acceptedMs: s.creditedMs, travelMs: s.flightMs ?? FLIGHT_MS }
+            ? {
+                acceptedMs: s.creditedMs,
+                travelMs: s.flightMs ?? FLIGHT_MS,
+                tone: s.tone,
+                key: `${this.progressUrl}#${s.seq}`,
+              }
             : null;
         this.model.arrive(
           this.amountTih,
@@ -314,6 +320,7 @@ export default defineComponent({
     draw(now: number) {
       const playing = this.replay ? this.replayStep(now) : false;
       let moving = this.model.step(now) || playing;
+      this.sound();
       if (this.retreat && this.retreat.moving(now)) {
         this.frame = this.retreat.frame(now);
         moving = true;
@@ -327,6 +334,13 @@ export default defineComponent({
           this.draw(t);
         });
       }
+    },
+    /** Plays the notes of the shares that just landed, when share
+     * sounds are on. */
+    sound() {
+      if (!this.model.landed.length || !useSettingsStore().shareSounds) return;
+      for (const f of this.model.landed)
+        if (f.tone) playShareTone(f.tone, f.key);
     },
     /** After a seek (drag released, or a jump): start over from the
      * delivered total there, sending what was dragged over at once. */
@@ -426,6 +440,7 @@ export default defineComponent({
         this.model.arrive(this.amountTih, filled, now, true, {
           acceptedMs: at(s, scale),
           travelMs: s.flightMs || FLIGHT_MS,
+          tone: s.tone,
         });
       }
     },
@@ -443,6 +458,7 @@ export default defineComponent({
         this.model.arrive(this.amountTih, s.filledTih, now, animate, {
           acceptedMs: s.creditedMs,
           travelMs: s.flightMs ?? FLIGHT_MS,
+          tone: s.tone,
         });
       }
       return r.playing;
