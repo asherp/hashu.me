@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.26.2
+
 - #278 Add pool asks for a worker and password.
 
   - API token moved to the pool card's settings.
