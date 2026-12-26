@@ -151,6 +151,30 @@
           testid="redeem-amount-slider"
           @update:model-value="(v: number) => (amountTih = v)"
         />
+        <!-- The amount as bits, drawn the way the redemption starts out. -->
+        <ShareTransferBar
+          v-if="previewTih > 0"
+          :amount-tih="previewTih"
+          data-testid="redeem-amount-bits"
+        >
+          <template #start>
+            <q-avatar
+              size="24px"
+              class="q-mr-sm sheet-logo"
+              :class="{ 'sheet-logo--plain': !mineIconUrl }"
+            >
+              <img v-if="mineIconUrl" :src="mineIconUrl" alt="" />
+              <HashuLogoIcon v-else :size="16" />
+            </q-avatar>
+          </template>
+          <template #end>
+            <PoolLogo
+              :pool-url="poolUrlValid ? resolvedPoolUrl : ''"
+              :size="24"
+              class="q-ml-sm"
+            />
+          </template>
+        </ShareTransferBar>
         <div
           v-if="balance > 0 && balance < minTih"
           class="text-grey-5 text-caption"
@@ -908,6 +932,10 @@ export default defineComponent({
     },
     poolUrlValid(): boolean {
       return isStratumUrl(this.resolvedPoolUrl);
+    },
+    /** The whole TiH typed or dragged to, for its bits. */
+    previewTih(): number {
+      return Math.max(0, Math.floor(Number(this.amountTih) || 0));
     },
     minTih(): number {
       return this.hashuPrices[this.activeMintUrl]?.minRedeemTih || TIH_PER_PIH;
