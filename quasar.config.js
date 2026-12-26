@@ -30,17 +30,23 @@ function resolveGitCommit() {
 // origin so its storage and sign-ins stay apart from the wallet's.
 const HASHU_APP = process.env.HASHU_APP === "operator" ? "operator" : "wallet";
 const OPERATOR = HASHU_APP === "operator";
+// HASHU_CHANNEL=dev marks the wallet built from the dev branch (served at
+// dev.hashu.io by asherp/hashu's caddy image): its own icons (public-dev/,
+// Operator's colours without the ring) and the name "Dev", so the installed
+// wallet, dev wallet and Operator are told apart on one phone.
+const DEV = !OPERATOR && process.env.HASHU_CHANNEL === "dev";
 
 // Hashu Operator has its own icons (dark badge, orange ring and cup; see
 // scripts/render-operator-icons.mjs). The operator build serves public/ with
 // public-operator/ laid over it, staged in node_modules/.cache.
-function operatorPublicDir() {
+// The dev wallet does the same with public-dev/.
+function overlayPublicDir(name) {
   const fs = require("fs");
   const path = require("path");
-  const dir = path.join(__dirname, "node_modules/.cache/hashu-operator-public");
+  const dir = path.join(__dirname, `node_modules/.cache/hashu-${name}-public`);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.cpSync(path.join(__dirname, "public"), dir, { recursive: true });
-  fs.cpSync(path.join(__dirname, "public-operator"), dir, { recursive: true });
+  fs.cpSync(path.join(__dirname, `public-${name}`), dir, { recursive: true });
   return dir;
 }
 
@@ -75,6 +81,8 @@ module.exports = configure(function (/* ctx */) {
     // index.html: the installed app's name (Hashu or Hashu Operator).
     htmlVariables: OPERATOR
       ? { productName: "Hashu Operator", appName: "Hashu Operator" }
+      : DEV
+      ? { productName: "Hashu Dev", appName: "Dev" }
       : { appName: "Hashu" },
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
@@ -134,7 +142,8 @@ module.exports = configure(function (/* ctx */) {
         );
         // Shown in Settings > About and the menu as when this build was made.
         viteConf.define.BUILD_TIME = JSON.stringify(new Date().toISOString());
-        if (OPERATOR) viteConf.publicDir = operatorPublicDir();
+        if (OPERATOR) viteConf.publicDir = overlayPublicDir("operator");
+        if (DEV) viteConf.publicDir = overlayPublicDir("dev");
         // cashu-ts v4 ships ESM with BigInt — Vite's dep optimizer can mangle it
         viteConf.optimizeDeps = viteConf.optimizeDeps || {};
         viteConf.optimizeDeps.exclude = [
@@ -230,6 +239,17 @@ module.exports = configure(function (/* ctx */) {
       // extendGenerateSWOptions (cfg) {}
       // extendInjectManifestOptions (cfg) {},
       extendManifestJson(json) {
+        if (DEV) {
+          // "Dev" under the home screen icon; icons come from public-dev/.
+          json.name = "Hashu Dev";
+          json.short_name = "Dev";
+          json.icons = json.icons.map((icon) =>
+            icon.purpose === "any"
+              ? { ...icon, src: "icons/icon-round-512x512.png" }
+              : icon
+          );
+          return;
+        }
         if (!OPERATOR) return;
         json.name = "Hashu Operator";
         json.short_name = "Operator";
