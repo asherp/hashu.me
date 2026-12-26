@@ -38,6 +38,8 @@
  * mine's reported number: nothing is made up.
  */
 
+import type { ShareTone } from "src/js/share-notes";
+
 /** Crossing time when the pool's round trip isn't known, in ms: the
  * flight for an assumed 64 ms round trip (about Braiins' median). */
 export const FLIGHT_MS = 450;
@@ -74,6 +76,9 @@ export type Flight = {
   launched: boolean;
   /** Its subtraction from the owed side has started. */
   subtracting?: boolean;
+  /** The note it plays as it lands, and the share's key. */
+  tone?: ShareTone | null;
+  key?: string;
 };
 
 /** A share being worked into one side, one digit every `stepMs` from
@@ -93,6 +98,10 @@ export type ShareTiming = {
   /** How long it takes to cross, ms: from the pool's round trip
    * (`poolFlightMs`), or {@link FLIGHT_MS} when that isn't known. */
   travelMs: number;
+  /** The note it plays as it lands (share-notes.ts), and a key naming
+   * the share so it's heard once. */
+  tone?: ShareTone | null;
+  key?: string;
 };
 
 /** One drawn frame. Bits are "0"/"1" strings; x values are in slots. */
@@ -201,6 +210,9 @@ export class ShareTransfer {
   adds: DigitOp[] = [];
   rightBase = 0;
   flights: Flight[] = [];
+  /** Shares that landed in the last {@link ShareTransfer.step}, in
+   * landing order (to play their notes). */
+  landed: Flight[] = [];
   /** Subtractions under way on the owed side, in the order they started,
    * from {@link leftBase} (every finished one before them taken off). */
   subs: DigitOp[] = [];
@@ -311,6 +323,8 @@ export class ShareTransfer {
       durationMs,
       launched: false,
       subtracting: false,
+      tone: timing?.tone ?? null,
+      key: timing?.key,
     });
     this.launch(nowMs);
   }
@@ -354,9 +368,10 @@ export class ShareTransfer {
     const landed = (f: Flight) =>
       f.launched && nowMs - f.bornMs >= f.durationMs;
     // The delivered side starts adding each share the moment it lands.
-    for (const f of this.flights
+    this.landed = this.flights
       .filter(landed)
-      .sort((a, b) => a.bornMs - b.bornMs)) {
+      .sort((a, b) => a.bornMs - b.bornMs);
+    for (const f of this.landed) {
       const startMs = f.bornMs + f.durationMs;
       this.adds.push({
         value: f.value,

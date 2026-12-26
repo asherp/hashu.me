@@ -2617,6 +2617,7 @@ export default {
   },
   ShareReplayControls: {
     timeline: "Share timeline",
+    sound: "Share sounds",
   },
   RedemptionsTable: {
     empty_text: "No redemptions yet",

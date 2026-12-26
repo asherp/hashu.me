@@ -61,10 +61,12 @@ describe("ShareReplayControls", () => {
     await settle();
     expect(find(w, "share-replay").exists()).toBe(true);
     // Live: at the last share, nothing handed to the bar. No play or
-    // close buttons (they read as stopping the redemption).
+    // close buttons (they read as stopping the redemption): only the
+    // sound toggle.
     expect(w.vm.pos).toBe(T0 + 1000);
     expect(w.props("replay")).toBeNull();
-    expect(w.findAll("button")).toHaveLength(0);
+    expect(w.findAll("button")).toHaveLength(1);
+    expect(find(w, "share-sound-toggle").exists()).toBe(true);
     expect(w.vm.clock).toBe(
       new Date(T0 + 1000).toLocaleTimeString([], {
         hour: "2-digit",
@@ -129,6 +131,25 @@ describe("ShareReplayControls", () => {
     w.vm.refresh();
     expect(w.vm.atNowSince).toBe(0);
     w.vm.close();
+  });
+
+  it("turns share sounds on and off, off at first", async () => {
+    const audio = await import("src/js/share-audio");
+    const unlock = vi.spyOn(audio, "unlockShareAudio");
+    const { useSettingsStore } = await import("src/stores/settings");
+    const settings = useSettingsStore();
+    settings.shareSounds = false;
+    const w = await mountControls(2);
+    const btn = find(w, "share-sound-toggle");
+    expect(btn.attributes("aria-pressed")).toBe("false");
+    await btn.trigger("click");
+    expect(settings.shareSounds).toBe(true);
+    expect(find(w, "share-sound-toggle").attributes("aria-pressed")).toBe(
+      "true"
+    );
+    await find(w, "share-sound-toggle").trigger("click");
+    expect(settings.shareSounds).toBe(false);
+    expect(unlock).toHaveBeenCalledTimes(1);
   });
 
   it("goes back to live when the replay is cleared from outside", async () => {

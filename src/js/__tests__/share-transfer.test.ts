@@ -404,6 +404,23 @@ describe("ShareTransfer", () => {
       ]);
     });
 
+    it("lists the shares that just landed, with their notes", () => {
+      const m = new ShareTransfer();
+      m.update(4096, 0);
+      const tone = { step: 14, targetStep: 13 };
+      m.arrive(4096, 100, 1000, true, { ...at(0, 500), tone, key: "r#0" });
+      m.arrive(4096, 200, 1000, true, at(10, 500));
+      m.step(1000);
+      expect(m.landed).toEqual([]);
+      m.step(60_000);
+      expect(m.landed.map((f) => [f.tone, f.key])).toEqual([
+        [tone, "r#0"],
+        [null, undefined],
+      ]);
+      m.step(60_001);
+      expect(m.landed).toEqual([]);
+    });
+
     it("lands shares in the order the pool accepted them", () => {
       const m = new ShareTransfer();
       m.update(4096, 0);
