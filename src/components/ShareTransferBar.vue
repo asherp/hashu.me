@@ -142,6 +142,7 @@ function reducedMotion(): boolean {
 export default defineComponent({
   name: "ShareTransferBar",
   mixins: [windowMixin],
+  emits: ["ended"],
   props: {
     amountTih: { type: Number, required: true },
     filledTih: { type: Number, default: 0 },
@@ -178,6 +179,8 @@ export default defineComponent({
       replaySeeks: -1,
       /** Shares flying back after the replay was dragged back. */
       retreat: null as ShareRetreat | null,
+      /** Which way the drag last moved shares (1 forward, -1 back). */
+      scrubDir: 0,
       /** When the drag's last step was (0: not dragging). */
       scrubAt: 0,
       unsolo: null as null | (() => void),
@@ -363,6 +366,18 @@ export default defineComponent({
         if (f.tone && f.shown && !late) playShareTone(f.tone, f.key);
       }
     },
+    /** Jumped to the end of a finished redemption's timeline: the sheet
+     * plays its finishing chime. */
+    soundEnd() {
+      this.$emit("ended");
+    },
+    /** Shares flying back play their notes in reverse (they come latest
+     * first), as a quick run like a jump forward. */
+    soundBack(shares: RetreatShare[]) {
+      if (!useSettingsStore().shareSounds) return;
+      if (pageHidden() || !mayPlay(this.solo)) return;
+      for (const s of shares) if (s.tone) playShareTone(s.tone);
+    },
     /** Out of view, with background play on: a share plays its note as it
      * arrives (nothing can be seen crossing then). */
     soundAway(s: ArrivedShare) {
@@ -382,6 +397,7 @@ export default defineComponent({
       if (!d || reducedMotion()) return;
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
+        this.soundBack(d.shares);
         this.retreat = new ShareRetreat(
           this.model.total,
           d.filled,
@@ -397,12 +413,16 @@ export default defineComponent({
       this.model = new ShareTransfer();
       this.model.update(this.amountTih, d.filled);
       const last = d.shares[d.shares.length - 1].atMs;
+      // Jumped to the end of a finished one: its chime, not every note.
+      const end = r.endedAt(now);
       this.sendAcross(
         d,
         now,
         DRAG_MS,
-        (s, scale) => last - (last - s.atMs) * scale
+        (s, scale) => last - (last - s.atMs) * scale,
+        end
       );
+      if (end) this.soundEnd();
     },
     /** A step of a drag still going (or its release): the shares passed
      * since the step before go across, or fly back, as the finger moves,
@@ -416,6 +436,7 @@ export default defineComponent({
       const target = r.filledAt(r.positionAt(now));
       if (d && !reducedMotion()) {
         if (d.dir < 0) {
+          this.soundBack(d.shares);
           // Under the shares flying back: where they all end up.
           this.model = new ShareTransfer();
           this.model.update(this.amountTih, target);
@@ -450,17 +471,22 @@ export default defineComponent({
         this.model = new ShareTransfer();
         this.model.update(this.amountTih, target);
       }
+      if (d) this.scrubDir = d.dir;
+      // Let go at the end of a finished one, dragging forward: its chime.
+      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now)) this.soundEnd();
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();
     },
     /** Sends forward-dragged shares across, their gaps squeezed into
-     * `windowMs`, each accepted at `at(share, scale)`. */
+     * `windowMs`, each accepted at `at(share, scale)`; `quiet`: without
+     * their notes. */
     sendAcross(
       d: NonNullable<ShareReplay["dragged"]>,
       now: number,
       windowMs: number,
-      at: (s: RetreatShare, scale: number) => number
+      at: (s: RetreatShare, scale: number) => number,
+      quiet = false
     ) {
       const span = d.shares[d.shares.length - 1].atMs - d.shares[0].atMs;
       const scale = span > windowMs ? windowMs / span : 1;
@@ -470,7 +496,7 @@ export default defineComponent({
         this.model.arrive(this.amountTih, filled, now, true, {
           acceptedMs: at(s, scale),
           travelMs: s.flightMs || FLIGHT_MS,
-          tone: s.tone,
+          tone: quiet ? null : s.tone,
         });
       }
     },

@@ -246,6 +246,7 @@
             :replay="shareReplay"
             labels
             solo
+            @ended="chime"
           >
             <template #start>
               <q-avatar
@@ -274,6 +275,7 @@
             :open="!settled"
             :eta-ms="replayEtaMs"
             :paused-left-ms="replayPausedLeftMs"
+            @ended="chime"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -548,6 +550,8 @@ import RedemptionShares from "src/components/RedemptionShares.vue";
 import LiveSharesChip from "src/components/LiveSharesChip.vue";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
+import { chimeAt } from "src/js/share-chime";
+import { pageHidden, stopChime } from "src/js/share-audio";
 import ShareReplayControls from "src/components/ShareReplayControls.vue";
 import type { ShareReplay } from "src/js/share-replay";
 import PoolLogo from "src/components/PoolLogo.vue";
@@ -638,6 +642,8 @@ export default defineComponent({
       lastLeftS: null as number | null,
       /** Recorded shares replaying on the bar (null: live). */
       shareReplay: null as ShareReplay | null,
+      /** When the finishing chime last started (one per jump). */
+      chimedAt: 0,
       trackedWorker: "",
       trackedMint: "",
       confirmingStop: false,
@@ -1163,7 +1169,10 @@ export default defineComponent({
     showRedeemPoolDialog(open: boolean) {
       if (open && this.redeemPoolQuote) this.resume(this.redeemPoolQuote);
       else if (open) this.startInfo();
-      else this.stopInfo();
+      else {
+        this.stopInfo();
+        stopChime();
+      }
     },
     progress(p: RedemptionProgress | null) {
       if (p && !this.settled && !p.paused) {
@@ -1180,8 +1189,21 @@ export default defineComponent({
   beforeUnmount() {
     this.stopPolling();
     this.stopInfo();
+    stopChime();
   },
   methods: {
+    /** Plays this redemption's finishing chime, if share sounds are on:
+     * on opening a finished one, or on jumping to the end of its
+     * timeline. (One that finishes while open chimes from walletMelt.) */
+    chime() {
+      const settings = useSettingsStore();
+      if (!this.progressUrl || !settings.shareSounds || pageHidden()) return;
+      // The bar and the timeline can both report one jump to the end.
+      const now = Date.now();
+      if (now - this.chimedAt < 1000) return;
+      this.chimedAt = now;
+      void chimeAt(this.progressUrl).catch(() => false);
+    },
     /** Whether mine `mint` redeems to the chosen pool. */
     poolListedHere(mint: string): boolean {
       return poolListed(this.resolvedPoolUrl, this.hashuRedeemPools[mint]);
@@ -1308,7 +1330,11 @@ export default defineComponent({
       // A finished one: the history has what it cost and the change;
       // read the mint's delivered total once, quietly, for the summary.
       if (entry.active) this.startPolling();
-      else this.fetchFinalProgress();
+      else {
+        this.fetchFinalProgress();
+        // Opens at its end: its finishing chime.
+        this.chime();
+      }
     },
     redemptionPaid(): boolean {
       const entry = (useWalletStore().invoiceHistory as any[]).find(

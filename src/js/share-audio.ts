@@ -9,8 +9,16 @@ import { midiHz, stepMidi, toneWave, type ShareTone } from "src/js/share-notes";
 export const NOTE_S = 1.6;
 /** Peak gain of one note. */
 export const NOTE_GAIN = 0.18;
-/** Most notes ringing at once; more are skipped. */
-export const MAX_VOICES = 16;
+/** Most notes ringing or waiting at once; more are skipped. */
+export const MAX_VOICES = 48;
+/** Shares' notes never start closer together than this, s: many at once
+ * (a jump on the timeline) play as a quick run in order instead of
+ * stacking into one loud click. */
+export const RUN_GAP_S = 0.05;
+/** How long a note in a run rings, s, so a run stays clear. */
+export const RUN_RING_S = 0.3;
+/** Longest a run waits ahead; notes past it are skipped, s. */
+export const MAX_RUN_S = 2;
 /** A share heard within this long (by its key) isn't played again, ms:
  * two bars showing the same redemption sound it once. */
 export const DEDUPE_MS = 5000;
@@ -34,6 +42,11 @@ let ctx: Ctx | null = null;
 let solos = 0;
 let out: AudioNode | null = null;
 let voices = 0;
+/** A chime's notes, so closing the sheet can stop them. */
+const chimeNotes = new Set<{ osc: OscillatorNode; g: GainNode }>();
+/** Audio time the next share's note may start, and when the last did. */
+let nextAt = 0;
+let lastAt = -Infinity;
 const heard = new Map<string, number>();
 
 function context(): Ctx | null {
@@ -101,18 +114,24 @@ export function resetShareAudio(): void {
   ctx = null;
   out = null;
   voices = 0;
+  nextAt = 0;
+  lastAt = -Infinity;
   solos = 0;
   waiting = false;
   heard.clear();
+  chimeNotes.clear();
 }
 
-/** Plays a share's note now. `key` names the share (redemption + seq),
- * so the same one isn't played twice. True when it sounded. */
+/** Plays a share's note now, or as soon as the notes before it allow
+ * (RUN_GAP_S apart; a note in a run rings RUN_RING_S). `key` names the
+ * share (redemption + seq), so the same one isn't played twice. With
+ * `run` false (a chime) it keeps its own time. True when it sounded. */
 export function playShareTone(
   tone: ShareTone,
   key = "",
   delayS = 0,
-  ringS = NOTE_S
+  ringS = NOTE_S,
+  run = true
 ): boolean {
   const now = audioDeps.now();
   if (key) {
@@ -124,8 +143,17 @@ export function playShareTone(
   if (!c || !out || c.state === "closed") return false;
   // Silent until a tap (after a reload): the next tap starts it.
   if (c.state === "suspended") resumeOnTap(c);
+  let t = c.currentTime + Math.max(0, delayS);
+  if (run) {
+    const at = t;
+    t = Math.max(at, nextAt);
+    if (t - c.currentTime > MAX_RUN_S) return false;
+    // Queued behind others, or close after one: part of a run.
+    if (t > at || t - lastAt < RUN_RING_S) ringS = Math.min(ringS, RUN_RING_S);
+    nextAt = t + RUN_GAP_S;
+    lastAt = t;
+  }
   if (key) heard.set(key, now);
-  const t = c.currentTime + Math.max(0, delayS);
   const osc = c.createOscillator();
   osc.type = toneWave(tone.targetStep);
   osc.frequency.value = midiHz(stepMidi(tone.step));
@@ -136,7 +164,10 @@ export function playShareTone(
   osc.connect(g);
   g.connect(out);
   voices++;
+  const note = { osc, g };
+  if (!run) chimeNotes.add(note);
   osc.onended = () => {
+    chimeNotes.delete(note);
     voices = Math.max(0, voices - 1);
     osc.disconnect();
     g.disconnect();
@@ -162,9 +193,32 @@ export function playChime(tones: ShareTone[], key: string): boolean {
   tones.forEach((tone, i) => {
     const last = i === tones.length - 1;
     played =
-      playShareTone(tone, "", i * CHIME_STEP_S, last ? CHIME_RING_S : NOTE_S) ||
-      played;
+      playShareTone(
+        tone,
+        "",
+        i * CHIME_STEP_S,
+        last ? CHIME_RING_S : NOTE_S,
+        false
+      ) || played;
   });
   if (played && k) heard.set(k, audioDeps.now());
   return played;
+}
+
+/** Stops a chime still ringing, with a short fade (no click). */
+export function stopChime(): void {
+  const c = ctx;
+  if (!c) return;
+  const t = c.currentTime;
+  for (const { osc, g } of chimeNotes) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    try {
+      osc.stop(t + 0.04);
+    } catch {
+      // not started yet in some engines: it ends at its own stop
+    }
+  }
+  chimeNotes.clear();
 }

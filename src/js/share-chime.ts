@@ -40,6 +40,14 @@ export async function chimeFinished(
   return playChime(chimeTones(rows, settings.shareChimeStyle), url);
 }
 
+/** Plays the chime of the redemption at `url` now, in the chosen style,
+ * however old it is (a timeline dragged to its end). */
+export async function chimeAt(url: string): Promise<boolean> {
+  const style = useSettingsStore().shareChimeStyle;
+  const rows = await useRedemptionSharesStore().sharesOf(url);
+  return playChime(chimeTones(rows, style), "");
+}
+
 /** The redemption that last got shares, if any. */
 async function latestHeld(): Promise<string | null> {
   const recs = await sharesDb.records.toArray();
