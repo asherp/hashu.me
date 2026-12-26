@@ -21,7 +21,7 @@ describe("isDevHost", () => {
   it("drives the header's Dev badge", () => {
     const src = readFileSync(
       resolve(__dirname, "../../components/MainHeader.vue"),
-      "utf8",
+      "utf8"
     );
     expect(src).toMatch(/v-if="isDev"/);
     expect(src).toMatch(/isDevHost\(location\.hostname\)/);
