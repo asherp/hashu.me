@@ -23,6 +23,19 @@
       data-testid="share-replay-time"
       >{{ clock }}</span
     >
+    <q-btn
+      flat
+      round
+      dense
+      size="sm"
+      class="q-ml-xs"
+      :icon="shareSounds ? 'volume_up' : 'volume_off'"
+      :color="shareSounds ? 'primary' : 'grey-6'"
+      :aria-label="$t('ShareReplayControls.sound')"
+      :aria-pressed="shareSounds ? 'true' : 'false'"
+      data-testid="share-sound-toggle"
+      @click="toggleSound"
+    />
   </div>
 </template>
 
@@ -30,6 +43,8 @@
 import { defineComponent, markRaw, type PropType } from "vue";
 import { ShareReplay, replayShares } from "src/js/share-replay";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
+import { useSettingsStore } from "src/stores/settings";
+import { unlockShareAudio } from "src/js/share-audio";
 
 /** How often the timeline position is redrawn while playing, ms. */
 const TICK_MS = 250;
@@ -82,6 +97,10 @@ export default defineComponent({
     };
   },
   computed: {
+    /** Each landing share plays a note (src/js/share-audio.ts). */
+    shareSounds(): boolean {
+      return useSettingsStore().shareSounds;
+    },
     /** Shares held for it. */
     held(): number {
       return useRedemptionSharesStore().records[this.progressUrl]?.held ?? 0;
@@ -139,6 +158,12 @@ export default defineComponent({
     this.replay?.pause(performance.now());
   },
   methods: {
+    /** Share sounds on or off; the tap also lets the browser play. */
+    toggleSound() {
+      const settings = useSettingsStore();
+      settings.shareSounds = !settings.shareSounds;
+      if (settings.shareSounds) unlockShareAudio();
+    },
     /** Loads the held shares into the timeline, or adds new ones. */
     async load() {
       const key = this.progressUrl;

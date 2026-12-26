@@ -18,6 +18,7 @@
 
 import { poolFlightMs } from "src/js/share-proofs";
 import type { RetreatShare } from "src/js/share-retreat";
+import { shareTone, type ShareTone } from "src/js/share-notes";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -27,6 +28,10 @@ export type ReplayShare = {
   filledTih: number;
   /** Its crossing time from the pool's round trip, ms (null: unknown). */
   flightMs: number | null;
+  /** Its seq, and the note it plays (null: no header, or it misses its
+   * target). */
+  seq?: number;
+  tone?: ShareTone | null;
 };
 
 /** A stored share row (only the fields replay reads). */
@@ -35,6 +40,10 @@ export type ReplayRow = {
   credited_ms?: number | null;
   filled_tih?: number | null;
   sent_ms?: number | null;
+  header?: string;
+  target_bits?: number;
+  /** Its header misses its target (no work, no note). */
+  bad?: boolean;
 };
 
 /** The timeline starts this long before the first share, so it has room
@@ -59,6 +68,8 @@ export function replayShares(rows: ReplayRow[]): ReplayShare[] {
       creditedMs: r.credited_ms!,
       filledTih: r.filled_tih!,
       flightMs: poolFlightMs(r.sent_ms, r.credited_ms),
+      seq: r.seq,
+      tone: r.bad ? null : shareTone(r.header, r.target_bits),
     }));
 }
 
@@ -251,6 +262,8 @@ export class ShareReplay {
         value: this.shares[i].filledTih - before(i),
         atMs: this.shares[i].creditedMs,
         flightMs: this.shares[i].flightMs ?? 0,
+        seq: this.shares[i].seq,
+        tone: this.shares[i].tone ?? null,
       })),
     };
   }

@@ -13,6 +13,7 @@
  * {@link DRAG_MS} so a long drag still plays back at once.
  */
 
+import type { ShareTone } from "src/js/share-notes";
 import {
   BIT_STEP_MS,
   FLIGHT_MS,
@@ -31,7 +32,14 @@ export const DRAG_MS = 1500;
 
 /** A share going back: its size and crossing time; `atMs` is when it was
  * accepted (orders and spaces the departures). */
-export type RetreatShare = { value: number; atMs: number; flightMs: number };
+export type RetreatShare = {
+  value: number;
+  atMs: number;
+  flightMs: number;
+  /** Its seq and note, for a forward drag to play (share-notes.ts). */
+  seq?: number;
+  tone?: ShareTone | null;
+};
 
 type Back = {
   value: number;

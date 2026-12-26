@@ -193,6 +193,48 @@ describe("ShareTransferBar", () => {
     expect(store.watch).toHaveBeenCalledTimes(2);
   });
 
+  it("plays each share's note as it lands, only with share sounds on", async () => {
+    const audio = await import("src/js/share-audio");
+    const play = vi.spyOn(audio, "playShareTone").mockReturnValue(true);
+    const frames = manualFrames();
+    vi.spyOn(performance, "now").mockReturnValue(100);
+    const { listeners } = await shares();
+    const settings = useSettingsStore();
+    const w = await mountBar({
+      amountTih: 4096,
+      filledTih: 0,
+      progressUrl: "https://m/r/s",
+    });
+    const tone = { step: 15, targetStep: 13 };
+    const send = (seq: number, filledTih: number, t: any) =>
+      listeners["https://m/r/s"]({
+        seq,
+        filledTih,
+        workTih: 1,
+        atMs: 0,
+        live: true,
+        creditedMs: 1000 + seq,
+        flightMs: 100,
+        tone: t,
+      });
+    const runAll = () => {
+      for (let t = 200; t <= 5000; t += 50) frames.run(t);
+    };
+    settings.shareSounds = false;
+    send(0, 256, tone);
+    runAll();
+    expect(play).not.toHaveBeenCalled();
+    settings.shareSounds = true;
+    send(1, 512, tone);
+    send(2, 768, null);
+    runAll();
+    await settle();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith(tone, "https://m/r/s#1");
+    expect(w.vm.model.right).toBe(768);
+    settings.shareSounds = false;
+  });
+
   it("lands a share at its accepted time after its expected find time", async () => {
     const frames = manualFrames();
     vi.spyOn(performance, "now").mockReturnValue(100);
