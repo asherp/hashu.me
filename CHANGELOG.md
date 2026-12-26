@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #281 A finished redemption plays its luckiest shares as a chime.
+  - Settings > Sounds: Rising, Lucky sequence or Unique luckiest.
 - #280 Sounds has its own row in Settings.
 
 ## 2026.12.26.2
