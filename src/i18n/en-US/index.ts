@@ -238,7 +238,7 @@ export default {
       },
       sounds: {
         title: "Sounds",
-        caption: "Shares as notes",
+        caption: "Audio cues for shares",
       },
       appearance: {
         title: "Appearance",
