@@ -13,6 +13,7 @@ import {
   playChime,
   playShareTone,
   CHIME_RING_S,
+  CHIME_AFTER_S,
   CHIME_STEP_S,
   resetShareAudio,
   stopChime,
@@ -187,11 +188,21 @@ describe("share audio", () => {
     const { ctx, oscs } = fakeContext();
     audioDeps.create = () => ctx;
     stopChime(); // nothing yet
-    // A run of share notes is going: the chime doesn't queue behind it.
+    // A run of share notes is queued: the chime plays after it, with a
+    // pause, and the run's notes keep their places.
     playShareTone({ step: 13, targetStep: 13 });
     playShareTone({ step: 13, targetStep: 13 });
     playChime([{ step: 16, targetStep: 13 }], "");
-    expect(oscs[2].start).toHaveBeenCalledWith(1);
+    expect(oscs[1].start).toHaveBeenCalledWith(1 + RUN_GAP_S);
+    expect(oscs[2].start.mock.calls[0][0]).toBeCloseTo(
+      1 + 2 * RUN_GAP_S + CHIME_AFTER_S
+    );
+    // With nothing queued, it starts now.
+    ctx.currentTime = 5;
+    playChime([{ step: 17, targetStep: 13 }], "");
+    expect(oscs[3].start).toHaveBeenCalledWith(5);
+    oscs.splice(3, 1);
+    ctx.currentTime = 1;
     oscs[2].stop.mockClear();
     stopChime();
     expect(oscs[2].stop).toHaveBeenCalledWith(1.04);

@@ -275,7 +275,6 @@
             :open="!settled"
             :eta-ms="replayEtaMs"
             :paused-left-ms="replayPausedLeftMs"
-            @ended="chime"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"

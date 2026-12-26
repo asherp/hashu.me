@@ -181,6 +181,8 @@ export default defineComponent({
       retreat: null as ShareRetreat | null,
       /** Which way the drag last moved shares (1 forward, -1 back). */
       scrubDir: 0,
+      /** The chime waits for the shares still crossing to land. */
+      endPending: false,
       /** When the drag's last step was (0: not dragging). */
       scrubAt: 0,
       unsolo: null as null | (() => void),
@@ -339,6 +341,10 @@ export default defineComponent({
       const playing = this.replay ? this.replayStep(now) : false;
       let moving = this.model.step(now) || playing;
       this.sound(now);
+      if (this.endPending && !this.model.flights.length) {
+        this.endPending = false;
+        this.soundEnd();
+      }
       if (this.retreat && this.retreat.moving(now)) {
         this.frame = this.retreat.frame(now);
         moving = true;
@@ -472,8 +478,10 @@ export default defineComponent({
         this.model.update(this.amountTih, target);
       }
       if (d) this.scrubDir = d.dir;
-      // Let go at the end of a finished one, dragging forward: its chime.
-      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now)) this.soundEnd();
+      // Let go at the end of a finished one, dragging forward: its chime,
+      // once the shares still crossing have landed (and played).
+      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now))
+        this.endPending = true;
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();

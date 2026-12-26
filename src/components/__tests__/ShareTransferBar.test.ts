@@ -597,7 +597,7 @@ describe("ShareTransferBar", () => {
     };
 
     it("jumping to the end of a finished one asks for its chime, not each note", async () => {
-      manualFrames();
+      const frames = manualFrames();
       const now = vi.spyOn(performance, "now").mockReturnValue(0);
       const r = toned();
       const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
@@ -607,12 +607,16 @@ describe("ShareTransferBar", () => {
       r.seek(r.endMs, 0);
       expect(w.emitted("ended")).toHaveLength(1);
       expect(w.vm.model.flights.at(-1).tone).toBeNull();
-      // Dragged there and let go: the chime too.
+      // Dragged there and let go: the chime too, once the shares still
+      // crossing have landed (their notes first).
       r.seek(T0 - 1, 0);
       now.mockReturnValue(100);
       r.seek(r.endMs, 100, true);
       now.mockReturnValue(150);
       r.seek(r.endMs, 150);
+      expect(w.vm.model.flights.length).toBeGreaterThan(0);
+      expect(w.emitted("ended")).toHaveLength(1);
+      for (let t = 200; t < 5000; t += 50) frames.run(t);
       expect(w.emitted("ended")).toHaveLength(2);
     });
 

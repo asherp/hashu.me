@@ -181,14 +181,20 @@ export function playShareTone(
 export const CHIME_STEP_S = 0.18;
 /** How long a chime's last note rings, s. */
 export const CHIME_RING_S = 3;
+/** Pause between a run of share notes and the chime after it, s. */
+export const CHIME_AFTER_S = 0.25;
 
 /** Plays a finishing chime: the notes in order, the last one ringing
- * longer. `key` names the redemption, so it chimes once ("" for a
+ * longer, once any share notes still queued have played. `key` names the redemption, so it chimes once ("" for a
  * preview, which always plays). True when it started. */
 export function playChime(tones: ShareTone[], key: string): boolean {
   if (!tones.length) return false;
   const k = key && `chime:${key}`;
   if (k && heard.has(k)) return false;
+  // After the share notes still queued (a drag's run), with a breath.
+  const c = context();
+  const wait =
+    c && nextAt > c.currentTime ? nextAt - c.currentTime + CHIME_AFTER_S : 0;
   let played = false;
   tones.forEach((tone, i) => {
     const last = i === tones.length - 1;
@@ -196,7 +202,7 @@ export function playChime(tones: ShareTone[], key: string): boolean {
       playShareTone(
         tone,
         "",
-        i * CHIME_STEP_S,
+        wait + i * CHIME_STEP_S,
         last ? CHIME_RING_S : NOTE_S,
         false
       ) || played;
