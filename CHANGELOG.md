@@ -8,6 +8,7 @@ with no entry here shows its PR title instead.
 - #283 Share notes play as a quick run when you jump on the timeline.
   - Dragging back plays them in reverse.
   - A finished redemption chimes when opened or jumped to its end.
+- #282 Share timeline stays at the end of a finished redemption.
 - #281 A finished redemption plays its luckiest shares as a chime.
   - Settings > Sounds: Rising, Lucky sequence or Unique luckiest.
 - #280 Sounds has its own row in Settings.
