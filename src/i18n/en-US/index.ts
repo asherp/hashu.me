@@ -236,6 +236,10 @@ export default {
         title: "Notifications",
         caption: "Hashes received, redemptions finished",
       },
+      sounds: {
+        title: "Sounds",
+        caption: "Shares as notes",
+      },
       appearance: {
         title: "Appearance",
         caption: "Theme and keyboard",
@@ -266,7 +270,6 @@ export default {
       },
     },
     share_sounds: {
-      title: "Share sounds",
       toggle: "Play notes",
       background: "In other apps",
       background_caption: "Each share plays as it arrives.",

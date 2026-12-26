@@ -59,6 +59,10 @@ const walletRoutes = [
         component: () => import("src/pages/settings/PoolSettings.vue"),
       },
       {
+        path: "sounds",
+        component: () => import("src/pages/settings/SoundSettings.vue"),
+      },
+      {
         path: "units",
         component: () => import("src/pages/settings/UnitsSettings.vue"),
       },
