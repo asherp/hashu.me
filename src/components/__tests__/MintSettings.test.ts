@@ -589,16 +589,21 @@ describe("Mines, Pools and Mints tabs", () => {
       "rigly",
       "custom",
     ]);
-    w.vm.poolAddKind = "ocean";
+    w.vm.poolAddKind = "braiins";
     await settle();
     expect(w.find('[data-testid="add-pool-url"]').exists()).toBe(false);
-    await w
-      .find('[data-testid="pool-account-address"]')
-      .setValue("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh");
-    await w.find('[data-testid="pool-account-add"]').trigger("click");
+    // A worker and password, like a miner's pool settings; no token.
+    expect(w.find('[data-testid="pool-account-token"]').exists()).toBe(false);
+    await w.find('[data-testid="pool-add-worker"]').setValue("asherp.phone");
+    await w.find('[data-testid="pool-add-password"]').setValue("x");
+    await w.find('[data-testid="pool-add-submit"]').trigger("click");
     await settle();
     expect(w.vm.addingKind).toBe("");
-    expect(w.find('[data-testid="pool-account-card"]').exists()).toBe(true);
+    expect(usePoolAccountsStore().addedWorkers[0]).toMatchObject({
+      workerName: "asherp.phone",
+      password: "x",
+    });
+    expect(w.find('[data-testid="auto-pool-card"]').exists()).toBe(true);
     expect(w.find('[data-testid="mint-group-empty-pools"]').exists()).toBe(
       false
     );

@@ -1456,6 +1456,17 @@ export default {
       copy_address: "Copy payout address",
       missing: "This pool card was removed.",
     },
+    add: {
+      description: "Where your redeemed hashes go.",
+      worker: "Worker",
+      address: "Payout address",
+      password: "Password (optional)",
+      submit: "Add {pool}",
+    },
+    stats: {
+      title: "Pool stats",
+      save: "Save",
+    },
     form: {
       description:
         "Watch a mining pool to see your redeemed hashrate arrive there.",

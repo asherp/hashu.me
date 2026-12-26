@@ -408,7 +408,7 @@
               >
                 {{
                   group.key === "pools" && poolAddKind !== "hashpool"
-                    ? $t("PoolAccounts.form.description")
+                    ? $t("PoolAccounts.add.description")
                     : $t(`MintSettings.add_account.${group.key}.description`)
                 }}
               </div>
@@ -473,10 +473,7 @@
                 </div>
               </template>
               <template v-else-if="group.key === 'pools'">
-                <PoolAccountForm
-                  :provider="poolAddKind"
-                  @added="addingKind = ''"
-                />
+                <PoolAddForm :provider="poolAddKind" @added="addingKind = ''" />
                 <div class="row justify-end">
                   <q-btn
                     flat
@@ -792,7 +789,7 @@ import {
   type AccountKind,
 } from "src/js/account-kind";
 import PoolAccountsSection from "src/components/PoolAccountsSection.vue";
-import PoolAccountForm from "src/components/PoolAccountForm.vue";
+import PoolAddForm from "src/components/PoolAddForm.vue";
 import ActiveRedemptions from "src/components/ActiveRedemptions.vue";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import {
@@ -852,7 +849,7 @@ export default defineComponent({
     MintMessagesDialog,
     EpochBalances,
     PoolAccountsSection,
-    PoolAccountForm,
+    PoolAddForm,
     MessageCircleIcon,
     PickaxeIcon,
     GaugeIcon,

@@ -333,7 +333,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
 import { hashpoolPoolId } from "src/js/hashpool-miner";
-import { setDefaultPool } from "src/js/pool-accounts";
+import { addedPassword, choiceUrl, setDefaultPool } from "src/js/pool-accounts";
 import { canRedeemTo, cardHashpoolMint, cardName } from "src/js/pool-actions";
 import { isShareUnit } from "src/js/hashpool";
 import { UNIT_TIH } from "src/js/hashu";
@@ -671,7 +671,15 @@ export default {
             return;
           }
         } else if (card.choice) {
-          setDefaultPool(settings, card.choice);
+          setDefaultPool(
+            settings,
+            card.choice,
+            addedPassword(
+              pools.addedWorkers,
+              choiceUrl(card.choice),
+              card.choice.workerName
+            )
+          );
         }
         pools.selectedCard = card.key;
       }

@@ -61,6 +61,24 @@
       </div>
     </SettingsSection>
 
+    <!-- A known pool's card without stats yet: what the wallet reads
+         them with (Braiins: a read-only API token; others: the payout
+         address). Adding it turns the card into a full one. -->
+    <SettingsSection
+      v-if="statsProvider"
+      :title="$t('PoolAccounts.stats.title')"
+    >
+      <div class="q-pa-md" data-testid="card-settings-stats">
+        <PoolAccountForm
+          :provider="statsProvider"
+          :initial-address="autoCard?.setup?.address || ''"
+          :initial-worker="autoCard?.setup?.worker || ''"
+          :submit-label="$t('PoolAccounts.stats.save')"
+          @added="onStatsAdded"
+        />
+      </div>
+    </SettingsSection>
+
     <!-- Hashpool (its pool card or its mint card): paid ehash to sats.
          The same setting as Settings > Pool's auto-convert. -->
     <SettingsSection
@@ -111,6 +129,7 @@ import { mapWritableState } from "pinia";
 import SettingsPageShell from "src/pages/settings/SettingsPageShell.vue";
 import SettingsSection from "src/pages/settings/SettingsSection.vue";
 import PoolCardWorkers from "src/components/PoolCardWorkers.vue";
+import PoolAccountForm from "src/components/PoolAccountForm.vue";
 import { type ExpiredMode, useSettingsStore } from "src/stores/settings";
 import { useMintsStore } from "src/stores/mints";
 import { useEpochsStore } from "src/stores/epochs";
@@ -119,6 +138,7 @@ import { isHashpoolMintInfo } from "src/js/hashpool";
 import {
   type AutoPoolCard,
   type PoolAccount,
+  type PoolProvider,
   accountPoolUrl,
   autoCardWho,
   poolName,
@@ -126,11 +146,16 @@ import {
   sentToAccount,
   shortAddress,
 } from "src/js/pool-accounts";
-import { cardSettingsWorkers } from "src/js/card-settings";
+import { cardSettingsWorkers, poolSettingsRoute } from "src/js/card-settings";
 
 export default defineComponent({
   name: "CardSettingsPage",
-  components: { SettingsPageShell, SettingsSection, PoolCardWorkers },
+  components: {
+    SettingsPageShell,
+    SettingsSection,
+    PoolCardWorkers,
+    PoolAccountForm,
+  },
   computed: {
     ...mapWritableState(useSettingsStore, ["hashpoolAutoConvert"]),
     /** This mine's expired epochs choice. */
@@ -161,6 +186,11 @@ export default defineComponent({
     },
     found(): boolean {
       return !!(this.mint || this.account || this.autoCard);
+    },
+    /** The pool an auto card's stats come from, when the wallet can read
+     * them (a token or the payout address); "" when it can't. */
+    statsProvider(): PoolProvider | "" {
+      return this.autoCard?.provider ?? "";
     },
     isPool(): boolean {
       return !!(this.account || this.autoCard);
@@ -233,6 +263,13 @@ export default defineComponent({
         });
       }
       return null;
+    },
+  },
+  methods: {
+    /** The card now reads the pool's stats: its settings are the full
+     * card's. */
+    onStatsAdded(a: PoolAccount) {
+      void this.$router.replace(poolSettingsRoute(a.id));
     },
   },
 });

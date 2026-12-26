@@ -16,6 +16,8 @@ import {
   type HashpoolStratum,
   type PoolChoice,
   type PoolSetting,
+  type WorkerUse,
+  addedPassword,
   poolChoiceFor,
   poolHost,
   sameWorker,
@@ -97,9 +99,14 @@ export function sortCards<T extends OrderCard>(
 /**
  * The saved entry a card stands for: the settings' own entry when the
  * card is already the main pool or a backup (keeps its worker and
- * password), else its choice with no password.
+ * password), else its choice with the password the user gave that
+ * worker when adding it, if any.
  */
-function entryFor(card: OrderCard, s: PoolSetting): SavedPool | null {
+function entryFor(
+  card: OrderCard,
+  s: PoolSetting,
+  added: WorkerUse[] = []
+): SavedPool | null {
   const main = mainEntry(s);
   if (covers(card, savedUrl(main), main.workerName)) return main;
   const b = (s.hashuFallbackPools ?? []).find((f) =>
@@ -107,7 +114,12 @@ function entryFor(card: OrderCard, s: PoolSetting): SavedPool | null {
   );
   if (b) return b;
   const c = card.choice;
-  return c ? { ...c, workerPassword: "" } : null;
+  return c
+    ? {
+        ...c,
+        workerPassword: addedPassword(added, savedUrl(c), c.workerName),
+      }
+    : null;
 }
 
 /**
@@ -116,9 +128,13 @@ function entryFor(card: OrderCard, s: PoolSetting): SavedPool | null {
  * Cards without a worker name are skipped. Nothing changes when no card
  * knows its worker.
  */
-export function applyCardOrder(cards: OrderCard[], s: PoolSetting): void {
+export function applyCardOrder(
+  cards: OrderCard[],
+  s: PoolSetting,
+  added: WorkerUse[] = []
+): void {
   const entries = cards
-    .map((c) => entryFor(c, s))
+    .map((c) => entryFor(c, s, added))
     .filter((e): e is SavedPool => !!e);
   if (!entries.length) return;
   // The main pool and backups no card shows (typed in Settings > Pool)
@@ -148,32 +164,37 @@ export function moveCard<T>(cards: T[], from: number, to: number): T[] {
 /**
  * A worker row tapped on a card that is the primary pool or a backup:
  * that slot uses this worker now. The slot keeps its place (nothing moves
- * up or down) and its password while the pool stays the same. Returns
- * false, changing nothing, for a card that is neither.
+ * up or down) and its password while the pool stays the same, unless
+ * the user gave this worker a password when adding it. Returns false,
+ * changing nothing, for a card that is neither.
  */
 export function setCardWorker(
   card: OrderCard,
   w: CardWorker,
   s: PoolSetting,
-  hashpools: HashpoolStratum[] = []
+  hashpools: HashpoolStratum[] = [],
+  added: WorkerUse[] = []
 ): boolean {
   const rank = cardRank(card, s);
   if (rank < 0) return false;
   const c = poolChoiceFor(w.poolUrl, w.workerName, hashpools);
   const host = poolHost(resolvePoolUrl(c.poolId, c.poolUrl));
+  const own = addedPassword(added, w.poolUrl, w.workerName);
   if (rank === 0) {
     const same = poolHost(savedUrl(mainEntry(s))) === host;
     s.hashuPoolId = c.poolId;
     s.hashuPoolUrl = c.poolUrl;
     s.hashuWorkerName = c.workerName;
-    if (!same) s.hashuWorkerPassword = "";
+    if (own) s.hashuWorkerPassword = own;
+    else if (!same) s.hashuWorkerPassword = "";
     return true;
   }
   const next = [...(s.hashuFallbackPools ?? [])];
   const old = next[rank - 1];
   next[rank - 1] = {
     ...c,
-    workerPassword: poolHost(savedUrl(old)) === host ? old.workerPassword : "",
+    workerPassword:
+      own || (poolHost(savedUrl(old)) === host ? old.workerPassword : ""),
   };
   s.hashuFallbackPools = next;
   return true;
