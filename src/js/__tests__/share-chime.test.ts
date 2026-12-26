@@ -6,6 +6,7 @@ import {
   chimeFinished,
   previewChime,
   canPreviewChime,
+  chimeAt,
   sampleShares,
 } from "src/js/share-chime";
 import * as audio from "src/js/share-audio";
@@ -103,5 +104,19 @@ describe("sample chime", () => {
     );
     expect(new Set(rising).size).toBe(5);
     expect([...rising].sort((a, b) => a - b)).toEqual(rising);
+  });
+});
+
+describe("chimeAt", () => {
+  it("plays a redemption's chime now, in the chosen style", async () => {
+    const play = vi.spyOn(audio, "playChime").mockReturnValue(true);
+    const store = useRedemptionSharesStore();
+    vi.spyOn(store, "sharesOf").mockResolvedValue([
+      { header: GENESIS, target_bits: 0x1d00ffff },
+    ] as any);
+    useSettingsStore().shareChimeStyle = "found";
+    expect(await chimeAt("u")).toBe(true);
+    expect(play).toHaveBeenCalledWith([{ step: 11, targetStep: 0 }], "");
+    useSettingsStore().shareChimeStyle = "rising";
   });
 });

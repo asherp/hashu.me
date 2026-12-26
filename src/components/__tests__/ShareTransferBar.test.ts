@@ -590,6 +590,64 @@ describe("ShareTransferBar", () => {
       expect(w.vm.retreat).not.toBeNull();
     });
 
+    const toned = () => {
+      const r = recorded();
+      r.shares.forEach((sh, i) => (sh.tone = { step: 14 + i, targetStep: 13 }));
+      return r;
+    };
+
+    it("jumping to the end of a finished one asks for its chime, not each note", async () => {
+      manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = toned();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(T0 + 500, 0);
+      expect(w.emitted("ended")).toBeUndefined();
+      expect(w.vm.model.flights[0].tone).toEqual({ step: 14, targetStep: 13 });
+      r.seek(r.endMs, 0);
+      expect(w.emitted("ended")).toHaveLength(1);
+      expect(w.vm.model.flights.at(-1).tone).toBeNull();
+      // Dragged there and let go: the chime too.
+      r.seek(T0 - 1, 0);
+      now.mockReturnValue(100);
+      r.seek(r.endMs, 100, true);
+      now.mockReturnValue(150);
+      r.seek(r.endMs, 150);
+      expect(w.emitted("ended")).toHaveLength(2);
+    });
+
+    it("dragged back, the shares play their notes in reverse", async () => {
+      manualFrames();
+      vi.spyOn(performance, "now").mockReturnValue(0);
+      const audio = await import("src/js/share-audio");
+      const play = vi.spyOn(audio, "playShareTone").mockReturnValue(true);
+      // (An earlier test's visibilityState spy lingers on document.)
+      vi.spyOn(audio, "pageHidden").mockReturnValue(false);
+      const settings = useSettingsStore();
+      const r = toned();
+      await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(r.endMs, 0);
+      settings.shareSounds = false;
+      r.seek(T0 - 1, 0);
+      expect(play).not.toHaveBeenCalled();
+      settings.shareSounds = true;
+      r.seek(r.endMs, 0);
+      play.mockClear();
+      r.seek(T0 - 1, 0);
+      expect(play.mock.calls.map((c) => c[0])).toEqual([
+        { step: 15, targetStep: 13 },
+        { step: 14, targetStep: 13 },
+      ]);
+      // While dragging back, too.
+      r.seek(r.endMs, 0);
+      play.mockClear();
+      r.seek(T0 + 500, 0, true);
+      expect(play.mock.calls.map((c) => c[0])).toEqual([
+        { step: 15, targetStep: 13 },
+      ]);
+      settings.shareSounds = false;
+    });
+
     it("drag steps jump without flights when motion is reduced", async () => {
       manualFrames();
       vi.spyOn(performance, "now").mockReturnValue(0);

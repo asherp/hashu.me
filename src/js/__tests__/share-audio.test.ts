@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_VOICES,
+  MAX_RUN_S,
+  NOTE_S,
+  RUN_GAP_S,
+  RUN_RING_S,
   DEDUPE_MS,
   audioDeps,
   holdSolo,
@@ -11,6 +15,7 @@ import {
   CHIME_RING_S,
   CHIME_STEP_S,
   resetShareAudio,
+  stopChime,
   unlockShareAudio,
 } from "src/js/share-audio";
 
@@ -20,6 +25,7 @@ function fakeContext(state = "running") {
     value: 0,
     setValueAtTime: vi.fn(),
     exponentialRampToValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
   });
   const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
   const ctx: any = {
@@ -88,10 +94,33 @@ describe("share audio", () => {
     const { ctx, oscs } = fakeContext();
     audioDeps.create = () => ctx;
     const tone = { step: 13, targetStep: 13 };
-    for (let i = 0; i < MAX_VOICES; i++) playShareTone(tone);
+    for (let i = 0; i < MAX_VOICES; i++) {
+      ctx.currentTime += 0.1;
+      playShareTone(tone);
+    }
     expect(playShareTone(tone)).toBe(false);
     oscs[0].onended();
     expect(playShareTone(tone)).toBe(true);
+  });
+
+  it("plays many notes at once as a quick run, then skips past its end", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    const tone = { step: 13, targetStep: 13 };
+    const fit = Math.floor(MAX_RUN_S / RUN_GAP_S) + 1;
+    for (let i = 0; i < fit; i++) expect(playShareTone(tone)).toBe(true);
+    expect(playShareTone(tone)).toBe(false);
+    // In order, RUN_GAP_S apart, each ringing short.
+    expect(oscs[0].start).toHaveBeenCalledWith(1);
+    expect(oscs[0].stop).toHaveBeenCalledWith(1 + NOTE_S + 0.05);
+    expect(oscs[1].start).toHaveBeenCalledWith(1 + RUN_GAP_S);
+    expect(oscs[1].stop).toHaveBeenCalledWith(
+      1 + RUN_GAP_S + RUN_RING_S + 0.05
+    );
+    // Once the run has played, a lone note rings full again.
+    ctx.currentTime = 10;
+    playShareTone(tone);
+    expect(oscs.at(-1).stop).toHaveBeenCalledWith(10 + NOTE_S + 0.05);
   });
 
   it("is silent without Web Audio", () => {
@@ -152,6 +181,32 @@ describe("share audio", () => {
     audioDeps.create = () => null;
     resetShareAudio();
     expect(playChime(tones, "t")).toBe(false);
+  });
+
+  it("keeps a chime's own timing, and stops it on request", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    stopChime(); // nothing yet
+    // A run of share notes is going: the chime doesn't queue behind it.
+    playShareTone({ step: 13, targetStep: 13 });
+    playShareTone({ step: 13, targetStep: 13 });
+    playChime([{ step: 16, targetStep: 13 }], "");
+    expect(oscs[2].start).toHaveBeenCalledWith(1);
+    oscs[2].stop.mockClear();
+    stopChime();
+    expect(oscs[2].stop).toHaveBeenCalledWith(1.04);
+    expect(oscs[0].stop).not.toHaveBeenCalledWith(1.04);
+    // A stop the engine refuses is ignored; an ended note is forgotten.
+    playChime([{ step: 17, targetStep: 13 }], "");
+    oscs[3].stop.mockImplementation(() => {
+      throw new Error("late");
+    });
+    expect(() => stopChime()).not.toThrow();
+    playChime([{ step: 18, targetStep: 13 }], "");
+    oscs[4].onended();
+    oscs[4].stop.mockClear();
+    stopChime();
+    expect(oscs[4].stop).not.toHaveBeenCalled();
   });
 
   it("finds the browser's audio context", () => {
