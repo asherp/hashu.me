@@ -15,7 +15,7 @@ export const MAX_VOICES = 48;
 /** Shares' notes never start closer together than this, s: many at once
  * (a jump on the timeline) play as a quick run in order instead of
  * stacking into one loud click. */
-export const RUN_GAP_S = 0.05;
+export const RUN_GAP_S = 0.06;
 /** How long a note in a run rings, s (full length, like a lone note). */
 export const RUN_RING_S = NOTE_S;
 /** A share heard within this long (by its key) isn't played again, ms:
@@ -42,7 +42,8 @@ let solos = 0;
 let out: AudioNode | null = null;
 let voices = 0;
 /** A chime's notes, so closing the sheet can stop them. */
-type Note = { osc: OscillatorNode; g: GainNode };
+/** A note; `freed` once it no longer counts against MAX_VOICES. */
+type Note = { osc: OscillatorNode; g: GainNode; freed?: boolean };
 const chimeNotes = new Set<Note>();
 /** Share notes ringing or still queued in a run. */
 const runNotes = new Set<Note>();
@@ -172,7 +173,7 @@ export function playShareTone(
   osc.onended = () => {
     chimeNotes.delete(note);
     runNotes.delete(note);
-    voices = Math.max(0, voices - 1);
+    free(note);
     osc.disconnect();
     g.disconnect();
   };
@@ -215,13 +216,23 @@ export function playChime(tones: ShareTone[], key: string): boolean {
   return played;
 }
 
+/** A note stops counting against MAX_VOICES (once). */
+function free(note: Note): void {
+  if (note.freed) return;
+  note.freed = true;
+  voices = Math.max(0, voices - 1);
+}
+
 /** Silences notes with a short fade (no click), those not yet started
  * included. */
 function silence(notes: Set<Note>): void {
   const c = ctx;
   if (!c) return;
   const t = c.currentTime;
-  for (const { osc, g } of notes) {
+  for (const note of notes) {
+    const { osc, g } = note;
+    // Fading out: room at once for the notes that follow.
+    free(note);
     g.gain.cancelScheduledValues(t);
     g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);

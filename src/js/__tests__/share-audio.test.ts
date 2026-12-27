@@ -152,6 +152,22 @@ describe("share audio", () => {
     stopShareNotes();
   });
 
+  it("a stopped run makes room for new notes at once", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    const tone = { step: 13, targetStep: 13 };
+    for (let i = 0; i < MAX_VOICES; i++) playShareTone(tone);
+    ctx.currentTime += 60;
+    expect(playShareTone(tone)).toBe(false);
+    stopShareNotes();
+    expect(playShareTone(tone)).toBe(true);
+    // Their ends, when they come, don't free room twice.
+    for (const o of oscs.slice(0, MAX_VOICES)) o.onended();
+    for (let i = 0; i < MAX_VOICES - 1; i++)
+      playShareTone(tone, "", 0, NOTE_S, false);
+    expect(playShareTone(tone, "", 0, NOTE_S, false)).toBe(false);
+  });
+
   it("is silent without Web Audio", () => {
     audioDeps.create = () => null;
     expect(playShareTone({ step: 13, targetStep: 13 })).toBe(false);
