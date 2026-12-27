@@ -26,4 +26,23 @@ describe("LostDataBanner", () => {
     expect(w.find('[data-testid="lost-data-banner"]').exists()).toBe(false);
     w.unmount();
   });
+
+  it("says when the wipe happened and whether storage was protected", async () => {
+    await bootApp();
+    const w = await mountApp(LostDataBanner);
+    const s = useStorageHealthStore();
+    s.lostAt = Date.UTC(2026, 11, 27, 17);
+    await settle();
+    const when = () => w.find('[data-testid="lost-data-when"]').text();
+    expect(when()).toMatch(/^Found /);
+    s.lostSince = Date.UTC(2026, 11, 26, 3);
+    s.lostPersisted = "0";
+    await settle();
+    expect(when()).toMatch(/^Cleared between .+ and .+\./);
+    expect(when()).toContain("Storage wasn't protected.");
+    s.lostPersisted = "1";
+    await settle();
+    expect(when()).not.toContain("protected");
+    w.unmount();
+  });
 });

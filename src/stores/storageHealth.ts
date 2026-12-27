@@ -6,6 +6,8 @@ import { cashuDb } from "src/stores/dexie";
 import {
   detectLostDatabase,
   LOST_AT_KEY,
+  LOST_PERSISTED_KEY,
+  LOST_SINCE_KEY,
   storagePersisted,
 } from "src/js/storage-health";
 import { requestPersistentStorage } from "src/js/persist-storage";
@@ -18,6 +20,10 @@ export const useStorageHealthStore = defineStore("storageHealth", {
     lostAt: useLocalStorage<number>(LOST_AT_KEY, 0),
     /** The lostAt the user closed the warning for. */
     lostSeen: useLocalStorage<number>("hashu.storage.lostSeen", 0),
+    /** The last start before the loss that found data (ms), 0 = unknown. */
+    lostSince: useLocalStorage<number>(LOST_SINCE_KEY, 0),
+    /** Whether storage was protected then: "1", "0" or "" (unknown). */
+    lostPersisted: useLocalStorage<string>(LOST_PERSISTED_KEY, ""),
   }),
   getters: {
     showLostWarning(): boolean {
@@ -35,16 +41,25 @@ export const useStorageHealthStore = defineStore("storageHealth", {
     },
     /** Run at start, before anything rebuilds history. */
     async checkDatabase() {
-      const [proofs, paymentHistory, ecashHistory] = await Promise.all([
-        cashuDb.proofs.count(),
-        cashuDb.paymentHistory.count(),
-        cashuDb.ecashHistory.count(),
-      ]);
+      const [proofs, paymentHistory, ecashHistory, persisted] =
+        await Promise.all([
+          cashuDb.proofs.count(),
+          cashuDb.paymentHistory.count(),
+          cashuDb.ecashHistory.count(),
+          storagePersisted(),
+        ]);
+      this.persisted = persisted;
       const at = detectLostDatabase(
         { proofs, paymentHistory, ecashHistory },
-        localStorage
+        localStorage,
+        Date.now(),
+        persisted
       );
-      if (at !== null) this.lostAt = at;
+      if (at !== null) {
+        this.lostSince = Number(localStorage.getItem(LOST_SINCE_KEY)) || 0;
+        this.lostPersisted = localStorage.getItem(LOST_PERSISTED_KEY) ?? "";
+        this.lostAt = at;
+      }
     },
     dismissLostWarning() {
       this.lostSeen = this.lostAt;

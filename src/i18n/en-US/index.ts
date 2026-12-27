@@ -2620,8 +2620,11 @@ export default {
   },
   LostDataBanner: {
     title: "This browser cleared the wallet's data",
+    found: "Found {when}.",
+    between: "Cleared between {since} and {when}.",
+    not_protected: "Storage wasn't protected.",
     caption:
-      "Found {when}. Your seed brings back hashes and redemptions; a backup file brings back history.",
+      "Your seed brings back hashes and redemptions; a backup file brings back history.",
     restore_seed: "Restore hashes",
     restore_file: "Restore from file",
     dismiss: "Dismiss",

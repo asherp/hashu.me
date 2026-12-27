@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM The data-cleared warning says when it happened.
+  - And whether storage was protected then.
 - #290 Replay works again after opening another redemption.
 - #289 A replay that plays to the end chimes too.
 - #288 Replay speed button: 1×, 2×, 4× … 64×.
