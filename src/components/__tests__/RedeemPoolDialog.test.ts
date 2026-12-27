@@ -776,6 +776,7 @@ describe("a redemption", () => {
     const audio = await import("src/js/share-audio");
     const at = vi.spyOn(chime, "chimeAt").mockResolvedValue(true);
     const stop = vi.spyOn(audio, "stopChime");
+    const stopNotes = vi.spyOn(audio, "stopShareNotes");
     vi.spyOn(audio, "pageHidden").mockReturnValue(false);
     const settings = useSettingsStore();
     historyEntry("paid", { amount: -4096 });
@@ -802,6 +803,7 @@ describe("a redemption", () => {
     useUiStore().showRedeemPoolDialog = false;
     await settle();
     expect(stop).toHaveBeenCalled();
+    expect(stopNotes).toHaveBeenCalled();
   });
 
   it("reopens a running one and polls it", async () => {

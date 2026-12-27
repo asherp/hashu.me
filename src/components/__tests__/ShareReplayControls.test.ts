@@ -162,6 +162,8 @@ describe("ShareReplayControls", () => {
   it("turns share sounds on and off, off at first", async () => {
     const audio = await import("src/js/share-audio");
     const unlock = vi.spyOn(audio, "unlockShareAudio");
+    const stopNotes = vi.spyOn(audio, "stopShareNotes");
+    const stopChime = vi.spyOn(audio, "stopChime");
     const { useSettingsStore } = await import("src/stores/settings");
     const settings = useSettingsStore();
     settings.shareSounds = false;
@@ -176,6 +178,9 @@ describe("ShareReplayControls", () => {
     await find(w, "share-sound-toggle").trigger("click");
     expect(settings.shareSounds).toBe(false);
     expect(unlock).toHaveBeenCalledTimes(1);
+    // Off cuts short what is still playing.
+    expect(stopNotes).toHaveBeenCalledTimes(1);
+    expect(stopChime).toHaveBeenCalledTimes(1);
   });
 
   it("goes back to live when the replay is cleared from outside", async () => {

@@ -596,8 +596,8 @@ describe("ShareTransferBar", () => {
       return r;
     };
 
-    it("jumping to the end of a finished one asks for its chime, not each note", async () => {
-      manualFrames();
+    it("jumping to the end of a finished one plays its notes, then asks for its chime", async () => {
+      const frames = manualFrames();
       const now = vi.spyOn(performance, "now").mockReturnValue(0);
       const r = toned();
       const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
@@ -605,15 +605,84 @@ describe("ShareTransferBar", () => {
       expect(w.emitted("ended")).toBeUndefined();
       expect(w.vm.model.flights[0].tone).toEqual({ step: 14, targetStep: 13 });
       r.seek(r.endMs, 0);
+      // Each share crosses with its note; the chime once they've landed.
+      expect(w.vm.model.flights.at(-1).tone).toEqual({
+        step: 15,
+        targetStep: 13,
+      });
+      expect(w.emitted("ended")).toBeUndefined();
+      for (let t = 50; t < 5000; t += 50) frames.run(t);
       expect(w.emitted("ended")).toHaveLength(1);
-      expect(w.vm.model.flights.at(-1).tone).toBeNull();
-      // Dragged there and let go: the chime too.
+      // Dragged there and let go: the same.
       r.seek(T0 - 1, 0);
       now.mockReturnValue(100);
       r.seek(r.endMs, 100, true);
       now.mockReturnValue(150);
       r.seek(r.endMs, 150);
+      expect(w.vm.model.flights.length).toBeGreaterThan(0);
+      expect(w.emitted("ended")).toHaveLength(1);
+      for (let t = 200; t < 5000; t += 50) frames.run(t);
       expect(w.emitted("ended")).toHaveLength(2);
+    });
+
+    it("a jump, or a new drag, cuts off the notes of the one before", async () => {
+      const audio = await import("src/js/share-audio");
+      const stop = vi.spyOn(audio, "stopShareNotes");
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      stop.mockClear();
+      r.seek(T0 + 500, 0);
+      frames.run(16);
+      expect(stop).toHaveBeenCalledTimes(1);
+      // The steps of one drag go on as one run.
+      now.mockReturnValue(100);
+      r.seek(T0 + 600, 100, true);
+      frames.run(116);
+      now.mockReturnValue(200);
+      r.seek(T0 + 700, 200, true);
+      frames.run(216);
+      expect(stop).toHaveBeenCalledTimes(2);
+    });
+
+    it("plays on from a jump only once its shares have finished moving", async () => {
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      // Jumped forward over the first share, then set playing (as the
+      // timeline does on release): it waits while that share crosses.
+      r.seek(T0 + 500, 0);
+      r.play(0);
+      expect(r.playing).toBe(false);
+      expect(w.vm.model.flights).toHaveLength(1);
+      now.mockReturnValue(3000);
+      // Landed, but its notes still play: it waits for them too.
+      const audio = await import("src/js/share-audio");
+      const run = vi.spyOn(audio, "runPlaying").mockReturnValue(true);
+      for (let t = 50; t <= 2950; t += 50) frames.run(t);
+      expect(w.vm.holdPlay).toBe(true);
+      run.mockRestore();
+      frames.run(3000);
+      // Landed and heard, then it plays on from there.
+      expect(w.vm.holdPlay).toBe(false);
+      expect(r.playing).toBe(true);
+      expect(w.vm.model.right).toBe(1024);
+      // Dragged back and let go: the same while it flies back.
+      r.pause(3000);
+      now.mockReturnValue(3100);
+      r.seek(T0 + 600, 3100, true);
+      r.seek(T0 - 1, 3150, true);
+      now.mockReturnValue(3200);
+      r.seek(T0 - 1, 3200);
+      r.play(3200);
+      expect(r.playing).toBe(false);
+      expect(w.vm.holdPlay).toBe(true);
+      now.mockReturnValue(9000);
+      for (let t = 3250; t <= 9000; t += 50) frames.run(t);
+      expect(w.vm.holdPlay).toBe(false);
+      expect(w.vm.retreat).toBeNull();
     });
 
     it("dragged back, the shares play their notes in reverse", async () => {
@@ -625,7 +694,7 @@ describe("ShareTransferBar", () => {
       vi.spyOn(audio, "pageHidden").mockReturnValue(false);
       const settings = useSettingsStore();
       const r = toned();
-      await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
       r.seek(r.endMs, 0);
       settings.shareSounds = false;
       r.seek(T0 - 1, 0);
@@ -638,6 +707,12 @@ describe("ShareTransferBar", () => {
         { step: 15, targetStep: 13 },
         { step: 14, targetStep: 13 },
       ]);
+      // Each as it lands on the owed side, not as it leaves.
+      const lands = w.vm.retreat.lands;
+      expect(play.mock.calls.map((c) => c[2])).toEqual(
+        lands.map((l: number) => l / 1000)
+      );
+      expect(play.mock.calls[0][2]).toBeGreaterThan(0);
       // While dragging back, too.
       r.seek(r.endMs, 0);
       play.mockClear();

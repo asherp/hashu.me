@@ -299,7 +299,6 @@
             :open="!settled"
             :eta-ms="replayEtaMs"
             :paused-left-ms="replayPausedLeftMs"
-            @ended="chime"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -575,7 +574,7 @@ import LiveSharesChip from "src/components/LiveSharesChip.vue";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import ShareTransferBar from "src/components/ShareTransferBar.vue";
 import { chimeAt } from "src/js/share-chime";
-import { pageHidden, stopChime } from "src/js/share-audio";
+import { pageHidden, stopChime, stopShareNotes } from "src/js/share-audio";
 import ShareReplayControls from "src/components/ShareReplayControls.vue";
 import type { ShareReplay } from "src/js/share-replay";
 import PoolLogo from "src/components/PoolLogo.vue";
@@ -1200,6 +1199,7 @@ export default defineComponent({
       else {
         this.stopInfo();
         stopChime();
+        stopShareNotes();
       }
     },
     progress(p: RedemptionProgress | null) {
@@ -1218,6 +1218,7 @@ export default defineComponent({
     this.stopPolling();
     this.stopInfo();
     stopChime();
+    stopShareNotes();
   },
   methods: {
     /** Plays this redemption's finishing chime, if share sounds are on:

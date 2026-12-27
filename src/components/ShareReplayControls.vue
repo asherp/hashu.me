@@ -44,7 +44,11 @@ import { defineComponent, markRaw, type PropType } from "vue";
 import { ShareReplay, replayShares } from "src/js/share-replay";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import { useSettingsStore } from "src/stores/settings";
-import { unlockShareAudio } from "src/js/share-audio";
+import {
+  stopChime,
+  stopShareNotes,
+  unlockShareAudio,
+} from "src/js/share-audio";
 
 /** How often the timeline position is redrawn while playing, ms. */
 const TICK_MS = 250;
@@ -165,6 +169,10 @@ export default defineComponent({
       const settings = useSettingsStore();
       settings.shareSounds = !settings.shareSounds;
       if (settings.shareSounds) unlockShareAudio();
+      else {
+        stopShareNotes();
+        stopChime();
+      }
     },
     /** Loads the held shares into the timeline, or adds new ones. */
     async load() {
