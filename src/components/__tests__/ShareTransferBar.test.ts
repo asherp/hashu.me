@@ -633,6 +633,24 @@ describe("ShareTransferBar", () => {
       return r;
     };
 
+    it("playing through to the end of a finished one asks for its chime", async () => {
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = toned();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.seek(r.startMs, 0);
+      r.play(0);
+      let endedAt = 0;
+      for (let t = 50; t < 20000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+        if (!endedAt && w.emitted("ended")) endedAt = t;
+      }
+      expect(w.emitted("ended")).toHaveLength(1);
+      // After the last share landed, not when the timeline reached its end.
+      expect(endedAt).toBeGreaterThan(r.endMs - r.startMs);
+    });
+
     it("jumping to the end of a finished one plays its notes, then asks for its chime", async () => {
       const frames = manualFrames();
       const now = vi.spyOn(performance, "now").mockReturnValue(0);

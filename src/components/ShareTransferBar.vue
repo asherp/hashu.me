@@ -554,7 +554,12 @@ export default defineComponent({
         this.model.retime();
       }
       const animate = !reducedMotion();
-      for (const s of r.due(now)) {
+      const wasPlaying = r.playing;
+      const due = r.due(now);
+      // Played through to the end of a finished one: its chime, once the
+      // last shares have landed (their notes first).
+      if (wasPlaying && !r.playing && r.endedAt(now)) this.endPending = true;
+      for (const s of due) {
         this.model.arrive(this.amountTih, s.filledTih, now, animate, {
           // Faster replays land shares closer together, so they keep
           // pace with the timeline (Asher 12-27).
