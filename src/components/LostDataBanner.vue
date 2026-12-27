@@ -12,7 +12,8 @@
         <div class="text-subtitle1">{{ $t("LostDataBanner.title") }}</div>
       </div>
       <div class="text-caption text-grey-5 q-mt-xs">
-        {{ $t("LostDataBanner.caption", { when: when }) }}
+        <span data-testid="lost-data-when">{{ whenText }}</span>
+        {{ $t(`LostDataBanner.${captionKey}`) }}
       </div>
     </q-card-section>
     <q-card-actions align="right" class="q-pt-none">
@@ -36,6 +37,7 @@
         flat
         no-caps
         color="primary"
+        v-if="!hashesBack && !restoring"
         data-testid="lost-data-seed"
         :label="$t('LostDataBanner.restore_seed')"
         @click="go('/restore')"
@@ -48,16 +50,50 @@
 import { defineComponent } from "vue";
 import { mapActions, mapState } from "pinia";
 import { useStorageHealthStore } from "src/stores/storageHealth";
+import { useAutoRestoreStore } from "src/stores/autoRestore";
 
 export default defineComponent({
   name: "LostDataBanner",
   computed: {
-    ...mapState(useStorageHealthStore, ["showLostWarning", "lostAt"]),
-    when(): string {
-      return new Date(this.lostAt).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+    ...mapState(useAutoRestoreStore, {
+      restoring: "running",
+      doneFor: "doneFor",
+    }),
+    hashesBack(): boolean {
+      return this.lostAt > 0 && this.doneFor === this.lostAt;
+    },
+    /** What came back on its own, and what still needs a tap. */
+    captionKey(): string {
+      if (this.restoring) return "restoring";
+      if (this.hashesBack)
+        return this.historyRestored ? "restored_all" : "hashes_back";
+      return this.historyRestored ? "restored" : "caption";
+    },
+    ...mapState(useStorageHealthStore, [
+      "showLostWarning",
+      "lostAt",
+      "lostSince",
+      "lostPersisted",
+      "historyRestored",
+    ]),
+    /** When it was found and, where known, the last start with data. */
+    whenText(): string {
+      const fmt = (ms: number) =>
+        new Date(ms).toLocaleString(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        });
+      const when = fmt(this.lostAt);
+      const text =
+        this.lostSince > 0 && this.lostSince < this.lostAt
+          ? this.$t("LostDataBanner.between", {
+              since: fmt(this.lostSince),
+              when,
+            })
+          : this.$t("LostDataBanner.found", { when });
+      return this.lostPersisted === "0"
+        ? `${text} ${this.$t("LostDataBanner.not_protected")}`
+        : text;
     },
   },
   methods: {

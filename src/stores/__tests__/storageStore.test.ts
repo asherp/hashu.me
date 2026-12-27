@@ -176,6 +176,7 @@ describe("exporting a backup", () => {
   it("plain: localStorage and every table as one JSON file", async () => {
     seedWallet();
     await cashuDb.ecashHistory.put({ id: "e1", amount: 1 } as any);
+    localStorage.setItem("hashu.dexie.historyCopy", "gz1:copy");
     const out = capture();
     const before = Date.now();
     await useStorageStore().exportWalletState({ plain: true });
@@ -185,6 +186,8 @@ describe("exporting a backup", () => {
     const json = JSON.parse(out.saved);
     expect(out.name).toMatch(/^cashu_me_backup_.*\.json$/);
     expect(json["cashu.mints"]).toBe("[]");
+    // History's own copy stays out: the tables hold the same rows.
+    expect(json["hashu.dexie.historyCopy"]).toBeUndefined();
     expect(JSON.parse(json["cashu.dexie.db.proofs"])).toHaveLength(1);
     expect(JSON.parse(json["cashu.dexie.db.ecashHistory"])).toHaveLength(1);
     // Shares ride along, so one file restores redemptions whole.

@@ -7,6 +7,15 @@ with no entry here shows its PR title instead.
 
 - #295 A jump on the timeline plays one chime of the shares it skipped.
   - In your chime style; backwards going back, so rising falls.
+- #294 After the browser clears the wallet, hashes come back from your seed on their own.
+  - The History copy also keeps your luckiest shares, as many as fit.
+- #293 Warns when the wallet can't save, as when the phone is full.
+- #292 History comes back on its own after the browser clears it.
+  - The wallet keeps a second copy of History outside its database.
+  - Automatic backup adds the file's History back before rewriting it.
+  - It says when it stopped saving, so you can choose the file again.
+- #291 The data-cleared warning says when it happened.
+  - And whether storage was protected then.
 - #290 Replay works again after opening another redemption.
 - #289 A replay that plays to the end chimes too.
 - #288 Replay speed button: 1×, 2×, 4× … 64×.

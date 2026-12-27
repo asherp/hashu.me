@@ -407,6 +407,8 @@ export default {
         auto_never: "Not saved yet",
         auto_last: "Saved {when} to {name}",
         auto_permission: "Allow saving again",
+        auto_other: "That file is another backup. Choose a new file.",
+        auto_lost: "Stopped: choose the file again",
         choose: "Choose file",
         allow: "Allow",
         off: "Turn off",
@@ -2618,10 +2620,25 @@ export default {
       count: "{ count } redemption | { count } redemptions",
     },
   },
+  StorageFullBanner: {
+    title: "The wallet couldn't save",
+    caption:
+      "Your phone may be full. Free up space now, or the browser may clear the wallet's data.",
+    dismiss: "Dismiss",
+  },
   LostDataBanner: {
     title: "This browser cleared the wallet's data",
+    found: "Found {when}.",
+    between: "Cleared between {since} and {when}.",
+    not_protected: "Storage wasn't protected.",
     caption:
-      "Found {when}. Your seed brings back hashes and redemptions; a backup file brings back history.",
+      "Your seed brings back hashes and redemptions; a backup file brings back history.",
+    restored:
+      "History came back from the wallet's own copy. Your seed brings back hashes.",
+    restoring: "Bringing hashes back from your seed…",
+    restored_all: "History and hashes came back on their own.",
+    hashes_back:
+      "Hashes came back from your seed; a backup file brings back history.",
     restore_seed: "Restore hashes",
     restore_file: "Restore from file",
     dismiss: "Dismiss",
