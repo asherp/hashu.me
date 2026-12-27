@@ -176,6 +176,17 @@
               >{{ bf("allow") }}</q-btn
             >
             <q-btn
+              v-if="autoOn && needsFile"
+              class="q-px-md"
+              color="primary"
+              size="sm"
+              rounded
+              outline
+              data-testid="auto-backup-repick"
+              @click="chooseAuto"
+              >{{ bf("choose") }}</q-btn
+            >
+            <q-btn
               v-if="autoOn"
               class="q-px-md"
               size="sm"
@@ -395,10 +406,12 @@ export default defineComponent({
       autoFileName: "fileName",
       autoError: "error",
       needsPermission: "needsPermission",
+      needsFile: "needsFile",
     }),
     autoCaption(): string {
       if (!this.autoSupported) return this.bf("auto_unsupported");
       if (!this.autoOn) return this.bf("auto_caption");
+      if (this.needsFile) return this.bf("auto_lost");
       if (this.needsPermission) return this.bf("auto_permission");
       const at = Number(this.autoLastAt) || 0;
       if (!at) return this.bf("auto_never");

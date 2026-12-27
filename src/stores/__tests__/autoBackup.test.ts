@@ -263,4 +263,19 @@ describe("automatic backup", () => {
     expect(s.error).toBe("other_backup");
     expect(h.written).toHaveLength(0);
   });
+
+  it("notices when the browser cleared the link to the file", async () => {
+    localStorage.setItem("hashu.autoBackup.fileName", "b.json");
+    const s = useAutoBackupStore();
+    expect(await s.loadHandle()).toBeNull();
+    expect(s.needsFile).toBe(true);
+    expect(await s.write()).toBe(false);
+    const h = fakeHandle();
+    (window as any).showSaveFilePicker = vi.fn(async () => h);
+    expect(await s.choose()).toBe(true);
+    expect(s.needsFile).toBe(false);
+    s.needsFile = true;
+    await s.turnOff();
+    expect(s.needsFile).toBe(false);
+  });
 });

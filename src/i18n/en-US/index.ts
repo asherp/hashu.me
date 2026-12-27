@@ -408,6 +408,7 @@ export default {
         auto_last: "Saved {when} to {name}",
         auto_permission: "Allow saving again",
         auto_other: "That file is another backup. Choose a new file.",
+        auto_lost: "Stopped: choose the file again",
         choose: "Choose file",
         allow: "Allow",
         off: "Turn off",

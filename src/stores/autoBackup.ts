@@ -94,6 +94,9 @@ export const useAutoBackupStore = defineStore("autoBackup", {
     fileName: useLocalStorage<string>("hashu.autoBackup.fileName", ""),
     /** The browser wants a tap before writing again. */
     needsPermission: false,
+    /** On, but the link to the file is gone (the browser cleared the
+     * database that kept it): the file must be picked again. */
+    needsFile: false,
     busy: false,
     error: "",
     handle: null as FileHandle | null,
@@ -110,6 +113,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       } catch (e) {
         console.warn("auto backup handle", e);
       }
+      this.needsFile = !!this.fileName && !this.handle;
       return this.handle;
     },
     /** Pick the file (needs a tap), then write it. */
@@ -133,6 +137,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       }
       this.handle = handle;
       this.fileName = handle.name;
+      this.needsFile = false;
       await handleDb().handles.put({ id: "file", handle });
       this.needsPermission = false;
       await this.write();
@@ -153,6 +158,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       this.handle = null;
       this.fileName = "";
       this.needsPermission = false;
+      this.needsFile = false;
       this.error = "";
       await handleDb().handles.delete("file");
     },

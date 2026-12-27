@@ -8,6 +8,7 @@ with no entry here shows its PR title instead.
 - #292 History comes back on its own after the browser clears it.
   - The wallet keeps a second copy of History outside its database.
   - Automatic backup adds the file's History back before rewriting it.
+  - It says when it stopped saving, so you can choose the file again.
 - #291 The data-cleared warning says when it happened.
   - And whether storage was protected then.
 - #290 Replay works again after opening another redemption.

@@ -380,6 +380,15 @@ describe("other settings pages", () => {
         "disk full"
       );
       a.error = "";
+      a.needsFile = true;
+      await settle();
+      expect(vm.autoCaption).toBe("Stopped: choose the file again");
+      await wrapper!
+        .find('[data-testid="auto-backup-repick"]')
+        .trigger("click");
+      expect(a.choose).toHaveBeenCalledTimes(2);
+      a.needsFile = false;
+      await settle();
       await wrapper!.find('[data-testid="auto-backup-allow"]').trigger("click");
       await settle();
       expect(a.allow).toHaveBeenCalled();
