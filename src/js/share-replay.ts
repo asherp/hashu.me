@@ -18,7 +18,7 @@
 
 import { poolFlightMs } from "src/js/share-proofs";
 import type { RetreatShare } from "src/js/share-retreat";
-import { shareTone, type ShareTone } from "src/js/share-notes";
+import { shareDifficulty, shareTone, type ShareTone } from "src/js/share-notes";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -32,6 +32,8 @@ export type ReplayShare = {
    * target). */
   seq?: number;
   tone?: ShareTone | null;
+  /** The difficulty its hash reached (with a tone), for a chime. */
+  d?: number;
 };
 
 /** A stored share row (only the fields replay reads). */
@@ -69,8 +71,14 @@ export function replayShares(rows: ReplayRow[]): ReplayShare[] {
       filledTih: r.filled_tih!,
       flightMs: poolFlightMs(r.sent_ms, r.credited_ms),
       seq: r.seq,
-      tone: r.bad ? null : shareTone(r.header, r.target_bits),
+      ...replayTone(r),
     }));
+}
+
+/** A row's note and the difficulty its hash reached (none when bad). */
+function replayTone(r: ReplayRow): { tone: ShareTone | null; d?: number } {
+  const tone = r.bad ? null : shareTone(r.header, r.target_bits);
+  return tone ? { tone, d: shareDifficulty(r.header!) } : { tone };
 }
 
 /** Replay speeds the speed button cycles through (Asher 12-27: real
@@ -293,6 +301,7 @@ export class ShareReplay {
         flightMs: this.shares[i].flightMs ?? 0,
         seq: this.shares[i].seq,
         tone: this.shares[i].tone ?? null,
+        d: this.shares[i].d,
       })),
     };
   }

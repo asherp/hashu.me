@@ -40,6 +40,30 @@
         </q-item-section>
       </q-item>
     </SettingsSection>
+    <SettingsSection :title="$t('Settings.share_sounds.spacing')">
+      <q-item v-for="row in spacingRows" :key="row.key" :disable="!shareSounds">
+        <q-item-section>
+          <q-item-label>{{
+            $t(`Settings.share_sounds.${row.label}`)
+          }}</q-item-label>
+          <q-slider
+            v-model="$data[row.key]"
+            :min="row.min"
+            :max="row.max"
+            :step="10"
+            :disable="!shareSounds"
+            color="primary"
+            :data-testid="`spacing-${row.key}`"
+            @change="(v: number) => setSpacing(row.key, v)"
+          />
+        </q-item-section>
+        <q-item-section side class="sound-spacing__ms">
+          <q-item-label caption :data-testid="`spacing-${row.key}-ms`">{{
+            $t("Settings.share_sounds.ms", { ms: $data[row.key] })
+          }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
     <SettingsSection :title="$t('Settings.share_sounds.chime')">
       <q-item
         v-for="style in chimeStyles"
@@ -94,6 +118,7 @@ import { mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { canPreviewChime, previewChime } from "src/js/share-chime";
 import { CHIME_STYLES, type ChimeStyle } from "src/js/share-notes";
+import { SPACING_MS } from "src/js/share-audio";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
 
@@ -101,9 +126,22 @@ export default defineComponent({
   name: "SoundSettings",
   components: { SettingsPageShell, SettingsSection },
   data() {
+    const settings = useSettingsStore();
     return {
       chimeStyles: CHIME_STYLES,
       canPreview: false,
+      // The sliders move freely; the setting changes when let go.
+      noteGap: settings.shareNoteGapMs,
+      chimeStep: settings.shareChimeStepMs,
+      spacingRows: [
+        { key: "noteGap", label: "note_gap", min: SPACING_MS[0], max: 400 },
+        {
+          key: "chimeStep",
+          label: "chime_step",
+          min: SPACING_MS[0],
+          max: SPACING_MS[1],
+        },
+      ] as const,
     };
   },
   computed: {
@@ -117,9 +155,23 @@ export default defineComponent({
     this.canPreview = await canPreviewChime();
   },
   methods: {
+    /** Saves a spacing once its slider is let go. */
+    setSpacing(key: "noteGap" | "chimeStep", ms: number) {
+      const settings = useSettingsStore();
+      if (key === "noteGap") settings.shareNoteGapMs = ms;
+      else settings.shareChimeStepMs = ms;
+    },
     preview(style: ChimeStyle) {
       void previewChime(style).catch(() => false);
     },
   },
 });
 </script>
+
+<style scoped>
+/* The same width for every value, so the sliders line up. */
+.sound-spacing__ms {
+  min-width: 4.5em;
+  align-items: flex-end;
+}
+</style>

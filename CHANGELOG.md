@@ -5,6 +5,10 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #295 A jump on the timeline plays one chime of the shares it skipped.
+  - In your chime style; backwards going back, so rising falls.
+  - Settings > Sounds: spacing between notes and between chime notes.
+  - Starts with the first share to arrive; a tap on a phone jumps too.
 - #296 Replay speed carries over to every redemption.
 - #294 After the browser clears the wallet, hashes come back from your seed on their own.
   - The History copy also keeps your luckiest shares, as many as fit.

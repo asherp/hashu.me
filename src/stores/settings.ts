@@ -166,6 +166,17 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.shareChimeStyle",
         "rising"
       ),
+      // ...and the spacing, ms: between shares' notes when many come at
+      // once (a jump, a fast replay), and between a chime's notes
+      // (src/js/share-audio.ts setSoundSpacing).
+      shareNoteGapMs: useLocalStorage<number>(
+        "hashu.settings.shareNoteGapMs",
+        60
+      ),
+      shareChimeStepMs: useLocalStorage<number>(
+        "hashu.settings.shareChimeStepMs",
+        180
+      ),
       // hashu.me: share replay speed (src/js/share-replay.ts REPLAY_RATES),
       // one for every redemption (Asher 12-27). Real time by default.
       replayRate: useLocalStorage<number>("hashu.settings.replayRate", 1),

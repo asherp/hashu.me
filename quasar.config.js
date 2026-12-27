@@ -76,6 +76,7 @@ module.exports = configure(function (/* ctx */) {
       "epochs",
       "energy",
       "mine-routes",
+      "sounds",
     ],
 
     // index.html: the installed app's name (Hashu or Hashu Operator).

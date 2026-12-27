@@ -50,7 +50,11 @@ describe("replayShares", () => {
       { seq: 2, credited_ms: T0, filled_tih: 1 },
     ]);
     expect(ok).toMatchObject({ seq: 0, tone: { step: 11, targetStep: 0 } });
+    // The difficulty its hash reached, for a jump's chime.
+    expect(ok.d).toBeGreaterThanOrEqual(2 ** 11);
+    expect(ok.d).toBeLessThan(2 ** 12);
     expect(bad.tone).toBeNull();
+    expect(bad.d).toBeUndefined();
     expect(none.tone).toBeNull();
   });
 });
