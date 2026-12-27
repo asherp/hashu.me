@@ -234,6 +234,11 @@ function silence(notes: Set<Note>): void {
   notes.clear();
 }
 
+/** True while a run of share notes is still queued to play. */
+export function runPlaying(): boolean {
+  return !!ctx && nextAt > ctx.currentTime;
+}
+
 /** Stops a chime still ringing. */
 export function stopChime(): void {
   silence(chimeNotes);

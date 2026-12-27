@@ -653,11 +653,17 @@ describe("ShareTransferBar", () => {
       expect(r.playing).toBe(false);
       expect(w.vm.model.flights).toHaveLength(1);
       now.mockReturnValue(3000);
-      for (let t = 50; t <= 3000; t += 50) frames.run(t);
-      // Landed, then it played on from there: the next share is on its way.
+      // Landed, but its notes still play: it waits for them too.
+      const audio = await import("src/js/share-audio");
+      const run = vi.spyOn(audio, "runPlaying").mockReturnValue(true);
+      for (let t = 50; t <= 2950; t += 50) frames.run(t);
+      expect(w.vm.holdPlay).toBe(true);
+      run.mockRestore();
+      frames.run(3000);
+      // Landed and heard, then it plays on from there.
       expect(w.vm.holdPlay).toBe(false);
+      expect(r.playing).toBe(true);
       expect(w.vm.model.right).toBe(1024);
-      expect(w.vm.model.flights).toHaveLength(1);
       // Dragged back and let go: the same while it flies back.
       r.pause(3000);
       now.mockReturnValue(3100);

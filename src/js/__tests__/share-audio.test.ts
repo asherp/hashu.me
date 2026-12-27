@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_VOICES,
+  runPlaying,
   stopShareNotes,
   NOTE_S,
   RUN_GAP_S,
@@ -133,8 +134,11 @@ describe("share audio", () => {
     const { ctx, oscs } = fakeContext();
     audioDeps.create = () => ctx;
     const tone = { step: 13, targetStep: 13 };
+    expect(runPlaying()).toBe(false);
     for (let i = 0; i < 20; i++) playShareTone(tone);
+    expect(runPlaying()).toBe(true);
     stopShareNotes();
+    expect(runPlaying()).toBe(false);
     for (const o of oscs) expect(o.stop).toHaveBeenLastCalledWith(1 + 0.04);
     expect(playShareTone(tone)).toBe(true);
     expect(oscs.at(-1).start).toHaveBeenCalledWith(1);

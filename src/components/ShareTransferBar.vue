@@ -112,6 +112,7 @@ import {
   mayPlay,
   pageHidden,
   playShareTone,
+  runPlaying,
   stopShareNotes,
 } from "src/js/share-audio";
 
@@ -361,9 +362,11 @@ export default defineComponent({
         this.frame = this.model.frame(now);
       }
       // After a jump or a drag: the shares it sent finish crossing (or
-      // flying back) before the replay plays on from there.
+      // flying back), and their notes finish, before the replay plays on
+      // from there.
       if (this.holdPlay && this.replay) {
-        if (stepping || this.retreat) {
+        if (stepping || this.retreat || runPlaying()) {
+          moving = true;
           if (this.replay.playing) {
             this.resumeAfter = true;
             this.replay.pause(now);
