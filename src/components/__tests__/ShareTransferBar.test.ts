@@ -516,6 +516,43 @@ describe("ShareTransferBar", () => {
       expect(w.vm.model.right).toBe(2048);
     });
 
+    it("lands shares closer together at a faster speed", async () => {
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = new ShareReplay(
+        replayShares([
+          { seq: 0, credited_ms: T0, filled_tih: 1024 },
+          { seq: 1, credited_ms: T0 + 8000, filled_tih: 2048 },
+          { seq: 2, credited_ms: T0 + 16_000, filled_tih: 3072 },
+        ])
+      );
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      r.setRate(8, 0);
+      r.play(0);
+      const landed: number[] = [];
+      let seen = 0;
+      const until = (end: number, from: number) => {
+        for (let t = from; t < end; t += 20) {
+          now.mockReturnValue(t);
+          frames.run(t);
+          if (w.vm.model.right > seen) {
+            seen = w.vm.model.right;
+            landed.push(t);
+          }
+        }
+      };
+      until(2000, 20);
+      // 8 s apart on the recorded clock: about 1 s apart at 8x.
+      expect(landed).toHaveLength(2);
+      expect(landed[1] - landed[0]).toBeGreaterThan(900);
+      expect(landed[1] - landed[0]).toBeLessThan(1100);
+      // Back to real time mid-play: the bar's clock resets, no stall.
+      r.setRate(1, 2000);
+      until(20_000, 2020);
+      expect(landed).toHaveLength(3);
+      expect(w.vm.model.right).toBe(3072);
+    });
+
     it("flies the shares back when dragged back", async () => {
       const frames = manualFrames();
       vi.spyOn(performance, "now").mockReturnValue(0);
