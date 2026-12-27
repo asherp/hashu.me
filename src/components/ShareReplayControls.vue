@@ -174,11 +174,13 @@ export default defineComponent({
       void this.load();
     },
   },
+  /** Gone (the sheet closed): back to live, so the next redemption
+   * opened isn't handed this one's replay. */
   beforeUnmount() {
     this.unsub?.();
     this.unsub = null;
     this.stopTimer();
-    this.replay?.pause(performance.now());
+    this.close();
   },
   methods: {
     /** Real time, 2x, 4x, 8x... and back to real time. */
@@ -209,6 +211,8 @@ export default defineComponent({
       } else {
         this.timeline = markRaw(new ShareReplay(shares));
         this.timeline.setRate(this.rate, performance.now());
+        // Handed another redemption's replay: back to live on this one.
+        if (this.replay && this.replay !== this.timeline) this.close();
       }
       this.timeline.live(this.open, this.etaMs, this.pausedLeftMs);
       this.refresh();

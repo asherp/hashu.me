@@ -1030,6 +1030,17 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.changingPool).toBe(false);
   });
 
+  it("opening another redemption drops the last one's replay", async () => {
+    const w = await running(base);
+    w.vm.shareReplay = markRaw(
+      new ShareReplay([
+        { creditedMs: Date.now(), filledTih: 1, flightMs: null },
+      ])
+    );
+    await w.vm.resume("q1");
+    expect(w.vm.shareReplay).toBeNull();
+  });
+
   it("shows the mine's answer when it refuses", async () => {
     const w = await running(base);
     http.post.mockRejectedValueOnce({
@@ -1042,7 +1053,15 @@ describe("stop, pause and change pool", () => {
 
   it("clears everything when the sheet closes", async () => {
     const w = await running(base);
+    const replay = markRaw(
+      new ShareReplay([
+        { creditedMs: Date.now(), filledTih: 1, flightMs: null },
+      ])
+    );
+    w.vm.shareReplay = replay;
     w.vm.reset();
+    // The next redemption opened doesn't get this one's replay.
+    expect(w.vm.shareReplay).toBeNull();
     expect(w.vm.started).toBe(false);
     expect(w.vm.quoteId).toBe("");
     expect(useUiStore().redeemPoolQuote).toBe("");
