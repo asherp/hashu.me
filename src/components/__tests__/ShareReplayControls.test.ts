@@ -62,10 +62,11 @@ describe("ShareReplayControls", () => {
     expect(find(w, "share-replay").exists()).toBe(true);
     // Live: at the last share, nothing handed to the bar. No play or
     // close buttons (they read as stopping the redemption): only the
-    // sound toggle.
+    // speed and sound buttons.
     expect(w.vm.pos).toBe(T0 + 1000);
     expect(w.props("replay")).toBeNull();
-    expect(w.findAll("button")).toHaveLength(1);
+    expect(w.findAll("button")).toHaveLength(2);
+    expect(find(w, "share-replay-speed").text()).toBe("1×");
     expect(find(w, "share-sound-toggle").exists()).toBe(true);
     expect(w.vm.clock).toBe(
       new Date(T0 + 1000).toLocaleTimeString([], {
@@ -132,6 +133,45 @@ describe("ShareReplayControls", () => {
     w.vm.refresh();
     expect(w.vm.atNowSince).toBe(0);
     w.vm.close();
+  });
+
+  it("the speed button cycles 1x, 2x, 4x... 64x, then back to 1x", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    const r: ShareReplay = w.vm.timeline;
+    const speed = () => find(w, "share-replay-speed");
+    await speed().trigger("click");
+    expect(speed().text()).toBe("2×");
+    expect(r.rate).toBe(2);
+    // Plays from the start at 2x: 300 ms on the clock moves it 600 ms.
+    w.vm.seek(T0);
+    await settle();
+    expect(r.playing).toBe(true);
+    now.mockReturnValue(300);
+    vi.advanceTimersByTime(300);
+    expect(w.vm.pos).toBe(T0 + 600);
+    // Faster mid-play carries on from where it is.
+    await speed().trigger("click");
+    expect(speed().text()).toBe("4×");
+    now.mockReturnValue(400);
+    w.vm.refresh();
+    expect(w.vm.pos).toBe(T0 + 1000);
+    for (const label of ["8×", "16×", "32×", "64×", "1×"]) {
+      await speed().trigger("click");
+      expect(speed().text()).toBe(label);
+    }
+    expect(r.rate).toBe(1);
+    w.vm.close();
+  });
+
+  it("a timeline loaded later takes the speed already picked", async () => {
+    const w = await mountControls(0);
+    w.vm.nextSpeed();
+    expect(w.vm.rate).toBe(2);
+    useRedemptionSharesStore().records[URL_].held = 2;
+    await settle();
+    expect(w.vm.timeline.rate).toBe(2);
   });
 
   it("finished: released at the end, it stays there", async () => {

@@ -25,6 +25,18 @@
     >
     <q-btn
       flat
+      dense
+      no-caps
+      size="sm"
+      class="q-ml-xs share-replay__speed"
+      :label="speedLabel"
+      :color="rate > 1 ? 'primary' : 'grey-6'"
+      :aria-label="$t('ShareReplayControls.speed')"
+      data-testid="share-replay-speed"
+      @click="nextSpeed"
+    />
+    <q-btn
+      flat
       round
       dense
       size="sm"
@@ -41,7 +53,7 @@
 
 <script lang="ts">
 import { defineComponent, markRaw, type PropType } from "vue";
-import { ShareReplay, replayShares } from "src/js/share-replay";
+import { ShareReplay, nextRate, replayShares } from "src/js/share-replay";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import { useSettingsStore } from "src/stores/settings";
 import {
@@ -60,7 +72,7 @@ const SETTLE_MS = 2000;
  * A play/pause button and a timeline over a redemption's recorded
  * shares, shown as soon as any are held. It sits at now (live) until
  * you play or drag it; then it hands the replay to the bar through
- * `v-model:replay` (real time). × hands back null: live again.
+ * `v-model:replay` (real time, or faster with the speed button). × hands back null: live again.
  *
  * While the redemption is open the timeline runs to its estimated finish
  * (`etaMs`) but can't be dragged past now, and shares recorded since
@@ -91,6 +103,8 @@ export default defineComponent({
       /** Handed to the bar, before the prop comes back. */
       handed: null as ShareReplay | null,
       pos: 0,
+      /** Replay speed, times real time. */
+      rate: 1,
       /** Timeline end, and the furthest it can go (now while open). */
       endMs: 0,
       liveMs: 0,
@@ -106,6 +120,9 @@ export default defineComponent({
     /** Each landing share plays a note (src/js/share-audio.ts). */
     shareSounds(): boolean {
       return useSettingsStore().shareSounds;
+    },
+    speedLabel(): string {
+      return `${this.rate}×`;
     },
     /** Shares held for it. */
     held(): number {
@@ -164,6 +181,11 @@ export default defineComponent({
     this.replay?.pause(performance.now());
   },
   methods: {
+    /** Real time, 2x, 4x, 8x... and back to real time. */
+    nextSpeed() {
+      this.rate = nextRate(this.rate);
+      this.timeline?.setRate(this.rate, performance.now());
+    },
     /** Share sounds on or off; the tap also lets the browser play. */
     toggleSound() {
       const settings = useSettingsStore();
@@ -186,6 +208,7 @@ export default defineComponent({
         this.timeline.add(shares);
       } else {
         this.timeline = markRaw(new ShareReplay(shares));
+        this.timeline.setRate(this.rate, performance.now());
       }
       this.timeline.live(this.open, this.etaMs, this.pausedLeftMs);
       this.refresh();
@@ -217,7 +240,7 @@ export default defineComponent({
       this.pos = v;
       r.seek(v, now, true);
     },
-    /** Released: lands there and plays on in real time, back to now.
+    /** Released: lands there and plays on at the chosen speed, back to now.
      * Released at the end of a finished one: stays there (playing from
      * the end would start it over) and says so (`ended`). */
     seek(v: number | null) {
@@ -275,6 +298,10 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.share-replay__speed {
+  min-width: 2.6em;
+  font-variant-numeric: tabular-nums;
+}
 .share-replay__time {
   font-variant-numeric: tabular-nums;
 }
