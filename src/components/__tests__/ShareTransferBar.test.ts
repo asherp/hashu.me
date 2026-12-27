@@ -620,6 +620,27 @@ describe("ShareTransferBar", () => {
       expect(w.emitted("ended")).toHaveLength(2);
     });
 
+    it("a jump, or a new drag, cuts off the notes of the one before", async () => {
+      const audio = await import("src/js/share-audio");
+      const stop = vi.spyOn(audio, "stopShareNotes");
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      stop.mockClear();
+      r.seek(T0 + 500, 0);
+      frames.run(16);
+      expect(stop).toHaveBeenCalledTimes(1);
+      // The steps of one drag go on as one run.
+      now.mockReturnValue(100);
+      r.seek(T0 + 600, 100, true);
+      frames.run(116);
+      now.mockReturnValue(200);
+      r.seek(T0 + 700, 200, true);
+      frames.run(216);
+      expect(stop).toHaveBeenCalledTimes(2);
+    });
+
     it("plays on from a jump only once its shares have finished moving", async () => {
       const frames = manualFrames();
       const now = vi.spyOn(performance, "now").mockReturnValue(0);

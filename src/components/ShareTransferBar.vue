@@ -112,6 +112,7 @@ import {
   mayPlay,
   pageHidden,
   playShareTone,
+  stopShareNotes,
 } from "src/js/share-audio";
 
 /** While dragging, each step's shares spread over the time since the
@@ -537,6 +538,8 @@ export default defineComponent({
       const r = this.replay!;
       if (r.seeks !== this.replaySeeks) {
         this.replaySeeks = r.seeks;
+        // A jump, or a new drag, cuts off the notes of the one before.
+        if (!this.scrubAt) stopShareNotes();
         if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
         else this.startOver(r, now);
       }

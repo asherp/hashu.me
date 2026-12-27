@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_VOICES,
-  MAX_RUN_S,
+  stopShareNotes,
   NOTE_S,
   RUN_GAP_S,
   RUN_RING_S,
@@ -99,18 +99,22 @@ describe("share audio", () => {
       ctx.currentTime += 0.1;
       playShareTone(tone);
     }
+    ctx.currentTime += 0.1;
     expect(playShareTone(tone)).toBe(false);
     oscs[0].onended();
     expect(playShareTone(tone)).toBe(true);
   });
 
-  it("plays many notes at once as a quick run, then skips past its end", () => {
+  it("plays many notes at once as a quick run, every one of them", () => {
     const { ctx, oscs } = fakeContext();
     audioDeps.create = () => ctx;
     const tone = { step: 13, targetStep: 13 };
-    const fit = Math.floor(MAX_RUN_S / RUN_GAP_S) + 1;
-    for (let i = 0; i < fit; i++) expect(playShareTone(tone)).toBe(true);
-    expect(playShareTone(tone)).toBe(false);
+    const many = MAX_VOICES * 3;
+    for (let i = 0; i < many; i++) expect(playShareTone(tone)).toBe(true);
+    expect(oscs).toHaveLength(many);
+    expect(oscs.at(-1).start.mock.calls[0][0]).toBeCloseTo(
+      1 + (many - 1) * RUN_GAP_S
+    );
     // In order, RUN_GAP_S apart, each ringing short.
     expect(oscs[0].start).toHaveBeenCalledWith(1);
     expect(oscs[0].stop).toHaveBeenCalledWith(1 + NOTE_S + 0.05);
@@ -119,9 +123,29 @@ describe("share audio", () => {
       1 + RUN_GAP_S + RUN_RING_S + 0.05
     );
     // Once the run has played, a lone note rings full again.
-    ctx.currentTime = 10;
+    for (const o of [...oscs]) o.onended();
+    ctx.currentTime = 100;
     playShareTone(tone);
-    expect(oscs.at(-1).stop).toHaveBeenCalledWith(10 + NOTE_S + 0.05);
+    expect(oscs.at(-1).stop.mock.calls[0][0]).toBeCloseTo(100 + NOTE_S + 0.05);
+  });
+
+  it("stops a run still queued, and the next note starts afresh", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    const tone = { step: 13, targetStep: 13 };
+    for (let i = 0; i < 20; i++) playShareTone(tone);
+    stopShareNotes();
+    for (const o of oscs) expect(o.stop).toHaveBeenLastCalledWith(1 + 0.04);
+    expect(playShareTone(tone)).toBe(true);
+    expect(oscs.at(-1).start).toHaveBeenCalledWith(1);
+    expect(oscs.at(-1).stop).toHaveBeenCalledWith(1 + NOTE_S + 0.05);
+    // A chime is left alone, and without a context it does nothing.
+    playChime([tone], "");
+    const chime = oscs.at(-1);
+    stopShareNotes();
+    expect(chime.stop).toHaveBeenCalledTimes(1);
+    resetShareAudio();
+    stopShareNotes();
   });
 
   it("is silent without Web Audio", () => {
