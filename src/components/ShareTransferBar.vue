@@ -190,8 +190,8 @@ export default defineComponent({
       scrubDir: 0,
       /** The chime waits for the shares still crossing to land. */
       endPending: false,
-      /** A jump's chime, played once its shares have finished moving:
-       * these flights have landed and it is `jumpUntil` (ms). */
+      /** A jump's chime, played as its first share arrives: one of
+       * these flights has landed and it is `jumpUntil` (ms). */
       jumpChime: null as ShareTone[] | null,
       jumpFlights: [] as object[],
       jumpUntil: 0,
@@ -376,10 +376,10 @@ export default defineComponent({
       if (this.jumpChime) {
         moving = true;
         const flying = this.model.flights as object[];
-        if (
-          now >= this.jumpUntil &&
-          !this.jumpFlights.some((f) => flying.includes(f))
-        ) {
+        const landed =
+          !this.jumpFlights.length ||
+          this.jumpFlights.some((f) => !flying.includes(f));
+        if (now >= this.jumpUntil && landed) {
           playChime(this.jumpChime, "");
           this.jumpChime = null;
           this.jumpFlights = [];
@@ -489,13 +489,13 @@ export default defineComponent({
       );
       this.waitChime(chime, now);
     },
-    /** Plays `chime` once the shares now moving have finished: those
-     * crossing have landed, and those flying back are home. */
+    /** Plays `chime` as the first of the shares now moving arrives:
+     * the first crossing lands, or the first flying back is home. */
     waitChime(chime: ShareTone[] | null, now: number) {
       this.jumpChime = chime;
       this.jumpFlights = [...this.model.flights];
       const lands = this.retreat?.lands.filter((l) => l >= 0) ?? [];
-      this.jumpUntil = Math.max(now, ...lands);
+      this.jumpUntil = lands.length ? Math.max(now, Math.min(...lands)) : now;
     },
     /** A jump's chime (share sounds on, in the chosen style): the
      * luckiest of the shares it skipped, played backwards for a jump

@@ -683,8 +683,15 @@ describe("ShareTransferBar", () => {
       r.seek(r.endMs, 0);
       expect(w.vm.model.flights.every((f: any) => f.tone === null)).toBe(true);
       expect(chime).not.toHaveBeenCalled();
+      // It starts as the first share lands, while the other still flies.
+      let flyingAtChime = -1;
+      chime.mockImplementation(() => {
+        flyingAtChime = w.vm.model.flights.length;
+        return true;
+      });
       for (let t = 50; t < 5000; t += 50) frames.run(t);
       expect(chime).toHaveBeenCalledTimes(1);
+      expect(flyingAtChime).toBe(1);
       expect(chime.mock.calls[0][0]).toEqual([
         { step: 14, targetStep: 13 },
         { step: 15, targetStep: 13 },
@@ -696,7 +703,19 @@ describe("ShareTransferBar", () => {
       now.mockReturnValue(5000);
       r.seek(T0 - 1, 5000);
       expect(chime).not.toHaveBeenCalled();
-      for (let t = 5050; t < 12000; t += 50) frames.run(t);
+      // As the first share gets home, before the last.
+      let backAtChime = -1;
+      chime.mockImplementation(() => {
+        backAtChime = performance.now();
+        return true;
+      });
+      const lands = [...w.vm.retreat.lands];
+      for (let t = 5050; t < 12000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+      }
+      expect(backAtChime).toBeGreaterThanOrEqual(Math.min(...lands));
+      expect(backAtChime).toBeLessThan(Math.max(...lands));
       expect(chime.mock.calls[0][0]).toEqual([
         { step: 15, targetStep: 13 },
         { step: 14, targetStep: 13 },

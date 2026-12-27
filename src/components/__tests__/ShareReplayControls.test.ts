@@ -146,6 +146,25 @@ describe("ShareReplayControls", () => {
     w.vm.close();
   });
 
+  it("a tap that steps and lets go at once (touch) is one jump from now", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    const slider = w.findComponent({ name: "QSlider" });
+    // Both before the prop comes back.
+    slider.vm.$emit("update:model-value", T0 + 500);
+    slider.vm.$emit("change", T0 + 500);
+    const r: ShareReplay = w.vm.handed;
+    // The bar, given it now, sees a jump back from the end: the last
+    // share flies back.
+    expect(r.dragged?.dir).toBe(-1);
+    expect(r.dragged?.shares).toHaveLength(1);
+    expect(r.scrubbing).toBe(false);
+    expect(r.positionAt(0)).toBe(T0 + 500);
+    await settle();
+    expect(w.props("replay")).toBe(r);
+    w.vm.close();
+  });
+
   it("the speed button cycles 1x, 2x, 4x... 64x, then back to 1x", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const now = vi.spyOn(performance, "now").mockReturnValue(0);

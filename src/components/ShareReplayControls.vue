@@ -107,6 +107,8 @@ export default defineComponent({
       timeline: null as ShareReplay | null,
       /** Handed to the bar, before the prop comes back. */
       handed: null as ShareReplay | null,
+      /** Where the handed replay started (now, what the bar showed). */
+      handedFrom: 0,
       pos: 0,
       /** Timeline end, and the furthest it can go (now while open). */
       endMs: 0,
@@ -238,6 +240,7 @@ export default defineComponent({
       r.pause(now);
       r.seek(r.liveMs, now);
       r.dragged = null;
+      this.handedFrom = r.liveMs;
       this.handed = markRaw(r);
       this.$emit("update:replay", r);
       return r;
@@ -263,6 +266,10 @@ export default defineComponent({
       this.dragging = false;
       const r = v === null ? null : this.begin(now);
       if (!r || v === null) return;
+      // A tap on a touch screen steps and lets go at once, before the bar
+      // has the replay: it would miss the step. One jump from where it
+      // was handed instead, so the shares still go back (or across).
+      if (this.replay !== r) r.seek(this.handedFrom, now);
       r.seek(v, now);
       if (r.endedAt(now)) this.$emit("ended", this.progressUrl);
       else r.play(now);
