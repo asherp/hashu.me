@@ -2635,6 +2635,10 @@ export default {
       "Your seed brings back hashes and redemptions; a backup file brings back history.",
     restored:
       "History came back from the wallet's own copy. Your seed brings back hashes.",
+    restoring: "Bringing hashes back from your seed…",
+    restored_all: "History and hashes came back on their own.",
+    hashes_back:
+      "Hashes came back from your seed; a backup file brings back history.",
     restore_seed: "Restore hashes",
     restore_file: "Restore from file",
     dismiss: "Dismiss",

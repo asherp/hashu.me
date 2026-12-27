@@ -31,6 +31,7 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
 import { useHistoryCopyStore } from "src/stores/historyCopy";
+import { useAutoRestoreStore } from "src/stores/autoRestore";
 import { useStorageHealthStore } from "src/stores/storageHealth";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 
@@ -311,7 +312,10 @@ describe("WalletPage", () => {
     const health = useStorageHealthStore();
     health.checkDatabase = vi.fn(async () => {
       health.lostAt = 500;
+      return 500;
     }) as any;
+    const auto = useAutoRestoreStore();
+    auto.run = vi.fn(async () => true) as any;
     usePaymentHistoryStore().refreshFromDexie = vi.fn(async () => {}) as any;
     wallet.store.syncPaymentHistoryCache = vi.fn();
     await mountPage();
@@ -321,6 +325,9 @@ describe("WalletPage", () => {
     expect(usePaymentHistoryStore().refreshFromDexie).toHaveBeenCalled();
     expect(wallet.store.syncPaymentHistoryCache).toHaveBeenCalled();
     expect(copy.start).toHaveBeenCalled();
+    // Hashes come back from the seed on their own.
+    expect(auto.pendingFor).toBe(500);
+    expect(auto.run).toHaveBeenCalled();
   });
 
   it("starts the copy even when bringing History back fails", async () => {

@@ -313,6 +313,7 @@ import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
 import { useStorageHealthStore } from "src/stores/storageHealth";
 import { useAutoBackupStore } from "src/stores/autoBackup";
 import { useHistoryCopyStore } from "src/stores/historyCopy";
+import { useAutoRestoreStore } from "src/stores/autoRestore";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import LostDataBanner from "src/components/LostDataBanner.vue";
 import StorageFullBanner from "src/components/StorageFullBanner.vue";
@@ -1048,7 +1049,11 @@ export default {
     // hashu.me: find out whether the browser cleared the database, before
     // anything below adds rows back.
     const health = useStorageHealthStore();
-    await health.checkDatabase().catch((e) => console.warn("storage check", e));
+    const autoRestore = useAutoRestoreStore();
+    const lostNow = await health
+      .checkDatabase()
+      .catch((e) => console.warn("storage check", e));
+    if (lostNow) autoRestore.queue(lostNow);
     // hashu.me: an empty History comes back from the wallet's own copy in
     // localStorage (src/js/history-copy.ts), then the copy follows History.
     const historyCopy = useHistoryCopyStore();
@@ -1063,6 +1068,8 @@ export default {
       console.warn("history copy restore", e);
     }
     historyCopy.start();
+    // hashu.me: hashes come back from the seed on their own after a wipe.
+    autoRestore.run().catch((e) => console.warn("auto restore", e));
     // hashu.me: rows for hashes received in mine chats that history lost
     // (e.g. the browser cleared its database). Runs in the background.
     rebuildHistoryFromMessages().catch((e) =>

@@ -13,11 +13,7 @@
       </div>
       <div class="text-caption text-grey-5 q-mt-xs">
         <span data-testid="lost-data-when">{{ whenText }}</span>
-        {{
-          historyRestored
-            ? $t("LostDataBanner.restored")
-            : $t("LostDataBanner.caption")
-        }}
+        {{ $t(`LostDataBanner.${captionKey}`) }}
       </div>
     </q-card-section>
     <q-card-actions align="right" class="q-pt-none">
@@ -41,6 +37,7 @@
         flat
         no-caps
         color="primary"
+        v-if="!hashesBack && !restoring"
         data-testid="lost-data-seed"
         :label="$t('LostDataBanner.restore_seed')"
         @click="go('/restore')"
@@ -53,10 +50,25 @@
 import { defineComponent } from "vue";
 import { mapActions, mapState } from "pinia";
 import { useStorageHealthStore } from "src/stores/storageHealth";
+import { useAutoRestoreStore } from "src/stores/autoRestore";
 
 export default defineComponent({
   name: "LostDataBanner",
   computed: {
+    ...mapState(useAutoRestoreStore, {
+      restoring: "running",
+      doneFor: "doneFor",
+    }),
+    hashesBack(): boolean {
+      return this.lostAt > 0 && this.doneFor === this.lostAt;
+    },
+    /** What came back on its own, and what still needs a tap. */
+    captionKey(): string {
+      if (this.restoring) return "restoring";
+      if (this.hashesBack)
+        return this.historyRestored ? "restored_all" : "hashes_back";
+      return this.historyRestored ? "restored" : "caption";
+    },
     ...mapState(useStorageHealthStore, [
       "showLostWarning",
       "lostAt",

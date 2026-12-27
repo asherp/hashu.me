@@ -5,7 +5,8 @@
 // than once. So the wallet keeps History's tables, gzipped, under one
 // localStorage key too, and puts them back when it starts with an empty
 // History. Vouchers aren't copied: Restore hashes brings them back from the
-// seed, and shares come back from the mine.
+// seed. Shares come back from the mine; the copy also keeps the luckiest
+// ones, as many as fit, in case the mine no longer has them.
 
 /** Under "hashu.dexie." so Restore from file's Settings part skips it. */
 export const COPY_KEY = "hashu.dexie.historyCopy";
@@ -64,4 +65,77 @@ export async function decodeCopy(
   } catch {
     return null;
   }
+}
+
+/**
+ * Most characters the copy may take. localStorage holds about 5 million
+ * characters per site and also keeps the seed, counters and settings, so
+ * the copy stays well under that. A redemption with its quote and a
+ * receipt take about 240 characters, so some 4,000 fit.
+ */
+export const COPY_BUDGET = 1_000_000;
+
+/** In the copy: mined shares, luckiest first, as many as fit. */
+export const SHARES_COPY_KEY = "hashu.dexie.luckiestShares";
+
+const PAYMENTS = "cashu.dexie.db.paymentHistory";
+const QUOTE_TABLES = ["cashu.dexie.db.mintQuotes", "cashu.dexie.db.meltQuotes"];
+
+const newestFirst = (rows: any[]) =>
+  [...rows].sort(
+    (a, b) =>
+      (Date.parse(b?.date ?? "") || 0) - (Date.parse(a?.date ?? "") || 0)
+  );
+
+/**
+ * The copy of `rows` (backup key -> table rows) within `budget`
+ * characters: everything when it fits, else the newest rows of each table
+ * (and the quotes those payments use). Returns the text and the share of
+ * rows kept (1 = all), or null text when not even a few rows fit.
+ */
+export async function encodeWithin(
+  rows: Record<string, any[]>,
+  stringify: (rows: any[]) => string,
+  budget = COPY_BUDGET,
+  luckiest: any[] = []
+): Promise<{ text: string | null; kept: number; shares: number }> {
+  const sorted: Record<string, any[]> = {};
+  for (const [k, v] of Object.entries(rows)) sorted[k] = newestFirst(v);
+  for (let kept = 1; kept >= 1 / 64; kept /= 2) {
+    const tables: Record<string, string> = {};
+    for (const [k, v] of Object.entries(sorted)) {
+      if (QUOTE_TABLES.includes(k)) continue;
+      tables[k] = stringify(v.slice(0, Math.ceil(v.length * kept)));
+    }
+    const payments = sorted[PAYMENTS] ?? [];
+    const quotes = new Set(
+      payments.slice(0, Math.ceil(payments.length * kept)).map((p) => p?.quote)
+    );
+    for (const k of QUOTE_TABLES) {
+      if (!sorted[k]) continue;
+      tables[k] = stringify(
+        kept === 1 ? sorted[k] : sorted[k].filter((q) => quotes.has(q?.quote))
+      );
+    }
+    const text = await encodeCopy(tables);
+    if (text.length > budget) continue;
+    // Then as many shares as fit, luckiest first: the weakest go first
+    // when space runs short.
+    let best = { text, shares: 0 };
+    let lo = 1;
+    let hi = luckiest.length;
+    while (lo <= hi) {
+      const n = (lo + hi) >> 1;
+      const t = await encodeCopy({
+        ...tables,
+        [SHARES_COPY_KEY]: JSON.stringify(luckiest.slice(0, n)),
+      });
+      if (t.length <= budget) {
+        best = { text: t, shares: n };
+        lo = n + 1;
+      } else hi = n - 1;
+    }
+    return { text: best.text, kept, shares: best.shares };
+  }
+  return { text: null, kept: 0, shares: 0 };
 }

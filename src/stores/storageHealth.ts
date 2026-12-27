@@ -51,8 +51,9 @@ export const useStorageHealthStore = defineStore("storageHealth", {
       await requestPersistentStorage();
       await this.refreshPersisted();
     },
-    /** Run at start, before anything rebuilds history. */
-    async checkDatabase() {
+    /** Run at start, before anything rebuilds history. Returns when the
+     * database was found cleared at this start, else null. */
+    async checkDatabase(): Promise<number | null> {
       const [proofs, paymentHistory, ecashHistory, persisted] =
         await Promise.all([
           cashuDb.proofs.count(),
@@ -72,6 +73,7 @@ export const useStorageHealthStore = defineStore("storageHealth", {
         this.lostPersisted = localStorage.getItem(LOST_PERSISTED_KEY) ?? "";
         this.lostAt = at;
       }
+      return at;
     },
     /** `rows` History rows came back from the wallet's copy. */
     noteRestored(rows: number) {
