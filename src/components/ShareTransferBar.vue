@@ -111,10 +111,13 @@ import {
   holdSolo,
   mayPlay,
   pageHidden,
+  playChime,
   playShareTone,
   runPlaying,
+  stopChime,
   stopShareNotes,
 } from "src/js/share-audio";
+import { pickChime, type ShareTone } from "src/js/share-notes";
 
 /** While dragging, each step's shares spread over the time since the
  * step before, at least this long, ms (the first step: SCRUB_FIRST_MS). */
@@ -187,6 +190,8 @@ export default defineComponent({
       scrubDir: 0,
       /** The chime waits for the shares still crossing to land. */
       endPending: false,
+      /** A jump's chime, played once its shares have finished moving. */
+      jumpChime: null as ShareTone[] | null,
       /** The replay waits for a jump's shares to finish moving. */
       holdPlay: false,
       /** It was set playing while it waited: play on once done. */
@@ -363,6 +368,10 @@ export default defineComponent({
         this.retreat = null;
         this.frame = this.model.frame(now);
       }
+      if (this.jumpChime && !this.retreat && !this.model.flights.length) {
+        playChime(this.jumpChime, "");
+        this.jumpChime = null;
+      }
       // After a jump or a drag: the shares it sent finish crossing (or
       // flying back), and their notes finish, before the replay plays on
       // from there.
@@ -431,7 +440,15 @@ export default defineComponent({
       this.model.update(this.amountTih, r.filledAt(r.positionAt(now)));
       this.retreat = null;
       const d = r.dragged;
-      if (!d || reducedMotion()) return;
+      if (!d) return;
+      // One chime for the jump, from the luckiest shares it skipped (in
+      // reverse going back), instead of a note for each.
+      const chime = this.chimeOf(d);
+      if (reducedMotion()) {
+        if (chime) playChime(chime, "");
+        return;
+      }
+      this.jumpChime = chime;
       this.holdPlay = !r.endedAt(now);
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
@@ -441,7 +458,6 @@ export default defineComponent({
           d.shares,
           now
         );
-        this.soundBack(d.shares, this.retreat.lands, now);
         return;
       }
       // Dragged forward: the shares dragged over go across in
@@ -455,10 +471,25 @@ export default defineComponent({
         d,
         now,
         DRAG_MS,
-        (s, scale) => last - (last - s.atMs) * scale
+        (s, scale) => last - (last - s.atMs) * scale,
+        true
       );
-      // Jumped to the end of a finished one: its notes, then its chime.
-      if (r.endedAt(now)) this.endPending = true;
+    },
+    /** A jump's chime (share sounds on, in the chosen style): the
+     * luckiest of the shares it skipped, played backwards for a jump
+     * back. Null when there is nothing to play. */
+    chimeOf(d: NonNullable<ShareReplay["dragged"]>): ShareTone[] | null {
+      const settings = useSettingsStore();
+      if (!settings.shareSounds || pageHidden() || !mayPlay(this.solo))
+        return null;
+      // In the order found (a jump back lists them latest first).
+      const found = d.dir < 0 ? [...d.shares].reverse() : d.shares;
+      const tones = pickChime(
+        found.flatMap((s) => (s.tone && s.d ? [{ tone: s.tone, d: s.d }] : [])),
+        settings.shareChimeStyle
+      );
+      if (d.dir < 0) tones.reverse();
+      return tones.length ? tones : null;
     },
     /** A step of a drag still going (or its release): the shares passed
      * since the step before go across, or fly back, as the finger moves,
@@ -518,12 +549,14 @@ export default defineComponent({
       if (!r.scrubbing) this.model.retime();
     },
     /** Sends forward-dragged shares across, their gaps squeezed into
-     * `windowMs`, each accepted at `at(share, scale)`. */
+     * `windowMs`, each accepted at `at(share, scale)`; `quiet`: without
+     * their notes (a jump plays a chime instead). */
     sendAcross(
       d: NonNullable<ShareReplay["dragged"]>,
       now: number,
       windowMs: number,
-      at: (s: RetreatShare, scale: number) => number
+      at: (s: RetreatShare, scale: number) => number,
+      quiet = false
     ) {
       const span = d.shares[d.shares.length - 1].atMs - d.shares[0].atMs;
       const scale = span > windowMs ? windowMs / span : 1;
@@ -533,7 +566,7 @@ export default defineComponent({
         this.model.arrive(this.amountTih, filled, now, true, {
           acceptedMs: at(s, scale),
           travelMs: s.flightMs || FLIGHT_MS,
-          tone: s.tone,
+          tone: quiet ? null : s.tone,
         });
       }
     },
@@ -543,8 +576,12 @@ export default defineComponent({
       const r = this.replay!;
       if (r.seeks !== this.replaySeeks) {
         this.replaySeeks = r.seeks;
-        // A jump, or a new drag, cuts off the notes of the one before.
-        if (!this.scrubAt) stopShareNotes();
+        // A jump, or a new drag, cuts off the sound of the one before.
+        if (!this.scrubAt) {
+          stopShareNotes();
+          stopChime();
+          this.jumpChime = null;
+        }
         if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
         else this.startOver(r, now);
       }
