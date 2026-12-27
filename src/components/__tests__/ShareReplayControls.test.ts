@@ -37,17 +37,26 @@ async function mountControls(
   const store = useRedemptionSharesStore();
   store.records[URL_] = { ...emptyRecord(URL_), held };
   vi.spyOn(store, "sharesOf").mockResolvedValue(stored as any);
-  const w = await mountApp(ShareReplayControls, {
+  const { "onUpdate:replay": also, ...rest } = extra as any;
+  // It can emit while it mounts (shares already held): applied after.
+  let w: VueWrapper<any> | null = null;
+  let early: { r: any } | null = null;
+  w = await mountApp(ShareReplayControls, {
     props: {
       progressUrl: URL_,
       replay: null,
-      ...extra,
-      "onUpdate:replay": (r: any) => w.setProps({ replay: r }),
+      ...rest,
+      "onUpdate:replay": (r: any) => {
+        also?.(r);
+        if (w) void w.setProps({ replay: r });
+        else early = { r };
+      },
     },
   });
   wrapper = w;
   await settle();
-  return w;
+  if (early) await w.setProps({ replay: (early as { r: any }).r });
+  return w!;
 }
 
 const find = (w: VueWrapper<any>, id: string) =>
@@ -311,6 +320,42 @@ describe("ShareReplayControls", () => {
     w.unmount();
     wrapper = null;
     expect(r.playing).toBe(false);
+  });
+
+  it("hands back live when it goes away (the sheet closed)", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const emitted: any[] = [];
+    const w = await mountControls(2, rows, {
+      "onUpdate:replay": (r: any) => emitted.push(r),
+    });
+    w.vm.dragTo(T0);
+    w.vm.seek(T0);
+    await settle();
+    expect(emitted[0]).toBeInstanceOf(ShareReplay);
+    w.unmount();
+    wrapper = null;
+    expect(emitted[emitted.length - 1]).toBeNull();
+  });
+
+  it("drops another redemption's replay it was handed", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    // An earlier redemption's replay, left at its end.
+    const other = new ShareReplay([
+      { creditedMs: T0 - 9e6, filledTih: 5, flightMs: null },
+    ]);
+    other.seek(other.endMs, 0);
+    other.play(0);
+    const w = await mountControls(2, rows, { replay: other });
+    expect(w.props("replay")).toBeNull();
+    expect(other.playing).toBe(false);
+    // This one's timeline drives the clock and the drag.
+    expect(w.vm.pos).toBe(T0 + 1000);
+    w.vm.dragTo(T0);
+    w.vm.seek(T0 + 500);
+    await settle();
+    const r: ShareReplay = w.props("replay");
+    expect(r).toBe(w.vm.timeline);
+    expect(r.filledAt(r.positionAt(0))).toBe(1);
   });
 
   it("shows nothing when no share has a recorded time", async () => {
