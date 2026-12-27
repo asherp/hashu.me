@@ -83,6 +83,14 @@ export function nextRate(rate: number): number {
   return REPLAY_RATES[(i + 1) % REPLAY_RATES.length];
 }
 
+/** `rate` if it's one of {@link REPLAY_RATES}, else real time (a saved
+ * setting can be anything). */
+export function validRate(rate: unknown): number {
+  return REPLAY_RATES.includes(rate as (typeof REPLAY_RATES)[number])
+    ? (rate as number)
+    : 1;
+}
+
 export class ShareReplay {
   readonly shares: ReplayShare[];
   /** Timeline ms played per wall ms (1: real time). */

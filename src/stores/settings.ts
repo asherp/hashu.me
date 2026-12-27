@@ -166,6 +166,9 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.shareChimeStyle",
         "rising"
       ),
+      // hashu.me: share replay speed (src/js/share-replay.ts REPLAY_RATES),
+      // one for every redemption (Asher 12-27). Real time by default.
+      replayRate: useLocalStorage<number>("hashu.settings.replayRate", 1),
       // hashu.me: what happens to expired epochs while the app is open:
       // "ehash" claims the pool's ehash, "later" leaves the Claim button on
       // the mine card. Decide later by default. (A former "roll" choice,
