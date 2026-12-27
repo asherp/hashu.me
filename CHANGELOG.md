@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM After the browser clears the wallet, hashes come back from your seed on their own.
+- #294 After the browser clears the wallet, hashes come back from your seed on their own.
   - The History copy also keeps your luckiest shares, as many as fit.
 - #293 Warns when the wallet can't save, as when the phone is full.
 - #292 History comes back on its own after the browser clears it.
