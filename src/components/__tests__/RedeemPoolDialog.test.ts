@@ -158,6 +158,34 @@ describe("redeem form", () => {
     expect(w.vm.canRedeem).toBe(false);
   });
 
+  it("draws the amount as the bits the redemption starts with", async () => {
+    const w = await open();
+    const bits = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[data-testid="redeem-amount-bits"] [data-testid="share-left-bit"]'
+        ),
+        (b) => (b.classList.contains("bit-on") ? "1" : "0")
+      ).join("");
+    w.vm.amountTih = 0;
+    await settle();
+    expect(document.querySelector('[data-testid="redeem-amount-bits"]')).toBe(
+      null
+    );
+    w.vm.amountTih = 5;
+    await settle();
+    expect(bits()).toBe("101");
+    // Dragging the slider redraws it as it goes.
+    w.vm.amountTih = 2048.7 as any;
+    await settle();
+    expect(bits()).toBe("100000000000");
+    expect(
+      document.querySelectorAll(
+        '[data-testid="redeem-amount-bits"] [data-testid="share-right-bit"]'
+      ).length
+    ).toBe(0);
+  });
+
   it("won't redeem while the mine's miners are offline", async () => {
     const w = await open();
     w.vm.amountTih = 2048;
