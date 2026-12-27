@@ -449,16 +449,14 @@ export default defineComponent({
       this.model = new ShareTransfer();
       this.model.update(this.amountTih, d.filled);
       const last = d.shares[d.shares.length - 1].atMs;
-      // Jumped to the end of a finished one: its chime, not every note.
-      const end = r.endedAt(now);
       this.sendAcross(
         d,
         now,
         DRAG_MS,
-        (s, scale) => last - (last - s.atMs) * scale,
-        end
+        (s, scale) => last - (last - s.atMs) * scale
       );
-      if (end) this.soundEnd();
+      // Jumped to the end of a finished one: its notes, then its chime.
+      if (r.endedAt(now)) this.endPending = true;
     },
     /** A step of a drag still going (or its release): the shares passed
      * since the step before go across, or fly back, as the finger moves,
@@ -518,14 +516,12 @@ export default defineComponent({
       if (!r.scrubbing) this.model.retime();
     },
     /** Sends forward-dragged shares across, their gaps squeezed into
-     * `windowMs`, each accepted at `at(share, scale)`; `quiet`: without
-     * their notes. */
+     * `windowMs`, each accepted at `at(share, scale)`. */
     sendAcross(
       d: NonNullable<ShareReplay["dragged"]>,
       now: number,
       windowMs: number,
-      at: (s: RetreatShare, scale: number) => number,
-      quiet = false
+      at: (s: RetreatShare, scale: number) => number
     ) {
       const span = d.shares[d.shares.length - 1].atMs - d.shares[0].atMs;
       const scale = span > windowMs ? windowMs / span : 1;
@@ -535,7 +531,7 @@ export default defineComponent({
         this.model.arrive(this.amountTih, filled, now, true, {
           acceptedMs: at(s, scale),
           travelMs: s.flightMs || FLIGHT_MS,
-          tone: quiet ? null : s.tone,
+          tone: s.tone,
         });
       }
     },

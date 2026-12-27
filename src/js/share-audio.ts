@@ -16,8 +16,8 @@ export const MAX_VOICES = 48;
  * (a jump on the timeline) play as a quick run in order instead of
  * stacking into one loud click. */
 export const RUN_GAP_S = 0.05;
-/** How long a note in a run rings, s, so a run stays clear. */
-export const RUN_RING_S = 0.3;
+/** How long a note in a run rings, s (full length, like a lone note). */
+export const RUN_RING_S = NOTE_S;
 /** A share heard within this long (by its key) isn't played again, ms:
  * two bars showing the same redemption sound it once. */
 export const DEDUPE_MS = 5000;
