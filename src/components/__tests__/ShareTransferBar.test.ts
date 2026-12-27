@@ -689,7 +689,7 @@ describe("ShareTransferBar", () => {
       vi.spyOn(audio, "pageHidden").mockReturnValue(false);
       const settings = useSettingsStore();
       const r = toned();
-      await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
       r.seek(r.endMs, 0);
       settings.shareSounds = false;
       r.seek(T0 - 1, 0);
@@ -702,6 +702,12 @@ describe("ShareTransferBar", () => {
         { step: 15, targetStep: 13 },
         { step: 14, targetStep: 13 },
       ]);
+      // Each as it lands on the owed side, not as it leaves.
+      const lands = w.vm.retreat.lands;
+      expect(play.mock.calls.map((c) => c[2])).toEqual(
+        lands.map((l: number) => l / 1000)
+      );
+      expect(play.mock.calls[0][2]).toBeGreaterThan(0);
       // While dragging back, too.
       r.seek(r.endMs, 0);
       play.mockClear();

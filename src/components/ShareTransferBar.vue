@@ -403,11 +403,15 @@ export default defineComponent({
       this.$emit("ended");
     },
     /** Shares flying back play their notes in reverse (they come latest
-     * first), as a quick run like a jump forward. */
-    soundBack(shares: RetreatShare[]) {
+     * first), each as it lands on the owed side (`lands`, ms), as a quick
+     * run when they bunch up. */
+    soundBack(shares: RetreatShare[], lands: number[], now: number) {
       if (!useSettingsStore().shareSounds) return;
       if (pageHidden() || !mayPlay(this.solo)) return;
-      for (const s of shares) if (s.tone) playShareTone(s.tone);
+      shares.forEach((s, i) => {
+        const at = lands[i];
+        if (s.tone && at >= 0) playShareTone(s.tone, "", (at - now) / 1000);
+      });
     },
     /** Out of view, with background play on: a share plays its note as it
      * arrives (nothing can be seen crossing then). */
@@ -429,13 +433,13 @@ export default defineComponent({
       this.holdPlay = !r.endedAt(now);
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
-        this.soundBack(d.shares);
         this.retreat = new ShareRetreat(
           this.model.total,
           d.filled,
           d.shares,
           now
         );
+        this.soundBack(d.shares, this.retreat.lands, now);
         return;
       }
       // Dragged forward: the shares dragged over go across in
@@ -468,7 +472,6 @@ export default defineComponent({
       const target = r.filledAt(r.positionAt(now));
       if (d && !reducedMotion()) {
         if (d.dir < 0) {
-          this.soundBack(d.shares);
           // Under the shares flying back: where they all end up.
           this.model = new ShareTransfer();
           this.model.update(this.amountTih, target);
@@ -483,6 +486,7 @@ export default defineComponent({
               windowMs
             );
           }
+          this.soundBack(d.shares, this.retreat.lands, now);
         } else {
           if (this.retreat || !this.scrubAt) {
             this.retreat = null;
