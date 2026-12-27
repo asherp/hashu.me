@@ -112,6 +112,8 @@ import {
   mayPlay,
   pageHidden,
   playShareTone,
+  runPlaying,
+  stopShareNotes,
 } from "src/js/share-audio";
 
 /** While dragging, each step's shares spread over the time since the
@@ -142,6 +144,7 @@ function reducedMotion(): boolean {
 export default defineComponent({
   name: "ShareTransferBar",
   mixins: [windowMixin],
+  emits: ["ended"],
   props: {
     amountTih: { type: Number, required: true },
     filledTih: { type: Number, default: 0 },
@@ -178,6 +181,14 @@ export default defineComponent({
       replaySeeks: -1,
       /** Shares flying back after the replay was dragged back. */
       retreat: null as ShareRetreat | null,
+      /** Which way the drag last moved shares (1 forward, -1 back). */
+      scrubDir: 0,
+      /** The chime waits for the shares still crossing to land. */
+      endPending: false,
+      /** The replay waits for a jump's shares to finish moving. */
+      holdPlay: false,
+      /** It was set playing while it waited: play on once done. */
+      resumeAfter: false,
       /** When the drag's last step was (0: not dragging). */
       scrubAt: 0,
       unsolo: null as null | (() => void),
@@ -239,6 +250,8 @@ export default defineComponent({
     },
     /** Into a replay: start from its position. Out: back to live. */
     replay() {
+      this.holdPlay = false;
+      this.resumeAfter = false;
       this.model = new ShareTransfer();
       this.replaySeeks = -1;
       this.retreat = null;
@@ -334,14 +347,35 @@ export default defineComponent({
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {
       const playing = this.replay ? this.replayStep(now) : false;
-      let moving = this.model.step(now) || playing;
+      const stepping = this.model.step(now);
+      let moving = stepping || playing;
       this.sound(now);
+      if (this.endPending && !this.model.flights.length) {
+        this.endPending = false;
+        this.soundEnd();
+      }
       if (this.retreat && this.retreat.moving(now)) {
         this.frame = this.retreat.frame(now);
         moving = true;
       } else {
         this.retreat = null;
         this.frame = this.model.frame(now);
+      }
+      // After a jump or a drag: the shares it sent finish crossing (or
+      // flying back), and their notes finish, before the replay plays on
+      // from there.
+      if (this.holdPlay && this.replay) {
+        if (stepping || this.retreat || runPlaying()) {
+          moving = true;
+          if (this.replay.playing) {
+            this.resumeAfter = true;
+            this.replay.pause(now);
+          }
+        } else {
+          this.holdPlay = false;
+          if (this.resumeAfter) this.replay.play(now);
+          this.resumeAfter = false;
+        }
       }
       if (moving && !this.raf) {
         this.raf = requestAnimationFrame((t) => {
@@ -363,6 +397,22 @@ export default defineComponent({
         if (f.tone && f.shown && !late) playShareTone(f.tone, f.key);
       }
     },
+    /** Jumped to the end of a finished redemption's timeline: the sheet
+     * plays its finishing chime. */
+    soundEnd() {
+      this.$emit("ended");
+    },
+    /** Shares flying back play their notes in reverse (they come latest
+     * first), each as it lands on the owed side (`lands`, ms), as a quick
+     * run when they bunch up. */
+    soundBack(shares: RetreatShare[], lands: number[], now: number) {
+      if (!useSettingsStore().shareSounds) return;
+      if (pageHidden() || !mayPlay(this.solo)) return;
+      shares.forEach((s, i) => {
+        const at = lands[i];
+        if (s.tone && at >= 0) playShareTone(s.tone, "", (at - now) / 1000);
+      });
+    },
     /** Out of view, with background play on: a share plays its note as it
      * arrives (nothing can be seen crossing then). */
     soundAway(s: ArrivedShare) {
@@ -380,6 +430,7 @@ export default defineComponent({
       this.retreat = null;
       const d = r.dragged;
       if (!d || reducedMotion()) return;
+      this.holdPlay = !r.endedAt(now);
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
         this.retreat = new ShareRetreat(
@@ -388,6 +439,7 @@ export default defineComponent({
           d.shares,
           now
         );
+        this.soundBack(d.shares, this.retreat.lands, now);
         return;
       }
       // Dragged forward: the shares dragged over go across in
@@ -403,6 +455,8 @@ export default defineComponent({
         DRAG_MS,
         (s, scale) => last - (last - s.atMs) * scale
       );
+      // Jumped to the end of a finished one: its notes, then its chime.
+      if (r.endedAt(now)) this.endPending = true;
     },
     /** A step of a drag still going (or its release): the shares passed
      * since the step before go across, or fly back, as the finger moves,
@@ -430,6 +484,7 @@ export default defineComponent({
               windowMs
             );
           }
+          this.soundBack(d.shares, this.retreat.lands, now);
         } else {
           if (this.retreat || !this.scrubAt) {
             this.retreat = null;
@@ -450,6 +505,12 @@ export default defineComponent({
         this.model = new ShareTransfer();
         this.model.update(this.amountTih, target);
       }
+      if (d) this.scrubDir = d.dir;
+      // Let go at the end of a finished one, dragging forward: its chime,
+      // once the shares still crossing have landed (and played).
+      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now))
+        this.endPending = true;
+      else if (!r.scrubbing && !reducedMotion()) this.holdPlay = true;
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();
@@ -480,6 +541,8 @@ export default defineComponent({
       const r = this.replay!;
       if (r.seeks !== this.replaySeeks) {
         this.replaySeeks = r.seeks;
+        // A jump, or a new drag, cuts off the notes of the one before.
+        if (!this.scrubAt) stopShareNotes();
         if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
         else this.startOver(r, now);
       }

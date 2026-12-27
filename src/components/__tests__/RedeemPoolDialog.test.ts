@@ -158,6 +158,34 @@ describe("redeem form", () => {
     expect(w.vm.canRedeem).toBe(false);
   });
 
+  it("draws the amount as the bits the redemption starts with", async () => {
+    const w = await open();
+    const bits = () =>
+      Array.from(
+        document.querySelectorAll(
+          '[data-testid="redeem-amount-bits"] [data-testid="share-left-bit"]'
+        ),
+        (b) => (b.classList.contains("bit-on") ? "1" : "0")
+      ).join("");
+    w.vm.amountTih = 0;
+    await settle();
+    expect(document.querySelector('[data-testid="redeem-amount-bits"]')).toBe(
+      null
+    );
+    w.vm.amountTih = 5;
+    await settle();
+    expect(bits()).toBe("101");
+    // Dragging the slider redraws it as it goes.
+    w.vm.amountTih = 2048.7 as any;
+    await settle();
+    expect(bits()).toBe("100000000000");
+    expect(
+      document.querySelectorAll(
+        '[data-testid="redeem-amount-bits"] [data-testid="share-right-bit"]'
+      ).length
+    ).toBe(0);
+  });
+
   it("won't redeem while the mine's miners are offline", async () => {
     const w = await open();
     w.vm.amountTih = 2048;
@@ -741,6 +769,41 @@ describe("a redemption", () => {
     expect(w.vm.settledText).toMatch(/^Delivered .* to 2 pools\.$/);
     expect(w.vm.detailRows.map((r: any) => r.label)).toContain("Finished");
     expect(text()).toContain("Hashes by pool");
+  });
+
+  it("chimes a finished one on opening, and on a jump to its end", async () => {
+    const chime = await import("src/js/share-chime");
+    const audio = await import("src/js/share-audio");
+    const at = vi.spyOn(chime, "chimeAt").mockResolvedValue(true);
+    const stop = vi.spyOn(audio, "stopChime");
+    const stopNotes = vi.spyOn(audio, "stopShareNotes");
+    vi.spyOn(audio, "pageHidden").mockReturnValue(false);
+    const settings = useSettingsStore();
+    historyEntry("paid", { amount: -4096 });
+    http.get.mockResolvedValue({
+      data: { state: "completed", amount_tih: 4096, filled_tih: 4096 },
+    });
+    settings.shareSounds = true;
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    expect(at).toHaveBeenCalledTimes(1);
+    expect(at).toHaveBeenCalledWith(w.vm.progressUrl);
+    // A jump to the end, reported by the bar and the timeline: once.
+    w.vm.chimedAt = 0;
+    w.vm.chime();
+    w.vm.chime();
+    expect(at).toHaveBeenCalledTimes(2);
+    // Sounds off: none.
+    settings.shareSounds = false;
+    w.vm.chimedAt = 0;
+    w.vm.chime();
+    expect(at).toHaveBeenCalledTimes(2);
+    // Closing stops a chime still ringing.
+    useUiStore().showRedeemPoolDialog = false;
+    await settle();
+    expect(stop).toHaveBeenCalled();
+    expect(stopNotes).toHaveBeenCalled();
   });
 
   it("reopens a running one and polls it", async () => {

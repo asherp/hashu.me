@@ -44,7 +44,11 @@ import { defineComponent, markRaw, type PropType } from "vue";
 import { ShareReplay, replayShares } from "src/js/share-replay";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import { useSettingsStore } from "src/stores/settings";
-import { unlockShareAudio } from "src/js/share-audio";
+import {
+  stopChime,
+  stopShareNotes,
+  unlockShareAudio,
+} from "src/js/share-audio";
 
 /** How often the timeline position is redrawn while playing, ms. */
 const TICK_MS = 250;
@@ -76,7 +80,9 @@ export default defineComponent({
      * (Asher 12-19: a pause delays it, it doesn't end it). */
     pausedLeftMs: { type: Number as PropType<number | null>, default: null },
   },
-  emits: ["update:replay"],
+  /** `ended`: a drag of a finished one was released at its end (Asher
+   * 12-26: that plays the finishing chime). */
+  emits: ["update:replay", "ended"],
   data() {
     return {
       /** The recorded shares, loaded as they're held; handed to the
@@ -163,6 +169,10 @@ export default defineComponent({
       const settings = useSettingsStore();
       settings.shareSounds = !settings.shareSounds;
       if (settings.shareSounds) unlockShareAudio();
+      else {
+        stopShareNotes();
+        stopChime();
+      }
     },
     /** Loads the held shares into the timeline, or adds new ones. */
     async load() {
@@ -207,14 +217,18 @@ export default defineComponent({
       this.pos = v;
       r.seek(v, now, true);
     },
-    /** Released: lands there and plays on in real time, back to now. */
+    /** Released: lands there and plays on in real time, back to now.
+     * Released at the end of a finished one: stays there (playing from
+     * the end would start it over) and says so (`ended`). */
     seek(v: number | null) {
       const now = performance.now();
       this.dragging = false;
       const r = v === null ? null : this.begin(now);
       if (!r || v === null) return;
       r.seek(v, now);
-      r.play(now);
+      if (r.endedAt(now)) this.$emit("ended", this.progressUrl);
+      else r.play(now);
+      this.refresh();
     },
     /** Back to live. */
     close() {

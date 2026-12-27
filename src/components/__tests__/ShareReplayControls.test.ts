@@ -103,6 +103,7 @@ describe("ShareReplayControls", () => {
     slider.vm.$emit("change", T0 + 100);
     expect(r.scrubbing).toBe(false);
     expect(r.playing).toBe(true);
+    expect(w.emitted("ended")).toBeUndefined();
     now.mockReturnValue(300);
     vi.advanceTimersByTime(300);
     expect(w.vm.pos).toBe(T0 + 400);
@@ -133,9 +134,36 @@ describe("ShareReplayControls", () => {
     w.vm.close();
   });
 
+  it("finished: released at the end, it stays there", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    const slider = w.findComponent({ name: "QSlider" });
+    slider.vm.$emit("update:model-value", T0 + 100);
+    slider.vm.$emit("update:model-value", T0 + 1000);
+    await settle();
+    const r: ShareReplay = w.props("replay");
+    slider.vm.$emit("change", T0 + 1000);
+    expect(r.playing).toBe(false);
+    expect(w.vm.pos).toBe(T0 + 1000);
+    expect(r.filledAt(r.positionAt(0))).toBe(2);
+    expect(w.emitted("ended")).toEqual([[URL_]]);
+    now.mockReturnValue(300);
+    vi.advanceTimersByTime(300);
+    expect(w.vm.pos).toBe(T0 + 1000);
+    // Then back to live, still at the end.
+    now.mockReturnValue(2_400);
+    vi.advanceTimersByTime(300);
+    await settle();
+    expect(w.props("replay")).toBeNull();
+    expect(w.vm.pos).toBe(T0 + 1000);
+  });
+
   it("turns share sounds on and off, off at first", async () => {
     const audio = await import("src/js/share-audio");
     const unlock = vi.spyOn(audio, "unlockShareAudio");
+    const stopNotes = vi.spyOn(audio, "stopShareNotes");
+    const stopChime = vi.spyOn(audio, "stopChime");
     const { useSettingsStore } = await import("src/stores/settings");
     const settings = useSettingsStore();
     settings.shareSounds = false;
@@ -150,6 +178,9 @@ describe("ShareReplayControls", () => {
     await find(w, "share-sound-toggle").trigger("click");
     expect(settings.shareSounds).toBe(false);
     expect(unlock).toHaveBeenCalledTimes(1);
+    // Off cuts short what is still playing.
+    expect(stopNotes).toHaveBeenCalledTimes(1);
+    expect(stopChime).toHaveBeenCalledTimes(1);
   });
 
   it("goes back to live when the replay is cleared from outside", async () => {

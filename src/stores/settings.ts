@@ -21,6 +21,7 @@ import {
 import { defineStore } from "pinia";
 import { useMintsStore } from "src/stores/mints";
 import { useLocalStorage } from "@vueuse/core";
+import type { ChimeStyle } from "src/js/share-notes";
 
 const defaultNostrRelays = [
   "wss://relay.damus.io",
@@ -158,6 +159,12 @@ export const useSettingsStore = defineStore("settings", {
       shareSoundsBackground: useLocalStorage<boolean>(
         "hashu.settings.shareSoundsBackground",
         true
+      ),
+      // ...and how a finished redemption's chime goes (src/js/share-notes.ts
+      // ChimeStyle). Low to high by default.
+      shareChimeStyle: useLocalStorage<ChimeStyle>(
+        "hashu.settings.shareChimeStyle",
+        "rising"
       ),
       // hashu.me: what happens to expired epochs while the app is open:
       // "ehash" claims the pool's ehash, "later" leaves the Claim button on

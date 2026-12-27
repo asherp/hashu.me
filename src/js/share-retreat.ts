@@ -82,6 +82,10 @@ export class ShareRetreat {
     this.add(shares, nowMs, windowMs);
   }
 
+  /** When each share of the last add() lands on the owed side, ms (NaN
+   * for one with nothing left to take back), in the order given. */
+  lands: number[] = [];
+
   /** Owed as the left side ends up after every share is back. */
   get endLeft(): number {
     return this.left;
@@ -92,7 +96,8 @@ export class ShareRetreat {
    * leave things, starting at `nowMs` (a drag still moving back). They
    * may overlap the ones still going.
    */
-  add(shares: RetreatShare[], nowMs: number, windowMs = DRAG_MS): void {
+  add(shares: RetreatShare[], nowMs: number, windowMs = DRAG_MS): number[] {
+    this.lands = [];
     const span = shares.length
       ? Math.max(0, shares[0].atMs - shares[shares.length - 1].atMs)
       : 0;
@@ -102,7 +107,10 @@ export class ShareRetreat {
       const right = this.right;
       const left = this.left;
       const value = Math.min(s.value, right);
-      if (!(value > 0)) continue;
+      if (!(value > 0)) {
+        this.lands.push(NaN);
+        continue;
+      }
       // Departures keep the recorded spacing (squeezed). Sums may
       // overlap (Asher 12-17), so a long drag never queues up.
       const start = nowMs + (shares[0].atMs - s.atMs) * scale;
@@ -120,6 +128,7 @@ export class ShareRetreat {
       const leaveMs = start + subMs;
       const landMs = Math.max(leaveMs + flight, this.lastLand);
       this.lastLand = landMs;
+      this.lands.push(landMs);
       this.backs.push({
         value,
         leaveMs,
@@ -138,6 +147,7 @@ export class ShareRetreat {
       this.right = right - value;
       this.left = left + value;
     }
+    return this.lands;
   }
 
   /** True while anything still moves at `nowMs`. */

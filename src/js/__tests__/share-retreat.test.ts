@@ -76,6 +76,10 @@ describe("ShareRetreat", () => {
       0
     );
     expect(r.endLeft).toBe(8);
+    // Each share's landing on the owed side (none for the skipped one).
+    expect(r.lands).toHaveLength(2);
+    expect(r.lands[0]).toBeGreaterThanOrEqual(MAX_FLIGHT_MS);
+    expect(r.lands[1]).toBeNaN();
     expect(r.frame(MAX_FLIGHT_MS - 1).flights).toHaveLength(1);
     expect(r.frame(MAX_FLIGHT_MS + 1).flights).toHaveLength(0);
   });

@@ -23,6 +23,7 @@ import { useNWCStore } from "src/stores/nwc";
 import { useP2PKStore } from "src/stores/p2pk";
 import { useUiStore } from "src/stores/ui";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
+import * as chime from "src/js/share-chime";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -173,6 +174,40 @@ describe("other settings pages", () => {
   it("lists the settings groups", async () => {
     await mountPage("SettingsPage");
     expect(wrapper!.html().length).toBeGreaterThan(100);
+  });
+
+  it("has a Sounds row: share notes, and on in other apps by default", async () => {
+    await mountPage("SettingsPage");
+    expect(wrapper!.text()).toContain("Sounds");
+    wrapper!.unmount();
+    const settings = useSettingsStore();
+    settings.shareSounds = false;
+    vi.spyOn(chime, "canPreviewChime").mockResolvedValue(true);
+    await mountPage("SoundSettings");
+    expect(wrapper!.find('[data-testid="chime-sample"]').exists()).toBe(false);
+    expect(settings.shareSoundsBackground).toBe(true);
+    await wrapper!.find('[data-testid="share-sounds"]').trigger("click");
+    expect(settings.shareSounds).toBe(true);
+    await wrapper!
+      .find('[data-testid="share-sounds-background"]')
+      .trigger("click");
+    expect(settings.shareSoundsBackground).toBe(false);
+    // Finishing chime: low to high by default, top five on pick; play
+    // previews a style.
+    expect(settings.shareChimeStyle).toBe("rising");
+    await wrapper!.find('[data-testid="chime-found"]').trigger("click");
+    expect(settings.shareChimeStyle).toBe("found");
+    await wrapper!.find('[data-testid="chime-unique"]').trigger("click");
+    expect(settings.shareChimeStyle).toBe("unique");
+    const preview = vi.spyOn(chime, "previewChime").mockResolvedValue(true);
+    (wrapper!.findComponent({ name: "SoundSettings" }).vm as any).preview(
+      "rising"
+    );
+    expect(preview).toHaveBeenCalledWith("rising");
+    preview.mockRestore();
+    settings.shareChimeStyle = "rising";
+    settings.shareSounds = false;
+    settings.shareSoundsBackground = true;
   });
 
   it("shows experimental toggles", async () => {
@@ -452,6 +487,19 @@ describe("other settings pages", () => {
         ["history", 1],
         ["settings", 1],
       ]);
+    });
+
+    it("opens a dev wallet's backup (dev- file name) the same way", async () => {
+      const { sealBackup } = await import("src/js/backup-file");
+      const vm = await mountPage("BackupRestoreSettings");
+      const text = await sealBackup(JSON.parse(walletFile), {
+        seed: wallet.store.seed,
+      });
+      await vm.onFile(
+        fileEvent(text, "dev-hashu-wallet-backup-2026-12-26.json")
+      );
+      expect(vm.showParts).toBe(true);
+      expect(vm.fileName).toBe("dev-hashu-wallet-backup-2026-12-26.json");
     });
 
     it("won't open a file locked with another seed", async () => {

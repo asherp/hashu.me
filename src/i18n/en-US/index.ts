@@ -236,6 +236,10 @@ export default {
         title: "Notifications",
         caption: "Hashes received, redemptions finished",
       },
+      sounds: {
+        title: "Sounds",
+        caption: "Audio cues for shares",
+      },
       appearance: {
         title: "Appearance",
         caption: "Theme and keyboard",
@@ -266,10 +270,18 @@ export default {
       },
     },
     share_sounds: {
-      title: "Share sounds",
       toggle: "Play notes",
       background: "In other apps",
       background_caption: "Each share plays as it arrives.",
+      chime: "Finishing chime",
+      chime_rising: "Rising",
+      chime_rising_caption: "One per note, low to high",
+      chime_found: "Lucky sequence",
+      chime_found_caption: "Luckiest five, in the order found",
+      chime_unique: "Unique luckiest",
+      chime_unique_caption: "One per note, in the order found",
+      preview: "Play",
+      sample: "Sample: a Hashu redemption until you have your own.",
     },
     hashpool: {
       title: "Hashpool mines",
