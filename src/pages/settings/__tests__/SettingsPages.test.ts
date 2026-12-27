@@ -205,6 +205,27 @@ describe("other settings pages", () => {
     );
     expect(preview).toHaveBeenCalledWith("rising");
     preview.mockRestore();
+    // Spacing: today's by default; saved once a slider is let go.
+    expect(wrapper!.find('[data-testid="spacing-noteGap-ms"]').text()).toBe(
+      "60 ms"
+    );
+    expect(wrapper!.find('[data-testid="spacing-chimeStep-ms"]').text()).toBe(
+      "180 ms"
+    );
+    const sliders = wrapper!.findAllComponents({ name: "QSlider" });
+    expect(sliders).toHaveLength(2);
+    sliders[0].vm.$emit("update:modelValue", 90);
+    sliders[0].vm.$emit("change", 90);
+    sliders[1].vm.$emit("update:modelValue", 250);
+    sliders[1].vm.$emit("change", 250);
+    await wrapper!.vm.$nextTick();
+    expect(settings.shareNoteGapMs).toBe(90);
+    expect(settings.shareChimeStepMs).toBe(250);
+    expect(wrapper!.find('[data-testid="spacing-chimeStep-ms"]').text()).toBe(
+      "250 ms"
+    );
+    settings.shareNoteGapMs = 60;
+    settings.shareChimeStepMs = 180;
     settings.shareChimeStyle = "rising";
     settings.shareSounds = false;
     settings.shareSoundsBackground = true;
