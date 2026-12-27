@@ -183,6 +183,10 @@ export default defineComponent({
       scrubDir: 0,
       /** The chime waits for the shares still crossing to land. */
       endPending: false,
+      /** The replay waits for a jump's shares to finish moving. */
+      holdPlay: false,
+      /** It was set playing while it waited: play on once done. */
+      resumeAfter: false,
       /** When the drag's last step was (0: not dragging). */
       scrubAt: 0,
       unsolo: null as null | (() => void),
@@ -244,6 +248,8 @@ export default defineComponent({
     },
     /** Into a replay: start from its position. Out: back to live. */
     replay() {
+      this.holdPlay = false;
+      this.resumeAfter = false;
       this.model = new ShareTransfer();
       this.replaySeeks = -1;
       this.retreat = null;
@@ -339,7 +345,8 @@ export default defineComponent({
     /** Draws a frame and keeps going while shares are moving. */
     draw(now: number) {
       const playing = this.replay ? this.replayStep(now) : false;
-      let moving = this.model.step(now) || playing;
+      const stepping = this.model.step(now);
+      let moving = stepping || playing;
       this.sound(now);
       if (this.endPending && !this.model.flights.length) {
         this.endPending = false;
@@ -351,6 +358,20 @@ export default defineComponent({
       } else {
         this.retreat = null;
         this.frame = this.model.frame(now);
+      }
+      // After a jump or a drag: the shares it sent finish crossing (or
+      // flying back) before the replay plays on from there.
+      if (this.holdPlay && this.replay) {
+        if (stepping || this.retreat) {
+          if (this.replay.playing) {
+            this.resumeAfter = true;
+            this.replay.pause(now);
+          }
+        } else {
+          this.holdPlay = false;
+          if (this.resumeAfter) this.replay.play(now);
+          this.resumeAfter = false;
+        }
       }
       if (moving && !this.raf) {
         this.raf = requestAnimationFrame((t) => {
@@ -401,6 +422,7 @@ export default defineComponent({
       this.retreat = null;
       const d = r.dragged;
       if (!d || reducedMotion()) return;
+      this.holdPlay = !r.endedAt(now);
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
         this.soundBack(d.shares);
@@ -482,6 +504,7 @@ export default defineComponent({
       // once the shares still crossing have landed (and played).
       if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now))
         this.endPending = true;
+      else if (!r.scrubbing && !reducedMotion()) this.holdPlay = true;
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();

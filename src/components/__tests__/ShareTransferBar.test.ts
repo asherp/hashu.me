@@ -620,6 +620,39 @@ describe("ShareTransferBar", () => {
       expect(w.emitted("ended")).toHaveLength(2);
     });
 
+    it("plays on from a jump only once its shares have finished moving", async () => {
+      const frames = manualFrames();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const r = recorded();
+      const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
+      // Jumped forward over the first share, then set playing (as the
+      // timeline does on release): it waits while that share crosses.
+      r.seek(T0 + 500, 0);
+      r.play(0);
+      expect(r.playing).toBe(false);
+      expect(w.vm.model.flights).toHaveLength(1);
+      now.mockReturnValue(3000);
+      for (let t = 50; t <= 3000; t += 50) frames.run(t);
+      // Landed, then it played on from there: the next share is on its way.
+      expect(w.vm.holdPlay).toBe(false);
+      expect(w.vm.model.right).toBe(1024);
+      expect(w.vm.model.flights).toHaveLength(1);
+      // Dragged back and let go: the same while it flies back.
+      r.pause(3000);
+      now.mockReturnValue(3100);
+      r.seek(T0 + 600, 3100, true);
+      r.seek(T0 - 1, 3150, true);
+      now.mockReturnValue(3200);
+      r.seek(T0 - 1, 3200);
+      r.play(3200);
+      expect(r.playing).toBe(false);
+      expect(w.vm.holdPlay).toBe(true);
+      now.mockReturnValue(9000);
+      for (let t = 3250; t <= 9000; t += 50) frames.run(t);
+      expect(w.vm.holdPlay).toBe(false);
+      expect(w.vm.retreat).toBeNull();
+    });
+
     it("dragged back, the shares play their notes in reverse", async () => {
       manualFrames();
       vi.spyOn(performance, "now").mockReturnValue(0);
