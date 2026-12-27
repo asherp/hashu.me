@@ -2620,6 +2620,12 @@ export default {
       count: "{ count } redemption | { count } redemptions",
     },
   },
+  StorageFullBanner: {
+    title: "The wallet couldn't save",
+    caption:
+      "Your phone may be full. Free up space now, or the browser may clear the wallet's data.",
+    dismiss: "Dismiss",
+  },
   LostDataBanner: {
     title: "This browser cleared the wallet's data",
     found: "Found {when}.",

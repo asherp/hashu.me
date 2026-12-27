@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM Warns when the wallet can't save, as when the phone is full.
 - #292 History comes back on its own after the browser clears it.
   - The wallet keeps a second copy of History outside its database.
   - Automatic backup adds the file's History back before rewriting it.

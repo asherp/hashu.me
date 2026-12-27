@@ -8,6 +8,7 @@ import { stringifyBackupTable } from "src/stores/storage";
 import { restoreHistoryRows, TABLE_KEYS } from "src/js/backup-restore";
 import { normalizeCashuQuoteAmounts } from "src/js/cashu-amount";
 import { COPY_KEY, decodeCopy, encodeCopy } from "src/js/history-copy";
+import { noteWriteFailure } from "src/js/storage-full";
 
 /** Wait after a History change before copying. */
 export const COPY_DEBOUNCE_MS = 2_000;
@@ -45,6 +46,7 @@ export const useHistoryCopyStore = defineStore("historyCopy", {
       } catch (e: any) {
         // Keep the older copy: better than none.
         this.error = String(e?.message ?? e);
+        noteWriteFailure(e);
         console.warn("history copy", e);
         return false;
       }

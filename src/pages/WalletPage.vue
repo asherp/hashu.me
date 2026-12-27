@@ -1,6 +1,7 @@
 <template>
   <div class="row q-col-gutter-y-md justify-center q-pt-sm q-pb-md">
     <div class="col-12 col-sm-11 col-md-8 text-center q-gutter-y-md">
+      <StorageFullBanner />
       <LostDataBanner />
       <NoMintWarnBanner v-if="mints.length == 0" />
       <BalanceView v-else :set-tab="setTab" />
@@ -314,6 +315,7 @@ import { useAutoBackupStore } from "src/stores/autoBackup";
 import { useHistoryCopyStore } from "src/stores/historyCopy";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import LostDataBanner from "src/components/LostDataBanner.vue";
+import StorageFullBanner from "src/components/StorageFullBanner.vue";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
 import { useProofsStore } from "src/stores/proofs";
@@ -370,6 +372,7 @@ export default {
     RedemptionsTable,
     NoMintWarnBanner,
     LostDataBanner,
+    StorageFullBanner,
     WelcomeDialog,
     SendTokenDialog,
     ReceiveTokenDialog,

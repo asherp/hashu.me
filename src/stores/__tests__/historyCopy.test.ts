@@ -9,6 +9,7 @@ const { useHistoryCopyStore, COPY_DEBOUNCE_MS } = await import(
   "src/stores/historyCopy"
 );
 const { COPY_KEY } = await import("src/js/history-copy");
+const { storageFull } = await import("src/js/storage-full");
 
 async function clearAll() {
   await Promise.all([
@@ -75,6 +76,7 @@ describe("history copy store", () => {
     });
     expect(await s.save()).toBe(false);
     expect(s.error).toContain("QuotaExceeded");
+    expect(storageFull.at).toBeGreaterThan(0);
     vi.restoreAllMocks();
     expect(localStorage.getItem(COPY_KEY)).toBe("older");
   });
