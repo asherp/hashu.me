@@ -369,6 +369,17 @@ describe("other settings pages", () => {
       a.needsPermission = true;
       await settle();
       expect(vm.autoCaption).toBe("Allow saving again");
+      a.error = "other_backup";
+      await settle();
+      expect(wrapper!.find('[data-testid="auto-backup-error"]').text()).toBe(
+        "That file is another backup. Choose a new file."
+      );
+      a.error = "disk full";
+      await settle();
+      expect(wrapper!.find('[data-testid="auto-backup-error"]').text()).toBe(
+        "disk full"
+      );
+      a.error = "";
       await wrapper!.find('[data-testid="auto-backup-allow"]').trigger("click");
       await settle();
       expect(a.allow).toHaveBeenCalled();

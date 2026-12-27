@@ -13,7 +13,11 @@
       </div>
       <div class="text-caption text-grey-5 q-mt-xs">
         <span data-testid="lost-data-when">{{ whenText }}</span>
-        {{ $t("LostDataBanner.caption") }}
+        {{
+          historyRestored
+            ? $t("LostDataBanner.restored")
+            : $t("LostDataBanner.caption")
+        }}
       </div>
     </q-card-section>
     <q-card-actions align="right" class="q-pt-none">
@@ -58,6 +62,7 @@ export default defineComponent({
       "lostAt",
       "lostSince",
       "lostPersisted",
+      "historyRestored",
     ]),
     /** When it was found and, where known, the last start with data. */
     whenText(): string {

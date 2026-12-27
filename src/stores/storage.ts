@@ -47,6 +47,7 @@ export function askBackupPassword(): Promise<string | null> {
   });
 }
 import { downloadText } from "src/js/download";
+import { COPY_KEY } from "src/js/history-copy";
 
 export function stringifyBackupTable(rows: unknown[]): string {
   const serialized = JSONInt.stringify(rows);
@@ -208,7 +209,8 @@ export const useStorageStore = defineStore("storage", {
       const jsonToSave: any = {};
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (!k) {
+        // hashu.me: History's copy; the tables below hold the same rows.
+        if (!k || k === COPY_KEY) {
           continue;
         }
         const v = localStorage.getItem(k);

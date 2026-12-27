@@ -24,10 +24,22 @@ export const useStorageHealthStore = defineStore("storageHealth", {
     lostSince: useLocalStorage<number>(LOST_SINCE_KEY, 0),
     /** Whether storage was protected then: "1", "0" or "" (unknown). */
     lostPersisted: useLocalStorage<string>(LOST_PERSISTED_KEY, ""),
+    /** History rows the wallet's own copy brought back, and for which
+     * lostAt (0 = none). */
+    restoredRows: useLocalStorage<number>("hashu.storage.restoredRows", 0),
+    restoredFor: useLocalStorage<number>("hashu.storage.restoredFor", 0),
   }),
   getters: {
     showLostWarning(): boolean {
       return this.lostAt > 0 && this.lostSeen !== this.lostAt;
+    },
+    /** History came back from the copy after the last loss. */
+    historyRestored(): boolean {
+      return (
+        this.lostAt > 0 &&
+        this.restoredFor === this.lostAt &&
+        this.restoredRows > 0
+      );
     },
   },
   actions: {
@@ -60,6 +72,12 @@ export const useStorageHealthStore = defineStore("storageHealth", {
         this.lostPersisted = localStorage.getItem(LOST_PERSISTED_KEY) ?? "";
         this.lostAt = at;
       }
+    },
+    /** `rows` History rows came back from the wallet's copy. */
+    noteRestored(rows: number) {
+      if (rows <= 0) return;
+      this.restoredRows = rows;
+      this.restoredFor = this.lostAt;
     },
     dismissLostWarning() {
       this.lostSeen = this.lostAt;

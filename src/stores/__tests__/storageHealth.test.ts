@@ -28,6 +28,18 @@ describe("storage health store", () => {
     expect(s.showLostWarning).toBe(false);
   });
 
+  it("remembers History came back from the copy for this loss only", async () => {
+    const s = useStorageHealthStore();
+    s.noteRestored(0);
+    expect(s.historyRestored).toBe(false);
+    s.lostAt = 100;
+    s.noteRestored(4);
+    expect(s.historyRestored).toBe(true);
+    expect(s.restoredRows).toBe(4);
+    s.lostAt = 200; // a later loss
+    expect(s.historyRestored).toBe(false);
+  });
+
   it("keeps the last start with data and its storage status", async () => {
     vi.stubGlobal("navigator", { storage: { persisted: async () => false } });
     const s = useStorageHealthStore();

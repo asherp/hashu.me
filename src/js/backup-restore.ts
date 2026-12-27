@@ -68,7 +68,7 @@ const HASHRATE_METHOD = "hashrate";
 /** Wallet backup key holding every share, as a shares file's JSON. */
 export const SHARES_KEY = "hashu.dexie.shares";
 
-const TABLE_KEYS = {
+export const TABLE_KEYS = {
   paymentHistory: "cashu.dexie.db.paymentHistory",
   mintQuotes: "cashu.dexie.db.mintQuotes",
   meltQuotes: "cashu.dexie.db.meltQuotes",

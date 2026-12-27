@@ -157,7 +157,9 @@
             caption
             class="text-negative"
             data-testid="auto-backup-error"
-            >{{ autoError }}</q-item-label
+            >{{
+              autoError === "other_backup" ? bf("auto_other") : autoError
+            }}</q-item-label
           >
         </q-item-section>
         <q-item-section v-if="autoSupported" side>

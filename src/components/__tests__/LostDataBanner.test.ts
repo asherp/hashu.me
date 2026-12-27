@@ -43,6 +43,10 @@ describe("LostDataBanner", () => {
     s.lostPersisted = "1";
     await settle();
     expect(when()).not.toContain("protected");
+    expect(w.text()).toContain("a backup file brings back history");
+    s.noteRestored(7);
+    await settle();
+    expect(w.text()).toContain("History came back from the wallet's own copy");
     w.unmount();
   });
 });

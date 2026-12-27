@@ -311,6 +311,8 @@ import { useTokensStore } from "src/stores/tokens";
 import { rebuildHistoryFromMessages } from "src/stores/historyFromMessages";
 import { useStorageHealthStore } from "src/stores/storageHealth";
 import { useAutoBackupStore } from "src/stores/autoBackup";
+import { useHistoryCopyStore } from "src/stores/historyCopy";
+import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import LostDataBanner from "src/components/LostDataBanner.vue";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
@@ -1042,9 +1044,22 @@ export default {
     await Promise.all([this.initPaymentHistory(), this.initEcashHistory()]);
     // hashu.me: find out whether the browser cleared the database, before
     // anything below adds rows back.
-    await useStorageHealthStore()
-      .checkDatabase()
-      .catch((e) => console.warn("storage check", e));
+    const health = useStorageHealthStore();
+    await health.checkDatabase().catch((e) => console.warn("storage check", e));
+    // hashu.me: an empty History comes back from the wallet's own copy in
+    // localStorage (src/js/history-copy.ts), then the copy follows History.
+    const historyCopy = useHistoryCopyStore();
+    try {
+      const restored = await historyCopy.restoreIfEmpty();
+      if (restored > 0) {
+        health.noteRestored(restored);
+        await usePaymentHistoryStore().refreshFromDexie();
+        useWalletStore().syncPaymentHistoryCache();
+      }
+    } catch (e) {
+      console.warn("history copy restore", e);
+    }
+    historyCopy.start();
     // hashu.me: rows for hashes received in mine chats that history lost
     // (e.g. the browser cleared its database). Runs in the background.
     rebuildHistoryFromMessages().catch((e) =>
