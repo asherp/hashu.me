@@ -17,7 +17,10 @@ import Dexie, { liveQuery, type Table } from "dexie";
 import { cashuDb } from "src/stores/dexie";
 import { useStorageStore } from "src/stores/storage";
 import { useWalletStore } from "src/stores/wallet";
-import { backupFileName } from "src/js/backup-file";
+import { asBackupFile, backupFileName, openBackup } from "src/js/backup-file";
+import { parseBackupFile, restoreHistoryRows } from "src/js/backup-restore";
+import { normalizeCashuQuoteAmounts } from "src/js/cashu-amount";
+import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { channelFileName } from "src/js/download";
 
 /** Wait after a History change before writing. */
@@ -32,11 +35,40 @@ export type FileHandle = {
   name: string;
   queryPermission(o: { mode: "readwrite" }): Promise<Perm>;
   requestPermission(o: { mode: "readwrite" }): Promise<Perm>;
+  getFile?(): Promise<{ text(): Promise<string> }>;
   createWritable(): Promise<{
     write(data: string): Promise<void>;
     close(): Promise<void>;
   }>;
 };
+
+/**
+ * The wallet data in the file's current text: {} for an empty or foreign
+ * file, null for a backup this wallet can't open (another seed, or a
+ * password), which must not be overwritten.
+ */
+export async function existingBackup(
+  text: string,
+  seed: Uint8Array
+): Promise<Record<string, string> | null> {
+  if (!text.trim()) return {};
+  let v: any;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  const sealed = asBackupFile(v);
+  if (sealed) {
+    try {
+      return await openBackup(sealed, { seed });
+    } catch {
+      return null;
+    }
+  }
+  const plain = parseBackupFile(text);
+  return plain?.kind === "wallet" ? plain.data : {};
+}
 
 /** Where the picked file's handle is kept (handles can't go in localStorage). */
 class HandleDb extends Dexie {
@@ -62,6 +94,9 @@ export const useAutoBackupStore = defineStore("autoBackup", {
     fileName: useLocalStorage<string>("hashu.autoBackup.fileName", ""),
     /** The browser wants a tap before writing again. */
     needsPermission: false,
+    /** On, but the link to the file is gone (the browser cleared the
+     * database that kept it): the file must be picked again. */
+    needsFile: false,
     busy: false,
     error: "",
     handle: null as FileHandle | null,
@@ -78,6 +113,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       } catch (e) {
         console.warn("auto backup handle", e);
       }
+      this.needsFile = !!this.fileName && !this.handle;
       return this.handle;
     },
     /** Pick the file (needs a tap), then write it. */
@@ -101,6 +137,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       }
       this.handle = handle;
       this.fileName = handle.name;
+      this.needsFile = false;
       await handleDb().handles.put({ id: "file", handle });
       this.needsPermission = false;
       await this.write();
@@ -121,6 +158,7 @@ export const useAutoBackupStore = defineStore("autoBackup", {
       this.handle = null;
       this.fileName = "";
       this.needsPermission = false;
+      this.needsFile = false;
       this.error = "";
       await handleDb().handles.delete("file");
     },
@@ -135,6 +173,22 @@ export const useAutoBackupStore = defineStore("autoBackup", {
           this.needsPermission = true;
           return false;
         }
+        // The file may hold History this wallet lost (e.g. the browser
+        // cleared its database, then the file was picked again): add its
+        // rows first, so writing never drops them.
+        const prev = h.getFile ? await (await h.getFile()).text() : "";
+        const data = await existingBackup(prev, useWalletStore().seed);
+        if (!data) {
+          this.error = "other_backup";
+          return false;
+        }
+        const added = await restoreHistoryRows(
+          data,
+          cashuDb,
+          normalizeCashuQuoteAmounts
+        );
+        if (added.paymentHistory > 0)
+          await usePaymentHistoryStore().refreshFromDexie();
         const text = await useStorageStore().sealWalletState();
         const out = await h.createWritable();
         await out.write(text);

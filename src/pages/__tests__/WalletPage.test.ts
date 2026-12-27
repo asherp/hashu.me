@@ -30,6 +30,10 @@ import { useCameraStore } from "src/stores/camera";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
+import { useHistoryCopyStore } from "src/stores/historyCopy";
+import { useAutoRestoreStore } from "src/stores/autoRestore";
+import { useStorageHealthStore } from "src/stores/storageHealth";
+import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -299,6 +303,46 @@ describe("WalletPage", () => {
     expect(push).not.toHaveBeenCalled();
     // Another tab hears about this one.
     expect(channels[0].posted[0].type).toBe("new_tab_opened");
+  });
+
+  it("brings an emptied History back from the wallet's copy, then follows History", async () => {
+    const copy = useHistoryCopyStore();
+    copy.restoreIfEmpty = vi.fn(async () => 3) as any;
+    copy.start = vi.fn() as any;
+    const health = useStorageHealthStore();
+    health.checkDatabase = vi.fn(async () => {
+      health.lostAt = 500;
+      return 500;
+    }) as any;
+    const auto = useAutoRestoreStore();
+    auto.run = vi.fn(async () => true) as any;
+    usePaymentHistoryStore().refreshFromDexie = vi.fn(async () => {}) as any;
+    wallet.store.syncPaymentHistoryCache = vi.fn();
+    await mountPage();
+    expect(copy.restoreIfEmpty).toHaveBeenCalled();
+    expect(health.historyRestored).toBe(true);
+    expect(health.restoredRows).toBe(3);
+    expect(usePaymentHistoryStore().refreshFromDexie).toHaveBeenCalled();
+    expect(wallet.store.syncPaymentHistoryCache).toHaveBeenCalled();
+    expect(copy.start).toHaveBeenCalled();
+    // Hashes come back from the seed on their own.
+    expect(auto.pendingFor).toBe(500);
+    expect(auto.run).toHaveBeenCalled();
+  });
+
+  it("starts the copy even when bringing History back fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const copy = useHistoryCopyStore();
+    copy.restoreIfEmpty = vi.fn(async () => {
+      throw new Error("broken");
+    }) as any;
+    copy.start = vi.fn() as any;
+    await mountPage();
+    expect(warn).toHaveBeenCalledWith(
+      "history copy restore",
+      expect.any(Error)
+    );
+    expect(copy.start).toHaveBeenCalled();
   });
 
   it("answers other tabs and moves aside when one is already running", async () => {

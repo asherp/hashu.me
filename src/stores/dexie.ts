@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import Dexie, { Table } from "dexie";
 import { useLocalStorage } from "@vueuse/core";
+import { watchWriteFailures } from "src/js/storage-full";
 import type { WalletProof } from "./mints";
 import {
   cashuAmountToNumber,
@@ -78,6 +79,8 @@ export class CashuDexie extends Dexie {
 }
 
 export const cashuDb = new CashuDexie();
+// hashu.me: warn when writes fail because the device is full.
+watchWriteFailures(cashuDb);
 
 export const useDexieStore = defineStore("dexie", {
   state: () => ({
