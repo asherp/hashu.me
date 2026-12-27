@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { REPLAY_LEAD_MS, ShareReplay, replayShares } from "src/js/share-replay";
+import {
+  REPLAY_LEAD_MS,
+  REPLAY_RATES,
+  ShareReplay,
+  nextRate,
+  replayShares,
+} from "src/js/share-replay";
 import { poolFlightMs } from "src/js/share-proofs";
 
 const T0 = 1_700_000_000_000;
@@ -86,6 +92,39 @@ describe("ShareReplay", () => {
     expect(r.playing).toBe(false);
     expect(r.endedAt(1e12)).toBe(true);
     expect(r.positionAt(1e12)).toBe(r.endMs);
+  });
+
+  it("plays faster at a higher rate, carrying on from where it is", () => {
+    const r = new ShareReplay(shares());
+    r.seek(T0, 0);
+    r.setRate(2, 0);
+    r.play(0);
+    expect(r.positionAt(500)).toBe(T0 + 1000);
+    expect(r.due(500).map((s) => s.filledTih)).toEqual([2]);
+    r.setRate(4, 500);
+    expect(r.positionAt(1000)).toBe(T0 + 3000);
+    expect(r.due(1000).map((s) => s.filledTih)).toEqual([3]);
+    // Paused, a new rate leaves the playhead where it is.
+    r.seek(T0, 2000);
+    r.pause(2000);
+    r.setRate(8, 3000);
+    expect(r.positionAt(9000)).toBe(T0);
+    // Nonsense or unchanged rates are ignored.
+    const fn = vi.fn();
+    r.subscribe(fn);
+    r.setRate(8, 0);
+    r.setRate(0, 0);
+    r.setRate(NaN, 0);
+    expect(fn).not.toHaveBeenCalled();
+    expect(r.rate).toBe(8);
+  });
+
+  it("speeds cycle 1x, 2x, 4x ... 64x and back to 1x", () => {
+    expect(REPLAY_RATES).toEqual([1, 2, 4, 8, 16, 32, 64]);
+    expect(nextRate(1)).toBe(2);
+    expect(nextRate(32)).toBe(64);
+    expect(nextRate(64)).toBe(1);
+    expect(nextRate(3)).toBe(1);
   });
 
   it("pauses where it is and plays on from there", () => {

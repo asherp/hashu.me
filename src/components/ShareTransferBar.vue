@@ -179,6 +179,8 @@ export default defineComponent({
       unreplay: null as null | (() => void),
       /** The replay's seek count the bar last started from. */
       replaySeeks: -1,
+      /** The replay speed the bar's clock was set for. */
+      replayRate: 1,
       /** Shares flying back after the replay was dragged back. */
       retreat: null as ShareRetreat | null,
       /** Which way the drag last moved shares (1 forward, -1 back). */
@@ -546,10 +548,17 @@ export default defineComponent({
         if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
         else this.startOver(r, now);
       }
+      // A new speed: the next share sets the bar's clock again.
+      if (r.rate !== this.replayRate) {
+        this.replayRate = r.rate;
+        this.model.retime();
+      }
       const animate = !reducedMotion();
       for (const s of r.due(now)) {
         this.model.arrive(this.amountTih, s.filledTih, now, animate, {
-          acceptedMs: s.creditedMs,
+          // Faster replays land shares closer together, so they keep
+          // pace with the timeline (Asher 12-27).
+          acceptedMs: s.creditedMs / r.rate,
           travelMs: s.flightMs ?? FLIGHT_MS,
           tone: s.tone,
         });

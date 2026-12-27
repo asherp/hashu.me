@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #288 Replay speed button: 1×, 2×, 4× … 64×.
+
 ## 2026.12.27.1
 
 - #285 Jumping or dragging to the end plays the notes, then the chime.

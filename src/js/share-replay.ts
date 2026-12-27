@@ -73,8 +73,20 @@ export function replayShares(rows: ReplayRow[]): ReplayShare[] {
     }));
 }
 
+/** Replay speeds the speed button cycles through (Asher 12-27: real
+ * time, then 2x, 4x, 8x and so on). */
+export const REPLAY_RATES = [1, 2, 4, 8, 16, 32, 64] as const;
+
+/** The speed after `rate` (back to real time after the fastest). */
+export function nextRate(rate: number): number {
+  const i = REPLAY_RATES.indexOf(rate as (typeof REPLAY_RATES)[number]);
+  return REPLAY_RATES[(i + 1) % REPLAY_RATES.length];
+}
+
 export class ShareReplay {
   readonly shares: ReplayShare[];
+  /** Timeline ms played per wall ms (1: real time). */
+  rate = 1;
   /** Timeline start, recorded clock. */
   readonly startMs: number;
   playing = false;
@@ -183,7 +195,7 @@ export class ShareReplay {
   /** Where the timeline is at wall time `nowMs`. */
   positionAt(nowMs: number): number {
     const p = this.playing
-      ? this.posMs + (nowMs - this.anchorNowMs)
+      ? this.posMs + (nowMs - this.anchorNowMs) * this.rate
       : this.posMs;
     return Math.min(this.liveMs, p);
   }
@@ -212,6 +224,15 @@ export class ShareReplay {
     if (this.endedAt(nowMs)) this.seek(this.startMs, nowMs);
     this.playing = true;
     this.anchorNowMs = nowMs;
+    this.changed();
+  }
+
+  /** Plays on from here at `rate` times real time. */
+  setRate(rate: number, nowMs: number): void {
+    if (!(rate > 0) || rate === this.rate) return;
+    this.posMs = this.positionAt(nowMs);
+    this.anchorNowMs = nowMs;
+    this.rate = rate;
     this.changed();
   }
 
