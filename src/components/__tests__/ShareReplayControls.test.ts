@@ -6,6 +6,7 @@ import {
   useRedemptionSharesStore,
 } from "src/stores/redemptionShares";
 import { ShareReplay } from "src/js/share-replay";
+import { useSettingsStore } from "src/stores/settings";
 
 const URL_ = "https://mine.example/checkout/api/redemption/rp";
 const T0 = 1_700_000_000_000;
@@ -18,6 +19,7 @@ beforeAll(async () => {
   ShareReplayControls = (await import("../ShareReplayControls.vue")).default;
 });
 afterEach(() => {
+  useSettingsStore().replayRate = 1;
   wrapper?.unmount();
   wrapper = null;
   vi.useRealTimers();
@@ -181,6 +183,37 @@ describe("ShareReplayControls", () => {
     useRedemptionSharesStore().records[URL_].held = 2;
     await settle();
     expect(w.vm.timeline.rate).toBe(2);
+  });
+
+  it("the speed is one wallet setting: kept, and shared by every redemption", async () => {
+    const a = await mountControls(2);
+    const other = "https://mine.example/checkout/api/redemption/other";
+    useRedemptionSharesStore().records[other] = {
+      ...emptyRecord(other),
+      held: 2,
+    };
+    const b = await mountApp(ShareReplayControls, {
+      props: { progressUrl: other, replay: null },
+    });
+    await settle();
+    await find(a, "share-replay-speed").trigger("click");
+    await find(a, "share-replay-speed").trigger("click");
+    expect(useSettingsStore().replayRate).toBe(4);
+    expect(localStorage.getItem("hashu.settings.replayRate")).toBe("4");
+    // The other redemption's sheet follows, timeline and all.
+    expect(find(b, "share-replay-speed").text()).toBe("4×");
+    expect(b.vm.timeline.rate).toBe(4);
+    expect(a.vm.timeline.rate).toBe(4);
+    b.unmount();
+  });
+
+  it("a saved speed it doesn't offer plays in real time", async () => {
+    useSettingsStore().replayRate = 3;
+    const w = await mountControls(2);
+    expect(find(w, "share-replay-speed").text()).toBe("1×");
+    expect(w.vm.timeline.rate).toBe(1);
+    w.vm.nextSpeed();
+    expect(useSettingsStore().replayRate).toBe(2);
   });
 
   it("finished: released at the end, it stays there", async () => {

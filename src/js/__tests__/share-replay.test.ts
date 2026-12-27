@@ -4,6 +4,7 @@ import {
   REPLAY_RATES,
   ShareReplay,
   nextRate,
+  validRate,
   replayShares,
 } from "src/js/share-replay";
 import { poolFlightMs } from "src/js/share-proofs";
@@ -125,6 +126,10 @@ describe("ShareReplay", () => {
     expect(nextRate(32)).toBe(64);
     expect(nextRate(64)).toBe(1);
     expect(nextRate(3)).toBe(1);
+    expect(validRate(8)).toBe(8);
+    expect(validRate(3)).toBe(1);
+    expect(validRate("8")).toBe(1);
+    expect(validRate(null)).toBe(1);
   });
 
   it("pauses where it is and plays on from there", () => {
