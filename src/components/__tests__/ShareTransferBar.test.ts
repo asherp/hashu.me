@@ -652,6 +652,19 @@ describe("ShareTransferBar", () => {
       expect(w.emitted("ended")).toHaveLength(1);
       // After the last share landed, not when the timeline reached its end.
       expect(endedAt).toBeGreaterThan(r.endMs - r.startMs);
+      // Playing, then a jump to the end: that jump's chime, not this one.
+      r.seek(r.startMs, 20000);
+      r.play(20000);
+      for (let t = 20050; t < 21000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+      }
+      r.seek(r.endMs, 21000);
+      for (let t = 21050; t < 30000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+      }
+      expect(w.emitted("ended")).toHaveLength(1);
     });
 
     it("a jump plays one chime of the shares it skipped, not each note", async () => {
@@ -701,13 +714,24 @@ describe("ShareTransferBar", () => {
       r.seek(T0 - 1, 17000);
       for (let t = 17050; t < 24000; t += 50) frames.run(t);
       expect(chime).not.toHaveBeenCalled();
-      // Dragged to the end and let go: its notes, then the finishing chime.
+      // A tap: the first step of a drag is a jump, so the same chime.
       r.shares.forEach((sh, i) => (sh.tone = { step: 14 + i, targetStep: 13 }));
       now.mockReturnValue(24100);
       r.seek(r.endMs, 24100, true);
       now.mockReturnValue(24150);
       r.seek(r.endMs, 24150);
       for (let t = 24200; t < 30000; t += 50) frames.run(t);
+      expect(chime).toHaveBeenCalledTimes(1);
+      expect(w.emitted("ended")).toBeUndefined();
+      // Dragged on from there to the end and let go: its notes, then the
+      // finishing chime.
+      now.mockReturnValue(30000);
+      r.seek(T0 - 1, 30000, true);
+      now.mockReturnValue(30100);
+      r.seek(r.endMs, 30100, true);
+      now.mockReturnValue(30150);
+      r.seek(r.endMs, 30150);
+      for (let t = 30200; t < 36000; t += 50) frames.run(t);
       expect(w.emitted("ended")).toHaveLength(1);
       settings.shareSounds = false;
     });
@@ -799,12 +823,16 @@ describe("ShareTransferBar", () => {
       const r = toned();
       const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
       r.seek(r.endMs, 0);
+      // (The first step of a drag is a jump, with a chime: drag from here.)
+      now.mockReturnValue(50);
+      r.seek(r.endMs, 50, true);
       settings.shareSounds = false;
-      r.seek(T0 - 1, 0, true);
+      now.mockReturnValue(100);
+      r.seek(T0 - 1, 100, true);
       expect(play).not.toHaveBeenCalled();
       settings.shareSounds = true;
-      now.mockReturnValue(100);
-      r.seek(r.endMs, 100);
+      now.mockReturnValue(150);
+      r.seek(r.endMs, 150, true);
       play.mockClear();
       now.mockReturnValue(200);
       r.seek(T0 - 1, 200, true);

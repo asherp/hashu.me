@@ -190,8 +190,13 @@ export default defineComponent({
       scrubDir: 0,
       /** The chime waits for the shares still crossing to land. */
       endPending: false,
-      /** A jump's chime, played once its shares have finished moving. */
+      /** A jump's chime, played once its shares have finished moving:
+       * these flights have landed and it is `jumpUntil` (ms). */
       jumpChime: null as ShareTone[] | null,
+      jumpFlights: [] as object[],
+      jumpUntil: 0,
+      /** The drag going on has moved past its first step (a tap has not). */
+      dragMoved: false,
       /** The replay waits for a jump's shares to finish moving. */
       holdPlay: false,
       /** It was set playing while it waited: play on once done. */
@@ -368,9 +373,17 @@ export default defineComponent({
         this.retreat = null;
         this.frame = this.model.frame(now);
       }
-      if (this.jumpChime && !this.retreat && !this.model.flights.length) {
-        playChime(this.jumpChime, "");
-        this.jumpChime = null;
+      if (this.jumpChime) {
+        moving = true;
+        const flying = this.model.flights as object[];
+        if (
+          now >= this.jumpUntil &&
+          !this.jumpFlights.some((f) => flying.includes(f))
+        ) {
+          playChime(this.jumpChime, "");
+          this.jumpChime = null;
+          this.jumpFlights = [];
+        }
       }
       // After a jump or a drag: the shares it sent finish crossing (or
       // flying back), and their notes finish, before the replay plays on
@@ -448,7 +461,6 @@ export default defineComponent({
         if (chime) playChime(chime, "");
         return;
       }
-      this.jumpChime = chime;
       this.holdPlay = !r.endedAt(now);
       if (d.dir < 0) {
         // Dragged back: the shares dragged over fly back.
@@ -458,6 +470,7 @@ export default defineComponent({
           d.shares,
           now
         );
+        this.waitChime(chime, now);
         return;
       }
       // Dragged forward: the shares dragged over go across in
@@ -474,6 +487,15 @@ export default defineComponent({
         (s, scale) => last - (last - s.atMs) * scale,
         true
       );
+      this.waitChime(chime, now);
+    },
+    /** Plays `chime` once the shares now moving have finished: those
+     * crossing have landed, and those flying back are home. */
+    waitChime(chime: ShareTone[] | null, now: number) {
+      this.jumpChime = chime;
+      this.jumpFlights = [...this.model.flights];
+      const lands = this.retreat?.lands.filter((l) => l >= 0) ?? [];
+      this.jumpUntil = Math.max(now, ...lands);
     },
     /** A jump's chime (share sounds on, in the chosen style): the
      * luckiest of the shares it skipped, played backwards for a jump
@@ -497,6 +519,9 @@ export default defineComponent({
      * going. */
     scrubStep(r: ShareReplay, now: number) {
       const d = r.dragged;
+      const first = !this.scrubAt;
+      if (first) this.dragMoved = false;
+      else if (d) this.dragMoved = true;
       const windowMs = this.scrubAt
         ? Math.min(DRAG_MS, Math.max(SCRUB_MIN_MS, now - this.scrubAt))
         : SCRUB_FIRST_MS;
@@ -517,7 +542,9 @@ export default defineComponent({
               windowMs
             );
           }
-          this.soundBack(d.shares, this.retreat.lands, now);
+          // The first step (a tap, or where a drag starts) is a jump.
+          if (first) this.waitChime(this.chimeOf(d), now);
+          else this.soundBack(d.shares, this.retreat.lands, now);
         } else {
           if (this.retreat || !this.scrubAt) {
             this.retreat = null;
@@ -525,13 +552,15 @@ export default defineComponent({
             this.model.update(this.amountTih, d.filled);
           }
           // On the wall clock while dragging; retimed on release.
-          const first = d.shares[0].atMs;
+          const at0 = d.shares[0].atMs;
           this.sendAcross(
             d,
             now,
             windowMs,
-            (s, scale) => now + (s.atMs - first) * scale
+            (s, scale) => now + (s.atMs - at0) * scale,
+            first
           );
+          if (first) this.waitChime(this.chimeOf(d), now);
         }
       } else if (d) {
         this.retreat = null;
@@ -540,10 +569,11 @@ export default defineComponent({
       }
       if (d) this.scrubDir = d.dir;
       // Let go at the end of a finished one, dragging forward: its chime,
-      // once the shares still crossing have landed (and played).
-      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now))
-        this.endPending = true;
-      else if (!r.scrubbing && !reducedMotion()) this.holdPlay = true;
+      // once the shares still crossing have landed (and played). A tap
+      // there has played the chime of its jump instead.
+      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now)) {
+        if (this.dragMoved) this.endPending = true;
+      } else if (!r.scrubbing && !reducedMotion()) this.holdPlay = true;
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();
@@ -574,13 +604,15 @@ export default defineComponent({
      * over from the delivered total there. True while it plays. */
     replayStep(now: number): boolean {
       const r = this.replay!;
-      if (r.seeks !== this.replaySeeks) {
+      const jumped = r.seeks !== this.replaySeeks;
+      if (jumped) {
         this.replaySeeks = r.seeks;
         // A jump, or a new drag, cuts off the sound of the one before.
         if (!this.scrubAt) {
           stopShareNotes();
           stopChime();
           this.jumpChime = null;
+          this.jumpFlights = [];
         }
         if (r.scrubbing || this.scrubAt) this.scrubStep(r, now);
         else this.startOver(r, now);
@@ -595,7 +627,8 @@ export default defineComponent({
       const due = r.due(now);
       // Played through to the end of a finished one: its chime, once the
       // last shares have landed (their notes first).
-      if (wasPlaying && !r.playing && r.endedAt(now)) this.endPending = true;
+      if (wasPlaying && !jumped && !r.playing && r.endedAt(now))
+        this.endPending = true;
       for (const s of due) {
         this.model.arrive(this.amountTih, s.filledTih, now, animate, {
           // Faster replays land shares closer together, so they keep
