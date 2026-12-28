@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #301 Settings > Sounds: volume for share notes and chimes.
+  - "In other apps" is now "Play over other apps".
 - #302 Tap Stop to see when you can stop.
   - "Shares in this wallet" is now "Shares".
 - #303 With Auto scale on, pool amounts use the unit that fits them.

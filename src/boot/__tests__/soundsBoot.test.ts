@@ -8,8 +8,13 @@ import {
   resetShareAudio,
   soundSpacing,
   soundVoice,
+  soundVolume,
 } from "src/js/share-audio";
-import bootSounds, { watchSoundSpacing, watchSoundVoice } from "../sounds";
+import bootSounds, {
+  watchSoundSpacing,
+  watchSoundVoice,
+  watchSoundVolume,
+} from "../sounds";
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,11 +56,30 @@ describe("sounds boot", () => {
     stop();
   });
 
+  it("plays at the volume chosen in Settings > Sounds", async () => {
+    const settings = useSettingsStore();
+    const stop = watchSoundVolume();
+    expect(soundVolume()).toBe(1);
+    settings.shareVolume = 25;
+    await nextTick();
+    expect(soundVolume()).toBe(0.25);
+    settings.shareVolume = 0;
+    await nextTick();
+    expect(soundVolume()).toBe(0);
+    // Nonsense: full.
+    settings.shareVolume = 250;
+    await nextTick();
+    expect(soundVolume()).toBe(1);
+    stop();
+  });
+
   it("starts watching at boot", () => {
     useSettingsStore().shareChimeStepMs = 250;
     useSettingsStore().shareVoice = "pad";
+    useSettingsStore().shareVolume = 60;
     (bootSounds as any)({ store: undefined });
     expect(soundSpacing().chimeStepS).toBe(0.25);
     expect(soundVoice()).toBe("pad");
+    expect(soundVolume()).toBe(0.6);
   });
 });
