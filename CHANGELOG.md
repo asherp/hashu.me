@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #299 Replay speed is off while the timeline is at Live.
+
 ## 2026.12.28.1
 
 - #297 Dragging the timeline plays one chime too, not every note.

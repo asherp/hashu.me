@@ -226,6 +226,32 @@ describe("ShareReplayControls", () => {
     b.unmount();
   });
 
+  it("the speed button is off while an open redemption is at Live", async () => {
+    useSettingsStore().replayRate = 8;
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2, rows, { open: true, etaMs: T0 + 60_000 });
+    const speed = () => find(w, "share-replay-speed");
+    expect(w.vm.atLive).toBe(true);
+    expect(speed().attributes("disabled")).toBeDefined();
+    expect(speed().text()).toBe("8×");
+    // Dragged back into a replay: on again, at the saved speed.
+    w.vm.dragTo(T0 + 100);
+    await settle();
+    expect(w.vm.atLive).toBe(false);
+    w.vm.seek(T0 + 100);
+    await settle();
+    expect(speed().attributes("disabled")).toBeUndefined();
+    expect(w.vm.timeline.rate).toBe(8);
+    // Back to live: off again.
+    now.mockReturnValue(1);
+    w.vm.close();
+    await settle();
+    expect(speed().attributes("disabled")).toBeDefined();
+    // A finished one is never at Live.
+    await w.setProps({ open: false });
+    expect(speed().attributes("disabled")).toBeUndefined();
+  });
+
   it("a saved speed it doesn't offer plays in real time", async () => {
     useSettingsStore().replayRate = 3;
     const w = await mountControls(2);
