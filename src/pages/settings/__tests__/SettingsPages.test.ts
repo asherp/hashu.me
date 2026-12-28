@@ -206,6 +206,22 @@ describe("other settings pages", () => {
     );
     expect(preview).toHaveBeenCalledWith("rising");
     preview.mockRestore();
+    // Volume: full by default; saved once let go, playing the chime at it.
+    expect(wrapper!.find('[data-testid="sound-volume-pct"]').text()).toBe(
+      "100%"
+    );
+    const loud = vi.spyOn(chime, "previewChime").mockResolvedValue(true);
+    const vol = wrapper!.findAllComponents({ name: "QSlider" })[0];
+    vol.vm.$emit("update:modelValue", 40);
+    vol.vm.$emit("change", 40);
+    await wrapper!.vm.$nextTick();
+    expect(settings.shareVolume).toBe(40);
+    expect(audio.soundVolume()).toBe(0.4);
+    expect(loud).toHaveBeenCalledWith("unique");
+    expect(wrapper!.find('[data-testid="sound-volume-pct"]').text()).toBe(
+      "40%"
+    );
+    loud.mockRestore();
     // Instrument: one button each, Tone by default; a pick plays the
     // chime on it.
     expect(settings.shareVoice).toBe("tone");
@@ -241,11 +257,11 @@ describe("other settings pages", () => {
       "180 ms"
     );
     const sliders = wrapper!.findAllComponents({ name: "QSlider" });
-    expect(sliders).toHaveLength(2);
-    sliders[0].vm.$emit("update:modelValue", 90);
-    sliders[0].vm.$emit("change", 90);
-    sliders[1].vm.$emit("update:modelValue", 250);
-    sliders[1].vm.$emit("change", 250);
+    expect(sliders).toHaveLength(3);
+    sliders[1].vm.$emit("update:modelValue", 90);
+    sliders[1].vm.$emit("change", 90);
+    sliders[2].vm.$emit("update:modelValue", 250);
+    sliders[2].vm.$emit("change", 250);
     await wrapper!.vm.$nextTick();
     expect(settings.shareNoteGapMs).toBe(90);
     expect(settings.shareChimeStepMs).toBe(250);
@@ -257,6 +273,8 @@ describe("other settings pages", () => {
     settings.shareChimeStyle = "rising";
     settings.shareVoice = "tone";
     audio.setSoundVoice("tone");
+    settings.shareVolume = 100;
+    audio.setSoundVolume(100);
     settings.shareSounds = false;
     settings.shareSoundsBackground = true;
   });

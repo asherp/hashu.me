@@ -277,6 +277,8 @@ export default {
       note_gap: "Between notes",
       chime_step: "Between chime notes",
       ms: "{ms} ms",
+      volume: "Volume",
+      percent: "{pct}%",
       instrument: "Instrument",
       voice_tone: "Tone",
       voice_marimba: "Marimba",

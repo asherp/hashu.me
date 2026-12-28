@@ -26,6 +26,22 @@ const timing = { gapS: RUN_GAP_S, chimeStepS: CHIME_STEP_S };
 /** The instrument the user chose (Settings > Sounds). */
 let voice: ShareVoice = "tone";
 
+/** Loudness the user chose, 0..1 (Settings > Sounds). */
+let volume = 1;
+/** The gain every note goes through, at `volume`. */
+let level: GainNode | null = null;
+
+/** Sets the loudness of every note and chime, percent (100 for anything
+ * outside 0..100). */
+export function setSoundVolume(pct: number): void {
+  volume = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct / 100 : 1;
+  if (level) level.gain.value = volume;
+}
+
+export function soundVolume(): number {
+  return volume;
+}
+
 /** Plays every note on `v` from now ("tone" for anything unknown). */
 export function setSoundVoice(v: unknown): void {
   voice = isShareVoice(v) ? v : "tone";
@@ -107,7 +123,10 @@ function context(): Ctx | null {
   // Many shares at once stay at a safe level.
   const comp = ctx.createDynamicsCompressor();
   comp.connect(ctx.destination);
-  out = comp;
+  level = ctx.createGain();
+  level.gain.value = volume;
+  level.connect(comp);
+  out = level;
   return ctx;
 }
 
@@ -160,6 +179,8 @@ export function unlockShareAudio(): void {
 export function resetShareAudio(): void {
   ctx = null;
   out = null;
+  level = null;
+  volume = 1;
   voices = 0;
   nextAt = 0;
   lastAt = -Infinity;

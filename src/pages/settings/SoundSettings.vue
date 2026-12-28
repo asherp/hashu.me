@@ -40,6 +40,26 @@
           />
         </q-item-section>
       </q-item>
+      <q-item :disable="!shareSounds">
+        <q-item-section>
+          <q-item-label>{{ $t("Settings.share_sounds.volume") }}</q-item-label>
+          <q-slider
+            v-model="volume"
+            :min="0"
+            :max="100"
+            :step="5"
+            :disable="!shareSounds"
+            color="primary"
+            data-testid="sound-volume"
+            @change="setVolume"
+          />
+        </q-item-section>
+        <q-item-section side class="sound-spacing__ms">
+          <q-item-label caption data-testid="sound-volume-pct">{{
+            $t("Settings.share_sounds.percent", { pct: volume })
+          }}</q-item-label>
+        </q-item-section>
+      </q-item>
     </SettingsSection>
     <SettingsSection :title="$t('Settings.share_sounds.instrument')">
       <div class="sound-voices q-pa-md">
@@ -137,7 +157,7 @@ import { mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { canPreviewChime, previewChime } from "src/js/share-chime";
 import { CHIME_STYLES, type ChimeStyle } from "src/js/share-notes";
-import { SPACING_MS, setSoundVoice } from "src/js/share-audio";
+import { SPACING_MS, setSoundVoice, setSoundVolume } from "src/js/share-audio";
 import { SHARE_VOICES, type ShareVoice } from "src/js/share-voices";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
@@ -154,6 +174,7 @@ export default defineComponent({
       // The sliders move freely; the setting changes when let go.
       noteGap: settings.shareNoteGapMs,
       chimeStep: settings.shareChimeStepMs,
+      volume: settings.shareVolume,
       spacingRows: [
         { key: "noteGap", label: "note_gap", min: SPACING_MS[0], max: 400 },
         {
@@ -182,6 +203,13 @@ export default defineComponent({
       const settings = useSettingsStore();
       if (key === "noteGap") settings.shareNoteGapMs = ms;
       else settings.shareChimeStepMs = ms;
+    },
+    /** Saves the volume once its slider is let go, and plays the chime
+     * at it. */
+    setVolume(pct: number) {
+      useSettingsStore().shareVolume = pct;
+      setSoundVolume(pct);
+      this.preview(this.shareChimeStyle);
     },
     /** Chooses an instrument and plays the chime on it. */
     pickVoice(v: ShareVoice) {

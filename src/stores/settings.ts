@@ -179,6 +179,8 @@ export const useSettingsStore = defineStore("settings", {
       ),
       // ...and the instrument they play on (src/js/share-voices.ts).
       shareVoice: useLocalStorage<string>("hashu.settings.shareVoice", "tone"),
+      // ...and how loud, percent.
+      shareVolume: useLocalStorage<number>("hashu.settings.shareVolume", 100),
       // hashu.me: share replay speed (src/js/share-replay.ts REPLAY_RATES),
       // one for every redemption (Asher 12-27). Real time by default.
       replayRate: useLocalStorage<number>("hashu.settings.replayRate", 1),
