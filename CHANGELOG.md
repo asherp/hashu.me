@@ -7,6 +7,8 @@ with no entry here shows its PR title instead.
 
 - #301 Settings > Sounds: volume for share notes and chimes.
   - "In other apps" is now "Play over other apps".
+- #302 Tap Stop to see when you can stop.
+  - "Shares in this wallet" is now "Shares".
 - #303 With Auto scale on, pool amounts use the unit that fits them.
 - #300 Settings > Sounds: pick an instrument for share notes.
   - Tone, Marimba, Bell, Kalimba, Pluck, Glass, Drop, Chip or Pad.
