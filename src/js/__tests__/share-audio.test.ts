@@ -3,6 +3,10 @@ import {
   MAX_VOICES,
   runPlaying,
   setSoundSpacing,
+  setSoundVoice,
+  setSoundVolume,
+  soundVoice,
+  soundVolume,
   stopShareNotes,
   NOTE_S,
   RUN_GAP_S,
@@ -41,11 +45,17 @@ function fakeContext(state = "running") {
     }),
     createDynamicsCompressor: () => node(),
     createGain: () => ({ ...node(), gain: param() }),
+    sampleRate: 8000,
+    createBiquadFilter: () => ({
+      ...node(),
+      type: "",
+      frequency: { value: 0 },
+    }),
     createOscillator: () => {
       const o: any = {
         ...node(),
         type: "",
-        frequency: { value: 0 },
+        frequency: param(),
         start: vi.fn(),
         stop: vi.fn(),
         onended: null,
@@ -283,5 +293,54 @@ describe("share audio", () => {
     vi.stubGlobal("AudioContext", C);
     expect(realCreate()).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+  it("plays on the chosen instrument, and stops all of it", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    setSoundVoice("marimba");
+    expect(soundVoice()).toBe("marimba");
+    expect(playShareTone({ step: 13, targetStep: 13 })).toBe(true);
+    // Its partials, all started together and stopped by its own end.
+    expect(oscs).toHaveLength(3);
+    for (const o of oscs) expect(o.start).toHaveBeenCalledWith(1);
+    expect(oscs[0].stop.mock.calls[0][0]).toBeCloseTo(1 + 0.7 + 0.05);
+    // Stopped mid-note: every partial.
+    stopShareNotes();
+    for (const o of oscs) expect(o.stop).toHaveBeenCalledTimes(2);
+    oscs[0].onended();
+    for (const o of oscs) expect(o.disconnect).toHaveBeenCalled();
+    // Unknown names, and a reset, go back to the first sound.
+    setSoundVoice("theremin");
+    expect(soundVoice()).toBe("tone");
+    setSoundVoice("bell");
+    resetShareAudio();
+    expect(soundVoice()).toBe("tone");
+  });
+  it("plays every note through the chosen volume", () => {
+    const gains: any[] = [];
+    const { ctx } = fakeContext();
+    const make = ctx.createGain;
+    ctx.createGain = () => {
+      const g = make();
+      gains.push(g);
+      return g;
+    };
+    audioDeps.create = () => ctx;
+    setSoundVolume(30);
+    expect(playShareTone({ step: 13, targetStep: 13 })).toBe(true);
+    // The first gain made is the volume, between the notes and the
+    // compressor; the note's own goes into it.
+    const [vol, note] = gains;
+    expect(vol.gain.value).toBe(0.3);
+    expect(note.connect).toHaveBeenCalledWith(vol);
+    // Changed while playing: at once.
+    setSoundVolume(0);
+    expect(vol.gain.value).toBe(0);
+    expect(soundVolume()).toBe(0);
+    setSoundVolume(-5);
+    expect(soundVolume()).toBe(1);
+    setSoundVolume(30);
+    resetShareAudio();
+    expect(soundVolume()).toBe(1);
   });
 });

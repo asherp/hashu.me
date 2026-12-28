@@ -121,6 +121,8 @@ beforeEach(() => {
   store.hiddenAuto = [];
   store.byId = {};
   useUiStore().hideBalance = false;
+  useSettingsStore().hashuDisplayUnit = "TiH";
+  useSettingsStore().hashuAutoScaleUnit = false;
   vi.stubGlobal("fetch", oceanFetch());
 });
 afterEach(() => {
@@ -218,6 +220,14 @@ describe("pool cards", () => {
     expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
       "3,024"
     );
+    // Auto scale fits the pool's own amount, not the wallet balance
+    useSettingsStore().hashuAutoScaleUnit = true;
+    await settle();
+    expect(card.find('[data-testid="pool-account-sent"]').text()).toContain(
+      "2.953 PiH"
+    );
+    useSettingsStore().hashuAutoScaleUnit = false;
+    await settle();
     // accepted work is a bare right-aligned amount: no word, no border
     const sent = card.find('[data-testid="pool-account-sent"]');
     expect(sent.text()).not.toContain("Accepted");

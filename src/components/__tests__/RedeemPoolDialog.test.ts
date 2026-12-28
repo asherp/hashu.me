@@ -855,7 +855,7 @@ describe("a redemption", () => {
     const w = await open();
     await settle(10);
     const shares = document.querySelector('[data-testid="redemption-shares"]');
-    expect(shares?.textContent).toContain("Shares in this wallet");
+    expect(shares?.textContent).toContain("Shares");
     expect(shares?.textContent).toContain("AuditPassed");
     w.vm.stopPolling();
   });
@@ -976,14 +976,32 @@ describe("stop, pause and change pool", () => {
     autoMine.enabled = {};
   });
 
-  it("explains why a stop isn't offered yet", async () => {
+  it("explains why a stop isn't offered yet when Stop is tapped", async () => {
     const w = await running({ ...base, stop_refusal: "floor" });
-    expect(w.vm.stopNote).toMatch(/You can stop once/);
+    expect(w.vm.stopHint).toMatch(/You can stop once/);
+    expect(w.vm.stopNote).toBe("");
     expect(w.vm.canStopNow).toBe(false);
+    // No note under the buttons; tapping Stop shows it instead.
+    expect(
+      document.querySelector('[data-testid="redeem-stop-note"]')
+    ).toBeNull();
+    w.vm.tapStop();
+    expect(w.vm.stopHintOpen).toBe(true);
+    expect(w.vm.confirmingStop).toBe(false);
+    w.vm.tapStop();
+    expect(w.vm.stopHintOpen).toBe(false);
     w.vm.progress = { ...w.vm.progress, paused: true };
-    expect(w.vm.stopNote).toMatch(/^You can stop once .* delivered\.$/);
+    expect(w.vm.stopHint).toMatch(/^You can stop once .* delivered\.$/);
     w.vm.progress = { ...w.vm.progress, stop_change_tih: 0 };
-    expect(w.vm.stopNote).toMatch(/would return nothing/);
+    expect(w.vm.stopHint).toMatch(/would return nothing/);
+  });
+
+  it("tapping Stop confirms when a stop is allowed", async () => {
+    const w = await running(base);
+    expect(w.vm.stopHint).toBe("");
+    w.vm.tapStop();
+    expect(w.vm.confirmingStop).toBe(true);
+    expect(w.vm.stopHintOpen).toBe(false);
   });
 
   it("knows who paused it", async () => {

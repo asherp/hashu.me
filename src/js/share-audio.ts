@@ -4,6 +4,7 @@
  * sounds on.
  */
 import { midiHz, stepMidi, toneWave, type ShareTone } from "src/js/share-notes";
+import { isShareVoice, voiceNote, type ShareVoice } from "src/js/share-voices";
 
 /** How long a note rings, s. */
 export const NOTE_S = 1.6;
@@ -22,6 +23,33 @@ export const RUN_GAP_S = 0.06;
 /** Time between a chime's notes by default, s. */
 export const CHIME_STEP_S = 0.18;
 const timing = { gapS: RUN_GAP_S, chimeStepS: CHIME_STEP_S };
+/** The instrument the user chose (Settings > Sounds). */
+let voice: ShareVoice = "tone";
+
+/** Loudness the user chose, 0..1 (Settings > Sounds). */
+let volume = 1;
+/** The gain every note goes through, at `volume`. */
+let level: GainNode | null = null;
+
+/** Sets the loudness of every note and chime, percent (100 for anything
+ * outside 0..100). */
+export function setSoundVolume(pct: number): void {
+  volume = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? pct / 100 : 1;
+  if (level) level.gain.value = volume;
+}
+
+export function soundVolume(): number {
+  return volume;
+}
+
+/** Plays every note on `v` from now ("tone" for anything unknown). */
+export function setSoundVoice(v: unknown): void {
+  voice = isShareVoice(v) ? v : "tone";
+}
+
+export function soundVoice(): ShareVoice {
+  return voice;
+}
 
 /** Sets the spacing between notes in a run and in a chime, ms (out of
  * range or not numbers: the defaults). */
@@ -71,7 +99,11 @@ let out: AudioNode | null = null;
 let voices = 0;
 /** A chime's notes, so closing the sheet can stop them. */
 /** A note; `freed` once it no longer counts against MAX_VOICES. */
-type Note = { osc: OscillatorNode; g: GainNode; freed?: boolean };
+type Note = {
+  sources: AudioScheduledSourceNode[];
+  g: GainNode;
+  freed?: boolean;
+};
 const chimeNotes = new Set<Note>();
 /** Share notes ringing or still queued in a run. */
 const runNotes = new Set<Note>();
@@ -91,7 +123,10 @@ function context(): Ctx | null {
   // Many shares at once stay at a safe level.
   const comp = ctx.createDynamicsCompressor();
   comp.connect(ctx.destination);
-  out = comp;
+  level = ctx.createGain();
+  level.gain.value = volume;
+  level.connect(comp);
+  out = level;
   return ctx;
 }
 
@@ -144,6 +179,8 @@ export function unlockShareAudio(): void {
 export function resetShareAudio(): void {
   ctx = null;
   out = null;
+  level = null;
+  volume = 1;
   voices = 0;
   nextAt = 0;
   lastAt = -Infinity;
@@ -154,6 +191,7 @@ export function resetShareAudio(): void {
   runNotes.clear();
   timing.gapS = RUN_GAP_S;
   timing.chimeStepS = CHIME_STEP_S;
+  voice = "tone";
 }
 
 /** Plays a share's note now, or as soon as the notes before it allow
@@ -188,27 +226,39 @@ export function playShareTone(
     lastAt = t;
   }
   if (key) heard.set(key, now);
-  const osc = c.createOscillator();
-  osc.type = toneWave(tone.targetStep);
-  osc.frequency.value = midiHz(stepMidi(tone.step));
+  const hz = midiHz(stepMidi(tone.step));
   const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(NOTE_GAIN, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + ringS);
-  osc.connect(g);
+  let sources: AudioScheduledSourceNode[];
+  let end = t + ringS;
+  if (voice === "tone") {
+    const osc = c.createOscillator();
+    osc.type = toneWave(tone.targetStep);
+    osc.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(NOTE_GAIN, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ringS);
+    osc.connect(g);
+    sources = [osc];
+  } else {
+    // The instrument shapes its own sound; this gain is only for stopping.
+    g.gain.value = 1;
+    ({ sources, end } = voiceNote(c, g, voice, hz, t, ringS, NOTE_GAIN));
+  }
   g.connect(out);
   voices++;
-  const note = { osc, g };
+  const note: Note = { sources, g };
   (run ? runNotes : chimeNotes).add(note);
-  osc.onended = () => {
+  sources[0].onended = () => {
     chimeNotes.delete(note);
     runNotes.delete(note);
     free(note);
-    osc.disconnect();
+    for (const s of sources) s.disconnect();
     g.disconnect();
   };
-  osc.start(t);
-  osc.stop(t + ringS + 0.05);
+  for (const s of sources) {
+    s.start(t);
+    s.stop(end + 0.05);
+  }
   return true;
 }
 
@@ -258,16 +308,18 @@ function silence(notes: Set<Note>): void {
   if (!c) return;
   const t = c.currentTime;
   for (const note of notes) {
-    const { osc, g } = note;
+    const { sources, g } = note;
     // Fading out: room at once for the notes that follow.
     free(note);
     g.gain.cancelScheduledValues(t);
     g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-    try {
-      osc.stop(t + 0.04);
-    } catch {
-      // not started yet in some engines: it ends at its own stop
+    for (const s of sources) {
+      try {
+        s.stop(t + 0.04);
+      } catch {
+        // not started yet in some engines: it ends at its own stop
+      }
     }
   }
   notes.clear();

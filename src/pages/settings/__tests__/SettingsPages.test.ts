@@ -24,6 +24,7 @@ import { useP2PKStore } from "src/stores/p2pk";
 import { useUiStore } from "src/stores/ui";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
 import * as chime from "src/js/share-chime";
+import * as audio from "src/js/share-audio";
 
 const wallet = vi.hoisted(() => ({ store: null as any }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet.store }));
@@ -205,6 +206,49 @@ describe("other settings pages", () => {
     );
     expect(preview).toHaveBeenCalledWith("rising");
     preview.mockRestore();
+    // Volume: full by default; saved once let go, playing the chime at it.
+    expect(wrapper!.find('[data-testid="sound-volume-pct"]').text()).toBe(
+      "100%"
+    );
+    const loud = vi.spyOn(chime, "previewChime").mockResolvedValue(true);
+    const vol = wrapper!.findAllComponents({ name: "QSlider" })[0];
+    vol.vm.$emit("update:modelValue", 40);
+    vol.vm.$emit("change", 40);
+    await wrapper!.vm.$nextTick();
+    expect(settings.shareVolume).toBe(40);
+    expect(audio.soundVolume()).toBe(0.4);
+    expect(loud).toHaveBeenCalledWith("unique");
+    expect(wrapper!.find('[data-testid="sound-volume-pct"]').text()).toBe(
+      "40%"
+    );
+    loud.mockRestore();
+    // Instrument: one button each, Tone by default; a pick plays the
+    // chime on it.
+    expect(settings.shareVoice).toBe("tone");
+    const voiceBtns = wrapper!.findAll('[data-testid^="voice-"]');
+    expect(voiceBtns.map((b) => b.text())).toEqual([
+      "Tone",
+      "Marimba",
+      "Bell",
+      "Kalimba",
+      "Pluck",
+      "Glass",
+      "Drop",
+      "Chip",
+      "Pad",
+    ]);
+    expect(
+      wrapper!.find('[data-testid="voice-tone"]').attributes("aria-pressed")
+    ).toBe("true");
+    const heard = vi.spyOn(chime, "previewChime").mockResolvedValue(true);
+    await wrapper!.find('[data-testid="voice-bell"]').trigger("click");
+    expect(settings.shareVoice).toBe("bell");
+    expect(audio.soundVoice()).toBe("bell");
+    expect(heard).toHaveBeenCalledWith("unique");
+    expect(
+      wrapper!.find('[data-testid="voice-bell"]').attributes("aria-pressed")
+    ).toBe("true");
+    heard.mockRestore();
     // Spacing: today's by default; saved once a slider is let go.
     expect(wrapper!.find('[data-testid="spacing-noteGap-ms"]').text()).toBe(
       "60 ms"
@@ -213,11 +257,11 @@ describe("other settings pages", () => {
       "180 ms"
     );
     const sliders = wrapper!.findAllComponents({ name: "QSlider" });
-    expect(sliders).toHaveLength(2);
-    sliders[0].vm.$emit("update:modelValue", 90);
-    sliders[0].vm.$emit("change", 90);
-    sliders[1].vm.$emit("update:modelValue", 250);
-    sliders[1].vm.$emit("change", 250);
+    expect(sliders).toHaveLength(3);
+    sliders[1].vm.$emit("update:modelValue", 90);
+    sliders[1].vm.$emit("change", 90);
+    sliders[2].vm.$emit("update:modelValue", 250);
+    sliders[2].vm.$emit("change", 250);
     await wrapper!.vm.$nextTick();
     expect(settings.shareNoteGapMs).toBe(90);
     expect(settings.shareChimeStepMs).toBe(250);
@@ -227,6 +271,10 @@ describe("other settings pages", () => {
     settings.shareNoteGapMs = 60;
     settings.shareChimeStepMs = 180;
     settings.shareChimeStyle = "rising";
+    settings.shareVoice = "tone";
+    audio.setSoundVoice("tone");
+    settings.shareVolume = 100;
+    audio.setSoundVolume(100);
     settings.shareSounds = false;
     settings.shareSoundsBackground = true;
   });

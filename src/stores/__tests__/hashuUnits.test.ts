@@ -71,6 +71,27 @@ describe("hashu auto scale", () => {
   });
 });
 
+describe("hashu auto scale per amount", () => {
+  it("fits a pool amount's own size, not the balance", () => {
+    const settings = useSettingsStore();
+    useProofsStore().proofs = [];
+    settings.hashuDisplayUnit = "TiH";
+    settings.hashuAutoScaleUnit = false;
+    expect(settings.hashuUnitFit(31352)).toBe("TiH");
+    settings.hashuAutoScaleUnit = true;
+    expect(settings.hashuUnitFit(31352)).toBe("PiH");
+    expect(settings.hashuUnitFit(500)).toBe("TiH");
+    expect(settings.hashuUnitFit(0)).toBe("TiH");
+    settings.hashuDisplayUnit = "THH";
+    expect(settings.hashuUnitFit(31352 * 1024)).toBe("PHH");
+    (settings as any).hashuDisplayUnit = "bogus";
+    expect(settings.hashuUnitFit(31352)).toBe("PiH");
+    // an energy unit with no stated efficiency stays as chosen
+    settings.hashuDisplayUnit = "KWH";
+    expect(settings.hashuUnitFit(31352)).toBe("KWH");
+  });
+});
+
 describe("hashu price", () => {
   it("stores msat per PiH from a Hashu mint", async () => {
     const get = vi

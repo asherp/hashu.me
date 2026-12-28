@@ -177,6 +177,10 @@ export const useSettingsStore = defineStore("settings", {
         "hashu.settings.shareChimeStepMs",
         180
       ),
+      // ...and the instrument they play on (src/js/share-voices.ts).
+      shareVoice: useLocalStorage<string>("hashu.settings.shareVoice", "tone"),
+      // ...and how loud, percent.
+      shareVolume: useLocalStorage<number>("hashu.settings.shareVolume", 100),
       // hashu.me: share replay speed (src/js/share-replay.ts REPLAY_RATES),
       // one for every redemption (Asher 12-27). Real time by default.
       replayRate: useLocalStorage<number>("hashu.settings.replayRate", 1),
@@ -268,6 +272,21 @@ export const useSettingsStore = defineStore("settings", {
       const chosen = usableDisplayUnit(raw);
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
+    },
+    /** hashu.me: like hashuUnit, but with auto scale the unit fits `tih`
+     * itself, not the wallet balance (pool totals, worker rows). */
+    hashuUnitFit(state): (tih: number | bigint) => DisplayUnit {
+      return (tih) => {
+        const raw = isDisplayUnit(state.hashuDisplayUnit)
+          ? state.hashuDisplayUnit
+          : DEFAULT_DISPLAY_UNIT;
+        if (isEnergyDisplayUnit(raw) && activeEnergyJPerTh() === null) {
+          return raw;
+        }
+        const chosen = usableDisplayUnit(raw);
+        if (!state.hashuAutoScaleUnit) return chosen;
+        return autoScaleDisplayUnit(chosen, tih);
+      };
     },
     /** hashu.me: the unit system in use (Binary, Decimal or Energy). */
     hashuUnitSystem(state): UnitSystem {
