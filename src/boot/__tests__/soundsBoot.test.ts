@@ -7,8 +7,9 @@ import {
   RUN_GAP_S,
   resetShareAudio,
   soundSpacing,
+  soundVoice,
 } from "src/js/share-audio";
-import bootSounds, { watchSoundSpacing } from "../sounds";
+import bootSounds, { watchSoundSpacing, watchSoundVoice } from "../sounds";
 
 beforeEach(() => {
   localStorage.clear();
@@ -36,9 +37,25 @@ describe("sounds boot", () => {
     stop();
   });
 
+  it("plays on the instrument chosen in Settings > Sounds", async () => {
+    const settings = useSettingsStore();
+    const stop = watchSoundVoice();
+    expect(soundVoice()).toBe("tone");
+    settings.shareVoice = "marimba";
+    await nextTick();
+    expect(soundVoice()).toBe("marimba");
+    // One it doesn't know (an older or newer wallet's): the first sound.
+    settings.shareVoice = "theremin";
+    await nextTick();
+    expect(soundVoice()).toBe("tone");
+    stop();
+  });
+
   it("starts watching at boot", () => {
     useSettingsStore().shareChimeStepMs = 250;
+    useSettingsStore().shareVoice = "pad";
     (bootSounds as any)({ store: undefined });
     expect(soundSpacing().chimeStepS).toBe(0.25);
+    expect(soundVoice()).toBe("pad");
   });
 });

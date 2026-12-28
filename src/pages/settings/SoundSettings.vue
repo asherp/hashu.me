@@ -3,7 +3,8 @@
        (src/js/share-audio.ts); the speaker by the share timeline is the
        same switch. A finished redemption chimes (src/js/share-chime.ts);
        play previews a style on the latest redemption's real shares, or on
-       a sample redemption (src/js/chime-sample.ts) when none are held. -->
+       a sample redemption (src/js/chime-sample.ts) when none are held.
+       Picking an instrument (src/js/share-voices.ts) plays the chime on it. -->
   <SettingsPageShell
     :title="$t('Settings.menu.sounds.title')"
     :caption="$t('Settings.menu.sounds.caption')"
@@ -39,6 +40,24 @@
           />
         </q-item-section>
       </q-item>
+    </SettingsSection>
+    <SettingsSection :title="$t('Settings.share_sounds.instrument')">
+      <div class="sound-voices q-pa-md">
+        <q-btn
+          v-for="v in shareVoices"
+          :key="v"
+          no-caps
+          :unelevated="v === shareVoice"
+          :outline="v !== shareVoice"
+          color="primary"
+          :text-color="v === shareVoice ? 'dark' : 'primary'"
+          :label="$t(`Settings.share_sounds.voice_${v}`)"
+          :disable="!shareSounds"
+          :aria-pressed="v === shareVoice"
+          :data-testid="`voice-${v}`"
+          @click="pickVoice(v)"
+        />
+      </div>
     </SettingsSection>
     <SettingsSection :title="$t('Settings.share_sounds.spacing')">
       <q-item v-for="row in spacingRows" :key="row.key" :disable="!shareSounds">
@@ -118,7 +137,8 @@ import { mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { canPreviewChime, previewChime } from "src/js/share-chime";
 import { CHIME_STYLES, type ChimeStyle } from "src/js/share-notes";
-import { SPACING_MS } from "src/js/share-audio";
+import { SPACING_MS, setSoundVoice } from "src/js/share-audio";
+import { SHARE_VOICES, type ShareVoice } from "src/js/share-voices";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
 
@@ -129,6 +149,7 @@ export default defineComponent({
     const settings = useSettingsStore();
     return {
       chimeStyles: CHIME_STYLES,
+      shareVoices: SHARE_VOICES,
       canPreview: false,
       // The sliders move freely; the setting changes when let go.
       noteGap: settings.shareNoteGapMs,
@@ -149,6 +170,7 @@ export default defineComponent({
       "shareSounds",
       "shareSoundsBackground",
       "shareChimeStyle",
+      "shareVoice",
     ]),
   },
   async mounted() {
@@ -161,6 +183,12 @@ export default defineComponent({
       if (key === "noteGap") settings.shareNoteGapMs = ms;
       else settings.shareChimeStepMs = ms;
     },
+    /** Chooses an instrument and plays the chime on it. */
+    pickVoice(v: ShareVoice) {
+      this.shareVoice = v;
+      setSoundVoice(v);
+      this.preview(this.shareChimeStyle);
+    },
     preview(style: ChimeStyle) {
       void previewChime(style).catch(() => false);
     },
@@ -169,6 +197,12 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/* One button per instrument, three to a row. */
+.sound-voices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
 /* The same width for every value, so the sliders line up. */
 .sound-spacing__ms {
   min-width: 4.5em;
