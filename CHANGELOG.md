@@ -9,6 +9,8 @@ with no entry here shows its PR title instead.
 
 ## 2026.12.28.1
 
+- #PRNUM Settings > Sounds: pick an instrument for share notes.
+  - Tone, Marimba, Bell, Kalimba, Pluck, Glass, Drop, Chip or Pad.
 - #297 Dragging the timeline plays one chime too, not every note.
 - #295 A jump on the timeline plays one chime of the shares it skipped.
   - In your chime style; backwards going back, so rising falls.

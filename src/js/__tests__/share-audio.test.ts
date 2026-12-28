@@ -3,6 +3,8 @@ import {
   MAX_VOICES,
   runPlaying,
   setSoundSpacing,
+  setSoundVoice,
+  soundVoice,
   stopShareNotes,
   NOTE_S,
   RUN_GAP_S,
@@ -41,11 +43,17 @@ function fakeContext(state = "running") {
     }),
     createDynamicsCompressor: () => node(),
     createGain: () => ({ ...node(), gain: param() }),
+    sampleRate: 8000,
+    createBiquadFilter: () => ({
+      ...node(),
+      type: "",
+      frequency: { value: 0 },
+    }),
     createOscillator: () => {
       const o: any = {
         ...node(),
         type: "",
-        frequency: { value: 0 },
+        frequency: param(),
         start: vi.fn(),
         stop: vi.fn(),
         onended: null,
@@ -283,5 +291,27 @@ describe("share audio", () => {
     vi.stubGlobal("AudioContext", C);
     expect(realCreate()).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+  it("plays on the chosen instrument, and stops all of it", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    setSoundVoice("marimba");
+    expect(soundVoice()).toBe("marimba");
+    expect(playShareTone({ step: 13, targetStep: 13 })).toBe(true);
+    // Its partials, all started together and stopped by its own end.
+    expect(oscs).toHaveLength(3);
+    for (const o of oscs) expect(o.start).toHaveBeenCalledWith(1);
+    expect(oscs[0].stop.mock.calls[0][0]).toBeCloseTo(1 + 0.7 + 0.05);
+    // Stopped mid-note: every partial.
+    stopShareNotes();
+    for (const o of oscs) expect(o.stop).toHaveBeenCalledTimes(2);
+    oscs[0].onended();
+    for (const o of oscs) expect(o.disconnect).toHaveBeenCalled();
+    // Unknown names, and a reset, go back to the first sound.
+    setSoundVoice("theremin");
+    expect(soundVoice()).toBe("tone");
+    setSoundVoice("bell");
+    resetShareAudio();
+    expect(soundVoice()).toBe("tone");
   });
 });
