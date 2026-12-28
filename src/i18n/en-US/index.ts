@@ -1961,7 +1961,7 @@ export default {
       "{ pool } isn't taking work ({ why }). Mining at backup { backup }.",
   },
   RedemptionShares: {
-    title: "Shares in this wallet",
+    title: "Shares",
     count_of: "{held} of {total}",
     audit: "Audit",
     passed: "Passed",

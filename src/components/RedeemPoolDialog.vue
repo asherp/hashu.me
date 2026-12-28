@@ -410,13 +410,28 @@
                 outline
                 color="negative"
                 class="full-width"
-                :disable="!canStopNow || actionBusy !== ''"
+                :class="{ 'stop-blocked': !!stopHint }"
+                :disable="(!canStopNow && !stopHint) || actionBusy !== ''"
                 :label="$t('RedeemPoolDialog.actions.stop.label')"
                 data-testid="redeem-stop"
-                @click="confirmingStop = true"
+                @click="tapStop"
               >
                 <template #default>
                   <SquareIcon :size="14" class="q-ml-xs" />
+                  <q-menu
+                    v-model="stopHintOpen"
+                    no-parent-event
+                    anchor="bottom middle"
+                    self="top middle"
+                    max-width="300px"
+                  >
+                    <div
+                      class="q-pa-md text-body2"
+                      data-testid="redeem-stop-hint"
+                    >
+                      {{ stopHint }}
+                    </div>
+                  </q-menu>
                 </template>
               </q-btn>
             </div>
@@ -670,6 +685,7 @@ export default defineComponent({
       trackedWorker: "",
       trackedMint: "",
       confirmingStop: false,
+      stopHintOpen: false,
       changingPool: false,
       actionBusy: "" as "" | RedeemerAction,
       actionError: "",
@@ -1172,21 +1188,24 @@ export default defineComponent({
       const p = this.progress;
       return !!p && p.can_stop === true && !p.stop_refusal;
     },
-    /** What a stop would do now, or why it isn't offered yet. */
-    stopNote(): string {
+    /** Why a stop isn't offered yet; shown when Stop is tapped. */
+    stopHint(): string {
       const p = this.progress;
-      if (!p || !this.showControls) return "";
+      if (!p || !this.showControls || !p.stop_refusal) return "";
       const t = (k: string, a?: Record<string, string>) =>
         this.$t(`RedeemPoolDialog.controls.${k}`, a ?? {});
-      if (p.stop_refusal) {
-        return p.stop_change_tih === 0
-          ? t("stop_nothing_back")
-          : t(this.paused ? "stop_after_floor_paused" : "stop_after_floor", {
-              floor: this.formatCurrency(p.floor_tih ?? TIH_PER_PIH, "tih"),
-            });
-      }
+      return p.stop_change_tih === 0
+        ? t("stop_nothing_back")
+        : t(this.paused ? "stop_after_floor_paused" : "stop_after_floor", {
+            floor: this.formatCurrency(p.floor_tih ?? TIH_PER_PIH, "tih"),
+          });
+    },
+    /** What a stop would do now, while confirming it. */
+    stopNote(): string {
+      const p = this.progress;
+      if (!p || !this.showControls || p.stop_refusal) return "";
       if (!this.confirmingStop) return "";
-      return t("stop_preview", {
+      return this.$t("RedeemPoolDialog.controls.stop_preview", {
         charge: this.formatCurrency(p.stop_charge_tih ?? 0, "tih"),
         change: this.formatCurrency(p.stop_change_tih ?? 0, "tih"),
       });
@@ -1221,6 +1240,11 @@ export default defineComponent({
     stopShareNotes();
   },
   methods: {
+    /** Stop confirms when allowed; otherwise it says when it will be. */
+    tapStop() {
+      if (this.stopHint) this.stopHintOpen = !this.stopHintOpen;
+      else this.confirmingStop = true;
+    },
     /** Plays this redemption's finishing chime, if share sounds are on:
      * on opening a finished one, or on jumping to the end of its
      * timeline. (One that finishes while open chimes from walletMelt.) */
@@ -1510,6 +1534,9 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.stop-blocked {
+  opacity: 0.6;
+}
 /* No number spinner buttons on the Amount box (the slider sets it). */
 .redeem-amount :deep(input[type="number"]) {
   -moz-appearance: textfield;
