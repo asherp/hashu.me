@@ -6,6 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #301 Settings > Sounds: volume for share notes and chimes.
+  - "In other apps" is now "Play over other apps".
 - #300 Settings > Sounds: pick an instrument for share notes.
   - Tone, Marimba, Bell, Kalimba, Pluck, Glass, Drop, Chip or Pad.
 - #299 Replay speed is off while the timeline is at Live.

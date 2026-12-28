@@ -271,8 +271,7 @@ export default {
     },
     share_sounds: {
       toggle: "Play notes",
-      background: "In other apps",
-      background_caption: "Each share plays as it arrives.",
+      background: "Play over other apps",
       spacing: "Spacing",
       note_gap: "Between notes",
       chime_step: "Between chime notes",

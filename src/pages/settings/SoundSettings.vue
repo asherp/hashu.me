@@ -27,9 +27,6 @@
           <q-item-label>{{
             $t("Settings.share_sounds.background")
           }}</q-item-label>
-          <q-item-label caption>{{
-            $t("Settings.share_sounds.background_caption")
-          }}</q-item-label>
         </q-item-section>
         <q-item-section side>
           <q-toggle
