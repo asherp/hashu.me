@@ -223,6 +223,23 @@ describe("ShareReplay", () => {
     });
   });
 
+  it("a drag's release lists every share from where it started", () => {
+    const r = new ShareReplay(shares());
+    r.seek(T0 + 1500, 0);
+    expect(r.dragSpan).toBeNull();
+    // Steps back past the start, then on to the end: only the shares
+    // between the drag's start and its release.
+    r.seek(T0 - 1, 10, true);
+    r.seek(r.endMs, 20, true);
+    expect(r.dragSpan).toBeNull();
+    r.seek(r.endMs, 30);
+    expect(r.dragSpan?.dir).toBe(1);
+    expect(r.dragSpan?.shares.map((s) => s.seq)).toEqual([2]);
+    // A plain seek after it: none.
+    r.seek(T0, 40);
+    expect(r.dragSpan).toBeNull();
+  });
+
   it("a long drag sends every share between the points", () => {
     const n = 500;
     const many = replayShares(

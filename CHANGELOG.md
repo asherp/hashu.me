@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM Dragging the timeline plays one chime too, not every note.
 - #295 A jump on the timeline plays one chime of the shares it skipped.
   - In your chime style; backwards going back, so rising falls.
   - Settings > Sounds: spacing between notes and between chime notes.

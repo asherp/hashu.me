@@ -127,6 +127,11 @@ export class ShareReplay {
     filled: number;
     shares: RetreatShare[];
   } | null = null;
+  /** On the release of a drag: every share between where the drag
+   * started and where it was let go (as `dragged`), for its chime. */
+  dragSpan: ShareReplay["dragged"] = null;
+  /** Where the drag going on started. */
+  private dragFromMs = 0;
   /** Timeline position when last anchored, and the wall time then. */
   private posMs: number;
   private anchorNowMs = 0;
@@ -264,9 +269,14 @@ export class ShareReplay {
    * going, so the shares it passes go across (or back) as the finger
    * moves. */
   seek(posMs: number, nowMs: number, scrub = false): void {
+    const from = this.positionAt(nowMs);
+    const wasScrubbing = this.scrubbing;
+    if (scrub && !wasScrubbing) this.dragFromMs = from;
     this.scrubbing = scrub;
     const p = Math.min(this.liveMs, Math.max(this.startMs, posMs));
-    this.dragged = this.draggedOver(this.positionAt(nowMs), p);
+    this.dragged = this.draggedOver(from, p);
+    this.dragSpan =
+      !scrub && wasScrubbing ? this.draggedOver(this.dragFromMs, p) : null;
     this.posMs = p;
     this.anchorNowMs = nowMs;
     let i = 0;
