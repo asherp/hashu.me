@@ -210,7 +210,6 @@ export default defineComponent({
   },
   computed: {
     ...mapState(useSettingsStore, [
-      "hashuUnit",
       "hashuPoolId",
       "hashuPoolUrl",
       "hashuWorkerName",
@@ -342,7 +341,11 @@ export default defineComponent({
       return shortAddress(a);
     },
     tih(n: number): string {
-      return formatTih(Math.round(n), this.$i18n.locale, this.hashuUnit);
+      return formatTih(
+        Math.round(n),
+        this.$i18n.locale,
+        useSettingsStore().hashuUnitFit(Math.round(n))
+      );
     },
   },
 });

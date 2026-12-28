@@ -194,7 +194,6 @@ export default defineComponent({
       "hashuPoolId",
       "hashuPoolUrl",
       "hashuWorkerName",
-      "hashuUnit",
       "hashuRateUnit",
       "hashuAutoScaleSpeed",
     ]),
@@ -254,7 +253,11 @@ export default defineComponent({
       );
     },
     tih(n: number): string {
-      return formatTih(Math.round(n), this.$i18n.locale, this.hashuUnit);
+      return formatTih(
+        Math.round(n),
+        this.$i18n.locale,
+        useSettingsStore().hashuUnitFit(Math.round(n))
+      );
     },
   },
 });

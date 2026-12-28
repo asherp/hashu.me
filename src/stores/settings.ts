@@ -271,6 +271,21 @@ export const useSettingsStore = defineStore("settings", {
       if (!state.hashuAutoScaleUnit) return chosen;
       return autoScaleDisplayUnit(chosen, useMintsStore().totalTihBalance);
     },
+    /** hashu.me: like hashuUnit, but with auto scale the unit fits `tih`
+     * itself, not the wallet balance (pool totals, worker rows). */
+    hashuUnitFit(state): (tih: number | bigint) => DisplayUnit {
+      return (tih) => {
+        const raw = isDisplayUnit(state.hashuDisplayUnit)
+          ? state.hashuDisplayUnit
+          : DEFAULT_DISPLAY_UNIT;
+        if (isEnergyDisplayUnit(raw) && activeEnergyJPerTh() === null) {
+          return raw;
+        }
+        const chosen = usableDisplayUnit(raw);
+        if (!state.hashuAutoScaleUnit) return chosen;
+        return autoScaleDisplayUnit(chosen, tih);
+      };
+    },
     /** hashu.me: the unit system in use (Binary, Decimal or Energy). */
     hashuUnitSystem(state): UnitSystem {
       return unitSystemOf(state.hashuDisplayUnit);

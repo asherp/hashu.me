@@ -284,7 +284,11 @@ export default defineComponent({
       return this.swapEhash(row) * (row.swapTih / row.amount);
     },
     tihLabel(tih: number): string {
-      return formatTih(tih, this.$i18n.locale, useSettingsStore().hashuUnit);
+      return formatTih(
+        tih,
+        this.$i18n.locale,
+        useSettingsStore().hashuUnitFit(tih)
+      );
     },
     confirmSwap(row: Row) {
       const mine = this.swapMine;
