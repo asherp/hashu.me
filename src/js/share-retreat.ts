@@ -39,6 +39,8 @@ export type RetreatShare = {
   /** Its seq and note, for a forward drag to play (share-notes.ts). */
   seq?: number;
   tone?: ShareTone | null;
+  /** The difficulty its hash reached, for a jump's chime. */
+  d?: number;
 };
 
 type Back = {

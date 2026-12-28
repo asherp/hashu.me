@@ -19,6 +19,7 @@
  * Shares live in their own IndexedDB database ("hashu-shares"), one row
  * per share, so the main wallet database keeps its schema.
  */
+import { watchWriteFailures } from "src/js/storage-full";
 import { defineStore } from "pinia";
 import Dexie, { Table } from "dexie";
 import axios from "axios";
@@ -118,6 +119,7 @@ export class SharesDexie extends Dexie {
 }
 
 export const sharesDb = new SharesDexie();
+watchWriteFailures(sharesDb);
 
 /** Most pages one sync fetches; the next sync carries on. */
 export const MAX_PAGES_PER_SYNC = 20;

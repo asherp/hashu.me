@@ -1352,6 +1352,8 @@ export default defineComponent({
       this.progress = null;
       this.lastLeftS = null;
       this.progressUnavailable = false;
+      // Not the last one's replay: that left the bar stuck.
+      this.toPresent();
       this.progressUrl = redemptionUrl(
         entry.mint,
         await redemptionId(entry.request)
@@ -1487,6 +1489,7 @@ export default defineComponent({
       this.actionBusy = "";
       this.stopPolling();
       this.stopInfo();
+      this.toPresent();
       if (this.started) {
         this.started = false;
         this.settled = false;

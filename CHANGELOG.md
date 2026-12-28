@@ -5,6 +5,27 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #297 Dragging the timeline plays one chime too, not every note.
+- #295 A jump on the timeline plays one chime of the shares it skipped.
+  - In your chime style; backwards going back, so rising falls.
+  - Settings > Sounds: spacing between notes and between chime notes.
+  - Starts with the first share to arrive; a tap on a phone jumps too.
+- #296 Replay speed carries over to every redemption.
+- #294 After the browser clears the wallet, hashes come back from your seed on their own.
+  - The History copy also keeps your luckiest shares, as many as fit.
+- #293 Warns when the wallet can't save, as when the phone is full.
+- #292 History comes back on its own after the browser clears it.
+  - The wallet keeps a second copy of History outside its database.
+  - Automatic backup adds the file's History back before rewriting it.
+  - It says when it stopped saving, so you can choose the file again.
+- #291 The data-cleared warning says when it happened.
+  - And whether storage was protected then.
+- #290 Replay works again after opening another redemption.
+- #289 A replay that plays to the end chimes too.
+- #288 Replay speed button: 1×, 2×, 4× … 64×.
+
+## 2026.12.27.1
+
 - #285 Jumping or dragging to the end plays the notes, then the chime.
   - After a jump or drag, playback waits for the shares and notes to finish.
   - Every share's note plays, 60 ms apart and full length.

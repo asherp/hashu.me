@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_VOICES,
   runPlaying,
+  setSoundSpacing,
   stopShareNotes,
   NOTE_S,
   RUN_GAP_S,
@@ -226,6 +227,19 @@ describe("share audio", () => {
     audioDeps.create = () => null;
     resetShareAudio();
     expect(playChime(tones, "t")).toBe(false);
+  });
+
+  it("plays at the chosen spacing", () => {
+    const { ctx, oscs } = fakeContext();
+    audioDeps.create = () => ctx;
+    setSoundSpacing(100, 300);
+    const tone = { step: 13, targetStep: 13 };
+    playShareTone(tone);
+    playShareTone(tone);
+    expect(oscs[1].start.mock.calls[0][0]).toBeCloseTo(1.1);
+    ctx.currentTime = 50;
+    playChime([tone, tone], "");
+    expect(oscs[3].start.mock.calls[0][0]).toBeCloseTo(50.3);
   });
 
   it("keeps a chime's own timing, and stops it on request", () => {

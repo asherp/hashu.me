@@ -12,10 +12,38 @@ export const NOTE_GAIN = 0.18;
 /** Most notes ringing at once; more are skipped. A note queued in a run
  * always plays: the run's spacing keeps few ringing together. */
 export const MAX_VOICES = 48;
-/** Shares' notes never start closer together than this, s: many at once
+/** Shares' notes never start closer together than this by default, s:
+ * many at once
  * (a jump on the timeline) play as a quick run in order instead of
  * stacking into one loud click. */
 export const RUN_GAP_S = 0.06;
+/** Spacing the user chose (Settings > Sounds): between shares' notes
+ * in a run, and between a chime's notes, s. */
+/** Time between a chime's notes by default, s. */
+export const CHIME_STEP_S = 0.18;
+const timing = { gapS: RUN_GAP_S, chimeStepS: CHIME_STEP_S };
+
+/** Sets the spacing between notes in a run and in a chime, ms (out of
+ * range or not numbers: the defaults). */
+export function setSoundSpacing(gapMs: number, chimeMs: number): void {
+  timing.gapS = spacing(gapMs, RUN_GAP_S);
+  timing.chimeStepS = spacing(chimeMs, CHIME_STEP_S);
+}
+
+/** The spacing in use: note gap and chime step, s. */
+export function soundSpacing(): { gapS: number; chimeStepS: number } {
+  return { ...timing };
+}
+
+function spacing(ms: number, fallbackS: number): number {
+  return Number.isFinite(ms) && ms >= SPACING_MS[0] && ms <= SPACING_MS[1]
+    ? ms / 1000
+    : fallbackS;
+}
+
+/** The spacing a user can choose, ms. */
+export const SPACING_MS = [30, 600] as const;
+
 /** How long a note in a run rings, s (full length, like a lone note). */
 export const RUN_RING_S = NOTE_S;
 /** A share heard within this long (by its key) isn't played again, ms:
@@ -124,10 +152,12 @@ export function resetShareAudio(): void {
   heard.clear();
   chimeNotes.clear();
   runNotes.clear();
+  timing.gapS = RUN_GAP_S;
+  timing.chimeStepS = CHIME_STEP_S;
 }
 
 /** Plays a share's note now, or as soon as the notes before it allow
- * (RUN_GAP_S apart; a note in a run rings RUN_RING_S). `key` names the
+ * (the chosen spacing apart; a note in a run rings RUN_RING_S). `key` names the
  * share (redemption + seq), so the same one isn't played twice. With
  * `run` false (a chime) it keeps its own time. True when it sounded. */
 export function playShareTone(
@@ -154,7 +184,7 @@ export function playShareTone(
     t = Math.max(at, nextAt);
     // Queued behind others, or close after one: part of a run.
     if (t > at || t - lastAt < RUN_RING_S) ringS = Math.min(ringS, RUN_RING_S);
-    nextAt = t + RUN_GAP_S;
+    nextAt = t + timing.gapS;
     lastAt = t;
   }
   if (key) heard.set(key, now);
@@ -182,8 +212,6 @@ export function playShareTone(
   return true;
 }
 
-/** Time between a chime's notes, s. */
-export const CHIME_STEP_S = 0.18;
 /** How long a chime's last note rings, s. */
 export const CHIME_RING_S = 3;
 /** Pause between a run of share notes and the chime after it, s. */
@@ -207,7 +235,7 @@ export function playChime(tones: ShareTone[], key: string): boolean {
       playShareTone(
         tone,
         "",
-        wait + i * CHIME_STEP_S,
+        wait + i * timing.chimeStepS,
         last ? CHIME_RING_S : NOTE_S,
         false
       ) || played;

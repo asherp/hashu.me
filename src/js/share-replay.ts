@@ -18,7 +18,7 @@
 
 import { poolFlightMs } from "src/js/share-proofs";
 import type { RetreatShare } from "src/js/share-retreat";
-import { shareTone, type ShareTone } from "src/js/share-notes";
+import { shareDifficulty, shareTone, type ShareTone } from "src/js/share-notes";
 
 /** One recorded share, as replay needs it. */
 export type ReplayShare = {
@@ -32,6 +32,8 @@ export type ReplayShare = {
    * target). */
   seq?: number;
   tone?: ShareTone | null;
+  /** The difficulty its hash reached (with a tone), for a chime. */
+  d?: number;
 };
 
 /** A stored share row (only the fields replay reads). */
@@ -69,12 +71,38 @@ export function replayShares(rows: ReplayRow[]): ReplayShare[] {
       filledTih: r.filled_tih!,
       flightMs: poolFlightMs(r.sent_ms, r.credited_ms),
       seq: r.seq,
-      tone: r.bad ? null : shareTone(r.header, r.target_bits),
+      ...replayTone(r),
     }));
+}
+
+/** A row's note and the difficulty its hash reached (none when bad). */
+function replayTone(r: ReplayRow): { tone: ShareTone | null; d?: number } {
+  const tone = r.bad ? null : shareTone(r.header, r.target_bits);
+  return tone ? { tone, d: shareDifficulty(r.header!) } : { tone };
+}
+
+/** Replay speeds the speed button cycles through (Asher 12-27: real
+ * time, then 2x, 4x, 8x and so on). */
+export const REPLAY_RATES = [1, 2, 4, 8, 16, 32, 64] as const;
+
+/** The speed after `rate` (back to real time after the fastest). */
+export function nextRate(rate: number): number {
+  const i = REPLAY_RATES.indexOf(rate as (typeof REPLAY_RATES)[number]);
+  return REPLAY_RATES[(i + 1) % REPLAY_RATES.length];
+}
+
+/** `rate` if it's one of {@link REPLAY_RATES}, else real time (a saved
+ * setting can be anything). */
+export function validRate(rate: unknown): number {
+  return REPLAY_RATES.includes(rate as (typeof REPLAY_RATES)[number])
+    ? (rate as number)
+    : 1;
 }
 
 export class ShareReplay {
   readonly shares: ReplayShare[];
+  /** Timeline ms played per wall ms (1: real time). */
+  rate = 1;
   /** Timeline start, recorded clock. */
   readonly startMs: number;
   playing = false;
@@ -99,6 +127,11 @@ export class ShareReplay {
     filled: number;
     shares: RetreatShare[];
   } | null = null;
+  /** On the release of a drag: every share between where the drag
+   * started and where it was let go (as `dragged`), for its chime. */
+  dragSpan: ShareReplay["dragged"] = null;
+  /** Where the drag going on started. */
+  private dragFromMs = 0;
   /** Timeline position when last anchored, and the wall time then. */
   private posMs: number;
   private anchorNowMs = 0;
@@ -183,7 +216,7 @@ export class ShareReplay {
   /** Where the timeline is at wall time `nowMs`. */
   positionAt(nowMs: number): number {
     const p = this.playing
-      ? this.posMs + (nowMs - this.anchorNowMs)
+      ? this.posMs + (nowMs - this.anchorNowMs) * this.rate
       : this.posMs;
     return Math.min(this.liveMs, p);
   }
@@ -215,6 +248,15 @@ export class ShareReplay {
     this.changed();
   }
 
+  /** Plays on from here at `rate` times real time. */
+  setRate(rate: number, nowMs: number): void {
+    if (!(rate > 0) || rate === this.rate) return;
+    this.posMs = this.positionAt(nowMs);
+    this.anchorNowMs = nowMs;
+    this.rate = rate;
+    this.changed();
+  }
+
   pause(nowMs: number): void {
     if (!this.playing) return;
     this.posMs = this.positionAt(nowMs);
@@ -227,9 +269,14 @@ export class ShareReplay {
    * going, so the shares it passes go across (or back) as the finger
    * moves. */
   seek(posMs: number, nowMs: number, scrub = false): void {
+    const from = this.positionAt(nowMs);
+    const wasScrubbing = this.scrubbing;
+    if (scrub && !wasScrubbing) this.dragFromMs = from;
     this.scrubbing = scrub;
     const p = Math.min(this.liveMs, Math.max(this.startMs, posMs));
-    this.dragged = this.draggedOver(this.positionAt(nowMs), p);
+    this.dragged = this.draggedOver(from, p);
+    this.dragSpan =
+      !scrub && wasScrubbing ? this.draggedOver(this.dragFromMs, p) : null;
     this.posMs = p;
     this.anchorNowMs = nowMs;
     let i = 0;
@@ -264,6 +311,7 @@ export class ShareReplay {
         flightMs: this.shares[i].flightMs ?? 0,
         seq: this.shares[i].seq,
         tone: this.shares[i].tone ?? null,
+        d: this.shares[i].d,
       })),
     };
   }

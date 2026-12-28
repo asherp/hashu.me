@@ -100,6 +100,11 @@ export const CHIME_STYLES: ChimeStyle[] = ["rising", "found", "unique"];
  * reached. */
 export type ChimeShare = { tone: ShareTone; d: number };
 
+/** The difficulty a share's 80-byte `header` (hex) reached. */
+export function shareDifficulty(header: string): number {
+  return difficultyOf(headerHashValue(hexToBytes(header)));
+}
+
 /** The shares of `rows` a chime can play, in the order found. Shares
  * whose header misses its target are left out. */
 export function chimeShares(rows: ChimeRow[]): ChimeShare[] {
@@ -110,7 +115,7 @@ export function chimeShares(rows: ChimeRow[]): ChimeShare[] {
     if (!tone) continue;
     out.push({
       tone,
-      d: difficultyOf(headerHashValue(hexToBytes(r.header!))),
+      d: shareDifficulty(r.header!),
     });
   }
   return out;

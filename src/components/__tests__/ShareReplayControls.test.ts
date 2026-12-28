@@ -6,6 +6,7 @@ import {
   useRedemptionSharesStore,
 } from "src/stores/redemptionShares";
 import { ShareReplay } from "src/js/share-replay";
+import { useSettingsStore } from "src/stores/settings";
 
 const URL_ = "https://mine.example/checkout/api/redemption/rp";
 const T0 = 1_700_000_000_000;
@@ -18,6 +19,7 @@ beforeAll(async () => {
   ShareReplayControls = (await import("../ShareReplayControls.vue")).default;
 });
 afterEach(() => {
+  useSettingsStore().replayRate = 1;
   wrapper?.unmount();
   wrapper = null;
   vi.useRealTimers();
@@ -37,17 +39,26 @@ async function mountControls(
   const store = useRedemptionSharesStore();
   store.records[URL_] = { ...emptyRecord(URL_), held };
   vi.spyOn(store, "sharesOf").mockResolvedValue(stored as any);
-  const w = await mountApp(ShareReplayControls, {
+  const { "onUpdate:replay": also, ...rest } = extra as any;
+  // It can emit while it mounts (shares already held): applied after.
+  let w: VueWrapper<any> | null = null;
+  let early: { r: any } | null = null;
+  w = await mountApp(ShareReplayControls, {
     props: {
       progressUrl: URL_,
       replay: null,
-      ...extra,
-      "onUpdate:replay": (r: any) => w.setProps({ replay: r }),
+      ...rest,
+      "onUpdate:replay": (r: any) => {
+        also?.(r);
+        if (w) void w.setProps({ replay: r });
+        else early = { r };
+      },
     },
   });
   wrapper = w;
   await settle();
-  return w;
+  if (early) await w.setProps({ replay: (early as { r: any }).r });
+  return w!;
 }
 
 const find = (w: VueWrapper<any>, id: string) =>
@@ -62,10 +73,11 @@ describe("ShareReplayControls", () => {
     expect(find(w, "share-replay").exists()).toBe(true);
     // Live: at the last share, nothing handed to the bar. No play or
     // close buttons (they read as stopping the redemption): only the
-    // sound toggle.
+    // speed and sound buttons.
     expect(w.vm.pos).toBe(T0 + 1000);
     expect(w.props("replay")).toBeNull();
-    expect(w.findAll("button")).toHaveLength(1);
+    expect(w.findAll("button")).toHaveLength(2);
+    expect(find(w, "share-replay-speed").text()).toBe("1×");
     expect(find(w, "share-sound-toggle").exists()).toBe(true);
     expect(w.vm.clock).toBe(
       new Date(T0 + 1000).toLocaleTimeString([], {
@@ -132,6 +144,95 @@ describe("ShareReplayControls", () => {
     w.vm.refresh();
     expect(w.vm.atNowSince).toBe(0);
     w.vm.close();
+  });
+
+  it("a tap that steps and lets go at once (touch) is one jump from now", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    const slider = w.findComponent({ name: "QSlider" });
+    // Both before the prop comes back.
+    slider.vm.$emit("update:model-value", T0 + 500);
+    slider.vm.$emit("change", T0 + 500);
+    const r: ShareReplay = w.vm.handed;
+    // The bar, given it now, sees a jump back from the end: the last
+    // share flies back.
+    expect(r.dragged?.dir).toBe(-1);
+    expect(r.dragged?.shares).toHaveLength(1);
+    expect(r.scrubbing).toBe(false);
+    expect(r.positionAt(0)).toBe(T0 + 500);
+    await settle();
+    expect(w.props("replay")).toBe(r);
+    w.vm.close();
+  });
+
+  it("the speed button cycles 1x, 2x, 4x... 64x, then back to 1x", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const w = await mountControls(2);
+    const r: ShareReplay = w.vm.timeline;
+    const speed = () => find(w, "share-replay-speed");
+    await speed().trigger("click");
+    expect(speed().text()).toBe("2×");
+    expect(r.rate).toBe(2);
+    // Plays from the start at 2x: 300 ms on the clock moves it 600 ms.
+    w.vm.seek(T0);
+    await settle();
+    expect(r.playing).toBe(true);
+    now.mockReturnValue(300);
+    vi.advanceTimersByTime(300);
+    expect(w.vm.pos).toBe(T0 + 600);
+    // Faster mid-play carries on from where it is.
+    await speed().trigger("click");
+    expect(speed().text()).toBe("4×");
+    now.mockReturnValue(400);
+    w.vm.refresh();
+    expect(w.vm.pos).toBe(T0 + 1000);
+    for (const label of ["8×", "16×", "32×", "64×", "1×"]) {
+      await speed().trigger("click");
+      expect(speed().text()).toBe(label);
+    }
+    expect(r.rate).toBe(1);
+    w.vm.close();
+  });
+
+  it("a timeline loaded later takes the speed already picked", async () => {
+    const w = await mountControls(0);
+    w.vm.nextSpeed();
+    expect(w.vm.rate).toBe(2);
+    useRedemptionSharesStore().records[URL_].held = 2;
+    await settle();
+    expect(w.vm.timeline.rate).toBe(2);
+  });
+
+  it("the speed is one wallet setting: kept, and shared by every redemption", async () => {
+    const a = await mountControls(2);
+    const other = "https://mine.example/checkout/api/redemption/other";
+    useRedemptionSharesStore().records[other] = {
+      ...emptyRecord(other),
+      held: 2,
+    };
+    const b = await mountApp(ShareReplayControls, {
+      props: { progressUrl: other, replay: null },
+    });
+    await settle();
+    await find(a, "share-replay-speed").trigger("click");
+    await find(a, "share-replay-speed").trigger("click");
+    expect(useSettingsStore().replayRate).toBe(4);
+    expect(localStorage.getItem("hashu.settings.replayRate")).toBe("4");
+    // The other redemption's sheet follows, timeline and all.
+    expect(find(b, "share-replay-speed").text()).toBe("4×");
+    expect(b.vm.timeline.rate).toBe(4);
+    expect(a.vm.timeline.rate).toBe(4);
+    b.unmount();
+  });
+
+  it("a saved speed it doesn't offer plays in real time", async () => {
+    useSettingsStore().replayRate = 3;
+    const w = await mountControls(2);
+    expect(find(w, "share-replay-speed").text()).toBe("1×");
+    expect(w.vm.timeline.rate).toBe(1);
+    w.vm.nextSpeed();
+    expect(useSettingsStore().replayRate).toBe(2);
   });
 
   it("finished: released at the end, it stays there", async () => {
@@ -271,6 +372,42 @@ describe("ShareReplayControls", () => {
     w.unmount();
     wrapper = null;
     expect(r.playing).toBe(false);
+  });
+
+  it("hands back live when it goes away (the sheet closed)", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const emitted: any[] = [];
+    const w = await mountControls(2, rows, {
+      "onUpdate:replay": (r: any) => emitted.push(r),
+    });
+    w.vm.dragTo(T0);
+    w.vm.seek(T0);
+    await settle();
+    expect(emitted[0]).toBeInstanceOf(ShareReplay);
+    w.unmount();
+    wrapper = null;
+    expect(emitted[emitted.length - 1]).toBeNull();
+  });
+
+  it("drops another redemption's replay it was handed", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    // An earlier redemption's replay, left at its end.
+    const other = new ShareReplay([
+      { creditedMs: T0 - 9e6, filledTih: 5, flightMs: null },
+    ]);
+    other.seek(other.endMs, 0);
+    other.play(0);
+    const w = await mountControls(2, rows, { replay: other });
+    expect(w.props("replay")).toBeNull();
+    expect(other.playing).toBe(false);
+    // This one's timeline drives the clock and the drag.
+    expect(w.vm.pos).toBe(T0 + 1000);
+    w.vm.dragTo(T0);
+    w.vm.seek(T0 + 500);
+    await settle();
+    const r: ShareReplay = w.props("replay");
+    expect(r).toBe(w.vm.timeline);
+    expect(r.filledAt(r.positionAt(0))).toBe(1);
   });
 
   it("shows nothing when no share has a recorded time", async () => {
