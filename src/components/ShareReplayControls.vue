@@ -30,7 +30,8 @@
       size="sm"
       class="q-ml-xs share-replay__speed"
       :label="speedLabel"
-      :color="rate > 1 ? 'primary' : 'grey-6'"
+      :color="rate > 1 && !atLive ? 'primary' : 'grey-6'"
+      :disable="atLive"
       :aria-label="$t('ShareReplayControls.speed')"
       data-testid="share-replay-speed"
       @click="nextSpeed"
@@ -130,6 +131,11 @@ export default defineComponent({
      * in one redemption carries over to the others (Asher 12-27). */
     rate(): number {
       return validRate(useSettingsStore().replayRate);
+    },
+    /** At now on an open redemption (Live): it plays in real time, so
+     * the speed button is off until you drag back (Asher 12-28). */
+    atLive(): boolean {
+      return this.open && !(this.replay || this.handed) && !this.dragging;
     },
     speedLabel(): string {
       return `${this.rate}×`;
