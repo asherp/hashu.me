@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #NN Tap Stop to see when you can stop.
+- #302 Tap Stop to see when you can stop.
   - "Shares in this wallet" is now "Shares".
 - #300 Settings > Sounds: pick an instrument for share notes.
   - Tone, Marimba, Bell, Kalimba, Pluck, Glass, Drop, Chip or Pad.
