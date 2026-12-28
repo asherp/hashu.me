@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #302 Tap Stop to see when you can stop.
+  - "Shares in this wallet" is now "Shares".
 - #303 With Auto scale on, pool amounts use the unit that fits them.
 - #300 Settings > Sounds: pick an instrument for share notes.
   - Tone, Marimba, Bell, Kalimba, Pluck, Glass, Drop, Chip or Pad.
