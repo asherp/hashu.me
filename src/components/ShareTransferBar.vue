@@ -186,8 +186,6 @@ export default defineComponent({
       replayRate: 1,
       /** Shares flying back after the replay was dragged back. */
       retreat: null as ShareRetreat | null,
-      /** Which way the drag last moved shares (1 forward, -1 back). */
-      scrubDir: 0,
       /** The chime waits for the shares still crossing to land. */
       endPending: false,
       /** A jump's chime, played as its first share arrives: one of
@@ -195,8 +193,8 @@ export default defineComponent({
       jumpChime: null as ShareTone[] | null,
       jumpFlights: [] as object[],
       jumpUntil: 0,
-      /** The drag going on has moved past its first step (a tap has not). */
-      dragMoved: false,
+      /** When the first share of the drag going on arrives, ms. */
+      dragFirstLand: Infinity,
       /** The replay waits for a jump's shares to finish moving. */
       holdPlay: false,
       /** It was set playing while it waited: play on once done. */
@@ -426,17 +424,6 @@ export default defineComponent({
     soundEnd() {
       this.$emit("ended");
     },
-    /** Shares flying back play their notes in reverse (they come latest
-     * first), each as it lands on the owed side (`lands`, ms), as a quick
-     * run when they bunch up. */
-    soundBack(shares: RetreatShare[], lands: number[], now: number) {
-      if (!useSettingsStore().shareSounds) return;
-      if (pageHidden() || !mayPlay(this.solo)) return;
-      shares.forEach((s, i) => {
-        const at = lands[i];
-        if (s.tone && at >= 0) playShareTone(s.tone, "", (at - now) / 1000);
-      });
-    },
     /** Out of view, with background play on: a share plays its note as it
      * arrives (nothing can be seen crossing then). */
     soundAway(s: ArrivedShare) {
@@ -500,9 +487,9 @@ export default defineComponent({
     /** A jump's chime (share sounds on, in the chosen style): the
      * luckiest of the shares it skipped, played backwards for a jump
      * back. Null when there is nothing to play. */
-    chimeOf(d: NonNullable<ShareReplay["dragged"]>): ShareTone[] | null {
+    chimeOf(d: ShareReplay["dragged"]): ShareTone[] | null {
       const settings = useSettingsStore();
-      if (!settings.shareSounds || pageHidden() || !mayPlay(this.solo))
+      if (!d || !settings.shareSounds || pageHidden() || !mayPlay(this.solo))
         return null;
       // In the order found (a jump back lists them latest first).
       const found = d.dir < 0 ? [...d.shares].reverse() : d.shares;
@@ -513,19 +500,21 @@ export default defineComponent({
       if (d.dir < 0) tones.reverse();
       return tones.length ? tones : null;
     },
+    /** Shares of the drag going on arrive at `lands` (ms). */
+    sawLand(lands: number[]) {
+      this.dragFirstLand = Math.min(this.dragFirstLand, ...lands);
+    },
     /** A step of a drag still going (or its release): the shares passed
      * since the step before go across, or fly back, as the finger moves,
      * over the time since that step. They may overlap the ones still
      * going. */
     scrubStep(r: ShareReplay, now: number) {
       const d = r.dragged;
-      const first = !this.scrubAt;
-      if (first) this.dragMoved = false;
-      else if (d) this.dragMoved = true;
       const windowMs = this.scrubAt
         ? Math.min(DRAG_MS, Math.max(SCRUB_MIN_MS, now - this.scrubAt))
         : SCRUB_FIRST_MS;
       const target = r.filledAt(r.positionAt(now));
+      if (!this.scrubAt) this.dragFirstLand = Infinity;
       if (d && !reducedMotion()) {
         if (d.dir < 0) {
           // Under the shares flying back: where they all end up.
@@ -542,9 +531,7 @@ export default defineComponent({
               windowMs
             );
           }
-          // The first step (a tap, or where a drag starts) is a jump.
-          if (first) this.waitChime(this.chimeOf(d), now);
-          else this.soundBack(d.shares, this.retreat.lands, now);
+          this.sawLand(this.retreat.lands.filter((l) => l >= 0));
         } else {
           if (this.retreat || !this.scrubAt) {
             this.retreat = null;
@@ -558,22 +545,28 @@ export default defineComponent({
             now,
             windowMs,
             (s, scale) => now + (s.atMs - at0) * scale,
-            first
+            true
           );
-          if (first) this.waitChime(this.chimeOf(d), now);
+          this.sawLand(this.model.flights.map((f) => f.bornMs + f.durationMs));
         }
       } else if (d) {
         this.retreat = null;
         this.model = new ShareTransfer();
         this.model.update(this.amountTih, target);
       }
-      if (d) this.scrubDir = d.dir;
-      // Let go at the end of a finished one, dragging forward: its chime,
-      // once the shares still crossing have landed (and played). A tap
-      // there has played the chime of its jump instead.
-      if (!r.scrubbing && this.scrubDir > 0 && r.endedAt(now)) {
-        if (this.dragMoved) this.endPending = true;
-      } else if (!r.scrubbing && !reducedMotion()) this.holdPlay = true;
+      // Let go: like a jump, one chime of the shares dragged over (from
+      // where the drag started), as the first of those still moving
+      // arrives; the shares go quietly while dragging. At the end of a
+      // finished one, that chime and no finishing chime on top.
+      if (!r.scrubbing) {
+        this.waitChime(this.chimeOf(r.dragSpan), now);
+        // Shares already arrived while dragging: at once.
+        if (this.dragFirstLand <= now) {
+          this.jumpFlights = [];
+          this.jumpUntil = now;
+        }
+        if (!r.endedAt(now) && !reducedMotion()) this.holdPlay = true;
+      }
       this.scrubAt = r.scrubbing ? now : 0;
       // Released: shares that play on are on the recorded clock again.
       if (!r.scrubbing) this.model.retime();

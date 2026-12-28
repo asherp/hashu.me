@@ -733,7 +733,7 @@ describe("ShareTransferBar", () => {
       r.seek(T0 - 1, 17000);
       for (let t = 17050; t < 24000; t += 50) frames.run(t);
       expect(chime).not.toHaveBeenCalled();
-      // A tap: the first step of a drag is a jump, so the same chime.
+      // A tap (a drag step, then let go): the same chime, once.
       r.shares.forEach((sh, i) => (sh.tone = { step: 14 + i, targetStep: 13 }));
       now.mockReturnValue(24100);
       r.seek(r.endMs, 24100, true);
@@ -742,16 +742,41 @@ describe("ShareTransferBar", () => {
       for (let t = 24200; t < 30000; t += 50) frames.run(t);
       expect(chime).toHaveBeenCalledTimes(1);
       expect(w.emitted("ended")).toBeUndefined();
-      // Dragged on from there to the end and let go: its notes, then the
-      // finishing chime.
-      now.mockReturnValue(30000);
-      r.seek(T0 - 1, 30000, true);
+      // A drag: quiet while dragging (no note or chime), then on release
+      // one chime of every share from where it started, even dragged
+      // back past them and on again; at the end, no finishing chime.
+      now.mockReturnValue(29000);
+      r.seek(T0 + 500, 29000);
+      for (let t = 29050; t < 30000; t += 50) frames.run(t);
+      chime.mockClear();
+      const note = vi.spyOn(audio, "playShareTone");
+      note.mockClear();
       now.mockReturnValue(30100);
-      r.seek(r.endMs, 30100, true);
-      now.mockReturnValue(30150);
-      r.seek(r.endMs, 30150);
-      for (let t = 30200; t < 36000; t += 50) frames.run(t);
-      expect(w.emitted("ended")).toHaveLength(1);
+      r.seek(T0 - 1, 30100, true);
+      now.mockReturnValue(30200);
+      r.seek(r.endMs, 30200, true);
+      for (let t = 30250; t < 33000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+      }
+      expect(chime).not.toHaveBeenCalled();
+      // Its shares arrived while dragging: the chime plays at once.
+      now.mockReturnValue(33000);
+      r.seek(r.endMs, 33000);
+      expect(chime).toHaveBeenCalledTimes(1);
+      for (let t = 33050; t < 38000; t += 50) frames.run(t);
+      expect(note).not.toHaveBeenCalled();
+      expect(chime).toHaveBeenCalledTimes(1);
+      // From T0 + 500 to the end: only the second share.
+      expect(chime.mock.calls[0][0]).toEqual([{ step: 15, targetStep: 13 }]);
+      expect(w.emitted("ended")).toBeUndefined();
+      // Dragged and let go where it started: no chime.
+      chime.mockClear();
+      r.seek(T0 - 1, 38000, true);
+      r.seek(r.endMs, 38100, true);
+      r.seek(r.endMs, 38200);
+      for (let t = 38250; t < 42000; t += 50) frames.run(t);
+      expect(chime).not.toHaveBeenCalled();
       settings.shareSounds = false;
     });
 
@@ -831,40 +856,48 @@ describe("ShareTransferBar", () => {
       expect(w.vm.retreat).toBeNull();
     });
 
-    it("dragging back, the shares play their notes in reverse as they land", async () => {
-      manualFrames();
+    it("dragged back, the shares fly home quietly; the release plays their chime falling", async () => {
+      const frames = manualFrames();
       const now = vi.spyOn(performance, "now").mockReturnValue(0);
       const audio = await import("src/js/share-audio");
       const play = vi.spyOn(audio, "playShareTone").mockReturnValue(true);
+      const chime = vi.spyOn(audio, "playChime").mockReturnValue(true);
       // (An earlier test's visibilityState spy lingers on document.)
       vi.spyOn(audio, "pageHidden").mockReturnValue(false);
       const settings = useSettingsStore();
+      settings.shareSounds = true;
+      settings.shareChimeStyle = "rising";
       const r = toned();
       const w = await mountBar({ amountTih: 4096, filledTih: 0, replay: r });
       r.seek(r.endMs, 0);
-      // (The first step of a drag is a jump, with a chime: drag from here.)
-      now.mockReturnValue(50);
-      r.seek(r.endMs, 50, true);
-      settings.shareSounds = false;
-      now.mockReturnValue(100);
-      r.seek(T0 - 1, 100, true);
-      expect(play).not.toHaveBeenCalled();
-      settings.shareSounds = true;
-      now.mockReturnValue(150);
-      r.seek(r.endMs, 150, true);
+      for (let t = 50; t < 5000; t += 50) frames.run(t);
+      chime.mockClear();
       play.mockClear();
-      now.mockReturnValue(200);
-      r.seek(T0 - 1, 200, true);
-      expect(play.mock.calls.map((c) => c[0])).toEqual([
+      now.mockReturnValue(5000);
+      r.seek(T0 + 500, 5000, true);
+      now.mockReturnValue(5100);
+      r.seek(T0 - 1, 5100, true);
+      expect(w.vm.retreat).not.toBeNull();
+      now.mockReturnValue(5150);
+      r.seek(T0 - 1, 5150);
+      // As the first gets home, before the last.
+      let at = -1;
+      chime.mockImplementation(() => {
+        at = performance.now();
+        return true;
+      });
+      const lands = [...w.vm.retreat.lands];
+      for (let t = 5200; t < 12000; t += 50) {
+        now.mockReturnValue(t);
+        frames.run(t);
+      }
+      expect(play).not.toHaveBeenCalled();
+      expect(chime.mock.calls[0][0]).toEqual([
         { step: 15, targetStep: 13 },
         { step: 14, targetStep: 13 },
       ]);
-      // Each as it lands on the owed side, not as it leaves.
-      const lands = w.vm.retreat.lands;
-      expect(play.mock.calls.map((c) => c[2])).toEqual(
-        lands.map((l: number) => (l - 200) / 1000)
-      );
-      expect(play.mock.calls[0][2]).toBeGreaterThan(0);
+      expect(at).toBeGreaterThanOrEqual(Math.min(...lands));
+      expect(at).toBeLessThan(Math.min(...lands) + 50);
       settings.shareSounds = false;
     });
 
