@@ -263,6 +263,24 @@ export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
   if (stalled) {
     out.push(expiredStalledAlert(stalled, s.expired?.running_mint, now));
   }
+  const bk = op.backups;
+  if (bk?.warning === "failed") {
+    out.push({
+      id: `backup-failed:${bk.last?.name}`,
+      level: "error",
+      title: "Backup failed",
+      detail: bk.last?.error || undefined,
+      tab: "overview",
+    });
+  } else if (bk?.warning === "late") {
+    out.push({
+      id: `backup-late:${bk.last_ok?.name}`,
+      level: "warning",
+      title: "No backup in 36 hours",
+      detail: `Last one ${fmtAgo(bk.last_ok?.finished_ms, now)}.`,
+      tab: "overview",
+    });
+  }
   if (op.capacity?.mrr_error) {
     out.push({
       id: "mrr",
