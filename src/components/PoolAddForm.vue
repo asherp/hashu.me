@@ -49,6 +49,17 @@
       <q-icon name="add" size="20px" class="q-mr-sm" />
       <span>{{ $t("PoolAccounts.add.submit", { pool: poolLabel }) }}</span>
     </q-btn>
+    <div class="text-caption q-mt-sm">
+      <a
+        :href="guideUrl"
+        target="_blank"
+        rel="noopener"
+        class="text-primary"
+        data-testid="pool-add-guide"
+      >
+        {{ $t("RedeemPoolDialog.guide") }}
+      </a>
+    </div>
   </div>
 </template>
 
@@ -71,6 +82,8 @@ import { resolvePoolUrl } from "src/js/hashu-redeem";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
+import { useMintsStore } from "src/stores/mints";
+import { DEFAULT_MINT_URL } from "src/js/hashu";
 
 export default defineComponent({
   name: "PoolAddForm",
@@ -90,6 +103,16 @@ export default defineComponent({
     },
     poolLabel(): string {
       return poolName(this.provider);
+    },
+    /** The mine's setup guide for this pool. */
+    guideUrl(): string {
+      const id = this.isRigly ? "rigly-block-party" : this.provider;
+      const mints = useMintsStore();
+      const mine =
+        mints.activeUnit === "tih" && mints.activeMintUrl
+          ? mints.activeMintUrl
+          : DEFAULT_MINT_URL;
+      return `${mine.replace(/\/+$/, "")}/redeem/${id}.html`;
     },
     placeholder(): string {
       if (this.isRigly) return "bc1q…";
