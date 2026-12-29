@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #307 Worker name help is behind a ? on Redeem to pool.
+  - Worker password and Pool setup guide left Redeem to pool.
+  - The card's password still goes along; the guide is under Add pool.
 - #306 Redeem to pool follows your pool cards.
   - Worker comes from the pool's card; backups follow card order.
   - The ended-epochs note is gone.
