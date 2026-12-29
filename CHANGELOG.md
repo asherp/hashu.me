@@ -5,6 +5,10 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #306 Redeem to pool follows your pool cards.
+  - Worker comes from the pool's card; backups follow card order.
+  - The ended-epochs note is gone.
+
 ## 2026.12.28.2
 
 - #301 Settings > Sounds: volume for share notes and chimes.

@@ -1435,3 +1435,20 @@ describe("Custom pool cards", () => {
     expect(c.name).toBe("ViaBTC");
   });
 });
+
+describe("cardWorkerAt", () => {
+  const braiins = "stratum+ssl://stratum.braiins.com:3443";
+  it("gives the first card's worker at the pool's host", async () => {
+    const { cardWorkerAt } = await import("src/js/pool-accounts");
+    const cards = [
+      { choice: null },
+      { choice: { poolId: "ocean", poolUrl: "", workerName: "bc1q.x" } },
+      { choice: { poolId: "braiins", poolUrl: "", workerName: " " } },
+      { choice: { poolId: "braiins", poolUrl: "", workerName: "alice.rig" } },
+      { choice: { poolId: "braiins", poolUrl: "", workerName: "bob" } },
+    ];
+    expect(cardWorkerAt(cards, braiins)).toBe("alice.rig");
+    expect(cardWorkerAt(cards, "stratum+tcp://other.example:3333")).toBe("");
+    expect(cardWorkerAt(cards, "")).toBe("");
+  });
+});
