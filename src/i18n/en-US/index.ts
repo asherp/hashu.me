@@ -1997,8 +1997,6 @@ export default {
     title: "Redeem to pool",
     held_by_mint:
       "{amount} more is held by the mine for a redemption still running. It comes back, or is used up, when that ends.",
-    expired_left_out:
-      "{amount} from ended epochs isn't included. Claim or swap it on the mine's card.",
     started_closed:
       "Redemption started. Follow it in the Redemptions tab; its change comes back when it ends.",
     from: "From",

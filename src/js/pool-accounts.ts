@@ -1277,6 +1277,24 @@ export function setDefaultPool(
   if (changed) s.hashuFallbackPools = next;
 }
 
+/**
+ * The worker the first card at a pool's host shows (cards in their
+ * order), the default for the Redeem to pool worker field. "" when no
+ * card at that host has one.
+ */
+export function cardWorkerAt(
+  cards: { choice?: PoolChoice | null }[],
+  poolUrl: string
+): string {
+  const host = poolHost(poolUrl);
+  if (!host) return "";
+  for (const c of cards) {
+    if (!c.choice || !c.choice.workerName.trim()) continue;
+    if (poolHost(choiceUrl(c.choice)) === host) return c.choice.workerName;
+  }
+  return "";
+}
+
 /** The name a pool choice shows: its preset's, else its host. */
 export function choiceName(c: PoolChoice): string {
   const preset = poolPreset(c.poolId);

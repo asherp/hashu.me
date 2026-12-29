@@ -335,7 +335,7 @@ describe("mine with a pool list", () => {
 });
 
 describe("ended epochs", () => {
-  it("leaves their vouchers out of what's available and says so", async () => {
+  it("leaves their vouchers out of what's available, without a note", async () => {
     const now = Math.floor(Date.now() / 1000);
     useMintsStore().mints[0].keysets = [
       { id: "kt", unit: "tih", active: true },
@@ -368,21 +368,12 @@ describe("ended epochs", () => {
     proofs.updateActiveProofs();
     await settle();
     expect(w.vm.balance).toBe(8192);
-    expect(w.vm.expiredLeftOut).toBe(32768);
-    const note = document.querySelector(
-      '[data-testid="redeem-expired-left-out"]'
-    );
-    expect(note?.textContent).toContain("ended epochs");
-    // Typing more than the current epoch holds is refused.
-    w.vm.amountTih = 16384;
-    expect(w.vm.amountError).not.toBe("");
-  });
-
-  it("says nothing when there are none", async () => {
-    await open();
     expect(
       document.querySelector('[data-testid="redeem-expired-left-out"]')
     ).toBeNull();
+    // Typing more than the current epoch holds is refused.
+    w.vm.amountTih = 16384;
+    expect(w.vm.amountError).not.toBe("");
   });
 });
 

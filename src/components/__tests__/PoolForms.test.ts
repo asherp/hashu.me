@@ -138,6 +138,115 @@ describe("pool form", () => {
   });
 });
 
+describe("worker from the pool card", () => {
+  const BRAIINS = "stratum+ssl://stratum.braiins.com:3443";
+  async function addCard(workerName: string, password?: string) {
+    const { usePoolAccountsStore } = await import("src/stores/poolAccounts");
+    usePoolAccountsStore().addedWorkers = [
+      { poolUrl: BRAIINS, workerName, password },
+    ];
+  }
+
+  it("fills an empty worker from the pool's card", async () => {
+    await addCard("alice.rig", "pw");
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    settings.hashuWorkerName = "";
+    await mountIt(PoolSettingsForm);
+    expect(settings.hashuWorkerName).toBe("alice.rig");
+    expect(settings.hashuWorkerPassword).toBe("pw");
+  });
+
+  it("keeps a worker already set", async () => {
+    await addCard("alice.rig");
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    settings.hashuWorkerName = "bob";
+    settings.hashuWorkerPassword = "old";
+    await mountIt(PoolSettingsForm);
+    expect(settings.hashuWorkerName).toBe("bob");
+    expect(settings.hashuWorkerPassword).toBe("old");
+  });
+
+  it("takes the card's worker when another pool is picked", async () => {
+    await addCard("alice.rig");
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "ocean";
+    settings.hashuWorkerName = "bc1qold";
+    settings.hashuWorkerPassword = "old";
+    const w = await mountIt(PoolSettingsForm);
+    w.vm.selectedPool = "braiins";
+    await settle();
+    expect(settings.hashuWorkerName).toBe("alice.rig");
+    expect(settings.hashuWorkerPassword).toBe("");
+    // A pool without a card leaves the worker alone.
+    w.vm.selectedPool = "other";
+    await settle();
+    expect(settings.hashuWorkerName).toBe("alice.rig");
+  });
+});
+
+describe("redeem settings follow the pool cards", () => {
+  const BRAIINS = "stratum+ssl://stratum.braiins.com:3443";
+  const OCEAN_URL = "stratum+tcp://mine.ocean.xyz:3334";
+  async function store() {
+    const { usePoolAccountsStore } = await import("src/stores/poolAccounts");
+    const { useWalletStore } = await import("src/stores/wallet");
+    // The wallet store needs a component to start in.
+    await mountIt({ setup: () => (useWalletStore(), () => null) });
+    const pools = usePoolAccountsStore();
+    pools.addedWorkers = [
+      { poolUrl: BRAIINS, workerName: "alice.rig" },
+      { poolUrl: OCEAN_URL, workerName: "bc1qabc" },
+    ];
+    return pools;
+  }
+
+  it("makes the cards after the main one its backups", async () => {
+    const pools = await store();
+    const s = useSettingsStore();
+    s.hashuPoolId = "braiins";
+    s.hashuWorkerName = "alice.rig";
+    s.hashuFallbackPools = [
+      {
+        poolId: "braiins",
+        poolUrl: "",
+        workerName: "alice.rig",
+        workerPassword: "x",
+      },
+    ];
+    pools.followCards();
+    expect(s.hashuWorkerName).toBe("alice.rig");
+    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual(["bc1qabc"]);
+  });
+
+  it("fills an empty main worker from its card first", async () => {
+    const pools = await store();
+    const s = useSettingsStore();
+    s.hashuPoolId = "braiins";
+    s.hashuWorkerName = "";
+    s.hashuFallbackPools = [];
+    pools.followCards();
+    expect(s.hashuWorkerName).toBe("alice.rig");
+    expect(s.hashuFallbackPools.map((b) => b.workerName)).toEqual(["bc1qabc"]);
+  });
+
+  it("changes nothing when the main pool has no card", async () => {
+    const pools = await store();
+    const s = useSettingsStore();
+    s.hashuPoolId = "other";
+    s.hashuPoolUrl = "stratum+tcp://typed.example:3333";
+    s.hashuWorkerName = "";
+    s.hashuFallbackPools = [];
+    pools.followCards();
+    expect(s.hashuWorkerName).toBe("");
+    s.hashuWorkerName = "me";
+    pools.followCards();
+    expect(s.hashuPoolUrl).toBe("stratum+tcp://typed.example:3333");
+    expect(s.hashuFallbackPools).toEqual([]);
+  });
+});
+
 describe("mine with a pool list", () => {
   const MINE = "https://mine.example";
 

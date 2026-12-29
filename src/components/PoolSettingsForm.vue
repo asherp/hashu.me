@@ -139,6 +139,7 @@ import {
   workerOptionsFor,
 } from "src/js/hashu-redeem";
 import {
+  addedPassword,
   poolChoiceFor,
   shortAddress,
   splitWorkerName,
@@ -190,6 +191,7 @@ export default defineComponent({
             this.hashuWorkerPassword = "";
             this.hashpoolError = "";
           }
+          this.fillCardWorker(oldId !== undefined && oldId !== id);
           this.autofillPayout();
           return;
         }
@@ -357,6 +359,21 @@ export default defineComponent({
     },
   },
   methods: {
+    /**
+     * Fills the worker in from the pool's card: when the field is empty,
+     * or (`switched`) the user picked another pool, whose card's worker
+     * replaces the old pool's. A worker added with a password brings it.
+     */
+    fillCardWorker(switched: boolean) {
+      if (!switched && this.hashuWorkerName.trim()) return;
+      const store = usePoolAccountsStore();
+      const url = resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl);
+      const worker = store.cardWorkerAt(url);
+      if (!worker || worker === this.hashuWorkerName) return;
+      this.hashuWorkerName = worker;
+      const own = addedPassword(store.addedWorkers, url, worker);
+      if (own || switched) this.hashuWorkerPassword = own;
+    },
     /** A removed name typed in again goes back on the list. */
     restoreWorker(input: string) {
       usePoolAccountsStore().unhideWorker(
