@@ -10,6 +10,7 @@ import {
 import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useSettingsStore } from "src/stores/settings";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useMintsStore } from "src/stores/mints";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { usePriceStore } from "src/stores/price";
@@ -385,6 +386,89 @@ describe("Hashpool saved as a typed-in URL", () => {
     await p;
     expect(settings.hashuFallbackPools[0].poolId).toBe("braiins");
     expect(settings.hashuFallbackPools[0].workerName).toBe("");
+  });
+});
+
+describe("worker name help", () => {
+  it("sits behind a ? chip, not under the field", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    const w = await mountIt(PoolSettingsForm);
+    expect(helpText(w, "pool-worker-help")).toContain(
+      "Braiins account username"
+    );
+    expect(w.text()).not.toContain("Braiins account username");
+  });
+
+  it("does the same for a backup pool", async () => {
+    const w = await mountIt(FallbackPoolsForm);
+    w.vm.add();
+    w.vm.update(0, { poolId: "braiins" });
+    await settle();
+    expect(helpText(w, "fallback-worker-help-0")).toContain(
+      "Braiins account username"
+    );
+    expect(w.text()).not.toContain("Braiins account username");
+  });
+});
+
+describe("redeem sheet: password and guide live with the cards", () => {
+  const BK = "stratum+ssl://stratum.braiins.com:3443";
+  function cards() {
+    usePoolAccountsStore().addedWorkers = [
+      { poolUrl: BK, workerName: "alice.rig", password: "pw" },
+      { poolUrl: BK, workerName: "bob.rig" },
+    ];
+  }
+
+  it("hides password + guide and sends the card's password", async () => {
+    cards();
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    settings.hashuWorkerName = "bob.rig";
+    settings.hashuWorkerPassword = "";
+    const w = await mountIt(PoolSettingsForm, { onRedeem: true });
+    expect(w.find('[data-testid="pool-password"]').exists()).toBe(false);
+    expect(w.text()).not.toContain("Pool setup guide");
+    w.vm.workerInput = "alice.rig";
+    expect(settings.hashuWorkerPassword).toBe("pw");
+    w.vm.workerInput = "carol";
+    expect(settings.hashuWorkerPassword).toBe("");
+  });
+
+  it("keeps both off the redeem sheet only", async () => {
+    const settings = useSettingsStore();
+    settings.hashuPoolId = "braiins";
+    const w = await mountIt(PoolSettingsForm);
+    expect(w.find('[data-testid="pool-password"]').exists()).toBe(true);
+    expect(w.text()).toContain("Pool setup guide");
+    settings.hashuWorkerPassword = "mine";
+    w.vm.workerInput = "carol";
+    expect(settings.hashuWorkerPassword).toBe("mine");
+  });
+
+  it("backups take the card's password, no password field", async () => {
+    cards();
+    const settings = useSettingsStore();
+    settings.hashuFallbackPools = [
+      { poolId: "braiins", poolUrl: "", workerName: "", workerPassword: "" },
+    ];
+    const w = await mountIt(FallbackPoolsForm);
+    expect(w.find('[data-testid="fallback-password-0"]').exists()).toBe(false);
+    await w.find('[data-testid="fallback-worker-0"]').setValue("alice.rig");
+    await settle();
+    expect(settings.hashuFallbackPools[0].workerPassword).toBe("pw");
+    expect(
+      w.vm.cardPassword(
+        {
+          poolId: `hashpool:${POOL}`,
+          poolUrl: "",
+          workerName: "k",
+          workerPassword: "hp",
+        },
+        "k"
+      )
+    ).toBe("hp");
   });
 });
 

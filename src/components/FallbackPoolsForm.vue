@@ -70,7 +70,6 @@
             : $t('RedeemPoolDialog.inputs.worker.label')
         "
         :placeholder="preset(pool)?.worker"
-        :hint="preset(pool)?.hint"
         :error="
           !!preset(pool)?.workerPrefix &&
           workerInput(pool).length > 0 &&
@@ -78,12 +77,7 @@
         "
         :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
         :data-testid="`fallback-worker-${i}`"
-        @update:model-value="
-          (v) =>
-            update(i, {
-              workerName: workerNameFor(pool.poolId, String(v ?? '')),
-            })
-        "
+        @update:model-value="(v) => setWorker(i, String(v ?? ''))"
       >
         <template v-if="preset(pool)?.workerPrefix" #label>
           {{ $t("RedeemPoolDialog.inputs.worker.address_label")
@@ -96,21 +90,14 @@
             :data-testid="`fallback-worker-prefix-${i}`"
           />
         </template>
+        <template v-else-if="preset(pool)?.hint" #label>
+          {{ $t("RedeemPoolDialog.inputs.worker.label")
+          }}<HelpChip
+            :text="preset(pool)?.hint ?? ''"
+            :data-testid="`fallback-worker-help-${i}`"
+          />
+        </template>
       </WorkerNameField>
-      <q-input
-        :model-value="pool.workerPassword"
-        outlined
-        rounded
-        dense
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        :label="$t('RedeemPoolDialog.inputs.password.label')"
-        :data-testid="`fallback-password-${i}`"
-        @update:model-value="
-          (v) => update(i, { workerPassword: String(v ?? '') })
-        "
-      />
     </div>
     <q-btn
       v-if="hashuFallbackPools.length < max"
@@ -147,7 +134,11 @@ import {
   workerOptionsFor,
   type SavedPool,
 } from "src/js/hashu-redeem";
-import { poolChoiceFor, shortAddress } from "src/js/pool-accounts";
+import {
+  addedPassword,
+  poolChoiceFor,
+  shortAddress,
+} from "src/js/pool-accounts";
 import WorkerNameField from "src/components/WorkerNameField.vue";
 import HelpChip from "src/components/HelpChip.vue";
 
@@ -216,6 +207,29 @@ export default defineComponent({
         workerName: s.user,
         workerPassword: s.password,
       });
+    },
+    /** A worker typed or picked for backup `i`; its card's password
+     * goes with it. */
+    setWorker(i: number, input: string) {
+      const pool = this.hashuFallbackPools[i];
+      const workerName = workerNameFor(pool.poolId, input);
+      if (workerName === pool.workerName) return;
+      this.update(i, {
+        workerName,
+        workerPassword: this.cardPassword(pool, workerName),
+      });
+    },
+    /** The password the pool card saved for this worker (passwords are
+     * set on the cards, not here). */
+    cardPassword(pool: SavedPool, workerName: string): string {
+      if (hashpoolMintFromPoolId(this.shownId(pool))) {
+        return pool.workerPassword ?? "";
+      }
+      return addedPassword(
+        usePoolAccountsStore().addedWorkers,
+        resolvePoolUrl(pool.poolId, pool.poolUrl ?? ""),
+        workerName
+      );
     },
     preset(pool: SavedPool) {
       return poolPreset(pool.poolId);

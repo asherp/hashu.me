@@ -62,7 +62,6 @@
           : $t('RedeemPoolDialog.inputs.worker.label')
       "
       :placeholder="preset?.worker"
-      :hint="preset?.hint"
       :error="!!preset?.workerPrefix && workerInput.length > 0 && !workerValid"
       :error-message="$t('RedeemPoolDialog.inputs.worker.invalid_address')"
       hide-bottom-space
@@ -78,6 +77,10 @@
           "
           data-testid="pool-worker-prefix"
         />
+      </template>
+      <template v-else-if="preset?.hint" #label>
+        {{ $t("RedeemPoolDialog.inputs.worker.label")
+        }}<HelpChip :text="preset.hint" data-testid="pool-worker-help" />
       </template>
     </WorkerNameField>
     <div
@@ -98,7 +101,9 @@
       data-testid="pool-worker-use-xpub"
       @click="autofillPayout(true)"
     />
+    <!-- On the redeem sheet the password comes from the pool card -->
     <q-input
+      v-if="!onRedeem"
       v-model="hashuWorkerPassword"
       outlined
       rounded
@@ -108,7 +113,7 @@
       :label="$t('RedeemPoolDialog.inputs.password.label')"
       data-testid="pool-password"
     />
-    <div v-if="guideUrl" class="text-caption">
+    <div v-if="guideUrl && !onRedeem" class="text-caption">
       <a :href="guideUrl" target="_blank" rel="noopener" class="text-primary">
         {{ $t("RedeemPoolDialog.guide") }}
       </a>
@@ -169,6 +174,9 @@ export default defineComponent({
   props: {
     /** Mint whose pool guides to link; defaults to Hashu's own mint. */
     mintUrl: { type: String, default: "" },
+    /** On the redeem sheet: no password or setup guide (both live with
+     * the pool cards); the worker's card password goes along. */
+    onRedeem: { type: Boolean, default: false },
   },
   data() {
     return { otherPoolId: OTHER_POOL_ID, hashpoolError: "" };
@@ -313,7 +321,17 @@ export default defineComponent({
         return workerInputFor(this.hashuPoolId, this.hashuWorkerName);
       },
       set(v: string) {
-        this.hashuWorkerName = workerNameFor(this.hashuPoolId, v ?? "");
+        const name = workerNameFor(this.hashuPoolId, v ?? "");
+        if (name === this.hashuWorkerName) return;
+        this.hashuWorkerName = name;
+        if (this.onRedeem && !hashpoolMintFromPoolId(this.hashuPoolId)) {
+          const store = usePoolAccountsStore();
+          this.hashuWorkerPassword = addedPassword(
+            store.addedWorkers,
+            resolvePoolUrl(this.hashuPoolId, this.hashuPoolUrl),
+            this.hashuWorkerName
+          );
+        }
       },
     },
     workerValid(): boolean {
