@@ -2314,7 +2314,8 @@ describe("BackupsCard", () => {
     error: ok ? null : "rclone: 401",
     ...extra,
   });
-  const show = (backups: any) => mountIt(C.BackupsCard, { backups, now: NOW });
+  const show = (backups: any) =>
+    mountIt(C.BackupsCard, { backups, mint, now: NOW });
 
   it("hides without an ops database", async () => {
     const w = await show(null);
@@ -2363,6 +2364,72 @@ describe("BackupsCard", () => {
     expect(w.find('[data-testid="backups-error"]').text()).toContain(
       "ops database unreachable"
     );
+  });
+
+  it("backs up now, then shows it waiting and running", async () => {
+    const r = run(5 * 3600_000, true);
+    const b = { last: r, last_ok: r, warning: null, request: null };
+    const w = await show(b);
+    const btn = () => w.find('[data-testid="backups-now"]');
+    expect(btn().text()).toBe("Back up now");
+    expect(btn().attributes("disabled")).toBeUndefined();
+    call.mockResolvedValue({
+      ...b,
+      request: { state: "waiting", requested_ms: NOW },
+    });
+    await (w.vm as any).backUpNow();
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/backup-now", { body: {} });
+    expect(w.find('[data-testid="backups-request"]').text()).toBe(
+      "Starting within 30 s…"
+    );
+    expect(btn().attributes("disabled")).toBeDefined();
+    // The next poll replaces the answer.
+    await w.setProps({
+      backups: {
+        ...b,
+        request: {
+          state: "running",
+          requested_ms: NOW - 40_000,
+          started_ms: NOW - 20_000,
+        },
+      },
+    });
+    expect(btn().text()).toBe("Backing up…");
+    expect(w.find('[data-testid="backups-request"]').text()).toBe(
+      "Started just now"
+    );
+    await w.setProps({
+      backups: {
+        ...b,
+        request: { state: "waiting", requested_ms: NOW - 3 * 60_000 },
+      },
+    });
+    expect(w.find('[data-testid="backups-request"]').text()).toContain(
+      "Is the backup service running?"
+    );
+    await w.setProps({ backups: b });
+    expect(w.find('[data-testid="backups-request"]').exists()).toBe(false);
+  });
+
+  it("says when back up now fails", async () => {
+    const w = await show({ last: null, last_ok: null, warning: null });
+    call.mockRejectedValue(new Error("ops database unreachable"));
+    const notify = vi.spyOn((w.vm as any).$q, "notify");
+    await (w.vm as any).backUpNow();
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "ops database unreachable" })
+    );
+    expect(w.find('[data-testid="backups-request"]').exists()).toBe(false);
+  });
+
+  it("uses the clock when none is given", async () => {
+    const r = run(3 * 3600_000, true);
+    const w = await mountIt(C.BackupsCard, {
+      backups: { last: r, last_ok: r },
+    });
+    expect(w.text()).toContain("Last backup 3 h ago");
   });
 
   it("formats sizes", async () => {

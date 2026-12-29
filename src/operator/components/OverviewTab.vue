@@ -83,7 +83,7 @@
 
     <RigRecordsCard :mint="mint" />
 
-    <BackupsCard :backups="snap.op?.backups" />
+    <BackupsCard :backups="snap.op?.backups" :mint="mint" />
 
     <div class="op-section-title">Mine</div>
     <q-list class="op-card" dense separator>
