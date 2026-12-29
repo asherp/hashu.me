@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2026.12.29.1
+
 - #308 Operator app shows the last backup.
   - Alerts when a backup failed or none in 36 hours.
 - #307 Worker name help is behind a ? on Redeem to pool.
