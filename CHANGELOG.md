@@ -5,6 +5,17 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #308 Operator app shows the last backup.
+  - Alerts when a backup failed or none in 36 hours.
+- #307 Worker name help is behind a ? on Redeem to pool.
+  - Worker password and Pool setup guide left Redeem to pool.
+  - The card's password still goes along; the guide is under Add pool.
+- #306 Redeem to pool follows your pool cards.
+  - Worker comes from the pool's card; backups follow card order.
+  - The ended-epochs note is gone.
+
+## 2026.12.28.2
+
 - #301 Settings > Sounds: volume for share notes and chimes.
   - "In other apps" is now "Play over other apps".
 - #302 Tap Stop to see when you can stop.

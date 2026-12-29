@@ -324,3 +324,22 @@ describe("pool stats on the card's settings page", () => {
     );
   });
 });
+
+describe("setup guide", () => {
+  it("links the pool's guide on the active mine, else the default", async () => {
+    const { useMintsStore } = await import("src/stores/mints");
+    const mints = useMintsStore();
+    mints.activeMintUrl = "https://mine.example/";
+    mints.activeUnit = "tih";
+    let w = await mountForm("braiins");
+    expect(w.find('[data-testid="pool-add-guide"]').attributes("href")).toBe(
+      "https://mine.example/redeem/braiins.html"
+    );
+    w.unmount();
+    mints.activeUnit = "sat";
+    w = await mountForm("rigly");
+    expect(w.vm.guideUrl).toBe(
+      "https://mine.hashu.io/redeem/rigly-block-party.html"
+    );
+  });
+});

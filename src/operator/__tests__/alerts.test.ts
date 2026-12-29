@@ -177,6 +177,41 @@ describe("operator alerts", () => {
     expect(alerts[1].detail).toBe("Point rigs at stratum+tcp://m:3333.");
   });
 
+  it("warns when a backup failed or is late", () => {
+    const run = (name: string, ago: number, ok: boolean, error?: string) => ({
+      name,
+      finished_ms: NOW - ago,
+      ok,
+      error: error ?? null,
+    });
+    const base = { proxy: { metrics: { connections_accepted: 1 } } };
+    const at = (backups: any) => alertsFor(op(), { op: { ...base, backups } });
+    expect(at(null)).toEqual([]);
+    expect(at({ last: null, last_ok: null, warning: null })).toEqual([]);
+    const good = run("a", 60 * MIN, true);
+    expect(at({ last: good, last_ok: good, warning: null })).toEqual([]);
+    const failed = at({
+      last: run("b", 5 * MIN, false, "rclone: 401"),
+      last_ok: good,
+      warning: "failed",
+    });
+    expect(failed).toEqual([
+      {
+        id: "backup-failed:b",
+        level: "error",
+        title: "Backup failed",
+        detail: "rclone: 401",
+        tab: "overview",
+      },
+    ]);
+    const old = run("c", 40 * 60 * MIN, true);
+    const late = at({ last: old, last_ok: old, warning: "late" });
+    expect(late).toMatchObject([
+      { id: "backup-late:c", level: "warning", title: "No backup in 36 hours" },
+    ]);
+    expect(late[0].detail).toBe("Last one 40 h ago.");
+  });
+
   it("says when mining expired epochs is stuck, and why", () => {
     const base = {
       op: { proxy: { metrics: { connections_accepted: 1 } } },

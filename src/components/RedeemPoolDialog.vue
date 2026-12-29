@@ -57,21 +57,7 @@
             }}
           </div>
         </div>
-        <div
-          v-if="expiredLeftOut > 0"
-          class="row no-wrap items-start text-grey-5 text-caption"
-          data-testid="redeem-expired-left-out"
-        >
-          <q-icon name="history" size="16px" class="q-mr-xs" />
-          <div class="col">
-            {{
-              $t("RedeemPoolDialog.expired_left_out", {
-                amount: formatCurrency(expiredLeftOut, "tih"),
-              })
-            }}
-          </div>
-        </div>
-        <PoolSettingsForm :mint-url="activeMintUrl" />
+        <PoolSettingsForm :mint-url="activeMintUrl" on-redeem />
         <q-expansion-item
           dense
           dense-toggle
@@ -459,7 +445,7 @@
             <div class="text-grey-5 text-body2">
               {{ $t("RedeemPoolDialog.controls.change_pool") }}
             </div>
-            <PoolSettingsForm :mint-url="sheetMintUrl" />
+            <PoolSettingsForm :mint-url="sheetMintUrl" on-redeem />
             <div class="row q-col-gutter-sm">
               <div class="col-6">
                 <q-btn
@@ -574,10 +560,10 @@ import {
 } from "lucide-vue-next";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
-import { useEpochsStore } from "src/stores/epochs";
 import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
@@ -959,13 +945,6 @@ export default defineComponent({
     balance(): number {
       return Number(this.activeBalance) || 0;
     },
-    /** TiH this mine holds in ended epochs, left out of the balance. */
-    expiredLeftOut(): number {
-      return useEpochsStore()
-        .rows(this.activeMintUrl)
-        .filter((r) => r.status === "expired")
-        .reduce((sum, r) => sum + r.amount, 0);
-    },
     /** Vouchers the mint holds for a redemption the wallet lost track of
      * (set aside after a "Token Pending"); not part of the balance. */
     heldByMint(): number {
@@ -1214,8 +1193,10 @@ export default defineComponent({
   watch: {
     showRedeemPoolDialog(open: boolean) {
       if (open && this.redeemPoolQuote) this.resume(this.redeemPoolQuote);
-      else if (open) this.startInfo();
-      else {
+      else if (open) {
+        usePoolAccountsStore().followCards();
+        this.startInfo();
+      } else {
         this.stopInfo();
         stopChime();
         stopShareNotes();

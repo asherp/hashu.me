@@ -26,9 +26,20 @@ import {
   workerNameError,
   poolDisplayName,
   type WorkerUse,
+  cardWorkerAt,
+  addedPassword,
 } from "src/js/pool-accounts";
-import { type OrderCard, sortCards } from "src/js/pool-order";
-import { isStratumUrl, redemptionEntries } from "src/js/hashu-redeem";
+import {
+  type OrderCard,
+  applyCardOrder,
+  cardRank,
+  sortCards,
+} from "src/js/pool-order";
+import {
+  isStratumUrl,
+  redemptionEntries,
+  resolvePoolUrl,
+} from "src/js/hashu-redeem";
 import { isHashpoolMintInfo } from "src/js/hashpool";
 import { hashpoolPoolId } from "src/js/hashpool-miner";
 import { useWalletStore } from "./wallet";
@@ -182,6 +193,12 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     orderedCards(): PoolListCard[] {
       return sortCards(this.cards, useSettingsStore() as any, this.cardOrder);
     },
+    /** The worker a pool's card shows ("" without one): the
+     * Redeem to pool worker default. */
+    cardWorkerAt(): (poolUrl: string) => string {
+      const cards = this.orderedCards;
+      return (poolUrl: string) => cardWorkerAt(cards, poolUrl);
+    },
     /** The card the balance shows: the one tapped last, else the top one. */
     shownCard(): PoolListCard | undefined {
       const list = this.orderedCards;
@@ -189,6 +206,26 @@ export const usePoolAccountsStore = defineStore("poolAccounts", {
     },
   },
   actions: {
+    /**
+     * Before a new redemption: the pool settings follow the cards. An
+     * empty main worker takes its card's, and the backups are the cards
+     * after the main one, in order (typed-in backups no card shows stay
+     * after them). Nothing moves when the main pool has no card on top.
+     */
+    followCards() {
+      const s = useSettingsStore() as any;
+      const url = resolvePoolUrl(s.hashuPoolId, s.hashuPoolUrl ?? "");
+      if (!(s.hashuWorkerName ?? "").trim()) {
+        const worker = this.cardWorkerAt(url);
+        if (!worker) return;
+        s.hashuWorkerName = worker;
+        const own = addedPassword(this.addedWorkers, url, worker);
+        if (own) s.hashuWorkerPassword = own;
+      }
+      const cards = this.orderedCards;
+      if (!cards.length || cardRank(cards[0], s) !== 0) return;
+      applyCardOrder(cards, s, this.addedWorkers);
+    },
     /** Adds an account, or returns an error key and adds nothing. */
     add(a: Omit<PoolAccount, "id">): string | PoolAccount {
       const account: PoolAccount = {
