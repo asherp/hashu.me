@@ -67,6 +67,8 @@
             :hint="
               source === 'fixed'
                 ? 'Every rail sells at this price, no markup'
+                : source === 'rental'
+                ? 'Used while no rental cost or market price is known'
                 : 'Used while the market has no fresh price'
             "
             data-testid="fixed-input"
@@ -82,7 +84,11 @@
             min="-90"
             max="1000"
             suffix="%"
-            label="Markup over the market price"
+            :label="
+              source === 'rental'
+                ? 'Markup over rental cost'
+                : 'Markup over the market price'
+            "
             hint="−90% to +1000%"
             data-testid="markup-input"
           />
@@ -185,6 +191,7 @@ export default defineComponent({
           value: "market",
           disable: !this.controls.market,
         },
+        { label: "Rental + markup", value: "rental" },
         { label: "Fixed price", value: "fixed" },
       ];
     },
@@ -203,14 +210,21 @@ export default defineComponent({
           : c.market === "esplora"
           ? "recent blocks"
           : null;
-      const m =
-        c.market_msat_per_pih != null
-          ? `${(
-              c.market_msat_per_pih / this.fixedUnit.msatPerPih
-            ).toLocaleString(undefined, { maximumSignificantDigits: 4 })} ${
-              this.fixedUnit.label
-            }`
+      const fmt = (msat: number | null | undefined) =>
+        msat != null
+          ? `${(msat / this.fixedUnit.msatPerPih).toLocaleString(undefined, {
+              maximumSignificantDigits: 4,
+            })} ${this.fixedUnit.label}`
           : null;
+      const m = fmt(c.market_msat_per_pih);
+      if (this.source === "rental") {
+        const r = fmt(c.rental_msat_per_pih);
+        return r
+          ? `Your running MRR rentals cost ${r} with MRR's fee, before markup. Your own rigs don't count.`
+          : `No running MRR rental with a known cost: following ${
+              name ?? "the fallback price"
+            }.`;
+      }
       if (!name) return "This mine has no market source (HASHU_PRICE=fixed).";
       return this.source === "fixed"
         ? `Selling at your fixed price. The market (${name}) is ${
