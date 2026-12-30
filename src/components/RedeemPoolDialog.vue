@@ -423,6 +423,13 @@
             </div>
           </div>
           <div
+            v-if="!paused && !confirmingStop && !changingPool"
+            class="text-grey-5 text-caption text-center"
+            data-testid="redeem-keeps-mining"
+          >
+            {{ $t("RedeemPoolDialog.controls.keeps_mining") }}
+          </div>
+          <div
             v-if="stopNote && !changingPool"
             class="text-grey-5 text-body2"
             data-testid="redeem-stop-note"

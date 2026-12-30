@@ -987,6 +987,20 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.stopHint).toMatch(/would return nothing/);
   });
 
+  it("says it keeps mining after the sheet closes, only while running", async () => {
+    const note = () =>
+      document.querySelector('[data-testid="redeem-keeps-mining"]');
+    const w = await running(base);
+    expect(note()?.textContent).toMatch(/^\s*Keeps mining if you close this\s*$/);
+    w.vm.progress = { ...w.vm.progress, paused: true };
+    await settle();
+    expect(note()).toBeNull();
+    w.vm.progress = { ...w.vm.progress, paused: false };
+    w.vm.confirmingStop = true;
+    await settle();
+    expect(note()).toBeNull();
+  });
+
   it("tapping Stop confirms when a stop is allowed", async () => {
     const w = await running(base);
     expect(w.vm.stopHint).toBe("");
