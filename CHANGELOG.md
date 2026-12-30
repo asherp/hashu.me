@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #321 Operator app: Sales has its own tab
+  - "Sales on" switch moved there
 - #318 Redeem time: at least the mine's 5 min run
   - Small amounts no longer show seconds
 
