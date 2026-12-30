@@ -578,18 +578,51 @@ export function redeemRate(amountTih: number, delivery: MintDelivery): number {
   );
 }
 
+/**
+ * Seconds of hashing for `amountTih` from a mine's tiers, as straight
+ * lines that never fall as the amount grows.
+ *
+ * Per tier the time is `amount / tier hashrate`, which drops where the
+ * amount crosses into the next tier (another rig joins). At each drop
+ * take the average of the times just before and after it, and draw
+ * straight lines through those points, from zero. The points rise
+ * because rigs join biggest first. Past the last drop the line stays
+ * level until the last tier's own time catches up, then follows it.
+ */
+export function tieredSeconds(
+  amountTih: number,
+  tiers: DeliveryTier[]
+): number {
+  const h = amountTih * HASHES_PER_TIH;
+  const pts: [number, number][] = [[0, 0]];
+  for (let i = 0; i + 1 < tiers.length; i++) {
+    const up = tiers[i].up_to_tih;
+    if (up == null) break;
+    const x = up * HASHES_PER_TIH;
+    const y = (x / tiers[i].hashrate_hs + x / tiers[i + 1].hashrate_hs) / 2;
+    pts.push([x, Math.max(y, pts[pts.length - 1][1])]);
+  }
+  const lastRate = tiers[tiers.length - 1].hashrate_hs;
+  const [lx, ly] = pts[pts.length - 1];
+  if (pts.length === 1 || h >= lx) return Math.max(ly, h / lastRate);
+  const k = pts.findIndex(([x]) => x >= h);
+  const [x0, y0] = pts[k - 1];
+  const [x1, y1] = pts[k];
+  return y0 + ((y1 - y0) * (h - x0)) / (x1 - x0);
+}
+
 /** Seconds a new redemption of `amountTih` should take: the wait for a
- * rig plus the amount at the hashrate the mine says that size gets.
- * Older mines without tiers: the whole hashrate, after what earlier
+ * rig plus hashing at the rates the mine gives each size (see
+ * {@link tieredSeconds}). Older mines without tiers: the whole hashrate, after what earlier
  * redemptions are still owed. Null when the mint has no hashrate now. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery
 ): number | null {
-  const tier = deliveryTier(amountTih, delivery);
-  if (tier) {
+  const tiers = delivery.tiers;
+  if (tiers?.length) {
     const start = Math.max(0, Number(delivery.start_in_s) || 0);
-    return start + (amountTih * HASHES_PER_TIH) / tier.hashrate_hs;
+    return start + tieredSeconds(amountTih, tiers);
   }
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
