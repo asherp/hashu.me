@@ -517,6 +517,41 @@ describe("ControlsTab", () => {
     expect(call.mock.calls.at(-1)[2].body.fixed_msat_per_pih).toBe(800);
   });
 
+  it("prices from rental cost", async () => {
+    const snap = opSnap();
+    snap.op.mint.controls.price_source = "rental";
+    (snap.op.mint.controls as any).rental_msat_per_pih = 780;
+    const w = await mountIt(C.ControlsTab, { mint, snap });
+    expect(w.vm.sourceOptions.map((o: any) => o.value)).toEqual([
+      "market",
+      "rental",
+      "fixed",
+    ]);
+    expect(w.vm.priceNote).toBe(
+      "Your running MRR rentals cost 780 msat/PiH with MRR's fee, before markup. Your own rigs don't count."
+    );
+    expect(w.text()).toContain("Markup over rental cost");
+    expect(w.vm.dirty).toBe(false);
+    w.vm.markup = 30;
+    w.vm.save();
+    await settle();
+    expect(call.mock.calls.at(-1)[2].body).toEqual(
+      expect.objectContaining({ markup_bps: 3000, price_source: "rental" })
+    );
+    // No rental cost known: says what it follows instead.
+    const s2 = opSnap();
+    s2.op.mint.controls.price_source = "rental";
+    await w.setProps({ snap: s2 });
+    expect(w.vm.priceNote).toBe(
+      "No running MRR rental with a known cost: following MiningRigRentals."
+    );
+    const s3 = opSnap();
+    s3.op.mint.controls.price_source = "rental";
+    delete (s3.op.mint.controls as any).market;
+    await w.setProps({ snap: s3 });
+    expect(w.vm.priceNote).toContain("following the fallback price");
+  });
+
   it("types the fixed price in msat for small hash units", async () => {
     const { useSettingsStore } = await import("src/stores/settings");
     const settings = useSettingsStore();
