@@ -104,8 +104,10 @@ vi.mock("src/stores/hashpool", () => ({
     refresh: vi.fn(async () => {}),
     isHashpoolMint: () => true,
     epoch: (_u: string, unit: string) => epochs.find((e) => e.unit === unit),
+    pendingShares: () => pending,
   }),
 }));
+let pending: { unit: string; amount: number }[] = [];
 vi.mock("src/stores/epochs", () => ({
   useEpochsStore: () => ({
     outputsFor: vi.fn(async (_k: any, amount: number) => ({
@@ -136,6 +138,51 @@ describe("hashpool miner store", () => {
     vi.clearAllMocks();
     minted.length = 0;
     held = [];
+  });
+
+  it("counts each key's ehash per day; held days only when asked", async () => {
+    const k0 = deriveMinerKey(WORDS, MINT, 0).pubHex;
+    const k1 = deriveMinerKey(WORDS, MINT, 1).pubHex;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: any) => {
+        const body = JSON.parse(init.body);
+        asked.push(body.pubkeys[0]);
+        expect(body.summary).toBe(true);
+        expect(body.only_mintable).toBeUndefined();
+        if (body.pubkeys[0] === k1) return new Response("{}", { status: 500 });
+        return new Response(
+          JSON.stringify({
+            quotes: [],
+            summary: [
+              { unit: PAID, quotes: 3, amount_issued: 30, amount_unissued: 0 },
+              { unit: OPEN, quotes: 1, amount_issued: 4, amount_unissued: 2 },
+              { unit: "sat", quotes: 1, amount_issued: 9, amount_unissued: 0 },
+            ],
+          })
+        );
+      })
+    );
+    const s = useHashpoolMinerStore();
+    expect(s.keyRead(MINT, k0)).toBe(false);
+    expect(s.keyEhash(MINT, k0, false)).toEqual([]);
+    await s.refreshEarned(MINT, [k0.toUpperCase(), k1, "02notmine"]);
+    // Only this wallet's keys are asked; a failed key stays unread.
+    expect(asked).toEqual([k0, k1]);
+    expect(s.keyRead(MINT, k0)).toBe(true);
+    expect(s.keyRead(MINT, k1)).toBe(false);
+    expect(s.keyEhash(MINT, k0, false)).toEqual([
+      { unit: PAID, amount: 30 },
+      { unit: OPEN, amount: 6 },
+    ]);
+    // The paid day was converted: only the open day is still held.
+    pending = [{ unit: OPEN, amount: 6 }];
+    expect(s.keyEhash(MINT, k0, true)).toEqual([{ unit: OPEN, amount: 6 }]);
+    pending = [];
+    await s.refreshEarned(MINT, []);
+    expect(asked).toHaveLength(2);
+    vi.unstubAllGlobals();
   });
 
   it("collects every credited quote with the wallet's key", async () => {

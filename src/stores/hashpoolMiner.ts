@@ -17,8 +17,10 @@ import {
   DEFAULT_WORKER,
   defaultStratum,
   deriveMinerKey,
+  fetchKeyEarned,
   fetchMintableQuotes,
   hashpoolPoolId,
+  type KeyEarned,
   MAX_KEY_INDEX,
   mintableAmount,
   movedCounters,
@@ -92,9 +94,78 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       "hashu.hashpool.conversions",
       {}
     ),
+    /** Ehash each of this wallet's keys earned per day, per mine, as the
+     * mine's own quote list counts it (issued quotes included). */
+    earned: useLocalStorage<Record<string, Record<string, KeyEarned>>>(
+      "hashu.hashpool.earned",
+      {}
+    ),
     error: "",
   }),
   actions: {
+    /**
+     * Ehash `pubHex` earned at the mine, as rows per day; `heldOnly`
+     * keeps only the days this wallet still holds ehash of (not converted
+     * yet). Empty until refreshEarned has read that key.
+     */
+    keyEhash(
+      mintUrl: string,
+      pubHex: string,
+      heldOnly: boolean
+    ): { unit: string; amount: number }[] {
+      const per = this.earned[mintUrl]?.[(pubHex || "").toLowerCase()];
+      if (!per) return [];
+      const held = heldOnly
+        ? new Set(
+            useHashpoolStore()
+              .pendingShares(mintUrl)
+              .map((r) => r.unit)
+          )
+        : null;
+      return Object.entries(per)
+        .filter(([unit, n]) => n > 0 && (!held || held.has(unit)))
+        .map(([unit, amount]) => ({ unit, amount }));
+    },
+    /** Whether refreshEarned has read `pubHex` at the mine. */
+    keyRead(mintUrl: string, pubHex: string): boolean {
+      return !!this.earned[mintUrl]?.[(pubHex || "").toLowerCase()];
+    },
+    /**
+     * Reads what each of `pubkeys` (this wallet's keys at the mine)
+     * earned per day. Keys the wallet can't derive are skipped; a key the
+     * mine can't list keeps its last count.
+     */
+    async refreshEarned(mintUrl: string, pubkeys: string[]): Promise<void> {
+      const want = new Set(pubkeys.map((k) => (k || "").toLowerCase()));
+      if (!want.size) return;
+      const mint = useMintsStore().mints.find((m) => m.url === mintUrl);
+      const mintPubkey = (mint?.info as any)?.pubkey;
+      if (!mintPubkey) return;
+      const last = Math.min(
+        this.minerSettings(mintUrl).keyIndex + KEY_GAP,
+        MAX_KEY_INDEX
+      );
+      for (let index = 0; index <= last && want.size; index++) {
+        let key: MinerKey;
+        try {
+          key = await this.key(mintUrl, index);
+        } catch {
+          return;
+        }
+        const pub = key.pubHex.toLowerCase();
+        if (!want.has(pub)) continue;
+        want.delete(pub);
+        try {
+          const got = await fetchKeyEarned(mintUrl, key, mintPubkey);
+          this.earned = {
+            ...this.earned,
+            [mintUrl]: { ...(this.earned[mintUrl] ?? {}), [pub]: got },
+          };
+        } catch (e) {
+          console.error("hashpool: could not count a key's ehash", e);
+        }
+      }
+    },
     minerSettings(mintUrl: string): MinerSettings {
       const s = this.settings[mintUrl];
       const d = defaultStratum(mintUrl);
