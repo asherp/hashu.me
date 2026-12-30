@@ -67,7 +67,9 @@ describe("energy boot", () => {
     const { useSettingsStore } = await import("src/stores/settings");
     const settings = useSettingsStore();
     const stop = watchAssumedEfficiency();
-    expect(energyJPerTh()).toBeNull();
+    // 17 J/TH until the user changes it
+    expect(energyJPerTh()).toBe(17);
+    expect(energyAssumed()).toBe(true);
     settings.hashuAssumedJPerTh = "25";
     await nextTick();
     expect(energyJPerTh()).toBe(25);
