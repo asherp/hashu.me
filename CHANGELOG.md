@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #314 Redeem to pool says it keeps mining if you close it.
+
 ## 2026.12.30.1
 
 - #313 Buy shows when to redeem
