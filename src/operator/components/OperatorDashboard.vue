@@ -43,7 +43,12 @@
       :mint="mint"
       :snap="snap"
     />
-    <SalesCard v-else-if="tab === 'sales'" :mint="mint" />
+    <SalesTab
+      v-else-if="tab === 'sales'"
+      :mint="mint"
+      :snap="snap"
+      @changed="$emit('changed')"
+    />
     <StockTab
       v-else-if="tab === 'stock'"
       :mint="mint"
@@ -73,7 +78,7 @@ import type { OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import OverviewTab from "./OverviewTab.vue";
 import RedemptionsTab from "./RedemptionsTab.vue";
-import SalesCard from "./SalesCard.vue";
+import SalesTab from "./SalesTab.vue";
 import StockTab from "./StockTab.vue";
 import PlannerTab from "./PlannerTab.vue";
 import MessagesTab from "./MessagesTab.vue";
@@ -86,7 +91,7 @@ export default defineComponent({
     PickaxeIcon,
     OverviewTab,
     RedemptionsTab,
-    SalesCard,
+    SalesTab,
     StockTab,
     PlannerTab,
     MessagesTab,

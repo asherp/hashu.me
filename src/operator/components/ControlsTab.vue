@@ -1,20 +1,5 @@
 <template>
   <div>
-    <div class="op-card q-pa-md">
-      <q-toggle
-        :model-value="paused"
-        color="negative"
-        label="Pause sales"
-        data-testid="pause-toggle"
-        :disable="busy === 'pause'"
-        @update:model-value="setPaused"
-      />
-      <div class="text-body2 op-muted q-mt-xs">
-        Paused, every payment rail refuses new quotes. Redemptions and the proxy
-        keep running.
-      </div>
-    </div>
-
     <div class="op-section-title">Price</div>
     <div class="op-card q-pa-md">
       <div class="op-tiles q-mb-md">
@@ -234,9 +219,6 @@ export default defineComponent({
             m ? ` at ${m} before markup` : ", which has no fresh price now"
           }. Quotes already issued keep their price.`;
     },
-    paused(): boolean {
-      return !!this.controls.issuance_paused;
-    },
     dirty(): boolean {
       const c = this.controls;
       const fixedChanged =
@@ -270,23 +252,6 @@ export default defineComponent({
       } finally {
         this.busy = "";
       }
-    },
-    setPaused(v: boolean) {
-      const go = () =>
-        this.send(
-          { issuance_paused: v },
-          "pause",
-          v ? "Sales paused" : "Sales resumed"
-        );
-      if (!v) return go();
-      this.$q
-        .dialog({
-          title: "Pause sales?",
-          message: "Buyers can't get new quotes until you resume.",
-          cancel: { flat: true, noCaps: true },
-          ok: { label: "Pause", color: "negative", flat: true, noCaps: true },
-        })
-        .onOk(go);
     },
     save() {
       const body: any = {
