@@ -226,30 +226,31 @@ describe("ShareReplayControls", () => {
     b.unmount();
   });
 
-  it("the speed button is off while an open redemption is at Live", async () => {
+  it("the speed button is hidden while an open redemption is at Live", async () => {
     useSettingsStore().replayRate = 8;
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
     const w = await mountControls(2, rows, { open: true, etaMs: T0 + 60_000 });
     const speed = () => find(w, "share-replay-speed");
     expect(w.vm.atLive).toBe(true);
-    expect(speed().attributes("disabled")).toBeDefined();
-    expect(speed().text()).toBe("8×");
+    // Next to live shares, "8×" read as 8 times the hashrate.
+    expect(speed().exists()).toBe(false);
+    expect(find(w, "share-sound-toggle").exists()).toBe(true);
     // Dragged back into a replay: on again, at the saved speed.
     w.vm.dragTo(T0 + 100);
     await settle();
     expect(w.vm.atLive).toBe(false);
     w.vm.seek(T0 + 100);
     await settle();
-    expect(speed().attributes("disabled")).toBeUndefined();
+    expect(speed().text()).toBe("8×");
     expect(w.vm.timeline.rate).toBe(8);
-    // Back to live: off again.
+    // Back to live: hidden again.
     now.mockReturnValue(1);
     w.vm.close();
     await settle();
-    expect(speed().attributes("disabled")).toBeDefined();
+    expect(speed().exists()).toBe(false);
     // A finished one is never at Live.
     await w.setProps({ open: false });
-    expect(speed().attributes("disabled")).toBeUndefined();
+    expect(speed().exists()).toBe(true);
   });
 
   it("a saved speed it doesn't offer plays in real time", async () => {

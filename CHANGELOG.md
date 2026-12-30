@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #323 Speed button shows only when replaying
+  - Hidden at Live, where it looked like a hashrate boost
 - #322 Energy units assume 17 J/TH where a mine states none
   - Marked \*; change or clear it in Units
 - #321 Operator app: Sales has its own tab
