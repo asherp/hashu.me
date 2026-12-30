@@ -236,3 +236,85 @@ export function hashpoolMintFromPoolId(poolId: string | undefined): string {
     ? poolId.slice("hashpool:".length)
     : "";
 }
+
+/** Ehash per Hashpool day (unit) that one key earned. */
+export type KeyEarned = Record<string, number>;
+
+/** Shares a listed quote earned the key (issued or still to mint). */
+function earnedAmount(q: ShareQuote): number {
+  if (q.state !== undefined) {
+    return q.state === "PAID" || q.state === "ISSUED"
+      ? Number(q.amount ?? 0)
+      : 0;
+  }
+  return Number(q.amount_paid ?? 0);
+}
+
+/**
+ * Everything `key` ever earned at the mine, per day, issued quotes
+ * included: the mint's per-day summary when it has one, else its whole
+ * quote history summed. Each figure is the mint's own count.
+ */
+export async function fetchKeyEarned(
+  mintUrl: string,
+  key: MinerKey,
+  mintPubkey: string,
+  fetcher: typeof fetch = fetch
+): Promise<KeyEarned> {
+  const url = `${mintUrl.replace(/\/+$/, "")}/v1/mint/quote/pubkey`;
+  const base = {
+    pubkeys: [key.pubHex],
+    pubkey_signatures: [lookupSignature(key, mintPubkey)],
+    lookup_version: 2,
+    method: HASHPOOL_MINT_METHOD,
+  };
+  const post = async (body: Record<string, unknown>) => {
+    const res = await fetcher(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...base, ...body }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        `mint lookup failed: ${data?.detail ?? `HTTP ${res.status}`}`
+      );
+    }
+    return data;
+  };
+  const out: KeyEarned = {};
+  const first = await post({ limit: 1, summary: true });
+  if (Array.isArray(first.summary)) {
+    for (const r of first.summary) {
+      const n = Number(r?.amount_issued ?? 0) + Number(r?.amount_unissued ?? 0);
+      if (typeof r?.unit === "string" && r.unit.startsWith("hash_") && n > 0)
+        out[r.unit] = (out[r.unit] ?? 0) + n;
+    }
+    return out;
+  }
+  const seen = new Set<string>();
+  let after: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const data = await post({
+      limit: PAGE,
+      include_history: true,
+      ...(after ? { after } : {}),
+    });
+    if (!Array.isArray(data.quotes)) throw new Error("mint lookup: no quotes");
+    const quotes: any[] = data.quotes;
+    if (quotes.length && seen.has(quotes[0]?.quote)) break;
+    for (const q of quotes) {
+      if (typeof q?.quote === "string") seen.add(q.quote);
+      const n = isShareQuote(q) ? earnedAmount(q) : 0;
+      if (n > 0) out[q.unit] = (out[q.unit] ?? 0) + n;
+    }
+    const limit =
+      Number.isSafeInteger(data.page_limit) && data.page_limit > 0
+        ? data.page_limit
+        : PAGE;
+    if (quotes.length < limit) break;
+    after = quotes[quotes.length - 1]?.quote;
+    if (!after) break;
+  }
+  return out;
+}

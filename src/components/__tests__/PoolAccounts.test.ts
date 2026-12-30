@@ -719,6 +719,92 @@ describe("auto pool cards", () => {
     });
   });
 
+  it("Hashpool's card: ehash per key, TiH sent per worker; all time on details", async () => {
+    const HP_MINT = "https://mint.hashpool.dev";
+    const HP = "stratum+tcp://stratum.hashpool.dev:34256";
+    const K1 = "02" + "aa".repeat(32);
+    const K2 = "02" + "bb".repeat(32);
+    const D1 = `hash_${"cc".repeat(33)}_1`;
+    const D2 = `hash_${"cc".repeat(33)}_2`;
+    const { useMintsStore } = await import("src/stores/mints");
+    const { useProofsStore } = await import("src/stores/proofs");
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    const { useHashpoolMinerStore } = await import("src/stores/hashpoolMiner");
+    useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const miner = useHashpoolMinerStore();
+    const refreshEarned = vi.fn(async () => {});
+    miner.refreshEarned = refreshEarned as any;
+    // D1 converted already; the wallet still holds D2
+    miner.earned = {
+      [HP_MINT]: { [K1]: { [D1]: 40, [D2]: 7 }, [K2]: { [D2]: 5 } },
+    };
+    const mints = useMintsStore();
+    mints.mints = [
+      {
+        url: HP_MINT,
+        keys: [],
+        keysets: [{ id: "d2", unit: D2, active: true }],
+        info: {
+          nuts: { 4: { methods: [{ method: "ehash", unit: D2 }] } },
+        },
+      } as any,
+    ];
+    useProofsStore().proofs = [{ id: "d2", amount: 12, secret: "e" }] as any;
+    wallet.invoiceHistory = [
+      other("h1", HP, `${K1}.hashu`),
+      other("h2", HP, `${K1}.hashuftw`),
+      other("h3", HP, `${K2}.hashu`),
+    ];
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    const card = () => wrapper!.find('[data-key="host:stratum.hashpool.dev"]');
+    expect(card().find('[data-testid="auto-pool-sent"]').exists()).toBe(false);
+    await card().trigger("click");
+    await settle(2);
+    expect(refreshEarned).toHaveBeenCalledWith(HP_MINT, [K1, K2]);
+    const workers = card().findAll('[data-testid="pool-card-worker-tih"]');
+    expect(workers.map((w) => w.text())).toEqual([
+      "1,500 TiH",
+      "1,500 TiH",
+      "1,500 TiH",
+    ]);
+    const keys = card().findAll('[data-testid="pool-card-account-ehash"]');
+    expect(keys.map((k) => k.text())).toEqual(["7 ehash", "5 ehash"]);
+    useUiStore().hideBalance = true;
+    await settle();
+    expect(card().find('[data-testid="pool-card-account-ehash"]').text()).toBe(
+      "****"
+    );
+    useUiStore().hideBalance = false;
+    wrapper!.unmount();
+
+    const w = await mountAuto("host:stratum.hashpool.dev");
+    expect(refreshEarned).toHaveBeenCalledTimes(2);
+    expect(w.find('[data-testid="pool-details-sent-tih"]').text()).toContain(
+      "4,500"
+    );
+    const groups = w.findAll('[data-testid="pool-details-sent-account"]');
+    expect(groups).toHaveLength(2);
+    expect(groups[0].text()).toContain("3,000");
+    expect(groups[1].text()).toContain("1,500");
+    const all = w.findAll('[data-testid="pool-details-key-ehash"]');
+    expect(all.map((a) => a.text())).toEqual([
+      "47 ehash earned",
+      "5 ehash earned",
+    ]);
+    const rows = w.findAll('[data-testid="pool-details-sent-row"]');
+    expect(rows.map((r) => r.text())).toEqual([
+      expect.stringContaining("hashu"),
+      expect.stringContaining("hashuftw"),
+      expect.stringContaining("hashu"),
+    ]);
+    miner.earned = {};
+    mints.mints = [];
+    useProofsStore().proofs = [];
+  });
+
   it("shows an auto card's details: sent per worker, workers, no pool calls", async () => {
     wallet.invoiceHistory = [
       other("q2", CK, `${ADDR}.solo`),
