@@ -7,6 +7,17 @@ with no entry here shows its PR title instead.
 
 - #312 Operator app: price hashes from rental cost + markup.
 
+## 2026.12.29.2
+
+- #310 Operator app: Back up now.
+
+## 2026.12.29.1
+
+- #308 Operator app shows the last backup.
+  - Alerts when a backup failed or none in 36 hours.
+- #307 Worker name help is behind a ? on Redeem to pool.
+  - Worker password and Pool setup guide left Redeem to pool.
+  - The card's password still goes along; the guide is under Add pool.
 - #306 Redeem to pool follows your pool cards.
   - Worker comes from the pool's card; backups follow card order.
   - The ended-epochs note is gone.

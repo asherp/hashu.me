@@ -57,7 +57,7 @@
             }}
           </div>
         </div>
-        <PoolSettingsForm :mint-url="activeMintUrl" />
+        <PoolSettingsForm :mint-url="activeMintUrl" on-redeem />
         <q-expansion-item
           dense
           dense-toggle
@@ -445,7 +445,7 @@
             <div class="text-grey-5 text-body2">
               {{ $t("RedeemPoolDialog.controls.change_pool") }}
             </div>
-            <PoolSettingsForm :mint-url="sheetMintUrl" />
+            <PoolSettingsForm :mint-url="sheetMintUrl" on-redeem />
             <div class="row q-col-gutter-sm">
               <div class="col-6">
                 <q-btn

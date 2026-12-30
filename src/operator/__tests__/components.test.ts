@@ -195,6 +195,7 @@ beforeAll(async () => {
     "HashrateChart",
     "RigEfficiencyCard",
     "RigRecordsCard",
+    "BackupsCard",
     "TermsCard",
     "DefaultPoolCard",
     "RigSecretCard",
@@ -2335,6 +2336,141 @@ describe("RigRecordsCard", () => {
     w = await mountIt(C.RigRecordsCard, { mint });
     expect(w.vm.state).toBe("loading");
     expect(w.find('[data-testid="rig-records"]').exists()).toBe(true);
+  });
+});
+
+describe("BackupsCard", () => {
+  const run = (ago: number, ok: boolean, extra: any = {}) => ({
+    name: "n",
+    started_ms: NOW - ago - 1000,
+    finished_ms: NOW - ago,
+    ok,
+    bytes: ok ? 48 * 1024 * 1024 : null,
+    error: ok ? null : "rclone: 401",
+    ...extra,
+  });
+  const show = (backups: any) =>
+    mountIt(C.BackupsCard, { backups, mint, now: NOW });
+
+  it("hides without an ops database", async () => {
+    const w = await show(null);
+    expect(w.find('[data-testid="backups"]').exists()).toBe(false);
+  });
+
+  it("shows the last good backup and its size", async () => {
+    const r = run(5 * 3600_000, true);
+    const w = await show({ last: r, last_ok: r, warning: null });
+    expect(w.text()).toContain("Last backup 5 h ago");
+    expect(w.text()).toContain("48.0 MB");
+    expect(w.find('[data-testid="backups-badge"]').text()).toBe("ok");
+    expect(w.find('[data-testid="backups-failed"]').exists()).toBe(false);
+  });
+
+  it("says when the last one failed, and why", async () => {
+    const w = await show({
+      last: run(3600_000, false),
+      last_ok: run(25 * 3600_000, true),
+      warning: "failed",
+    });
+    expect(w.find('[data-testid="backups-badge"]').text()).toBe("failed");
+    expect(w.find('[data-testid="backups-failed"]').text()).toBe(
+      "Failed 1 h ago: rclone: 401"
+    );
+    expect(w.text()).toContain("Last backup 25 h ago");
+  });
+
+  it("says when none is good yet, late, unset or unreadable", async () => {
+    let w = await show({
+      last: run(60_000, false),
+      last_ok: null,
+      warning: "failed",
+    });
+    expect(w.find('[data-testid="backups-last"]').text()).toBe("none yet");
+    w.unmount();
+    const old = run(40 * 3600_000, true, { bytes: 3000 });
+    w = await show({ last: old, last_ok: old, warning: "late" });
+    expect(w.find('[data-testid="backups-late"]').exists()).toBe(true);
+    expect(w.text()).toContain("3 KB");
+    w.unmount();
+    w = await show({ last: null, last_ok: null, warning: null });
+    expect(w.find('[data-testid="backups-none"]').exists()).toBe(true);
+    w.unmount();
+    w = await show({ error: "ops database unreachable" });
+    expect(w.find('[data-testid="backups-error"]').text()).toContain(
+      "ops database unreachable"
+    );
+  });
+
+  it("backs up now, then shows it waiting and running", async () => {
+    const r = run(5 * 3600_000, true);
+    const b = { last: r, last_ok: r, warning: null, request: null };
+    const w = await show(b);
+    const btn = () => w.find('[data-testid="backups-now"]');
+    expect(btn().text()).toBe("Back up now");
+    expect(btn().attributes("disabled")).toBeUndefined();
+    call.mockResolvedValue({
+      ...b,
+      request: { state: "waiting", requested_ms: NOW },
+    });
+    await (w.vm as any).backUpNow();
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/backup-now", { body: {} });
+    expect(w.find('[data-testid="backups-request"]').text()).toBe(
+      "Starting within 30 s…"
+    );
+    expect(btn().attributes("disabled")).toBeDefined();
+    // The next poll replaces the answer.
+    await w.setProps({
+      backups: {
+        ...b,
+        request: {
+          state: "running",
+          requested_ms: NOW - 40_000,
+          started_ms: NOW - 20_000,
+        },
+      },
+    });
+    expect(btn().text()).toBe("Backing up…");
+    expect(w.find('[data-testid="backups-request"]').text()).toBe(
+      "Started just now"
+    );
+    await w.setProps({
+      backups: {
+        ...b,
+        request: { state: "waiting", requested_ms: NOW - 3 * 60_000 },
+      },
+    });
+    expect(w.find('[data-testid="backups-request"]').text()).toContain(
+      "Is the backup service running?"
+    );
+    await w.setProps({ backups: b });
+    expect(w.find('[data-testid="backups-request"]').exists()).toBe(false);
+  });
+
+  it("says when back up now fails", async () => {
+    const w = await show({ last: null, last_ok: null, warning: null });
+    call.mockRejectedValue(new Error("ops database unreachable"));
+    const notify = vi.spyOn((w.vm as any).$q, "notify");
+    await (w.vm as any).backUpNow();
+    await settle();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "ops database unreachable" })
+    );
+    expect(w.find('[data-testid="backups-request"]').exists()).toBe(false);
+  });
+
+  it("uses the clock when none is given", async () => {
+    const r = run(3 * 3600_000, true);
+    const w = await mountIt(C.BackupsCard, {
+      backups: { last: r, last_ok: r },
+    });
+    expect(w.text()).toContain("Last backup 3 h ago");
+  });
+
+  it("formats sizes", async () => {
+    const { fmtBytes } = await import("../components/BackupsCard.vue");
+    expect(fmtBytes(10)).toBe("1 KB");
+    expect(fmtBytes(2.5 * 1024 ** 3)).toBe("2.5 GB");
   });
 });
 
