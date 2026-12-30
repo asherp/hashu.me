@@ -1019,6 +1019,10 @@ export default {
       left: "{free} available",
       future_note:
         "These vouchers can be spent or redeemed from about {date}, when the epoch starts.",
+      future_range: "Redeem from about {date} to {end}.",
+      redeem_by: "Redeem by about {date}.",
+      closed: "Sales closed",
+      reopen: "Sales reopen about {date}, when the next epoch starts.",
     },
   },
   BalanceView: {

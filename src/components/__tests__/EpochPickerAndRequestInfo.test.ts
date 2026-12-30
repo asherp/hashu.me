@@ -90,6 +90,67 @@ describe("EpochPicker", () => {
   });
 });
 
+describe("EpochPicker redeem window", () => {
+  async function mountPicker(modelValue: number | null) {
+    const Picker = (await import("../EpochPicker.vue")).default;
+    wrapper = await mountApp(Picker, {
+      props: { modelValue, mintUrl: MINT },
+    });
+    await settle();
+    return wrapper.vm as any;
+  }
+  const note = () => wrapper!.find('[data-testid="epoch-picker-note"]').text();
+
+  it("says when the current epoch's hashes must be redeemed by", async () => {
+    seedIndex();
+    const vm = await mountPicker(null);
+    expect(note()).toMatch(/^Redeem by about /);
+    expect(vm.fallbackEpoch).toBeNull();
+    expect(wrapper!.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  it("gives a future epoch's window", async () => {
+    seedIndex();
+    await mountPicker(11);
+    expect(note()).toMatch(/^Redeem from about .+ to .+\.$/);
+  });
+
+  it("counts the last listed epoch's end from its blocks", async () => {
+    seedIndex();
+    await mountPicker(13);
+    expect(note()).toMatch(/^Redeem from about .+ to .+\.$/);
+  });
+
+  it("falls back to the start date for an epoch it doesn't list", async () => {
+    seedIndex();
+    await mountPicker(99);
+    expect(note()).toMatch(/^These vouchers can be spent/);
+  });
+
+  it("buys the next epoch once the current one stops selling", async () => {
+    const store = seedIndex();
+    store.indexes[MINT].index.sales_closed = true;
+    const vm = await mountPicker(null);
+    expect(vm.options[0].disable).toBe(true);
+    expect(vm.options[0].left).toBe("Sales closed");
+    expect(vm.fallbackEpoch).toBe(11);
+    expect(wrapper!.emitted("update:modelValue")!.at(-1)).toEqual([11]);
+    expect(note()).toMatch(/^Sales reopen about /);
+  });
+
+  it("with nothing else on sale, says when sales reopen", async () => {
+    const store = seedIndex();
+    const index = store.indexes[MINT].index;
+    index.sales_closed = true;
+    index.epochs = index.epochs.slice(0, 1);
+    const vm = await mountPicker(null);
+    expect(vm.options).toHaveLength(1);
+    expect(vm.fallbackEpoch).toBeNull();
+    expect(wrapper!.find('[data-testid="epoch-select"]').exists()).toBe(false);
+    expect(note()).toMatch(/^Sales reopen about /);
+  });
+});
+
 describe("PaymentRequestInfo", () => {
   async function mountInfo(transport: any[] | undefined) {
     const Info = (await import("../PaymentRequestInfo.vue")).default;
