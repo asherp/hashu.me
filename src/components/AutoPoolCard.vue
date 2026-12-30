@@ -99,9 +99,10 @@
         <q-tooltip>{{ $t("PoolAccounts.pending_tooltip") }}</q-tooltip>
       </div>
       <!-- Accepted work: right-aligned bare amount, no chip border; the
-           pickaxe and the tooltip say what it is -->
+           pickaxe and the tooltip say what it is. Not on Hashpool's card,
+           which shows only ehash: all-time work is on its details page -->
       <div
-        v-if="card.tih > 0 || !card.mintUrl"
+        v-if="!card.mintUrl"
         class="currency-unit-badge accepted-amount"
         data-testid="auto-pool-sent"
         :aria-label="`${$t('PoolAccounts.sent')} ${tih(card.tih)}`"
@@ -126,6 +127,7 @@
       :payout-pool="card.provider || ''"
       :mint-url="card.mintUrl || ''"
       :pickable="isDefault || backup > 0"
+      :key-ehash="!!card.mintUrl"
       @pick="$emit('pick-worker', $event)"
     />
     <!-- Hashpool: the ehash per day, paid days convertible to sats -->

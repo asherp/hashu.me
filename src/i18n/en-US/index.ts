@@ -1464,6 +1464,7 @@ export default {
     open_pool: "Open {pool}",
     details: {
       sent_title: "Sent from this wallet",
+      key_ehash: "{amount} earned",
       stats_title: "What the pool reports",
       account_title: "Account",
       redemptions: "{n} redemption | {n} redemptions",
