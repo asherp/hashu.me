@@ -105,6 +105,11 @@ export type HashuEpochIndex = {
   >;
   /** The mine's designated pool for expired epochs, if it has one. */
   expired_pool?: ExpiredPool | null;
+  /** Estimated unix seconds when the current epoch stops selling, so
+   * buyers have time to redeem; null or absent: it sells to the end. */
+  sales_close_at?: number | null;
+  /** The current epoch has stopped selling (later epochs still sell). */
+  sales_closed?: boolean;
 };
 
 /** What a keyset's vouchers are, relative to the mint's current epoch. */
@@ -329,6 +334,21 @@ export function formatEpochDate(
   return new Date(unixS * 1000).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
+  });
+}
+
+/** Date and time for an estimated epoch boundary, e.g. "Dec 3, 2:00 PM":
+ * the hour matters to a buyer near the end. */
+export function formatEpochWhen(
+  unixS: number | undefined,
+  locale?: string
+): string {
+  if (!unixS) return "";
+  return new Date(unixS * 1000).toLocaleString(locale, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 

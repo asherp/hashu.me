@@ -6,6 +6,8 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #314 Redeem to pool says it keeps mining if you close it.
+- #313 Buy shows when to redeem
+  - Near an epoch's end, the next epoch is bought
 - #312 Operator app: price hashes from rental cost + markup.
 
 ## 2026.12.29.2
