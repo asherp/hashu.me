@@ -991,7 +991,9 @@ describe("stop, pause and change pool", () => {
     const note = () =>
       document.querySelector('[data-testid="redeem-keeps-mining"]');
     const w = await running(base);
-    expect(note()?.textContent).toMatch(/^\s*Keeps mining if you close this\s*$/);
+    expect(note()?.textContent).toMatch(
+      /^\s*Keeps mining if you close this\s*$/
+    );
     w.vm.progress = { ...w.vm.progress, paused: true };
     await settle();
     expect(note()).toBeNull();
