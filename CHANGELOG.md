@@ -7,8 +7,13 @@ with no entry here shows its PR title instead.
 
 - #322 Energy units assume 17 J/TH where a mine states none
   - Marked \*; change or clear it in Units
+- #321 Operator app: Sales has its own tab
+  - "Sales on" switch moved there
 - #318 Redeem time: at least the mine's 5 min run
   - Small amounts no longer show seconds
+
+## 2026.12.30.3
+
 - #319 Hashpool card: ehash per key, TiH sent per worker
   - Totals and all-time ehash per key on its details
 
