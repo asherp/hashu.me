@@ -182,6 +182,51 @@ describe("redemption time estimates", () => {
     expect(estimateRedeemSeconds(1024, { ...d, hashrate_hs: 0 })).toBeNull();
   });
 
+  it("uses the hashrate the mine advertises for the size, after the wait", async () => {
+    const { estimateRedeemSeconds, deliveryTier, redeemRate } = await import(
+      "src/js/hashu-redeem"
+    );
+    const T = 2 ** 40;
+    const d = {
+      hashrate_hs: 300 * T,
+      queue_tih: 0,
+      open_redemptions: 0,
+      start_in_s: 0,
+      tiers: [
+        { up_to_tih: 6000, hashrate_hs: 100 * T, rigs: 1 },
+        { up_to_tih: null, hashrate_hs: 300 * T, rigs: 2 },
+      ],
+    };
+    // 1,024 TiH on the one 100 TiH/s rig: 10.24 s, not 3.4 s.
+    expect(estimateRedeemSeconds(1024, d)).toBeCloseTo(10.24);
+    expect(redeemRate(1024, d)).toBe(100 * T);
+    expect(deliveryTier(6000, d)?.rigs).toBe(1);
+    expect(deliveryTier(6001, d)?.rigs).toBe(2);
+    expect(estimateRedeemSeconds(30000, d)).toBeCloseTo(100);
+    // Waiting for a rig adds the wait.
+    expect(estimateRedeemSeconds(1024, { ...d, start_in_s: 50 })).toBeCloseTo(60.24);
+    // No tiers: the old rule.
+    expect(redeemRate(1024, { ...d, tiers: [] })).toBe(300 * T);
+  });
+
+  it("cleans the tiers a mine sends", async () => {
+    const { parseTiers } = await import("src/js/hashu");
+    expect(parseTiers(undefined)).toBeNull();
+    expect(parseTiers([])).toBeNull();
+    expect(
+      parseTiers([
+        { up_to_tih: null, hashrate_hs: "3", rigs: 2 },
+        { up_to_tih: 5, hashrate_hs: 1, rigs: 1 },
+        { up_to_tih: 7, hashrate_hs: 0, rigs: 1 },
+        { up_to_tih: -1, hashrate_hs: 2, rigs: 1 },
+        null,
+      ])
+    ).toEqual([
+      { up_to_tih: 5, hashrate_hs: 1, rigs: 1 },
+      { up_to_tih: null, hashrate_hs: 3, rigs: 2 },
+    ]);
+  });
+
   it("takes a redemption's rate over its last minute", async () => {
     const { trackRate, secondsLeft } = await import("src/js/hashu-redeem");
     const T = 2 ** 40;

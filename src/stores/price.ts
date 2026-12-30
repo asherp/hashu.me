@@ -12,6 +12,7 @@ import {
   epochPrices,
   hashpriceUrl,
   hashuInfoUrl,
+  parseTiers,
   type HashuMintPrice,
   type MintDelivery,
 } from "src/js/hashu";
@@ -250,6 +251,7 @@ export const usePriceStore = defineStore("price", {
               rigs: d.rigs == null ? null : Number(d.rigs) || 0,
               start_in_s:
                 d.start_in_s == null ? null : Math.max(0, Number(d.start_in_s)),
+              tiers: parseTiers(d.tiers),
               rigs_down_since_ms:
                 d.rigs_down_since_ms == null
                   ? null

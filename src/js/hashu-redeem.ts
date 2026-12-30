@@ -4,6 +4,7 @@ import {
   isEnergyDisplayUnit,
   energyJPerTh,
   assumedMark,
+  type DeliveryTier,
   type DisplayUnit,
   type MintDelivery,
 } from "src/js/hashu";
@@ -554,13 +555,42 @@ export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
 }
 
-/** Seconds a new redemption of `amountTih` should take at the mint's
- * current hashrate, counting what earlier redemptions are still owed.
- * Null when the mint has no hashrate right now. */
+/** The tier of a mine's advertised hashrate a redemption of `amountTih`
+ * falls in; null when the mine sends none (older mines). */
+export function deliveryTier(
+  amountTih: number,
+  delivery: MintDelivery
+): DeliveryTier | null {
+  const tiers = delivery.tiers;
+  if (!tiers?.length) return null;
+  return (
+    tiers.find((t) => t.up_to_tih == null || amountTih <= t.up_to_tih) ??
+    tiers[tiers.length - 1]
+  );
+}
+
+/** Hashes per second a new redemption of `amountTih` should get: the
+ * mine's figure for that size, else its whole hashrate (older mines). */
+export function redeemRate(amountTih: number, delivery: MintDelivery): number {
+  return (
+    deliveryTier(amountTih, delivery)?.hashrate_hs ??
+    (Number(delivery.hashrate_hs) || 0)
+  );
+}
+
+/** Seconds a new redemption of `amountTih` should take: the wait for a
+ * rig plus the amount at the hashrate the mine says that size gets.
+ * Older mines without tiers: the whole hashrate, after what earlier
+ * redemptions are still owed. Null when the mint has no hashrate now. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery
 ): number | null {
+  const tier = deliveryTier(amountTih, delivery);
+  if (tier) {
+    const start = Math.max(0, Number(delivery.start_in_s) || 0);
+    return start + (amountTih * HASHES_PER_TIH) / tier.hashrate_hs;
+  }
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
