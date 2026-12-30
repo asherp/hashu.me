@@ -204,7 +204,9 @@ describe("redemption time estimates", () => {
     expect(deliveryTier(6001, d)?.rigs).toBe(2);
     expect(estimateRedeemSeconds(30000, d)).toBeCloseTo(100);
     // Waiting for a rig adds the wait.
-    expect(estimateRedeemSeconds(1024, { ...d, start_in_s: 50 })).toBeCloseTo(60.24);
+    expect(estimateRedeemSeconds(1024, { ...d, start_in_s: 50 })).toBeCloseTo(
+      60.24
+    );
     // No tiers: the old rule.
     expect(redeemRate(1024, { ...d, tiers: [] })).toBe(300 * T);
   });
