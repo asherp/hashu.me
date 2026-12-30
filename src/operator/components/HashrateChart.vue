@@ -5,7 +5,7 @@
       :viewBox="`0 0 ${W} ${H}`"
       preserveAspectRatio="none"
       role="img"
-      :aria-label="`Hashrate over the last ${spanMin} minutes`"
+      :aria-label="`Hashrate over the last ${spanLabel}`"
     >
       <line
         v-for="g in grid"
@@ -41,7 +41,7 @@
       </span>
     </div>
     <div v-if="path" class="row justify-between text-caption op-muted q-mt-xs">
-      <span>{{ spanMin }} min ago</span>
+      <span>{{ spanLabel }} ago</span>
       <span>now</span>
     </div>
     <ul
@@ -67,8 +67,6 @@ type Sample = RigWorkSample;
 
 /** Colour slots for rig bands, as on the web dashboard; later rigs share Other. */
 const RIG_SLOTS = 7;
-const SLOT_MS = 15_000;
-const AVG_MS = 60_000;
 
 interface Band {
   name: string;
@@ -81,6 +79,10 @@ export default defineComponent({
   props: {
     samples: { type: Array as PropType<Sample[]>, required: true },
     spanMs: { type: Number, default: 30 * 60_000 },
+    /** Slot width and trailing average: 15 s / 1 min live, longer for
+     * the saved history's long spans. */
+    slotMs: { type: Number, default: 15_000 },
+    avgMs: { type: Number, default: 60_000 },
   },
   data() {
     // Rigs keep the colour they first got while the chart is open, so a
@@ -92,15 +94,23 @@ export default defineComponent({
     };
   },
   computed: {
-    spanMin(): number {
-      return Math.round(this.spanMs / 60_000);
+    spanLabel(): string {
+      const m = Math.round(this.spanMs / 60_000);
+      if (m < 60) return `${m} min`;
+      if (m < 2 * 24 * 60) return `${Math.round(m / 60)} h`;
+      return `${Math.round(m / 1440)} days`;
     },
     points(): [number, number][] {
       const last = this.samples[this.samples.length - 1];
       if (!last) return [];
-      // Fixed 15 s slots with a trailing 1 min average: drawn points
-      // never move when new shares come in.
-      return slotRates(this.samples, SLOT_MS, AVG_MS, last.t_ms - this.spanMs);
+      // Fixed slots with a trailing average: drawn points never move
+      // when new shares come in.
+      return slotRates(
+        this.samples,
+        this.slotMs,
+        this.avgMs,
+        last.t_ms - this.spanMs
+      );
     },
     /**
      * Each rig's rate on the same slots as the total, bottom-up in colour
@@ -115,7 +125,7 @@ export default defineComponent({
       let otherN = 0;
       const work = rigWork(this.samples, rigName);
       for (const name of [...work.keys()].sort((a, b) => a.localeCompare(b))) {
-        const r = slotRates(work.get(name)!, SLOT_MS, AVG_MS, from);
+        const r = slotRates(work.get(name)!, this.slotMs, this.avgMs, from);
         if (r.length !== this.points.length || !r.some(([, v]) => v > 0))
           continue;
         const vals = r.map(([, v]) => v);

@@ -81,7 +81,10 @@ export function rigStatus(
       totals.set(name, (totals.get(name) ?? 0) + Math.max(0, cum - before));
     }
     for (const [name, work] of totals) {
-      const r = byRig.get(name) ?? { name, online: true };
+      // A numbered connection (`mrr #2`) shares its user's sessions.
+      const base = byRig.get(name.replace(/ #\d+$/, ""));
+      const r =
+        byRig.get(name) ?? (base ? { ...base, name } : { name, online: true });
       r.hs = dt > 0 ? work / dt : undefined;
       byRig.set(name, r);
     }

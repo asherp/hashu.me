@@ -43,6 +43,23 @@ describe("rig status", () => {
     expect(rigs[2].since).toBe(NOW - 5 * MIN);
   });
 
+  it("lists numbered connections apart, with their user's sessions", () => {
+    const rigs = rigStatus(
+      {
+        sessions: [{ rig: "x.mrr", start_ms: NOW - 9 * MIN, end_ms: null }],
+        samples: [
+          { t_ms: NOW - 5 * MIN, rigs: { "x.mrr": 0, "x.mrr#2": 0 } },
+          { t_ms: NOW, rigs: { "x.mrr": 300, "x.mrr#2": 600 } },
+        ],
+      },
+      NOW
+    );
+    expect(rigs).toEqual([
+      { name: "mrr #2", online: true, since: NOW - 9 * MIN, hs: 2 },
+      { name: "mrr", online: true, since: NOW - 9 * MIN, hs: 1 },
+    ]);
+  });
+
   it("goes back online when a later session is open", () => {
     const rigs = rigStatus(
       {

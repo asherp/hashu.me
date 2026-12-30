@@ -16,9 +16,35 @@
       </div>
     </div>
 
-    <div class="op-section-title">Hashrate</div>
+    <div class="row items-center no-wrap">
+      <div class="op-section-title col">Hashrate</div>
+      <q-btn-toggle
+        v-model="span"
+        dense
+        unelevated
+        no-caps
+        size="sm"
+        toggle-color="primary"
+        :options="spanOptions"
+        data-testid="hashrate-span"
+      />
+    </div>
     <div class="op-card q-pa-md">
-      <HashrateChart :samples="series" :span-ms="30 * 60_000" />
+      <HashrateChart v-if="!long" :samples="series" :span-ms="30 * 60_000" />
+      <div
+        v-else-if="histError"
+        class="op-muted text-caption"
+        data-testid="hashrate-history-error"
+      >
+        {{ histError }}
+      </div>
+      <HashrateChart
+        v-else
+        :samples="hist"
+        :span-ms="long.span"
+        :slot-ms="long.slot"
+        :avg-ms="long.slot"
+      />
     </div>
 
     <div class="row items-center no-wrap">
@@ -161,6 +187,21 @@ const BTU_PER_H_PER_W = 3.412142;
 /** Samples the chart keeps: an hour at one a second. */
 const KEEP_MS = 60 * 60_000;
 
+/**
+ * Spans past the live half hour, from the mine's saved history: one
+ * sample per `step` (ms), drawn in `slot` (ms) slots.
+ */
+const H = 3_600_000;
+export const LONG_SPANS: Record<
+  string,
+  { span: number; step: number; slot: number }
+> = {
+  "6h": { span: 6 * H, step: 60_000, slot: 300_000 },
+  "24h": { span: 24 * H, step: 120_000, slot: 600_000 },
+  "7d": { span: 168 * H, step: 600_000, slot: H },
+  "30d": { span: 720 * H, step: 1_800_000, slot: 4 * H },
+};
+
 export default defineComponent({
   name: "OverviewTab",
   components: {
@@ -180,6 +221,11 @@ export default defineComponent({
   data() {
     return {
       series: [] as any[],
+      /** "30m" (live) or a key of LONG_SPANS. */
+      span: "30m",
+      hist: [] as any[],
+      histAt: 0,
+      histError: "",
       timer: 0 as number,
       busy: false,
       addWorker: false,
@@ -192,6 +238,18 @@ export default defineComponent({
   computed: {
     op(): any {
       return this.snap.op;
+    },
+    long() {
+      return LONG_SPANS[this.span] || null;
+    },
+    spanOptions() {
+      return [
+        { label: "30 min", value: "30m" },
+        { label: "6 h", value: "6h" },
+        { label: "24 h", value: "24h" },
+        { label: "7 d", value: "7d" },
+        { label: "30 d", value: "30d" },
+      ];
     },
     rigs() {
       return rigStatus(this.snap.hashrate);
@@ -346,6 +404,14 @@ export default defineComponent({
       ];
     },
   },
+  watch: {
+    span() {
+      this.hist = [];
+      this.histAt = 0;
+      this.histError = "";
+      this.loadHistory();
+    },
+  },
   mounted() {
     this.tick();
     this.timer = window.setInterval(this.tick, 5_000);
@@ -380,8 +446,33 @@ export default defineComponent({
         (r.rigs || []).some((g: any) => rigName(g.rig) === name)
       );
     },
+    /** The saved history for a long span: on picking it, then each minute. */
+    async loadHistory() {
+      const L = this.long;
+      if (!L || Date.now() - this.histAt < 60_000) return;
+      const span = this.span;
+      this.histAt = Date.now();
+      try {
+        const h = await call(
+          this.mint,
+          `/api/hashrate/history?from=${Date.now() - L.span}&step=${
+            L.step / 1000
+          }`
+        );
+        if (span !== this.span) return;
+        this.hist = h?.samples || [];
+        this.histError = "";
+      } catch (e: any) {
+        if (span !== this.span) return;
+        this.histError =
+          e?.status === 404
+            ? "Update this mine to see past 30 min."
+            : `Could not load the history: ${e?.message || e}`;
+      }
+    },
     /** Append new samples to the chart's own series. */
     async tick() {
+      this.loadHistory();
       if (this.busy || document.visibilityState !== "visible") return;
       this.busy = true;
       try {
