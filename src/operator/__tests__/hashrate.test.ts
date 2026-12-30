@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { rigName } from "../format";
 import {
+  rentalsByRig,
   rigWork,
   slotRates,
   type RigWorkSample,
@@ -93,5 +95,38 @@ describe("rigWork", () => {
     ];
     const w = rigWork(s, name).get("r")!;
     expect(w.map((p) => p.total_hashes)).toEqual([0, 4, 6]);
+  });
+});
+
+describe("rentalsByRig", () => {
+  const op = (workers: Record<string, string[]>) => ({
+    mrr: { workers },
+    capacity: {
+      rentals: [
+        { source: "mrr", id: "1", label: "SN.2", ths: 67, hours_left: 3 },
+        { source: "mrr", id: "2", label: "", ths: 76, hours_left: 3 },
+        { source: "mrr", id: "3", label: "T21", ths: 195, hours_left: 0 },
+        { source: "manual", id: "4", label: "x", ths: 1, hours_left: 3 },
+      ],
+    },
+  });
+
+  it("maps each rental's own worker to it", () => {
+    const by = rentalsByRig(
+      op({ "1": ["a.mrr-1", "b.backup"], "2": ["a.mrr-2"], "3": ["a.mrr-3"] }),
+      rigName
+    );
+    expect(by).toEqual({
+      "mrr-1": { id: "1", label: "SN.2", ths: 67 },
+      backup: { id: "1", label: "SN.2", ths: 67 },
+      "mrr-2": { id: "2", label: "MRR 2", ths: 76 },
+    });
+  });
+
+  it("leaves a shared worker unmapped", () => {
+    expect(
+      rentalsByRig(op({ "1": ["a.mrr"], "2": ["a.mrr"] }), rigName)
+    ).toEqual({});
+    expect(rentalsByRig(undefined, rigName)).toEqual({});
   });
 });
