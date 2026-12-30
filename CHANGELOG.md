@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #325 Operator app: rigs named by their MRR rental
+  - Shows measured of rented TH/s
 - #324 Operator app: each connection on the hashrate chart; spans up to 30 days
   - Rentals sharing a worker show as mrr, mrr #2…
 - #323 Speed button shows only when replaying
