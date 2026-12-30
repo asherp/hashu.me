@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #326 Auto mine switch on the buy screen
   - On before paying: the purchase mines to your Primary pool
+
+## 2026.12.30.4
+
 - #324 Operator app: each connection on the hashrate chart; spans up to 30 days
   - Rentals sharing a worker show as mrr, mrr #2…
 - #323 Speed button shows only when replaying
