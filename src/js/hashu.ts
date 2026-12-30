@@ -665,6 +665,9 @@ export type MintDelivery = {
   /** Seconds until a redemption opened now gets its first rig: 0 when a
    * rig is free; null when the mint has no estimate (or is older). */
   start_in_s?: number | null;
+  /** Shortest run the mine plans for a redemption, seconds: it gives one
+   * no more rigs than finish it in this long (newer mines). */
+  min_run_s?: number | null;
   /** Unix ms since every rig has been offline long enough that the mine
    * refuses new redemptions; null while any is up (newer mines). */
   rigs_down_since_ms?: number | null;

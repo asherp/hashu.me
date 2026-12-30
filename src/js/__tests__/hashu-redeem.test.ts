@@ -182,6 +182,32 @@ describe("redemption time estimates", () => {
     expect(estimateRedeemSeconds(1024, { ...d, hashrate_hs: 0 })).toBeNull();
   });
 
+  it("takes at least the mine's shortest run, after the wait", async () => {
+    const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");
+    const T = 2 ** 40;
+    const d = {
+      hashrate_hs: 100 * T,
+      queue_tih: 0,
+      open_redemptions: 1,
+      start_in_s: 10,
+      min_run_s: 300,
+    };
+    // Small: the mine spreads it over 5 min, after a 10 s wait.
+    expect(estimateRedeemSeconds(1024, d)).toBe(310);
+    // Big enough that every rig takes over 5 min: amount / hashrate.
+    expect(estimateRedeemSeconds(60_000, d)).toBe(600);
+    expect(estimateRedeemSeconds(60_000, { ...d, queue_tih: 6000 })).toBe(660);
+    // Never falls as the amount grows.
+    let last = 0;
+    for (let a = 1024; a <= 100_000; a += 1024) {
+      const s = estimateRedeemSeconds(a, d)!;
+      expect(s).toBeGreaterThanOrEqual(last);
+      last = s;
+    }
+    // Older mines: amount / hashrate only.
+    expect(estimateRedeemSeconds(1024, { ...d, min_run_s: null })).toBe(10.24);
+  });
+
   it("takes a redemption's rate over its last minute", async () => {
     const { trackRate, secondsLeft } = await import("src/js/hashu-redeem");
     const T = 2 ** 40;

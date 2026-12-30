@@ -556,7 +556,9 @@ export function formatStartIn(seconds: number): string {
 
 /** Seconds a new redemption of `amountTih` should take at the mint's
  * current hashrate, counting what earlier redemptions are still owed.
- * Null when the mint has no hashrate right now. */
+ * Newer mines give a redemption no more rigs than finish it in
+ * `min_run_s`, after the wait for its first rig, so it takes at least
+ * that long. Null when the mint has no hashrate right now. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery
@@ -564,7 +566,11 @@ export function estimateRedeemSeconds(
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
-  return ((queue + amountTih) * HASHES_PER_TIH) / hs;
+  const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
+  const minRun = Number(delivery.min_run_s) || 0;
+  if (!(minRun > 0)) return all;
+  const start = Math.max(0, Number(delivery.start_in_s) || 0);
+  return Math.max(start + minRun, all);
 }
 
 /** Hashes per second a redemption is getting, over its last minute (the
