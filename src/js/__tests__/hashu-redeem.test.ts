@@ -182,100 +182,30 @@ describe("redemption time estimates", () => {
     expect(estimateRedeemSeconds(1024, { ...d, hashrate_hs: 0 })).toBeNull();
   });
 
-  it("uses the hashrate the mine advertises for the size, after the wait", async () => {
-    const { estimateRedeemSeconds, deliveryTier, redeemRate } = await import(
-      "src/js/hashu-redeem"
-    );
+  it("takes at least the mine's shortest run, after the wait", async () => {
+    const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");
     const T = 2 ** 40;
     const d = {
-      hashrate_hs: 300 * T,
+      hashrate_hs: 100 * T,
       queue_tih: 0,
-      open_redemptions: 0,
-      start_in_s: 0,
-      tiers: [
-        { up_to_tih: 6000, hashrate_hs: 100 * T, rigs: 1 },
-        { up_to_tih: null, hashrate_hs: 300 * T, rigs: 2 },
-      ],
+      open_redemptions: 1,
+      start_in_s: 10,
+      min_run_s: 300,
     };
-    // Drop at 6,000 TiH: 60 s before, 20 s after, so the line runs
-    // through 40 s there; subdivision rounds that corner to 35 s.
-    // 1,024 TiH: still on the first line, 1,024 / 6,000 of 40 s.
-    expect(estimateRedeemSeconds(6000, d)).toBeCloseTo(35);
-    expect(estimateRedeemSeconds(1024, d)).toBeCloseTo((40 * 1024) / 6000);
-    // Level past the drop until the last tier's time catches up.
-    expect(estimateRedeemSeconds(9000, d)).toBeCloseTo(40);
-    expect(estimateRedeemSeconds(15000, d)).toBeCloseTo(50);
-    expect(redeemRate(1024, d)).toBe(100 * T);
-    expect(deliveryTier(6000, d)?.rigs).toBe(1);
-    expect(deliveryTier(6001, d)?.rigs).toBe(2);
-    // Far past the corners: the last tier's rate.
-    expect(estimateRedeemSeconds(300000, d)).toBeCloseTo(1000, 0);
-    // Waiting for a rig adds the wait.
-    const wait = estimateRedeemSeconds(1024, { ...d, start_in_s: 50 })!;
-    expect(wait - estimateRedeemSeconds(1024, d)!).toBeCloseTo(50);
-    // Past the corners: the last tier's rate.
-    // One tier: a straight line.
-    const one = {
-      ...d,
-      tiers: [{ up_to_tih: null, hashrate_hs: 100 * T, rigs: 1 }],
-    };
-    expect(estimateRedeemSeconds(6000, one)).toBeCloseTo(60);
-    // No tiers: the old rule.
-    expect(redeemRate(1024, { ...d, tiers: [] })).toBe(300 * T);
-  });
-
-  it("never falls as the amount grows, and stays within 20 s of the mine's times", async () => {
-    const { tieredSeconds } = await import("src/js/hashu-redeem");
-    const T = 2 ** 40;
-    const tiersOf = (rates: number[]) => {
-      let sum = 0;
-      return rates.map((r, i) => {
-        sum += r;
-        return {
-          up_to_tih: i + 1 < rates.length ? sum * 60 : null,
-          hashrate_hs: sum * T,
-          rigs: i + 1,
-        };
-      });
-    };
-    // Rigs in TiH/s, biggest first, as the mine places them.
-    for (const rates of [
-      [80, 80, 80, 80, 7, 1.2],
-      [10, 10, 10, 10, 10, 10, 10, 10],
-      [300, 7, 1.2],
-      [50],
-    ]) {
-      const tiers = tiersOf(rates);
-      const raw = (a: number) => {
-        const t = tiers.find((x) => x.up_to_tih == null || a <= x.up_to_tih)!;
-        return (a * T) / t.hashrate_hs;
-      };
-      let prev = 0;
-      for (let a = 1; a <= 200000; a += 17) {
-        const s = tieredSeconds(a, tiers);
-        expect(s).toBeGreaterThanOrEqual(prev - 1e-9);
-        expect(Math.abs(s - raw(a))).toBeLessThanOrEqual(20);
-        prev = s;
-      }
+    // Small: the mine spreads it over 5 min, after a 10 s wait.
+    expect(estimateRedeemSeconds(1024, d)).toBe(310);
+    // Big enough that every rig takes over 5 min: amount / hashrate.
+    expect(estimateRedeemSeconds(60_000, d)).toBe(600);
+    expect(estimateRedeemSeconds(60_000, { ...d, queue_tih: 6000 })).toBe(660);
+    // Never falls as the amount grows.
+    let last = 0;
+    for (let a = 1024; a <= 100_000; a += 1024) {
+      const s = estimateRedeemSeconds(a, d)!;
+      expect(s).toBeGreaterThanOrEqual(last);
+      last = s;
     }
-  });
-
-  it("cleans the tiers a mine sends", async () => {
-    const { parseTiers } = await import("src/js/hashu");
-    expect(parseTiers(undefined)).toBeNull();
-    expect(parseTiers([])).toBeNull();
-    expect(
-      parseTiers([
-        { up_to_tih: null, hashrate_hs: "3", rigs: 2 },
-        { up_to_tih: 5, hashrate_hs: 1, rigs: 1 },
-        { up_to_tih: 7, hashrate_hs: 0, rigs: 1 },
-        { up_to_tih: -1, hashrate_hs: 2, rigs: 1 },
-        null,
-      ])
-    ).toEqual([
-      { up_to_tih: 5, hashrate_hs: 1, rigs: 1 },
-      { up_to_tih: null, hashrate_hs: 3, rigs: 2 },
-    ]);
+    // Older mines: amount / hashrate only.
+    expect(estimateRedeemSeconds(1024, { ...d, min_run_s: null })).toBe(10.24);
   });
 
   it("takes a redemption's rate over its last minute", async () => {

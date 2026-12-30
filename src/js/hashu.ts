@@ -665,37 +665,13 @@ export type MintDelivery = {
   /** Seconds until a redemption opened now gets its first rig: 0 when a
    * rig is free; null when the mint has no estimate (or is older). */
   start_in_s?: number | null;
-  /** The hashrate a redemption opened now gets, by size (newer mines):
-   * ascending, the last with `up_to_tih` null. Empty: no estimate. */
-  tiers?: DeliveryTier[] | null;
+  /** Shortest run the mine plans for a redemption, seconds: it gives one
+   * no more rigs than finish it in this long (newer mines). */
+  min_run_s?: number | null;
   /** Unix ms since every rig has been offline long enough that the mine
    * refuses new redemptions; null while any is up (newer mines). */
   rigs_down_since_ms?: number | null;
 };
-
-/** One step of {@link MintDelivery.tiers}: a redemption of up to
- * `up_to_tih` (any size when null) gets `hashrate_hs` from `rigs` rigs. */
-export type DeliveryTier = {
-  up_to_tih: number | null;
-  hashrate_hs: number;
-  rigs: number;
-};
-
-/** A mine's `delivery.tiers` as sent, cleaned: entries with a positive
- * hashrate, ascending by size; null when it sent none. */
-export function parseTiers(raw: unknown): DeliveryTier[] | null {
-  if (!Array.isArray(raw)) return null;
-  const out: DeliveryTier[] = [];
-  for (const t of raw) {
-    const hs = Number(t?.hashrate_hs);
-    if (!(hs > 0)) continue;
-    const up = t?.up_to_tih == null ? null : Number(t.up_to_tih);
-    if (up !== null && !(up > 0)) continue;
-    out.push({ up_to_tih: up, hashrate_hs: hs, rigs: Number(t?.rigs) || 0 });
-  }
-  out.sort((a, b) => (a.up_to_tih ?? Infinity) - (b.up_to_tih ?? Infinity));
-  return out.length ? out : null;
-}
 
 /** The mine's miners are offline, so it won't open a redemption: no rig
  * fills its orders, or (newer mines) it says since when they have been

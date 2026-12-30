@@ -4,7 +4,6 @@ import {
   isEnergyDisplayUnit,
   energyJPerTh,
   assumedMark,
-  type DeliveryTier,
   type DisplayUnit,
   type MintDelivery,
 } from "src/js/hashu";
@@ -555,103 +554,23 @@ export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
 }
 
-/** The tier of a mine's advertised hashrate a redemption of `amountTih`
- * falls in; null when the mine sends none (older mines). */
-export function deliveryTier(
-  amountTih: number,
-  delivery: MintDelivery
-): DeliveryTier | null {
-  const tiers = delivery.tiers;
-  if (!tiers?.length) return null;
-  return (
-    tiers.find((t) => t.up_to_tih == null || amountTih <= t.up_to_tih) ??
-    tiers[tiers.length - 1]
-  );
-}
-
-/** Hashes per second a new redemption of `amountTih` should get: the
- * mine's figure for that size, else its whole hashrate (older mines). */
-export function redeemRate(amountTih: number, delivery: MintDelivery): number {
-  return (
-    deliveryTier(amountTih, delivery)?.hashrate_hs ??
-    (Number(delivery.hashrate_hs) || 0)
-  );
-}
-
-/**
- * Seconds of hashing for `amountTih` from a mine's tiers, as a curve that
- * never falls as the amount grows.
- *
- * Per tier the time is `amount / tier hashrate`, which drops where the
- * amount crosses into the next tier (another rig joins). At each drop
- * take the average of the times just before and after it; join those
- * points with straight lines from zero; past the last drop stay level
- * until the last tier's own time catches up, then follow it. Then one
- * round of subdivision rounds the corners: duplicate every point, then
- * replace each with the average of its neighbours, twice (Chaikin), with
- * the ends kept. The points rise because rigs join biggest first.
- */
-export function tieredSeconds(
-  amountTih: number,
-  tiers: DeliveryTier[]
-): number {
-  const h = amountTih * HASHES_PER_TIH;
-  const lastRate = tiers[tiers.length - 1].hashrate_hs;
-  let pts: [number, number][] = [[0, 0]];
-  for (let i = 0; i + 1 < tiers.length; i++) {
-    const up = tiers[i].up_to_tih;
-    if (up == null) break;
-    const x = up * HASHES_PER_TIH;
-    const y = (x / tiers[i].hashrate_hs + x / tiers[i + 1].hashrate_hs) / 2;
-    pts.push([x, Math.max(y, pts[pts.length - 1][1])]);
-  }
-  if (pts.length === 1) return h / lastRate;
-  // Level, then onto the last tier's line.
-  const [lx, ly] = pts[pts.length - 1];
-  const catchUp = Math.max(lx, ly * lastRate);
-  if (catchUp > lx) pts.push([catchUp, ly]);
-  pts.push([2 * catchUp, (2 * catchUp) / lastRate]);
-  pts = subdivide(pts);
-  const end = pts[pts.length - 1];
-  if (h >= end[0]) return h / lastRate;
-  const k = pts.findIndex(([x]) => x >= h);
-  if (k <= 0) return 0;
-  const [x0, y0] = pts[k - 1];
-  const [x1, y1] = pts[k];
-  return y0 + ((y1 - y0) * (h - x0)) / (x1 - x0);
-}
-
-/** One round of Chaikin subdivision with the ends kept: duplicate every
- * point, then replace each with the average of its neighbours, twice. */
-function subdivide(pts: [number, number][]): [number, number][] {
-  const avg = (l: [number, number][]) =>
-    l
-      .slice(1)
-      .map((q, i): [number, number] => [
-        (l[i][0] + q[0]) / 2,
-        (l[i][1] + q[1]) / 2,
-      ]);
-  const d = pts.flatMap((q) => [q, q]);
-  return [pts[0], ...avg(avg(d)), pts[pts.length - 1]];
-}
-
-/** Seconds a new redemption of `amountTih` should take: the wait for a
- * rig plus hashing at the rates the mine gives each size (see
- * {@link tieredSeconds}). Older mines without tiers: the whole hashrate, after what earlier
- * redemptions are still owed. Null when the mint has no hashrate now. */
+/** Seconds a new redemption of `amountTih` should take at the mint's
+ * current hashrate, counting what earlier redemptions are still owed.
+ * Newer mines give a redemption no more rigs than finish it in
+ * `min_run_s`, after the wait for its first rig, so it takes at least
+ * that long. Null when the mint has no hashrate right now. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery
 ): number | null {
-  const tiers = delivery.tiers;
-  if (tiers?.length) {
-    const start = Math.max(0, Number(delivery.start_in_s) || 0);
-    return start + tieredSeconds(amountTih, tiers);
-  }
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
-  return ((queue + amountTih) * HASHES_PER_TIH) / hs;
+  const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
+  const minRun = Number(delivery.min_run_s) || 0;
+  if (!(minRun > 0)) return all;
+  const start = Math.max(0, Number(delivery.start_in_s) || 0);
+  return Math.max(start + minRun, all);
 }
 
 /** Hashes per second a redemption is getting, over its last minute (the

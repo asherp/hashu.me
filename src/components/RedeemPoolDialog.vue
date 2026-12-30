@@ -595,7 +595,6 @@ import {
   poolListed,
   redemptionId,
   estimateRedeemSeconds,
-  redeemRate,
   formatDuration,
   formatStartIn,
   formatHashrate,
@@ -1070,7 +1069,7 @@ export default defineComponent({
       let t = this.$t("RedeemPoolDialog.estimate.time", {
         time: formatDuration(secs),
         rate: formatHashrate(
-          redeemRate(a, d),
+          d.hashrate_hs,
           useSettingsStore().hashuRateUnit,
           navigator.language,
           useSettingsStore().hashuAutoScaleSpeed
