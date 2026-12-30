@@ -329,6 +329,13 @@ describe("OperatorDashboard", () => {
       await w.setProps({ tab });
       await settle();
     }
+    // Sales has its own tab, and Prices no longer lists them.
+    expect(w.text()).toContain("Sales");
+    expect(w.text()).not.toContain("Prices & sales");
+    call.mockClear();
+    await w.setProps({ tab: "sales" });
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
     expect(w.text()).toContain("Planner");
     const snap = opSnap();
     (snap.op.capacity as any).epochs = false;
@@ -579,16 +586,15 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sales, sat mints, ehash pools, expired epochs and terms cards
-    // load theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(5);
-    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
+    // The sat mints, ehash pools, expired epochs and terms cards load
+    // theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(4);
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/terms");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledTimes(4);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {

@@ -1,6 +1,5 @@
 <template>
   <div v-if="state !== 'missing'" data-testid="sales">
-    <div class="op-section-title">Sales</div>
     <div class="op-tiles q-mb-sm">
       <div class="op-tile op-card" data-testid="sales-day">
         <div class="op-tile-label">Last 24 h</div>

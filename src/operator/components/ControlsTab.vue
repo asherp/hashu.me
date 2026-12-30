@@ -107,7 +107,6 @@
       />
     </div>
 
-    <SalesCard v-if="mint.kind === 'operator'" :mint="mint" />
     <SatMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <EhashMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <ExpiredPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
@@ -120,7 +119,6 @@ import { defineComponent, type PropType } from "vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtSats, chosenUnit } from "../format";
-import SalesCard from "./SalesCard.vue";
 import SatMintsCard from "./SatMintsCard.vue";
 import EhashMintsCard from "./EhashMintsCard.vue";
 import ExpiredPoolCard from "./ExpiredPoolCard.vue";
@@ -150,7 +148,6 @@ function round(v: number): number {
 export default defineComponent({
   name: "ControlsTab",
   components: {
-    SalesCard,
     SatMintsCard,
     EhashMintsCard,
     ExpiredPoolCard,
