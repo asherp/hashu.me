@@ -91,6 +91,24 @@
               :mint-url="activeMintUrl"
               class="q-mt-sm"
             />
+            <!-- hashu.me: the mine card's Auto mine switch, set before paying -->
+            <div v-if="showAutoMineToggle" class="row justify-center q-mt-xs">
+              <q-toggle
+                :model-value="autoMineOn"
+                dense
+                size="sm"
+                color="primary"
+                :label="$t('MintSettings.auto_mine.label')"
+                left-label
+                class="text-caption"
+                data-testid="buy-auto-mine"
+                @update:model-value="setAutoMine"
+              >
+                <q-tooltip>{{
+                  $t("MintSettings.auto_mine.tooltip")
+                }}</q-tooltip>
+              </q-toggle>
+            </div>
           </div>
         </div>
 
@@ -339,6 +357,7 @@ import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
 import EpochPicker from "src/components/EpochPicker.vue";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
 import { useEpochsStore } from "src/stores/epochs";
+import { canAutoMine, useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { useWalletStore } from "src/stores/wallet";
 import { useUiStore } from "src/stores/ui";
@@ -610,6 +629,15 @@ export default defineComponent({
         this.moneyUnit
       );
     },
+    /** hashu.me: Auto mine at this mine, shown while choosing an amount. */
+    showAutoMineToggle(): boolean {
+      if (!this.isHashuBuy || !this.showAmountInput) return false;
+      const mint = this.mints.find((m: any) => m.url === this.activeMintUrl);
+      return !!mint && canAutoMine(mint);
+    },
+    autoMineOn(): boolean {
+      return useAutoMineStore().isOn(this.activeMintUrl);
+    },
     /** hashu.me: Lightning on a Hashu (TiH) mint buys vouchers. */
     isHashuBuy(): boolean {
       return (
@@ -860,6 +888,10 @@ export default defineComponent({
     },
   },
   methods: {
+    /** Same switch as the mine card; turning it on needs a Primary pool. */
+    async setAutoMine(on: boolean) {
+      await useAutoMineStore().setOn(this.activeMintUrl, on);
+    },
     /** The future epoch picked on the active mine's card, if it's on sale. */
     pickedEpoch(): number | null {
       const url = useMintsStore().activeMintUrl;
