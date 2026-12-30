@@ -579,22 +579,25 @@ export function redeemRate(amountTih: number, delivery: MintDelivery): number {
 }
 
 /**
- * Seconds of hashing for `amountTih` from a mine's tiers, as straight
- * lines that never fall as the amount grows.
+ * Seconds of hashing for `amountTih` from a mine's tiers, as a curve that
+ * never falls as the amount grows.
  *
  * Per tier the time is `amount / tier hashrate`, which drops where the
  * amount crosses into the next tier (another rig joins). At each drop
- * take the average of the times just before and after it, and draw
- * straight lines through those points, from zero. The points rise
- * because rigs join biggest first. Past the last drop the line stays
- * level until the last tier's own time catches up, then follows it.
+ * take the average of the times just before and after it; join those
+ * points with straight lines from zero; past the last drop stay level
+ * until the last tier's own time catches up, then follow it. Then one
+ * round of subdivision rounds the corners: duplicate every point, then
+ * replace each with the average of its neighbours, twice (Chaikin), with
+ * the ends kept. The points rise because rigs join biggest first.
  */
 export function tieredSeconds(
   amountTih: number,
   tiers: DeliveryTier[]
 ): number {
   const h = amountTih * HASHES_PER_TIH;
-  const pts: [number, number][] = [[0, 0]];
+  const lastRate = tiers[tiers.length - 1].hashrate_hs;
+  let pts: [number, number][] = [[0, 0]];
   for (let i = 0; i + 1 < tiers.length; i++) {
     const up = tiers[i].up_to_tih;
     if (up == null) break;
@@ -602,13 +605,34 @@ export function tieredSeconds(
     const y = (x / tiers[i].hashrate_hs + x / tiers[i + 1].hashrate_hs) / 2;
     pts.push([x, Math.max(y, pts[pts.length - 1][1])]);
   }
-  const lastRate = tiers[tiers.length - 1].hashrate_hs;
+  if (pts.length === 1) return h / lastRate;
+  // Level, then onto the last tier's line.
   const [lx, ly] = pts[pts.length - 1];
-  if (pts.length === 1 || h >= lx) return Math.max(ly, h / lastRate);
+  const catchUp = Math.max(lx, ly * lastRate);
+  if (catchUp > lx) pts.push([catchUp, ly]);
+  pts.push([2 * catchUp, (2 * catchUp) / lastRate]);
+  pts = subdivide(pts);
+  const end = pts[pts.length - 1];
+  if (h >= end[0]) return h / lastRate;
   const k = pts.findIndex(([x]) => x >= h);
+  if (k <= 0) return 0;
   const [x0, y0] = pts[k - 1];
   const [x1, y1] = pts[k];
   return y0 + ((y1 - y0) * (h - x0)) / (x1 - x0);
+}
+
+/** One round of Chaikin subdivision with the ends kept: duplicate every
+ * point, then replace each with the average of its neighbours, twice. */
+function subdivide(pts: [number, number][]): [number, number][] {
+  const avg = (l: [number, number][]) =>
+    l
+      .slice(1)
+      .map((q, i): [number, number] => [
+        (l[i][0] + q[0]) / 2,
+        (l[i][1] + q[1]) / 2,
+      ]);
+  const d = pts.flatMap((q) => [q, q]);
+  return [pts[0], ...avg(avg(d)), pts[pts.length - 1]];
 }
 
 /** Seconds a new redemption of `amountTih` should take: the wait for a
