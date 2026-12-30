@@ -10,6 +10,7 @@ import {
   hostOf,
   sealedEpoch,
   buyableEpochs,
+  formatEpochWhen,
   withBuyableRows,
   convertRequest,
   effectiveEpoch,
@@ -324,5 +325,15 @@ describe("epochCountdown", () => {
     });
     expect(epochCountdown(at, at - 60)).toEqual({ unit: "minutes", n: 10 });
     expect(epochCountdown(at, at + 60)).toEqual({ unit: "minutes", n: 10 });
+  });
+});
+
+describe("formatEpochWhen", () => {
+  it("gives the date and time, or nothing without one", () => {
+    expect(formatEpochWhen(undefined)).toBe("");
+    const t = Date.UTC(2026, 11, 3, 14, 5) / 1000;
+    const s = formatEpochWhen(t, "en-US");
+    expect(s).toContain("Dec");
+    expect(s).toMatch(/\d{1,2}:05/);
   });
 });
