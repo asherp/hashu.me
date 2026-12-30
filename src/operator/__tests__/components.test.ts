@@ -285,6 +285,42 @@ describe("OverviewTab", () => {
     );
   });
 
+  it("loads the saved history for long spans", async () => {
+    call.mockResolvedValue({ samples: samples(10) });
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    expect(w.vm.long).toBe(null);
+    call.mockClear();
+    w.vm.span = "24h";
+    await settle();
+    expect(call).toHaveBeenCalledWith(
+      mint,
+      expect.stringMatching(/^\/api\/hashrate\/history\?from=\d+&step=120$/)
+    );
+    expect(w.vm.hist.length).toBe(11);
+    // Within the minute: not fetched again.
+    call.mockClear();
+    await w.vm.loadHistory();
+    expect(call).not.toHaveBeenCalled();
+    // An older mine without the route.
+    call.mockRejectedValue(Object.assign(new Error("no"), { status: 404 }));
+    w.vm.span = "7d";
+    await settle();
+    expect(w.text()).toContain("Update this mine to see past 30 min.");
+    call.mockRejectedValue(new Error("down"));
+    w.vm.span = "30d";
+    await settle();
+    expect(w.vm.histError).toBe("Could not load the history: down");
+    // Switching away while a load is in flight drops its answer.
+    let done: (v: any) => void = () => {};
+    call.mockImplementation(() => new Promise((r) => (done = r)));
+    w.vm.span = "6h";
+    await settle();
+    w.vm.span = "30m";
+    done({ samples: samples(3) });
+    await settle();
+    expect(w.vm.hist).toEqual([]);
+  });
+
   it("handles no data, paused sales and no live stock", async () => {
     call.mockRejectedValue(new Error("down"));
     const snap = opSnap();
@@ -1191,7 +1227,7 @@ describe("RigSecretCard", () => {
 describe("HashrateChart", () => {
   it("draws the total and a band per rig", async () => {
     const w = await mountIt(C.HashrateChart, { samples: samples(600) });
-    expect(w.vm.spanMin).toBe(30);
+    expect(w.vm.spanLabel).toBe("30 min");
     expect(w.vm.points.length).toBeGreaterThan(1);
     expect(w.vm.path).toMatch(/^M/);
     expect(w.vm.area).toMatch(/Z$/);
@@ -1212,6 +1248,32 @@ describe("HashrateChart", () => {
     const names = w.vm.bands.map((b: any) => b.name);
     expect(names).toHaveLength(8);
     expect(names.at(-1)).toBe("Other (2 rigs)");
+  });
+
+  it("draws long spans in longer slots, with numbered connections", async () => {
+    const s: any[] = [];
+    const t0 = NOW - 6 * 3_600_000;
+    for (let i = 0; i <= 360; i++) {
+      s.push({
+        t_ms: t0 + i * 60_000,
+        total_hashes: i * 2e14,
+        rigs: { "op.mrr": i * 1e14, "op.mrr#2": i * 1e14 },
+      });
+    }
+    const w = await mountIt(C.HashrateChart, {
+      samples: s,
+      spanMs: 6 * 3_600_000,
+      slotMs: 300_000,
+      avgMs: 300_000,
+    });
+    expect(w.vm.spanLabel).toBe("6 h");
+    expect(w.vm.points.length).toBe(71);
+    expect(w.vm.bands.map((b: any) => b.name)).toEqual(["mrr", "mrr #2"]);
+    const w2 = await mountIt(C.HashrateChart, {
+      samples: s,
+      spanMs: 7 * 24 * 3_600_000,
+    });
+    expect(w2.vm.spanLabel).toBe("7 days");
   });
 
   it("is empty with no samples", async () => {
