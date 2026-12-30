@@ -20,7 +20,7 @@
         data-testid="pool-card-account"
       >
         <div class="col ellipsis">{{ short(g.account) }}</div>
-        <div>{{ tih(g.tih) }}</div>
+        <div v-if="totals">{{ tih(g.tih) }}</div>
       </div>
       <div
         v-for="w in g.workers"
@@ -61,7 +61,11 @@
         >
           <q-tooltip>{{ $t("PoolAccounts.default.active") }}</q-tooltip>
         </q-icon>
-        <div class="text-grey-5" data-testid="pool-card-worker-tih">
+        <div
+          v-if="totals"
+          class="text-grey-5"
+          data-testid="pool-card-worker-tih"
+        >
           {{ tih(w.tih) }}
         </div>
         <q-btn
@@ -193,6 +197,9 @@ export default defineComponent({
     /** An address-paid pool (ocean, public-pool, rigly): a new worker
      * starts with a fresh address from the user's payout xpub. */
     payoutPool: { type: String, default: "" },
+    /** Show the all-time TiH sent per account and worker. Off on
+     * Hashpool's card, which shows only ehash. */
+    totals: { type: Boolean, default: true },
   },
   emits: ["pick"],
   setup() {

@@ -719,6 +719,64 @@ describe("auto pool cards", () => {
     });
   });
 
+  it("Hashpool's card shows only ehash; all-time work is on its details", async () => {
+    const HP_MINT = "https://mint.hashpool.dev";
+    const HP = "stratum+tcp://stratum.hashpool.dev:34256";
+    const K1 = "02" + "aa".repeat(32);
+    const K2 = "02" + "bb".repeat(32);
+    const { useMintsStore } = await import("src/stores/mints");
+    const { useHashpoolStore } = await import("src/stores/hashpool");
+    useHashpoolStore().refresh = vi.fn(async () => {}) as any;
+    const mints = useMintsStore();
+    mints.mints = [
+      {
+        url: HP_MINT,
+        keys: [],
+        keysets: [],
+        info: {
+          nuts: { 4: { methods: [{ method: "ehash", unit: "hash_x" }] } },
+        },
+      } as any,
+    ];
+    wallet.invoiceHistory = [
+      other("h1", HP, `${K1}.hashu`),
+      other("h2", HP, `${K1}.hashuftw`),
+      other("h3", HP, `${K2}.hashu`),
+    ];
+    wrapper = await mountApp(PoolAccountsSection, {
+      global: { mocks: { $router: { push } } },
+    });
+    await settle(6);
+    const card = () => wrapper!.find('[data-key="host:stratum.hashpool.dev"]');
+    expect(card().find('[data-testid="auto-pool-sent"]').exists()).toBe(false);
+    await card().trigger("click");
+    await settle(2);
+    expect(card().findAll('[data-testid="pool-card-worker"]')).toHaveLength(3);
+    expect(card().find('[data-testid="pool-card-worker-tih"]').exists()).toBe(
+      false
+    );
+    const accounts = card().findAll('[data-testid="pool-card-account"]');
+    expect(accounts.length).toBeGreaterThan(0);
+    for (const a of accounts) expect(a.text()).not.toContain("TiH");
+    wrapper!.unmount();
+
+    const w = await mountAuto("host:stratum.hashpool.dev");
+    expect(w.find('[data-testid="pool-details-sent-tih"]').text()).toContain(
+      "4,500"
+    );
+    const groups = w.findAll('[data-testid="pool-details-sent-account"]');
+    expect(groups).toHaveLength(2);
+    expect(groups[0].text()).toContain("3,000");
+    expect(groups[1].text()).toContain("1,500");
+    const rows = w.findAll('[data-testid="pool-details-sent-row"]');
+    expect(rows.map((r) => r.text())).toEqual([
+      expect.stringContaining("hashu"),
+      expect.stringContaining("hashuftw"),
+      expect.stringContaining("hashu"),
+    ]);
+    mints.mints = [];
+  });
+
   it("shows an auto card's details: sent per worker, workers, no pool calls", async () => {
     wallet.invoiceHistory = [
       other("q2", CK, `${ADDR}.solo`),

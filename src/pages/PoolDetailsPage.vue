@@ -74,20 +74,36 @@
               </div>
             </div>
           </div>
-          <div
-            v-for="r in sentRows"
-            v-show="sentRows.length > 1"
-            :key="r.host + r.workerName"
-            class="detail-item q-mb-md"
-            data-testid="pool-details-sent-row"
-          >
-            <div class="detail-label">
-              <div class="detail-name detail-sub">
-                {{ workerLabel(r.workerName) }}
+          <template v-if="sentRows.length > 1">
+            <template v-for="g in sentGroups" :key="g.account">
+              <!-- Several accounts (Hashpool keys): each one's total -->
+              <div
+                v-if="sentGroups.length > 1"
+                class="detail-item q-mb-md"
+                data-testid="pool-details-sent-account"
+              >
+                <div class="detail-label">
+                  <div class="detail-name text-grey-6">
+                    {{ shortAddress(g.account) }}
+                  </div>
+                </div>
+                <div class="detail-value text-grey-6">{{ tih(g.tih) }}</div>
               </div>
-            </div>
-            <div class="detail-value">{{ tih(r.tih) }}</div>
-          </div>
+              <div
+                v-for="r in g.workers"
+                :key="r.host + r.workerName"
+                class="detail-item q-mb-md"
+                data-testid="pool-details-sent-row"
+              >
+                <div class="detail-label">
+                  <div class="detail-name detail-sub">
+                    {{ r.label || "—" }}
+                  </div>
+                </div>
+                <div class="detail-value">{{ tih(r.tih) }}</div>
+              </div>
+            </template>
+          </template>
           <div class="text-caption text-grey-6">
             {{ $t("PoolAccounts.sent_tooltip") }}
           </div>
@@ -574,6 +590,7 @@ import {
 } from "lucide-vue-next";
 import {
   type AutoPoolCard,
+  type CardAccount,
   type PoolAccount,
   type PoolPayout,
   type PoolProvider,
@@ -581,6 +598,7 @@ import {
   type PoolStats,
   autoCardWho,
   autoKeyOf,
+  cardAccounts,
   hasWorkerLabel,
   poolDashboardUrl,
   poolName,
@@ -750,6 +768,10 @@ export default defineComponent({
     /** When this wallet's first redemption here began (unix seconds). */
     since(): number | undefined {
       return sentSince(this.sentRows);
+    },
+    /** sentRows by the account the pool pays (a key at Hashpool). */
+    sentGroups(): CardAccount[] {
+      return cardAccounts(this.sentRows);
     },
     sentTih(): number {
       return this.sentRows.reduce((s, r) => s + r.tih, 0);
