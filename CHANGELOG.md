@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #313 Buy shows when to redeem
   - Near an epoch's end, the next epoch is bought
+
 ## 2026.12.29.2
 
 - #310 Operator app: Back up now.
