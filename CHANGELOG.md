@@ -6,7 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #322 Energy units assume 17 J/TH where a mine states none
-  - Marked *; change or clear it in Units
+  - Marked \*; change or clear it in Units
 - #318 Redeem time: at least the mine's 5 min run
   - Small amounts no longer show seconds
 - #319 Hashpool card: ehash per key, TiH sent per worker
