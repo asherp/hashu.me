@@ -32,6 +32,9 @@ const defaultNostrRelays = [
 /** What the wallet does with expired epochs (see hashuExpiredMode). */
 export type ExpiredMode = "later" | "ehash";
 
+/** J/TH the wallet assumes where a mine states none (modern rigs). */
+export const DEFAULT_ASSUMED_J_PER_TH = "17";
+
 export const useSettingsStore = defineStore("settings", {
   state: () => {
     return {
@@ -126,9 +129,11 @@ export const useSettingsStore = defineStore("settings", {
       ),
       // hashu.me: J/TH to assume for energy units where a mine states none
       // ("" = none: those amounts show hashes). Figures from it show "*".
+      // Default 17 J/TH (modern rigs). New key: the old one stored "" for
+      // everyone, so the default would not reach existing wallets.
       hashuAssumedJPerTh: useLocalStorage<string>(
-        "hashu.settings.assumedJPerTh",
-        ""
+        "hashu.settings.assumedEfficiency",
+        DEFAULT_ASSUMED_J_PER_TH
       ),
       // hashu.me: each unit system's last pick (unit + auto scale), kept
       // while another system is in use. The system in use lives in
