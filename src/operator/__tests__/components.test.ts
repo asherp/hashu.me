@@ -195,6 +195,7 @@ beforeAll(async () => {
     "HashrateChart",
     "RigEfficiencyCard",
     "RigRecordsCard",
+    "SalesCard",
     "BackupsCard",
     "TermsCard",
     "DefaultPoolCard",
@@ -578,15 +579,16 @@ describe("ControlsTab", () => {
     vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
       onOk: (f: any) => (ok = f),
     } as any);
-    // The sat mints, ehash pools, expired epochs and terms cards load
-    // theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(4);
+    // The sales, sat mints, ehash pools, expired epochs and terms cards
+    // load theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/terms");
     w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(4);
+    expect(call).toHaveBeenCalledTimes(5);
     ok();
     await settle();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
@@ -2336,6 +2338,127 @@ describe("RigRecordsCard", () => {
     w = await mountIt(C.RigRecordsCard, { mint });
     expect(w.vm.state).toBe("loading");
     expect(w.find('[data-testid="rig-records"]').exists()).toBe(true);
+  });
+});
+
+describe("SalesCard", () => {
+  const sale = (over: any = {}) => ({
+    time_s: 1_767_000_000,
+    quote: "q1",
+    rail: "bolt11",
+    tih: 2048,
+    msat: 1_220_000,
+    usd_micro: null,
+    coin: null,
+    epoch: null,
+    ...over,
+  });
+  const sales = (over: any = {}) => ({
+    now_ms: NOW,
+    count: 3,
+    first_s: 1_766_000_000,
+    all: {
+      count: 3,
+      tih: 5120,
+      msat: 1_220_000,
+      usd_micro: { USDT: 3_100_000 },
+    },
+    day: { count: 1, tih: 2048, msat: 1_220_000, usd_micro: {} },
+    rentals: { sats_per_day: 41_800, ths_unknown_cost: 0 },
+    sales: [
+      sale(),
+      sale({
+        quote: "q2",
+        rail: "usdt",
+        tih: 1024,
+        msat: null,
+        usd_micro: 3_100_000,
+        coin: "USDT",
+        epoch: 7,
+      }),
+      sale({ quote: "q3", rail: "ehash", tih: 1024, msat: null }),
+    ],
+    ...over,
+  });
+
+  it("lists each sale with what it took in, blank where unknown", async () => {
+    call.mockResolvedValue(sales());
+    const w = await mountIt(C.SalesCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
+    const rows = w.findAll('[data-testid="sale-row"]');
+    expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain("1,220 sats");
+    expect(rows[0].text()).toContain("610 sats/PiH");
+    expect(rows[0].text()).toContain("Lightning");
+    expect(rows[1].text()).toContain("3.10 USDT");
+    expect(rows[1].text()).toContain("3.10 USDT/PiH");
+    expect(rows[1].text()).toContain("epoch 7");
+    expect(rows[2].text()).toContain("–");
+    expect(rows[2].text()).not.toContain("/PiH");
+    expect(w.find('[data-testid="sales-day"]').text()).toContain("1,220 sats");
+    expect(w.find('[data-testid="sales-day"]').text()).toContain("1 sale");
+    expect(w.find('[data-testid="sales-rentals"]').text()).toContain(
+      "41,800 sats/day"
+    );
+    expect(w.find('[data-testid="sales-note"]').text()).toContain(
+      "1,220 sats + 3.10 USDT since"
+    );
+  });
+
+  it("says when only the newest are listed and rentals' cost is unknown", async () => {
+    call.mockResolvedValue(
+      sales({
+        count: 500,
+        rentals: { sats_per_day: null, ths_unknown_cost: 10 },
+      })
+    );
+    const w = await mountIt(C.SalesCard, { mint });
+    expect(w.find('[data-testid="sales-note"]').text()).toContain(
+      "Newest 3 of 500."
+    );
+    const r = w.find('[data-testid="sales-rentals"]').text();
+    expect(r).toContain("–");
+    expect(r).toContain("10 TH/s cost unknown");
+  });
+
+  it("shows none yet, and refreshes on a timer until unmounted", async () => {
+    const every = vi.spyOn(globalThis, "setInterval");
+    const stop = vi.spyOn(globalThis, "clearInterval");
+    call.mockResolvedValue(
+      sales({
+        count: 0,
+        first_s: null,
+        sales: [],
+        day: { count: 0, tih: 0, msat: 0, usd_micro: {} },
+      })
+    );
+    const w = await mountIt(C.SalesCard, { mint });
+    expect(w.text()).toContain("No sales yet.");
+    const i = every.mock.calls.findIndex((c) => c[1] === 30_000);
+    expect(i).toBeGreaterThanOrEqual(0);
+    call.mockClear();
+    (every.mock.calls[i][0] as () => void)();
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
+    w.unmount();
+    expect(stop).toHaveBeenCalled();
+    every.mockRestore();
+    stop.mockRestore();
+  });
+
+  it("hides itself on an older mine and ignores answers it can't read", async () => {
+    call.mockResolvedValue({});
+    let w = await mountIt(C.SalesCard, { mint });
+    expect(w.vm.state).toBe("loading");
+    expect(w.findAll('[data-testid="sale-row"]')).toHaveLength(0);
+    wrapper?.unmount();
+    call.mockRejectedValue(new ApiError(404, "not found"));
+    w = await mountIt(C.SalesCard, { mint });
+    expect(w.find('[data-testid="sales"]').exists()).toBe(false);
+    wrapper?.unmount();
+    call.mockRejectedValue(new ApiError(0, "offline"));
+    w = await mountIt(C.SalesCard, { mint });
+    expect(w.find('[data-testid="sales"]').exists()).toBe(true);
   });
 });
 
