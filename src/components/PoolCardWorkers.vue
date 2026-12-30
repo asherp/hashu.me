@@ -20,7 +20,10 @@
         data-testid="pool-card-account"
       >
         <div class="col ellipsis">{{ short(g.account) }}</div>
-        <div v-if="totals">{{ tih(g.tih) }}</div>
+        <div v-if="keyEhash" data-testid="pool-card-account-ehash">
+          {{ ehashText(g.account) }}
+        </div>
+        <div v-else>{{ tih(g.tih) }}</div>
       </div>
       <div
         v-for="w in g.workers"
@@ -61,11 +64,7 @@
         >
           <q-tooltip>{{ $t("PoolAccounts.default.active") }}</q-tooltip>
         </q-icon>
-        <div
-          v-if="totals"
-          class="text-grey-5"
-          data-testid="pool-card-worker-tih"
-        >
+        <div class="text-grey-5" data-testid="pool-card-worker-tih">
           {{ tih(w.tih) }}
         </div>
         <q-btn
@@ -173,6 +172,8 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { formatTih } from "src/js/hashu";
 import { isSlotWorker } from "src/js/pool-order";
 import { useSettingsStore } from "src/stores/settings";
+import { useUiStore } from "src/stores/ui";
+import { formatShareTotal } from "src/stores/hashpool";
 
 export default defineComponent({
   name: "PoolCardWorkers",
@@ -197,9 +198,9 @@ export default defineComponent({
     /** An address-paid pool (ocean, public-pool, rigly): a new worker
      * starts with a fresh address from the user's payout xpub. */
     payoutPool: { type: String, default: "" },
-    /** Show the all-time TiH sent per account and worker. Off on
-     * Hashpool's card, which shows only ehash. */
-    totals: { type: Boolean, default: true },
+    /** Hashpool's card: each key's line shows the ehash it earned that
+     * this wallet still holds, not the TiH sent to it. Needs mintUrl. */
+    keyEhash: { type: Boolean, default: false },
   },
   emits: ["pick"],
   setup() {
@@ -251,8 +252,25 @@ export default defineComponent({
   },
   mounted() {
     this.loadCurrentKey();
+    if (this.keyEhash && this.mintUrl) {
+      useHashpoolMinerStore()
+        .refreshEarned(
+          this.mintUrl,
+          this.groups.map((g) => g.account)
+        )
+        .catch(() => {});
+    }
   },
   methods: {
+    /** The ehash a key earned that this wallet still holds; "" before
+     * the mine's count has been read. */
+    ehashText(account: string): string {
+      const miner = useHashpoolMinerStore();
+      if (!miner.keyRead(this.mintUrl, account)) return "";
+      if (useUiStore().hideBalance) return "****";
+      const rows = miner.keyEhash(this.mintUrl, account, true);
+      return formatShareTotal(rows, this.$i18n.locale);
+    },
     async loadCurrentKey() {
       if (this.kind !== "hashpool" || !this.mintUrl) return;
       try {

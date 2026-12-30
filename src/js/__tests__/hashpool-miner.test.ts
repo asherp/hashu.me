@@ -4,6 +4,7 @@ import { sha256 } from "@noble/hashes/sha256";
 import {
   defaultStratum,
   deriveMinerKey,
+  fetchKeyEarned,
   fetchMintableQuotes,
   hashpoolMintFromPoolId,
   hashpoolPoolId,
@@ -117,6 +118,76 @@ describe("share quotes", () => {
       method: "ehash",
     });
     expect(bodies[1].after).toBe("q99");
+  });
+
+  it("counts what a key earned per day from the summary", async () => {
+    const key = deriveMinerKey(WORDS, MINT);
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            quotes: [],
+            page_limit: 1,
+            summary: [
+              {
+                unit: "hash_ab_1",
+                quotes: 2,
+                amount_issued: 5,
+                amount_unissued: 3,
+              },
+              {
+                unit: "hash_ab_2",
+                quotes: 0,
+                amount_issued: 0,
+                amount_unissued: 0,
+              },
+            ],
+          })
+        )
+    ) as unknown as typeof fetch;
+    expect(await fetchKeyEarned(MINT, key, MINT_PUB, fetcher)).toEqual({
+      hash_ab_1: 8,
+    });
+  });
+
+  it("sums the whole quote history when the mint has no summary", async () => {
+    const key = deriveMinerKey(WORDS, MINT);
+    const page1 = Array.from({ length: 100 }, (_, i) => ({
+      quote: `q${i}`,
+      unit: i < 50 ? "hash_ab_1" : "hash_ab_2",
+      state: i % 10 ? "ISSUED" : "UNPAID",
+      amount: 2,
+    }));
+    const page2 = [
+      { quote: "q100", unit: "hash_ab_2", amount_paid: 6, amount_issued: 6 },
+      { quote: "x", unit: "sat", state: "PAID", amount: 7 },
+    ];
+    const bodies: any[] = [];
+    const fetcher = vi.fn(async (_u: string, init: any) => {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      if (body.summary) return new Response(JSON.stringify({ quotes: [] }));
+      return new Response(
+        JSON.stringify({ quotes: body.after ? page2 : page1 })
+      );
+    }) as unknown as typeof fetch;
+    expect(await fetchKeyEarned(MINT, key, MINT_PUB, fetcher)).toEqual({
+      hash_ab_1: 90,
+      hash_ab_2: 96,
+    });
+    expect(bodies[1]).toMatchObject({ include_history: true, limit: 100 });
+    expect(bodies[1].only_mintable).toBeUndefined();
+    expect(bodies[2].after).toBe("q99");
+  });
+
+  it("reports a refused count", async () => {
+    const fetcher = (async () =>
+      new Response(JSON.stringify({ detail: "nope" }), {
+        status: 400,
+      })) as unknown as typeof fetch;
+    await expect(
+      fetchKeyEarned(MINT, deriveMinerKey(WORDS, MINT), MINT_PUB, fetcher)
+    ).rejects.toThrow(/nope/);
   });
 
   it("reports a refused lookup", async () => {

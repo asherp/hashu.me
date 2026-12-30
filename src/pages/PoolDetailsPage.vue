@@ -87,7 +87,20 @@
                     {{ shortAddress(g.account) }}
                   </div>
                 </div>
-                <div class="detail-value text-grey-6">{{ tih(g.tih) }}</div>
+                <div class="detail-value text-grey-6 text-right">
+                  {{ tih(g.tih) }}
+                  <div
+                    v-if="keyEhashAll(g.account)"
+                    class="text-caption"
+                    data-testid="pool-details-key-ehash"
+                  >
+                    {{
+                      $t("PoolAccounts.details.key_ehash", {
+                        amount: keyEhashAll(g.account),
+                      })
+                    }}
+                  </div>
+                </div>
               </div>
               <div
                 v-for="r in g.workers"
@@ -626,6 +639,8 @@ import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useSettingsStore } from "src/stores/settings";
 import { useUiStore } from "src/stores/ui";
 import { useWalletStore } from "src/stores/wallet";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { formatShareTotal } from "src/stores/hashpool";
 import { usePayoutXpubStore } from "src/stores/payoutXpub";
 import RiglyIcon from "src/components/icons/RiglyIcon.vue";
 import PoolAccountForm from "src/components/PoolAccountForm.vue";
@@ -824,12 +839,34 @@ export default defineComponent({
   mounted() {
     if (this.account)
       void this.store.refresh(this.account.id, false, this.since);
+    const mintUrl = this.autoCard?.mintUrl;
+    if (mintUrl) {
+      useHashpoolMinerStore()
+        .refreshEarned(
+          mintUrl,
+          this.sentGroups.map((g) => g.account)
+        )
+        .catch(() => {});
+    }
   },
   methods: {
     shortAddress,
     isRedeemWorker(name: string): boolean {
       const w = this.account?.worker;
       return !!w && name.toLowerCase() === w.toLowerCase();
+    },
+    /** Hashpool: all the ehash a key ever earned, converted days
+     * included; "" when not Hashpool or not read yet. */
+    keyEhashAll(account: string): string {
+      const mintUrl = this.autoCard?.mintUrl;
+      if (!mintUrl) return "";
+      const miner = useHashpoolMinerStore();
+      if (!miner.keyRead(mintUrl, account)) return "";
+      if (this.hideBalance) return "****";
+      return formatShareTotal(
+        miner.keyEhash(mintUrl, account, false),
+        this.$i18n.locale
+      );
     },
     /** A sent row's worker, as the label after the address. */
     workerLabel(workerName: string): string {

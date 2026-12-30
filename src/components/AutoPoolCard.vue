@@ -127,7 +127,7 @@
       :payout-pool="card.provider || ''"
       :mint-url="card.mintUrl || ''"
       :pickable="isDefault || backup > 0"
-      :totals="!card.mintUrl"
+      :key-ehash="!!card.mintUrl"
       @pick="$emit('pick-worker', $event)"
     />
     <!-- Hashpool: the ehash per day, paid days convertible to sats -->
