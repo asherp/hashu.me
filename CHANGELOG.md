@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #318 Redeem time counts only the rigs your amount gets
+
 ## 2026.12.30.2
 
 - #316 Operator app lists sales
