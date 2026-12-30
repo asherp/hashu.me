@@ -25,6 +25,7 @@
           />
         </div>
       </q-tab>
+      <q-tab name="sales" label="Sales" />
       <q-tab name="stock" label="Stock" />
       <q-tab v-if="planOn" name="planner" label="Planner" />
       <q-tab name="messages">
@@ -33,7 +34,7 @@
           <q-badge v-if="unread" rounded color="orange-8" :label="unread" />
         </div>
       </q-tab>
-      <q-tab name="controls" label="Prices & sales" />
+      <q-tab name="controls" label="Prices" />
     </q-tabs>
 
     <OverviewTab v-if="tab === 'overview'" :mint="mint" :snap="snap" />
@@ -41,6 +42,12 @@
       v-else-if="tab === 'redemptions'"
       :mint="mint"
       :snap="snap"
+    />
+    <SalesTab
+      v-else-if="tab === 'sales'"
+      :mint="mint"
+      :snap="snap"
+      @changed="$emit('changed')"
     />
     <StockTab
       v-else-if="tab === 'stock'"
@@ -71,6 +78,7 @@ import type { OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import OverviewTab from "./OverviewTab.vue";
 import RedemptionsTab from "./RedemptionsTab.vue";
+import SalesTab from "./SalesTab.vue";
 import StockTab from "./StockTab.vue";
 import PlannerTab from "./PlannerTab.vue";
 import MessagesTab from "./MessagesTab.vue";
@@ -83,6 +91,7 @@ export default defineComponent({
     PickaxeIcon,
     OverviewTab,
     RedemptionsTab,
+    SalesTab,
     StockTab,
     PlannerTab,
     MessagesTab,

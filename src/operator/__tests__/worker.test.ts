@@ -14,6 +14,8 @@ describe("add worker names", () => {
     expect(workerName(null, "bitaxe2")).toBe("bitaxe2");
     // The Rigs list shows what follows the first dot.
     expect(rigName(workerName("acct", "bitaxe2"))).toBe("bitaxe2");
+    // A second live connection under one user is numbered by the mine.
+    expect(rigName("acct.mrr#2")).toBe("mrr #2");
   });
 });
 

@@ -196,6 +196,7 @@ beforeAll(async () => {
     "RigEfficiencyCard",
     "RigRecordsCard",
     "SalesCard",
+    "SalesTab",
     "BackupsCard",
     "TermsCard",
     "DefaultPoolCard",
@@ -284,6 +285,42 @@ describe("OverviewTab", () => {
     );
   });
 
+  it("loads the saved history for long spans", async () => {
+    call.mockResolvedValue({ samples: samples(10) });
+    const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
+    expect(w.vm.long).toBe(null);
+    call.mockClear();
+    w.vm.span = "24h";
+    await settle();
+    expect(call).toHaveBeenCalledWith(
+      mint,
+      expect.stringMatching(/^\/api\/hashrate\/history\?from=\d+&step=120$/)
+    );
+    expect(w.vm.hist.length).toBe(11);
+    // Within the minute: not fetched again.
+    call.mockClear();
+    await w.vm.loadHistory();
+    expect(call).not.toHaveBeenCalled();
+    // An older mine without the route.
+    call.mockRejectedValue(Object.assign(new Error("no"), { status: 404 }));
+    w.vm.span = "7d";
+    await settle();
+    expect(w.text()).toContain("Update this mine to see past 30 min.");
+    call.mockRejectedValue(new Error("down"));
+    w.vm.span = "30d";
+    await settle();
+    expect(w.vm.histError).toBe("Could not load the history: down");
+    // Switching away while a load is in flight drops its answer.
+    let done: (v: any) => void = () => {};
+    call.mockImplementation(() => new Promise((r) => (done = r)));
+    w.vm.span = "6h";
+    await settle();
+    w.vm.span = "30m";
+    done({ samples: samples(3) });
+    await settle();
+    expect(w.vm.hist).toEqual([]);
+  });
+
   it("handles no data, paused sales and no live stock", async () => {
     call.mockRejectedValue(new Error("down"));
     const snap = opSnap();
@@ -329,6 +366,13 @@ describe("OperatorDashboard", () => {
       await w.setProps({ tab });
       await settle();
     }
+    // Sales has its own tab, and Prices no longer lists them.
+    expect(w.text()).toContain("Sales");
+    expect(w.text()).not.toContain("Prices & sales");
+    call.mockClear();
+    await w.setProps({ tab: "sales" });
+    await settle();
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
     expect(w.text()).toContain("Planner");
     const snap = opSnap();
     (snap.op.capacity as any).epochs = false;
@@ -573,32 +617,16 @@ describe("ControlsTab", () => {
     settings.hashuDisplayUnit = before;
   });
 
-  it("pauses after confirming and resumes at once", async () => {
+  it("loads only its own cards and has no sales toggle", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
-    let ok: any;
-    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
-      onOk: (f: any) => (ok = f),
-    } as any);
-    // The sales, sat mints, ehash pools, expired epochs and terms cards
-    // load theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(5);
-    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
+    // The sat mints, ehash pools, expired epochs and terms cards load
+    // theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(4);
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
     expect(call).toHaveBeenCalledWith(mint, "/api/terms");
-    w.vm.setPaused(true);
-    expect(call).toHaveBeenCalledTimes(5);
-    ok();
-    await settle();
-    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
-      body: { issuance_paused: true },
-    });
-    w.vm.setPaused(false);
-    await settle();
-    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
-      body: { issuance_paused: false },
-    });
+    expect(w.find('[data-testid="sales-toggle"]').exists()).toBe(false);
   });
 
   it("explains a mine with no market source, and reports errors", async () => {
@@ -1199,7 +1227,7 @@ describe("RigSecretCard", () => {
 describe("HashrateChart", () => {
   it("draws the total and a band per rig", async () => {
     const w = await mountIt(C.HashrateChart, { samples: samples(600) });
-    expect(w.vm.spanMin).toBe(30);
+    expect(w.vm.spanLabel).toBe("30 min");
     expect(w.vm.points.length).toBeGreaterThan(1);
     expect(w.vm.path).toMatch(/^M/);
     expect(w.vm.area).toMatch(/Z$/);
@@ -1220,6 +1248,32 @@ describe("HashrateChart", () => {
     const names = w.vm.bands.map((b: any) => b.name);
     expect(names).toHaveLength(8);
     expect(names.at(-1)).toBe("Other (2 rigs)");
+  });
+
+  it("draws long spans in longer slots, with numbered connections", async () => {
+    const s: any[] = [];
+    const t0 = NOW - 6 * 3_600_000;
+    for (let i = 0; i <= 360; i++) {
+      s.push({
+        t_ms: t0 + i * 60_000,
+        total_hashes: i * 2e14,
+        rigs: { "op.mrr": i * 1e14, "op.mrr#2": i * 1e14 },
+      });
+    }
+    const w = await mountIt(C.HashrateChart, {
+      samples: s,
+      spanMs: 6 * 3_600_000,
+      slotMs: 300_000,
+      avgMs: 300_000,
+    });
+    expect(w.vm.spanLabel).toBe("6 h");
+    expect(w.vm.points.length).toBe(71);
+    expect(w.vm.bands.map((b: any) => b.name)).toEqual(["mrr", "mrr #2"]);
+    const w2 = await mountIt(C.HashrateChart, {
+      samples: s,
+      spanMs: 7 * 24 * 3_600_000,
+    });
+    expect(w2.vm.spanLabel).toBe("7 days");
   });
 
   it("is empty with no samples", async () => {
@@ -2338,6 +2392,56 @@ describe("RigRecordsCard", () => {
     w = await mountIt(C.RigRecordsCard, { mint });
     expect(w.vm.state).toBe("loading");
     expect(w.find('[data-testid="rig-records"]').exists()).toBe(true);
+  });
+});
+
+describe("SalesTab", () => {
+  it("pauses after confirming and resumes at once", async () => {
+    const w = await mountIt(C.SalesTab, { mint, snap: opSnap() });
+    const toggle = w.find('[data-testid="sales-toggle"]');
+    expect(toggle.text()).toContain("Sales on");
+    expect(toggle.attributes("aria-checked")).toBe("true");
+    expect(call).toHaveBeenCalledWith(mint, "/api/sales");
+    let ok: any;
+    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: any) => (ok = f),
+    } as any);
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockClear();
+    // Switching it off asks first.
+    await w.find('[data-testid="sales-toggle"]').trigger("click");
+    expect(w.vm.$q.dialog).toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+    ok();
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
+      body: { issuance_paused: true },
+    });
+    expect(w.emitted("changed")).toBeTruthy();
+    w.vm.setPaused(false);
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/controls", {
+      body: { issuance_paused: false },
+    });
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Sales on" })
+    );
+    call.mockRejectedValueOnce(new Error("bad"));
+    await w.vm.send(false);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "negative", message: "bad" })
+    );
+    expect(w.vm.busy).toBe(false);
+  });
+
+  it("shows the mine's paused state", async () => {
+    const snap = opSnap();
+    snap.op.mint.controls.issuance_paused = true;
+    const w = await mountIt(C.SalesTab, { mint, snap });
+    expect(w.vm.paused).toBe(true);
+    expect(
+      w.find('[data-testid="sales-toggle"]').attributes("aria-checked")
+    ).toBe("false");
   });
 });
 

@@ -103,7 +103,10 @@ export function fmtTime(ms: number): string {
 /** A rig's name: the Stratum user after its first dot. */
 export function rigName(user: string): string {
   const i = user.indexOf(".");
-  return i >= 0 && i < user.length - 1 ? user.slice(i + 1) : user;
+  const name = i >= 0 && i < user.length - 1 ? user.slice(i + 1) : user;
+  // The mine numbers connections live at once under one user `user#2`,
+  // `user#3`… (e.g. rentals sharing a worker): shown as `name #2`.
+  return name.replace(/#(\d+)$/, " #$1");
 }
 
 /** A rig name as the mint keeps it: no spaces, only safe characters. */
