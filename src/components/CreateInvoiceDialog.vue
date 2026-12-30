@@ -11,7 +11,7 @@
     <q-card class="q-pa-none q-pt-none qcard">
       <!-- enter invoice amount (full-screen) -->
       <div
-        class="column fit send-fullscreen"
+        class="column no-wrap fit send-fullscreen"
         :class="$q.dark.isActive ? 'bg-dark' : 'bg-white'"
       >
         <!-- Header -->

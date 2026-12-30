@@ -1,10 +1,7 @@
 <template>
-  <div
-    v-if="index && options.length > 1"
-    class="epoch-picker"
-    data-testid="epoch-picker"
-  >
+  <div v-if="index" class="epoch-picker" data-testid="epoch-picker">
     <q-select
+      v-if="options.length > 1"
       :model-value="selectValue"
       :options="options"
       option-value="key"
@@ -38,7 +35,7 @@
           v-bind="scope.itemProps"
           :data-testid="`epoch-option-${scope.opt.key}`"
         >
-          <q-item-section>
+          <q-item-section :class="{ 'text-grey-6': scope.opt.disable }">
             <q-item-label class="text-weight-medium">{{
               scope.opt.label
             }}</q-item-label>
@@ -53,11 +50,11 @@
       </template>
     </q-select>
     <div
-      v-if="modelValue !== null"
+      v-if="note"
       class="text-caption text-grey-6 q-mt-xs"
       data-testid="epoch-picker-note"
     >
-      {{ $t("Epochs.picker.future_note", { date: selectedDate }) }}
+      {{ note }}
     </div>
   </div>
 </template>
@@ -71,6 +68,7 @@ import {
   buyableEpochs,
   epochStartsAt,
   formatEpochDate,
+  formatEpochWhen,
   type HashuEpochRow,
 } from "src/js/hashu-epochs";
 
@@ -105,6 +103,7 @@ export default defineComponent({
       label: string;
       range: string;
       left: string;
+      disable?: boolean;
     }[] {
       const index = this.index;
       if (!index) return [];
@@ -129,12 +128,18 @@ export default defineComponent({
           end: formatEpochDate(t),
         });
       };
+      // In its last hours the current epoch stops selling, so no buyer
+      // gets hashes with too little time to redeem them.
+      const closed = !!index.sales_closed;
       const now = {
         key: "now",
         value: null,
         label: this.$t("Epochs.picker.now", { epoch: index.epoch }),
         range: range(index.epoch, this.currentStart, index.ends_at),
-        left: fmtLeft(usePriceStore().hashuStock[this.mintUrl]?.availableTih),
+        left: closed
+          ? this.$t("Epochs.picker.closed")
+          : fmtLeft(usePriceStore().hashuStock[this.mintUrl]?.availableTih),
+        disable: closed,
       };
       const future = buyableEpochs(index).map((e: HashuEpochRow) => ({
         key: String(e.epoch),
@@ -149,6 +154,40 @@ export default defineComponent({
       const row = this.index?.epochs.find((e) => e.epoch === this.modelValue);
       return formatEpochDate(row?.starts_at);
     },
+    /** Shown before paying: when the hashes picked can be redeemed. */
+    note(): string {
+      const index = this.index;
+      if (!index) return "";
+      if (this.modelValue !== null) {
+        // Its end: the next epoch's start, else its 2,016 blocks later.
+        const row = index.epochs.find((e) => e.epoch === this.modelValue);
+        const end =
+          epochStartsAt(index, this.modelValue + 1) ??
+          (row
+            ? row.starts_at + (row.end_height - row.start_height) * 600
+            : undefined);
+        return end
+          ? this.$t("Epochs.picker.future_range", {
+              date: this.selectedDate,
+              end: formatEpochWhen(end),
+            })
+          : this.$t("Epochs.picker.future_note", { date: this.selectedDate });
+      }
+      if (index.sales_closed) {
+        return this.$t("Epochs.picker.reopen", {
+          date: formatEpochWhen(index.ends_at),
+        });
+      }
+      return this.$t("Epochs.picker.redeem_by", {
+        date: formatEpochWhen(index.ends_at),
+      });
+    },
+    /** The first future epoch on sale, when the current one has closed. */
+    fallbackEpoch(): number | null {
+      const index = this.index;
+      if (!index?.sales_closed) return null;
+      return buyableEpochs(index)[0]?.epoch ?? null;
+    },
   },
   methods: {
     onSelect(key: string) {
@@ -157,6 +196,15 @@ export default defineComponent({
     },
   },
   watch: {
+    // The current epoch closed: buy the next one instead.
+    fallbackEpoch: {
+      immediate: true,
+      handler(epoch: number | null) {
+        if (epoch !== null && this.modelValue === null) {
+          this.$emit("update:modelValue", epoch);
+        }
+      },
+    },
     mintUrl: {
       immediate: true,
       handler(url: string, previous?: string) {
