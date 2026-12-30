@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #313 Buy shows when to redeem
   - Near an epoch's end, the next epoch is bought
+- #312 Operator app: price hashes from rental cost + markup.
 
 ## 2026.12.29.2
 
