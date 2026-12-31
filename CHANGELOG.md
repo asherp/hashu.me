@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #330 Redeem ETAs follow how the mine shares rigs
+  - Running redemptions show the mine's finish time
 - #332 Glossia 0.8 (voucher words unchanged)
 - #325 Operator app: rigs named by their MRR rental
   - Shows measured of rented TH/s
