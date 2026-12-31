@@ -77,7 +77,26 @@
               :filter-payment-method="mintFilterMethod"
               filter-mint-operation="mint"
               :balance-text="hashuSupplyText"
-            />
+            >
+              <!-- hashu.me: the mine card's Auto mine switch, set before paying -->
+              <template v-if="showAutoMineToggle" #actions>
+                <q-toggle
+                  :model-value="autoMineOn"
+                  dense
+                  size="sm"
+                  color="primary"
+                  :label="$t('MintSettings.auto_mine.label')"
+                  left-label
+                  class="text-caption no-wrap"
+                  data-testid="buy-auto-mine"
+                  @update:model-value="setAutoMine"
+                >
+                  <q-tooltip>{{
+                    $t("MintSettings.auto_mine.tooltip")
+                  }}</q-tooltip>
+                </q-toggle>
+              </template>
+            </ChooseMint>
             <div
               v-if="isHashuOnchain && showAmountInput"
               class="q-mt-sm text-caption text-grey-6 text-center"
@@ -91,24 +110,6 @@
               :mint-url="activeMintUrl"
               class="q-mt-sm"
             />
-            <!-- hashu.me: the mine card's Auto mine switch, set before paying -->
-            <div v-if="showAutoMineToggle" class="row justify-center q-mt-xs">
-              <q-toggle
-                :model-value="autoMineOn"
-                dense
-                size="sm"
-                color="primary"
-                :label="$t('MintSettings.auto_mine.label')"
-                left-label
-                class="text-caption"
-                data-testid="buy-auto-mine"
-                @update:model-value="setAutoMine"
-              >
-                <q-tooltip>{{
-                  $t("MintSettings.auto_mine.tooltip")
-                }}</q-tooltip>
-              </q-toggle>
-            </div>
           </div>
         </div>
 
