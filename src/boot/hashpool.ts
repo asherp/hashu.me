@@ -17,26 +17,27 @@ export function watchEhashScale(store?: any) {
   });
 }
 
-/** How often auto-convert looks for newly paid days while the app is open. */
-export const AUTO_CONVERT_EVERY_MS = 10 * 60 * 1000;
+/** How often auto collect and auto-convert run while the app is open. */
+export const AUTO_SYNC_EVERY_MS = 10 * 60 * 1000;
 
 /**
- * hashu.me: Auto-convert to sats runs whenever the app is open, not only
- * when a Hashpool card or mine is on screen: shortly after start, when the
- * app comes back to the foreground, every 10 minutes, and right away when
- * the toggle is turned on. Returns a stop function (tests).
+ * hashu.me: Auto collect and auto-convert to sats run whenever the app is
+ * open, not only when a Hashpool mine is the active mine: shortly after
+ * start (so the refresh button, which reloads, collects too), when the app
+ * comes back to the foreground, every 10 minutes, and right away when a
+ * toggle is turned on. Returns a stop function (tests).
  */
-export function startAutoConvert(store?: any, startDelayMs = 3000) {
+export function startAutoSync(store?: any, startDelayMs = 3000) {
   const miner = useHashpoolMinerStore(store);
   const settings = useSettingsStore(store);
   const run = (force = false) =>
-    miner.autoConvertAll(force).catch((e) => {
-      console.error("hashpool: auto-convert failed", e);
+    miner.autoSyncAll(force).catch((e) => {
+      console.error("hashpool: auto sync failed", e);
     });
   const stopWatch = watch(
-    () => settings.hashpoolAutoConvert,
-    (on) => {
-      if (on) run(true);
+    () => [settings.hashpoolAutoCollect, settings.hashpoolAutoConvert],
+    (now, before) => {
+      if ((now[0] && !before?.[0]) || (now[1] && !before?.[1])) run(true);
     }
   );
   const onVisible = () => {
@@ -46,7 +47,7 @@ export function startAutoConvert(store?: any, startDelayMs = 3000) {
   const first = setTimeout(() => run(), startDelayMs);
   const every = setInterval(() => {
     if (document.visibilityState !== "hidden") run();
-  }, AUTO_CONVERT_EVERY_MS);
+  }, AUTO_SYNC_EVERY_MS);
   return () => {
     stopWatch();
     document.removeEventListener("visibilitychange", onVisible);
@@ -57,5 +58,5 @@ export function startAutoConvert(store?: any, startDelayMs = 3000) {
 
 export default boot(({ store }) => {
   watchEhashScale(store);
-  startAutoConvert(store);
+  startAutoSync(store);
 });

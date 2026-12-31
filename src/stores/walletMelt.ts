@@ -31,6 +31,7 @@ import { parseHashrateRequest } from "src/js/hashu-redeem";
 import { useWalletNotificationsStore } from "src/stores/walletNotifications";
 import { chimeFinished } from "src/js/share-chime";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 
 let isUnloading = false;
 if (typeof window !== "undefined") {
@@ -509,9 +510,18 @@ export async function checkOutgoingInvoiceGeneric(
       let pool: string | null = null;
       if (invoice.type === PaymentMethod.Hashrate) {
         const req = parseHashrateRequest(invoice.request || meltQuote.request);
-        pool = req
-          ? usePoolAccountsStore().poolNameOf(req.pool_url, req.worker_name)
-          : "";
+        const accounts = usePoolAccountsStore();
+        pool = req ? accounts.poolNameOf(req.pool_url, req.worker_name) : "";
+        // A Hashpool key's card line is re-read and its ehash collected.
+        if (req) {
+          void useHashpoolMinerStore()
+            .afterRedemption(
+              req.pool_url,
+              req.worker_name ?? "",
+              accounts.hashpoolStratums
+            )
+            .catch(() => undefined);
+        }
         // Tell a wallet in the background (issue #43).
         useWalletNotificationsStore().notifyRedemptionFinished(
           finalizeData.amountPaid,
