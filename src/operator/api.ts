@@ -25,9 +25,12 @@ export type OperatorMint = {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The answer's JSON body, when it had one (e.g. a refund token). */
+  body?: any;
+  constructor(status: number, message: string, body?: any) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -42,13 +45,13 @@ export function cleanUrl(raw: string): string {
   return u.replace(/\/+$/, "");
 }
 
-async function errorText(r: Response): Promise<string> {
+async function errorOf(r: Response): Promise<ApiError> {
   const text = await r.text().catch(() => "");
   try {
     const v = JSON.parse(text);
-    return v.error || v.detail || text;
+    return new ApiError(r.status, v.error || v.detail || text, v);
   } catch {
-    return text || `${r.status} ${r.statusText}`;
+    return new ApiError(r.status, text || `${r.status} ${r.statusText}`);
   }
 }
 
@@ -81,7 +84,7 @@ export async function call<T = any>(
       "Can't reach the mine. Check the address and your connection."
     );
   }
-  if (!r.ok) throw new ApiError(r.status, await errorText(r));
+  if (!r.ok) throw await errorOf(r);
   if (r.status === 204) return undefined as T;
   const text = await r.text();
   try {

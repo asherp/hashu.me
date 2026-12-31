@@ -8,6 +8,7 @@ with no entry here shows its PR title instead.
 - #348 Operator app: automatic renting sets a daily budget
   - Half keeps base rigs running, each twice the one before
   - Says when waiting redemptions need a bigger budget
+- #344 History shows unpaid invoices as Unpaid or Expired
 - #343 Pool picker shows Hashpool by name only
 - #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 

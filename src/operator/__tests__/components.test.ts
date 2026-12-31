@@ -173,6 +173,8 @@ function opSnap(extra: any = {}) {
 
 const C: Record<string, any> = {};
 let wrapper: VueWrapper<any> | null = null;
+/** Every wrapper a test mounted, so none keeps a poll timer running. */
+const mounted: VueWrapper<any>[] = [];
 let router: any;
 
 beforeAll(async () => {
@@ -203,6 +205,11 @@ beforeAll(async () => {
     "TermsCard",
     "DefaultPoolCard",
     "RigSecretCard",
+    "MrrCard",
+    "RedemptionDetail",
+    "TestRedeemCard",
+    "ReserveCard",
+    "SupplyCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -217,7 +224,9 @@ beforeEach(async () => {
   await router.push("/");
 });
 afterEach(() => {
-  wrapper?.unmount();
+  for (const m of new Set([...mounted, ...(wrapper ? [wrapper] : [])]))
+    m.unmount();
+  mounted.length = 0;
   wrapper = null;
   vi.restoreAllMocks();
   document.body.innerHTML = "";
@@ -225,6 +234,7 @@ afterEach(() => {
 
 async function mountIt(c: any, props: any = {}) {
   wrapper = await mountApp(c, { props, global: { plugins: [router] } });
+  mounted.push(wrapper);
   await settle();
   return wrapper;
 }
@@ -668,18 +678,13 @@ describe("RentalsTab", () => {
     expect(text.indexOf("Automatic renting")).toBeLessThan(
       text.indexOf("NiceHash")
     );
-    expect(w.find('[data-testid="mrr-account"]').text()).toContain(
-      "key …ab12, rentals 1, 2"
-    );
-    expect(w.find('[data-testid="mrr-account"] a').attributes("href")).toBe(
-      "https://mint.example/operator/#rentals"
-    );
+    const acct = w.find('[data-testid="mrr-account"]').text();
+    expect(acct).toContain("…ab12");
+    expect(acct).toContain("1, 2");
     expect(call).toHaveBeenCalledWith(mint, "/api/autorent");
     expect(call).toHaveBeenCalledWith(mint, "/api/nicehash");
     await w.setProps({ snap: opSnap() });
-    expect(w.find('[data-testid="mrr-account"]').text()).toContain(
-      "Not connected."
-    );
+    expect(w.find('[data-testid="mrr-pill"]').text()).toBe("not connected");
   });
 });
 
@@ -905,9 +910,10 @@ describe("ControlsTab", () => {
 
   it("loads only its own cards and has no sales toggle", async () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
-    // The sat mints, ehash pools, expired epochs and terms cards load
-    // theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(4);
+    // The sat mints, ehash pools, expired epochs, reserve and terms cards
+    // load theirs; nothing else.
+    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledWith(mint, "/api/reserve");
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/expired-pool");
@@ -3254,5 +3260,651 @@ describe("DefaultPoolCard", () => {
     call.mockRejectedValue(new ApiError(404, "not found"));
     w = await mountIt(C.DefaultPoolCard, { mint });
     expect(w.vm.pool).toBe(null);
+  });
+});
+
+/** Calls to paths starting with `p` (other cards' timers may also call). */
+const callsTo = (p: string) =>
+  call.mock.calls.filter((c: any[]) => String(c[1]).startsWith(p)).length;
+
+describe("MrrCard", () => {
+  function snapWith(mrr: any, cap: any = {}) {
+    const snap = opSnap();
+    snap.op.mrr = mrr;
+    Object.assign(snap.op.capacity, cap);
+    return snap;
+  }
+  const rentals = [
+    {
+      id: "77",
+      label: "S19",
+      ths: 100,
+      hours_left: 3,
+      tih_left: 4096,
+      source: "mrr",
+    },
+    { id: "78", ths: 50, hours_left: 0, tih_left: 0, source: "mrr" },
+    { id: "m", ths: 9, hours_left: 1, source: "manual" },
+  ];
+  const on = {
+    connected: true,
+    key_hint: "…ab12",
+    source: "gui",
+    rental_ids: ["77"],
+    workers: { 77: ["hashu.mrr-accio"] },
+  };
+
+  it("shows the account, its rentals and the sync state", async () => {
+    const w = await mountIt(C.MrrCard, {
+      mint,
+      snap: snapWith(on, { rentals, mrr_synced_ms: NOW }),
+    });
+    const text = w.text();
+    expect(text).toContain("…ab12 · set here");
+    expect(text).toContain("Rentals counted77");
+    expect(text).toContain("Running1 · 100 TH/s");
+    expect(w.findAll('[data-testid="mrr-rental"]').length).toBe(2);
+    expect(text).toContain("hashu.mrr-accio");
+    expect(text).toContain("ended");
+    expect(w.vm.pill.label).toBe("synced");
+    expect(w.vm.ids).toBe("77");
+    expect(w.find('[data-testid="mrr-name"]').exists()).toBe(true);
+    await w.setProps({
+      snap: snapWith(
+        { ...on, source: "env", rental_ids: [] },
+        { rentals: [], mrr_error: "401" }
+      ),
+    });
+    expect(w.vm.pill.label).toBe("sync error");
+    expect(w.text()).toContain("from MRR_API_KEY");
+    expect(w.text()).toContain("all active");
+    expect(w.text()).toContain("No active rentals");
+    expect(w.find('[data-testid="mrr-name"]').exists()).toBe(false);
+    await w.setProps({ snap: snapWith(on, { rentals: [] }) });
+    expect(w.vm.pill.label).toBe("syncing…");
+    expect(w.vm.facts[2][1]).toBe("waiting…");
+  });
+
+  it("connects with a key, saves the filter alone, refuses half a key", async () => {
+    const w = await mountIt(C.MrrCard, { mint, snap: snapWith({}) });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    expect(w.text()).toContain("Connect");
+    await w.vm.save();
+    expect(callsTo("/api/mrr")).toBe(0);
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: "Enter the API key and secret" })
+    );
+    w.vm.key = "k";
+    await w.vm.save();
+    expect(callsTo("/api/mrr")).toBe(0);
+    Object.assign(w.vm, { key: " k ", secret: "s", ids: "1, 2,," });
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/mrr", {
+      body: { key: "k", secret: "s", rental_ids: ["1", "2"] },
+    });
+    expect(w.emitted("changed")).toBeTruthy();
+    expect([w.vm.key, w.vm.secret]).toEqual(["", ""]);
+    await w.setProps({ snap: snapWith(on) });
+    w.vm.ids = "9";
+    w.vm.idsDirty = true;
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/mrr", {
+      body: { rental_ids: ["9"] },
+    });
+    // Refused: the secret goes, the key stays to fix.
+    call.mockRejectedValueOnce(new Error("MRR rejected"));
+    Object.assign(w.vm, { key: "k", secret: "s" });
+    await w.vm.save();
+    expect(w.vm.key).toBe("k");
+    expect(w.vm.secret).toBe("");
+    w.vm.busy = "x";
+    await w.vm.save();
+    expect(callsTo("/api/mrr")).toBe(3);
+  });
+
+  it("names workers and disconnects after asking", async () => {
+    const w = await mountIt(C.MrrCard, {
+      mint,
+      snap: snapWith(on, { rentals }),
+    });
+    vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: () => any) => f(),
+    } as any);
+    call.mockResolvedValueOnce({
+      rentals: [
+        { id: "1", result: "named" },
+        { id: "2", result: "already" },
+        { id: "3", result: "no_pool_here" },
+        { id: "4", result: "failed", error: "no rent permission" },
+      ],
+    });
+    await w.find('[data-testid="mrr-name"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/mrr/name-workers", {
+      body: {},
+    });
+    expect(w.find('[data-testid="mrr-name-note"]').text()).toBe(
+      "1 named · 1 kept · 1 not on this mine · 1 failed: no rent permission"
+    );
+    call.mockRejectedValueOnce(new Error("bad"));
+    await w.vm.nameWorkers();
+    await settle();
+    expect(w.vm.busy).toBe("");
+    await w.find('[data-testid="mrr-off"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/mrr", {
+      body: { disconnect: true },
+    });
+  });
+});
+
+describe("RedemptionDetail", () => {
+  const open = {
+    id: "r1",
+    state: "active",
+    worker_name: "me.rig",
+    pool_url: "stratum+tcp://pool.example:3333",
+    amount_tih: 2048,
+    filled_tih: 512,
+    remaining_tih: 1536,
+    progress: 0.25,
+    opened_ms: NOW - 600_000,
+    finish_in_s: 1800,
+    rigs: [{ rig: "op.a", hashrate_hs: 1e14 }, { rig: "op.b" }],
+    pool_tih: [
+      { pool_url: "stratum+tcp://pool.example:3333", tih: 400 },
+      { pool_url: "stratum+ssl://backup.example:443", tih: 112 },
+    ],
+    stop_charge_tih: 1024,
+    stop_change_tih: 1024,
+  };
+  const track = {
+    id: "r1",
+    amount_tih: 2048,
+    opened_ms: NOW - 600_000,
+    points: [
+      [NOW - 600_000, 0],
+      [NOW - 60_000, 512 * 2 ** 40],
+    ],
+  };
+
+  it("charts the track with an ETA line, rigs and pools", async () => {
+    call.mockResolvedValue(track);
+    const w = await mountIt(C.RedemptionDetail, {
+      mint,
+      r: open,
+      nowMs: NOW,
+    });
+    expect(call).toHaveBeenCalledWith(mint, "/api/track?id=r1");
+    expect(w.find("svg").exists()).toBe(true);
+    expect(w.find('[data-testid="track-eta"]').exists()).toBe(true);
+    const text = w.text();
+    expect(text).toContain("→ pool.example:3333");
+    expect(text).toContain("100 TH/s · ETA 30 min");
+    expect(text).toContain("backup.example:443");
+    expect(text).toContain("Rigs on it: a 100 TH/s · b");
+    expect(w.find('[data-testid="detail-pause"]').text()).toBe("Pause");
+  });
+
+  it("says paused, stopped or done, and reloads for another id", async () => {
+    call.mockRejectedValue(new Error("no such redemption"));
+    const w = await mountIt(C.RedemptionDetail, {
+      mint,
+      r: { ...open, paused_by: "operator" },
+    });
+    expect(w.text()).toContain("no hashrate until resumed");
+    expect(w.text()).toContain("Waiting for shares");
+    expect(w.find('[data-testid="detail-pause"]').text()).toBe("Resume");
+    await w.setProps({
+      r: {
+        ...open,
+        id: "r2",
+        state: "settled",
+        spent_tih: 1024,
+        change_tih: 1024,
+      },
+    });
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/track?id=r2");
+    expect(w.text()).toContain("stopped: charged 1024 TiH, 1024 TiH back");
+    expect(w.find('[data-testid="detail-pause"]').exists()).toBe(false);
+    await w.setProps({ r: { ...open, id: "r3", state: "completed" } });
+    expect(w.text()).toContain("done");
+    await w.setProps({
+      r: { ...open, id: "r4", rigs: [], finish_in_s: null },
+    });
+    expect(w.text()).toContain("waiting for shares");
+    expect(w.text()).toContain("No rig on it now.");
+  });
+
+  it("pauses, resumes and stops with change after asking", async () => {
+    call.mockResolvedValue(track);
+    const w = await mountIt(C.RedemptionDetail, { mint, r: open });
+    await w.find('[data-testid="detail-pause"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/redemptions/r1/pause", {
+      method: "POST",
+    });
+    expect(w.emitted("changed")).toBeTruthy();
+    await w.setProps({ r: { ...open, paused_by: "operator" } });
+    await w.vm.togglePause();
+    expect(call).toHaveBeenLastCalledWith(mint, "/redemptions/r1/resume", {
+      method: "POST",
+    });
+    const dialog = vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: () => any) => f(),
+    } as any);
+    await w.find('[data-testid="detail-settle"]').trigger("click");
+    await settle();
+    expect(dialog.mock.calls[0][0]).toMatchObject({
+      message: expect.stringContaining("1024 TiH back as change"),
+    });
+    expect(call).toHaveBeenLastCalledWith(mint, "/redemptions/r1/settle", {
+      method: "POST",
+    });
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValueOnce(new Error("already settled"));
+    await w.vm.act("settle", "settle");
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative", message: "already settled" })
+    );
+  });
+
+  it("reads the open track again on a timer", async () => {
+    vi.useFakeTimers();
+    try {
+      call.mockResolvedValue(track);
+      const w = await mountApp(C.RedemptionDetail, {
+        props: { mint, r: open },
+        global: { plugins: [router] },
+      });
+      wrapper = w;
+      const n = callsTo("/api/track");
+      vi.advanceTimersByTime(15_000);
+      expect(callsTo("/api/track")).toBe(n + 1);
+      await w.setProps({ r: { ...open, state: "completed" } });
+      vi.advanceTimersByTime(15_000);
+      expect(callsTo("/api/track")).toBe(n + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("RedemptionsTab detail", () => {
+  const r = (id: string, state: string, opened: number) => ({
+    id,
+    state,
+    opened_ms: opened,
+    amount_tih: 2048,
+    filled_tih: 0,
+    remaining_tih: 2048,
+    rigs: [],
+  });
+
+  it("follows the current redemption until one is tapped", async () => {
+    const snap = opSnap();
+    snap.op.redemptions = [
+      r("old", "completed", NOW - 9000),
+      r("cur", "active", NOW - 5000),
+      r("new", "pending", NOW - 1000),
+    ];
+    (snap.op as any).current = { id: "cur" };
+    const w = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(w.vm.selected.id).toBe("cur");
+    expect(w.find('[data-testid="redemption-detail"]').exists()).toBe(true);
+    const rows = w.findAll('[data-testid="redemption-row"]');
+    await rows[rows.length - 1].trigger("click");
+    expect(w.vm.selected.id).toBe("old");
+    // A test redemption shows itself.
+    w.findComponent(C.TestRedeemCard).vm.$emit("redeemed", "new");
+    expect(w.vm.selected.id).toBe("new");
+    delete (snap.op as any).current;
+    w.vm.pinned = "";
+    expect(w.vm.selected.id).toBe("new");
+    snap.op.redemptions = [r("old", "completed", NOW - 9000)];
+    const w2 = await mountIt(C.RedemptionsTab, { mint, snap });
+    expect(w2.vm.selected.id).toBe("old");
+  });
+
+  it("has no test card for a supplier mine", async () => {
+    const snap = opSnap();
+    snap.op.redemptions = [];
+    const w = await mountIt(C.RedemptionsTab, { mint: supplierMint, snap });
+    expect(w.find('[data-testid="test-redeem"]').exists()).toBe(false);
+    expect(w.find('[data-testid="redemption-detail"]').exists()).toBe(false);
+  });
+});
+
+describe("TestRedeemCard", () => {
+  it("issues test hashes up to what is left, with the mine's QR", async () => {
+    const w = await mountIt(C.TestRedeemCard, { mint, snap: opSnap() });
+    expect(w.vm.tih).toBe(4096);
+    expect(w.vm.availText).toContain("left to sell");
+    w.vm.pih = 5;
+    expect(w.vm.canMint).toBe(false); // 5,120 > 5,000 left
+    expect(w.vm.availText).toContain("Only");
+    w.vm.pih = 2;
+    call.mockResolvedValueOnce({
+      token: "cashuBxyz",
+      token_qr: ["<svg><rect/></svg>", "<svg><circle/></svg>"],
+      amount_tih: 2048,
+    });
+    vi.useFakeTimers();
+    try {
+      await w.vm.mintTest();
+      expect(call).toHaveBeenLastCalledWith(mint, "/api/test-mint", {
+        body: { amount_tih: 2048 },
+      });
+      expect(w.vm.token).toBe("cashuBxyz");
+      expect(w.vm.frame).toContain("rect");
+      vi.advanceTimersByTime(250);
+      expect(w.vm.frame).toContain("circle");
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(w.emitted("changed")).toBeTruthy();
+    w.vm.frames = ["<img src=x onerror=alert(1)>"];
+    expect(w.vm.frame).toBe("");
+    const snap = opSnap();
+    snap.op.capacity.available_tih = 0;
+    await w.setProps({ snap });
+    expect(w.vm.availText).toContain("Nothing left");
+    delete (snap.op.capacity as any).available_tih;
+    await w.setProps({ snap: { ...snap } });
+    expect(w.vm.availText).toBe("Not capped");
+  });
+
+  it("redeems the token to the pool typed, and keeps a refund", async () => {
+    localStorage.setItem("hashu.operator.testPool", "stratum+tcp://p:3333");
+    const w = await mountIt(C.TestRedeemCard, { mint, snap: opSnap() });
+    expect(w.vm.pool).toBe("stratum+tcp://p:3333");
+    expect(w.vm.canRedeem).toBe(false);
+    await w.vm.redeem();
+    // (Another card's poll timer may still fire here; only ours counts.)
+    expect(call).not.toHaveBeenCalledWith(
+      mint,
+      "/api/test-redeem",
+      expect.anything()
+    );
+    Object.assign(w.vm, { token: "cashuBabc", worker: "me.rig" });
+    call.mockResolvedValueOnce({ redemption_id: "r9", amount_tih: 1024 });
+    await w.vm.redeem();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/test-redeem", {
+      body: {
+        token: "cashuBabc",
+        pool_url: "stratum+tcp://p:3333",
+        worker_name: "me.rig",
+        worker_password: "",
+      },
+    });
+    expect(w.emitted("redeemed")?.[0]).toEqual(["r9"]);
+    expect(w.vm.token).toBe("");
+    expect(localStorage.getItem("hashu.operator.testWorker")).toBe("me.rig");
+    w.vm.token = "cashuBabc";
+    call.mockRejectedValueOnce(
+      new ApiError(400, "pool refused", { refund_token: "cashuBrefund" })
+    );
+    await w.vm.redeem();
+    expect(w.vm.token).toBe("cashuBrefund");
+    call.mockRejectedValueOnce(new Error("mint down"));
+    await w.vm.mintTest();
+    expect(w.vm.busy).toBe("");
+  });
+
+  it("copies the token", async () => {
+    const w = await mountIt(C.TestRedeemCard, { mint, snap: opSnap() });
+    const write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    w.vm.token = "cashuBabc";
+    await w.vm.$nextTick();
+    await w.find('[data-testid="test-copy"]').trigger("click");
+    await settle();
+    expect(write).toHaveBeenCalledWith("cashuBabc");
+  });
+});
+
+describe("ReserveCard", () => {
+  const ready = {
+    available: true,
+    on: true,
+    ready: true,
+    selling_held: true,
+    pool_on: true,
+    public: false,
+    owed_tih: 10_000,
+    queued_expired_tih: 1000,
+    planned_supply_tih: 6000,
+    horizon_hours: 168,
+    shortfall_tih: 0,
+    reserve_tih: 3000,
+    gap_tih: 1000,
+    mined_tih: 512,
+    seeded: { 5: 2048 },
+    holdings: [
+      {
+        unit: "ehash-abc",
+        mint: "https://mint.hashpool.dev",
+        stage: "paid",
+        ehash: 100,
+        tih_per_ehash: 30,
+      },
+      { unit: "ehash-def", mint: "https://x.example", ehash: 5 },
+    ],
+    history: [
+      {
+        t_ms: NOW - 600_000,
+        owed: 9000,
+        supply: 6000,
+        reserve: 3000,
+        gap: 0,
+        on: true,
+      },
+      {
+        t_ms: NOW,
+        owed: 10_000,
+        supply: 6000,
+        reserve: 3000,
+        gap: 1000,
+        on: true,
+      },
+    ],
+  };
+
+  it("shows coverage, the chart and the holdings", async () => {
+    call.mockResolvedValue(ready);
+    const w = await mountIt(C.ReserveCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/reserve");
+    const text = w.text();
+    expect(w.find('[data-testid="reserve-pill"]').text()).toBe("holding sales");
+    expect(text).toContain("7-day plan");
+    expect(text).toContain("expired epochs waiting");
+    expect(text).toContain("Sales held; mining the gap");
+    expect(text).toContain("Epoch 5 pot");
+    expect(text).toContain("Mined into it");
+    expect(text).toContain("mint.hashpool.dev · paid out");
+    expect(text).toContain("stage unknown");
+    expect(w.find('[data-testid="reserve-chart"]').exists()).toBe(true);
+    expect(w.find('[data-testid="reserve-off"]').exists()).toBe(true);
+    expect(w.find('[data-testid="reserve-public"]').text()).toBe("Publish");
+  });
+
+  it("hides on a mine without it and says when not counted yet", async () => {
+    call.mockRejectedValue(new Error("404"));
+    const w = await mountIt(C.ReserveCard, { mint });
+    expect(w.find('[data-testid="reserve"]').exists()).toBe(false);
+    call.mockResolvedValue({ available: false });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="reserve"]').exists()).toBe(false);
+    call.mockResolvedValue({
+      available: true,
+      ready: false,
+      on: false,
+      pool_on: false,
+      public: true,
+    });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.text()).toContain("Not counted yet.");
+    expect(w.find('[data-testid="reserve-needs-pool"]').exists()).toBe(true);
+    expect(
+      w.find('[data-testid="reserve-on"]').attributes("disabled")
+    ).toBeDefined();
+    expect(w.find('[data-testid="reserve-public"]').text()).toBe(
+      "Stop publishing"
+    );
+    w.vm.d = {
+      ...ready,
+      gap_tih: 0,
+      on: false,
+      public: true,
+      seeded: {},
+      mined_tih: 0,
+      horizon_hours: 12,
+      queued_expired_tih: 0,
+      history: [],
+    };
+    await w.vm.$nextTick();
+    expect(w.text()).toContain("None: solvent");
+    expect(w.text()).toContain("12-hour");
+    expect(w.text()).toContain("https://mint.example/v1/hashu/reserve");
+    expect(w.find('[data-testid="reserve-chart"]').exists()).toBe(false);
+    w.vm.d = { ...w.vm.d, horizon_hours: null };
+    expect(w.vm.rows[1][2]).toBe("Forecast");
+  });
+
+  it("turns on and publishes after asking; off and unpublish at once", async () => {
+    call.mockResolvedValue({ ...ready, on: false, public: true });
+    const w = await mountIt(C.ReserveCard, { mint });
+    const dialog = vi.spyOn(w.vm.$q, "dialog").mockReturnValue({
+      onOk: (f: () => any) => f(),
+    } as any);
+    await w.find('[data-testid="reserve-on"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/reserve", {
+      body: { on: true },
+    });
+    await w.vm.setOn(false);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/reserve", {
+      body: { on: false },
+    });
+    await w.vm.setPublic(false);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/reserve", {
+      body: { public: false },
+    });
+    w.vm.setPublic(true);
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/reserve", {
+      body: { public: true },
+    });
+    expect(dialog).toHaveBeenCalledTimes(2);
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValueOnce(new Error("turn on the pool first"));
+    await w.vm.post({ on: true }, "on");
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative" })
+    );
+  });
+});
+
+describe("SupplyCard", () => {
+  const H = 3600e3;
+  const row = (at: number, extra: any = {}) => ({
+    at_ms: at,
+    window_hours: 1,
+    supply_tih: 6548,
+    redeeming_tih: 100,
+    held_tih: 3274,
+    available_tih: 3000,
+    sold_total_tih: 0,
+    delivered_total_tih: 0,
+    ...extra,
+  });
+  const data = {
+    rows: [row(NOW - 2 * H), row(NOW - H, { sold_total_tih: 2048 })],
+    live: { ...row(NOW), window_hours: 6, delivered_total_tih: 1024 },
+    epochs: [
+      {
+        epoch: 9,
+        starts_at: (NOW + 8 * H) / 1000,
+        hours_in_window: 12,
+        capacity_tih: 40000,
+        owed_tih: 1000,
+        free_tih: 39000,
+      },
+    ],
+    mined: [{ hour: (NOW - H) / 1000, work_tih: 4096 }],
+  };
+  const at = (frac: number) =>
+    ({
+      clientX: frac * 300,
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, width: 300 }),
+      },
+    } as any);
+
+  it("charts supply and running totals, and reads out what is tapped", async () => {
+    call.mockResolvedValue(data);
+    const w = await mountIt(C.SupplyCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/supply");
+    expect(w.find('[data-testid="supply-chart"]').exists()).toBe(true);
+    expect(w.find('[data-testid="totals-chart"]').exists()).toBe(true);
+    const readout = () => w.find('[data-testid="supply-readout"]').text();
+    expect(readout()).toContain("Now: current stock");
+    expect(readout()).toContain("Redeeming");
+    w.vm.pickSupply(at(0));
+    await w.vm.$nextTick();
+    expect(readout()).toContain("covering 1 h");
+    w.vm.pickSupply(at(0.99));
+    await w.vm.$nextTick();
+    expect(readout()).toContain("Epoch 9");
+    expect(readout()).not.toContain("Redeeming");
+    const totals = () => w.find('[data-testid="totals-readout"]').text();
+    expect(totals()).toContain("Mined 4 PiH");
+    w.vm.pickTotals(at(0));
+    await w.vm.$nextTick();
+    expect(totals()).toContain("Mined 0 TiH");
+    // A zero-width box reads as the right edge.
+    expect(
+      w.vm.timeAt(
+        {
+          clientX: 0,
+          currentTarget: {
+            getBoundingClientRect: () => ({ left: 0, width: 0 }),
+          },
+        },
+        1,
+        2
+      )
+    ).toBe(2);
+  });
+
+  it("hides without history, waits for a second row for totals", async () => {
+    call.mockRejectedValue(new Error("supply history is off"));
+    const w = await mountIt(C.SupplyCard, { mint });
+    expect(w.find('[data-testid="supply"]').exists()).toBe(false);
+    call.mockResolvedValue({ rows: [] });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="supply"]').exists()).toBe(false);
+    call.mockResolvedValue({ rows: [row(NOW - H)] });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.text()).toContain("Running totals start after");
+    expect(w.find('[data-testid="supply-readout"]').text()).toContain(
+      "covering 1 h"
+    );
+  });
+
+  it("sits on the Stock tab of an operator mine only", async () => {
+    call.mockResolvedValue(data);
+    const w = await mountIt(C.StockTab, { mint, snap: opSnap() });
+    expect(w.findComponent(C.SupplyCard).exists()).toBe(true);
+    const s = await mountIt(C.StockTab, { mint: supplierMint, snap: opSnap() });
+    expect(s.findComponent(C.SupplyCard).exists()).toBe(false);
   });
 });
