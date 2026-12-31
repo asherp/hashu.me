@@ -552,7 +552,7 @@ export type RedemptionProgress = {
   } | null;
 };
 
-/** "about 8 min" style text for a start estimate: whole minutes, at
+/** "8 min" style text for a start estimate: whole minutes, at
  * least one. */
 export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
