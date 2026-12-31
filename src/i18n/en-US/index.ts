@@ -2102,7 +2102,6 @@ export default {
       },
     },
     controls: {
-      keeps_mining: "Keeps mining if you close this",
       stop_auto_mine:
         "Stopping also turns off Auto mine at {mine}, so the change stays in your wallet.",
       auto_mine_off:
