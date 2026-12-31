@@ -3251,6 +3251,10 @@ describe("DefaultPoolCard", () => {
   });
 });
 
+/** Calls to paths starting with `p` (other cards' timers may also call). */
+const callsTo = (p: string) =>
+  call.mock.calls.filter((c: any[]) => String(c[1]).startsWith(p)).length;
+
 describe("MrrCard", () => {
   function snapWith(mrr: any, cap: any = {}) {
     const snap = opSnap();
@@ -3314,13 +3318,13 @@ describe("MrrCard", () => {
     const notify = vi.spyOn(w.vm.$q, "notify");
     expect(w.text()).toContain("Connect");
     await w.vm.save();
-    expect(call).not.toHaveBeenCalled();
+    expect(callsTo("/api/mrr")).toBe(0);
     expect(notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: "Enter the API key and secret" })
     );
     w.vm.key = "k";
     await w.vm.save();
-    expect(call).not.toHaveBeenCalled();
+    expect(callsTo("/api/mrr")).toBe(0);
     Object.assign(w.vm, { key: " k ", secret: "s", ids: "1, 2,," });
     await w.vm.save();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/mrr", {
@@ -3343,7 +3347,7 @@ describe("MrrCard", () => {
     expect(w.vm.secret).toBe("");
     w.vm.busy = "x";
     await w.vm.save();
-    expect(call).toHaveBeenCalledTimes(3);
+    expect(callsTo("/api/mrr")).toBe(3);
   });
 
   it("names workers and disconnects after asking", async () => {
@@ -3503,12 +3507,12 @@ describe("RedemptionDetail", () => {
         global: { plugins: [router] },
       });
       wrapper = w;
-      const n = call.mock.calls.length;
+      const n = callsTo("/api/track");
       vi.advanceTimersByTime(15_000);
-      expect(call.mock.calls.length).toBe(n + 1);
+      expect(callsTo("/api/track")).toBe(n + 1);
       await w.setProps({ r: { ...open, state: "completed" } });
       vi.advanceTimersByTime(15_000);
-      expect(call.mock.calls.length).toBe(n + 1);
+      expect(callsTo("/api/track")).toBe(n + 1);
     } finally {
       vi.useRealTimers();
     }
@@ -3605,7 +3609,12 @@ describe("TestRedeemCard", () => {
     expect(w.vm.pool).toBe("stratum+tcp://p:3333");
     expect(w.vm.canRedeem).toBe(false);
     await w.vm.redeem();
-    expect(call).not.toHaveBeenCalled();
+    // (Another card's poll timer may still fire here; only ours counts.)
+    expect(call).not.toHaveBeenCalledWith(
+      mint,
+      "/api/test-redeem",
+      expect.anything()
+    );
     Object.assign(w.vm, { token: "cashuBabc", worker: "me.rig" });
     call.mockResolvedValueOnce({ redemption_id: "r9", amount_tih: 1024 });
     await w.vm.redeem();
