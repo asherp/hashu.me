@@ -63,9 +63,13 @@ test("changes theme, monetary unit, keyboard preference and language persistentl
   await expect(page.locator(".amount-display:visible")).toContainText("5");
   await wallet.closeFullscreenDialog();
   await wallet.settings("language");
-  await page.getByText("Deutsch", { exact: true }).click();
+  // The app's language list comes first; "Vouchers as words" follows.
+  const appLanguages = page.locator(".settings-section").first();
+  await appLanguages.getByText("Deutsch", { exact: true }).click();
   await page.reload();
-  await expect(page.locator(".q-item--active")).toContainText("Deutsch");
+  await expect(
+    page.locator(".settings-section").first().locator(".q-item--active")
+  ).toContainText("Deutsch");
   await page.goto("/");
   await expect(page.getByTestId("wallet-send")).not.toHaveText("Send");
   await page.getByTestId("wallet-send").click();
