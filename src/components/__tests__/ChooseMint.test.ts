@@ -30,9 +30,13 @@ const mintRec = (url: string, units: string[], methods: any[] = []) => ({
 let Choose: any;
 let wrapper: VueWrapper<any> | null = null;
 
-async function mountChoose(props: Record<string, any> = {}) {
+async function mountChoose(
+  props: Record<string, any> = {},
+  slots: Record<string, string> = {}
+) {
   wrapper = await mountApp(Choose, {
     props,
+    slots,
     global: { stubs: { BottomSheet: { template: "<div><slot /></div>" } } },
   });
   await settle();
@@ -66,6 +70,27 @@ afterEach(() => {
 });
 
 describe("ChooseMint", () => {
+  it("shows actions beside the mine without opening the picker", async () => {
+    const vm = await mountChoose(
+      {},
+      { actions: '<button data-testid="act">x</button>' }
+    );
+    const w = wrapper!;
+    expect(w.find('[data-testid="choose-mint-actions"]').exists()).toBe(true);
+    expect(w.find(".mint-name-label").classes()).toContain("ellipsis");
+    await w.find('[data-testid="act"]').trigger("click");
+    expect(vm.showMintSheet).toBe(false);
+    await w.find('[data-testid="choose-mint"]').trigger("click");
+    expect(vm.showMintSheet).toBe(true);
+  });
+
+  it("has no actions box without the slot", async () => {
+    await mountChoose();
+    expect(wrapper!.find('[data-testid="choose-mint-actions"]').exists()).toBe(
+      false
+    );
+  });
+
   it("starts on the active mine and switches it when another is picked", async () => {
     const vm = await mountChoose();
     expect(vm.chosenMint.url).toBe(A);

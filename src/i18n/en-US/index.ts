@@ -327,6 +327,10 @@ export default {
       title: "Language",
       description: "Please choose your preferred language from the list below.",
     },
+    words_language: {
+      title: "Vouchers as words",
+      description: "Hashu reads them in any of these.",
+    },
     sections: {
       backup_restore: "BACKUP & RESTORE",
       lightning_address: "LIGHTNING ADDRESS",
@@ -2057,14 +2061,14 @@ export default {
       refused: "Mine refused it",
     },
     estimate: {
-      time: "Estimated time to redeem: about { time } at the mine's current { rate }.",
+      time: "Estimated time to redeem: about { time } at the mine's current { rate }, if nobody else redeems.",
       queue:
-        "That includes { queue } still owed to earlier redemptions, which go first.",
+        "It shares the rigs with { queue } still owed to open redemptions.",
       past_rental:
         "That runs past the mine's current hashrate rental, so it may take longer.",
       short: {
         rigs_busy: "All rigs busy · starts in about { time }",
-        queue: "{ queue } queued ahead",
+        queue: "Shares rigs with { queue }",
       },
     },
     actions: {

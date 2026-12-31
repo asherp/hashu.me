@@ -121,8 +121,8 @@ export function ehashTih(): number | null {
  * one passed for an amount with {@link atEfficiency} (another mine's, or
  * the efficiency its delivered work was mined at). With none, an energy
  * unit converts at the efficiency the user assumes (Settings > Units),
- * and every figure from it is marked "*" ({@link ASSUMED_MARK}); with no
- * assumed figure either, it shows hashes.
+ * and only the efficiency itself is marked "*" ({@link ASSUMED_MARK});
+ * with no assumed figure either, it shows hashes.
  */
 export const J_PER_ENERGY_UNIT = {
   WH: 3600,
@@ -201,11 +201,6 @@ export function energyJPerTh(): number | null {
 /** True when energy units convert at the assumed J/TH right now. */
 export function energyAssumed(): boolean {
   return statedNow() === null && assumedJPerTh.value !== null;
-}
-
-/** "*" when energy units convert at the assumed J/TH now, else "". */
-export function assumedMark(): string {
-  return energyAssumed() ? ASSUMED_MARK : "";
 }
 
 /**
@@ -461,9 +456,7 @@ export function formatTih(
       : { maximumSignificantDigits: 3 };
   return `${new Intl.NumberFormat(locale, options).format(
     shown
-  )} ${displayUnitLabel(unit)}${
-    isEnergyDisplayUnit(unit) ? assumedMark() : ""
-  }`;
+  )} ${displayUnitLabel(unit)}`;
 }
 
 /**
@@ -604,7 +597,7 @@ export function formatHashprice(
 export function formatHashcost(msatPerPih: number, locale?: string): string {
   if (energyJPerTh() === null || !(msatPerPih > 0)) return "";
   const msatPerKwh = tihToSats(tihPerDisplayUnit("KWH"), msatPerPih) * 1000;
-  return `${formatPricePer(msatPerKwh, "kWh", "sat", locale)}${assumedMark()}`;
+  return formatPricePer(msatPerKwh, "kWh", "sat", locale);
 }
 
 /**
@@ -671,7 +664,29 @@ export type MintDelivery = {
   /** Unix ms since every rig has been offline long enough that the mine
    * refuses new redemptions; null while any is up (newer mines). */
   rigs_down_since_ms?: number | null;
+  /** `[tih, seconds]`: when a redemption of that many TiH opened now
+   * should be filled, by the mine's replay of its rig-sharing rules (if
+   * no other comes in). Amounts double from the floor; empty or absent on
+   * older mines. See {@link curveSeconds}. */
+  finish_curve?: [number, number][];
 };
+
+/** Seconds for `tih` off a mine's `finish_curve`, linear between its
+ * points (below the first: the first); null past its end or without
+ * one. */
+export function curveSeconds(
+  curve: [number, number][] | null | undefined,
+  tih: number
+): number | null {
+  if (!Array.isArray(curve) || !curve.length) return null;
+  if (tih <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [a0, s0] = curve[i - 1];
+    const [a1, s1] = curve[i];
+    if (tih <= a1) return s0 + ((s1 - s0) * (tih - a0)) / (a1 - a0);
+  }
+  return null;
+}
 
 /** The mine's miners are offline, so it won't open a redemption: no rig
  * fills its orders, or (newer mines) it says since when they have been

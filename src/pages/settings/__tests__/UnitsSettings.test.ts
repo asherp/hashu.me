@@ -217,7 +217,7 @@ describe("UnitsSettings", () => {
       .findAll('[data-testid="hashu-display-unit"]')
       .find((u) => u.attributes("data-unit") === "WH")!;
     expect(wh.text()).toContain(
-      "At mine.example: 1 PiH = 6.724 Wh* (assumed 21.5 J/TH)"
+      "At mine.example: 1 PiH = 6.724 Wh (assumed 21.5 J/TH)"
     );
     for (const bad of ["0", "-2", "x", null]) {
       (w.vm as any).assumedJPerTh = bad;
@@ -239,7 +239,7 @@ describe("UnitsSettings", () => {
       w.findAll(sel).find((u) => u.attributes("data-unit") === unit)!;
     // No stated efficiency at the active mine: the default 17 J/TH, marked.
     expect(row('[data-testid="hashu-display-unit"]', "KWH").text()).toContain(
-      "At mine.example: 1 PiH = 0.005317 kWh* (assumed 17 J/TH)"
+      "At mine.example: 1 PiH = 0.005317 kWh (assumed 17 J/TH)"
     );
     // Cleared: they say where they apply.
     settings.hashuAssumedJPerTh = "";

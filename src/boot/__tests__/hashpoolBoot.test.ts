@@ -7,8 +7,8 @@ import { ehashTih, setEhashShareScale } from "src/js/hashu";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
 import bootHashpool, {
-  AUTO_CONVERT_EVERY_MS,
-  startAutoConvert,
+  AUTO_SYNC_EVERY_MS,
+  startAutoSync,
   watchEhashScale,
 } from "../hashpool";
 
@@ -55,7 +55,7 @@ describe("hashpool boot", () => {
   it("starts the watch from the boot file", () => {
     vi.useFakeTimers();
     const spy = vi
-      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .spyOn(useHashpoolMinerStore(), "autoSyncAll")
       .mockResolvedValue(undefined);
     const pool = useHashpoolStore();
     pool.byMint = { [POOL]: { epochs: [day(14)], fetchedAt: 1 } } as any;
@@ -67,7 +67,7 @@ describe("hashpool boot", () => {
   });
 });
 
-describe("auto-convert while the app is open", () => {
+describe("auto collect and convert while the app is open", () => {
   let stop: (() => void) | null = null;
   afterEach(() => {
     stop?.();
@@ -79,16 +79,16 @@ describe("auto-convert while the app is open", () => {
   it("runs at start, every 10 minutes, on foreground, and when turned on", async () => {
     vi.useFakeTimers();
     const spy = vi
-      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .spyOn(useHashpoolMinerStore(), "autoSyncAll")
       .mockResolvedValue(undefined);
     const settings = useSettingsStore();
     settings.hashpoolAutoConvert = false;
-    stop = startAutoConvert(undefined, 100);
+    stop = startAutoSync(undefined, 100);
     expect(spy).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
     expect(spy).toHaveBeenLastCalledWith(false);
     spy.mockClear();
-    vi.advanceTimersByTime(AUTO_CONVERT_EVERY_MS);
+    vi.advanceTimersByTime(AUTO_SYNC_EVERY_MS);
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockClear();
     document.dispatchEvent(new Event("visibilitychange"));
@@ -101,21 +101,28 @@ describe("auto-convert while the app is open", () => {
     settings.hashpoolAutoConvert = false;
     await nextTick();
     expect(spy).not.toHaveBeenCalled();
+    // Turning auto collect on runs it too.
+    settings.hashpoolAutoCollect = false;
+    await nextTick();
+    expect(spy).not.toHaveBeenCalled();
+    settings.hashpoolAutoCollect = true;
+    await nextTick();
+    expect(spy).toHaveBeenCalledWith(true);
   });
 
   it("skips the timer while hidden and logs a failed run", async () => {
     vi.useFakeTimers();
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const spy = vi
-      .spyOn(useHashpoolMinerStore(), "autoConvertAll")
+      .spyOn(useHashpoolMinerStore(), "autoSyncAll")
       .mockRejectedValue(new Error("boom"));
     const vis = vi
       .spyOn(document, "visibilityState", "get")
       .mockReturnValue("hidden");
-    stop = startAutoConvert(undefined, 100);
+    stop = startAutoSync(undefined, 100);
     vi.advanceTimersByTime(100);
     spy.mockClear();
-    vi.advanceTimersByTime(AUTO_CONVERT_EVERY_MS);
+    vi.advanceTimersByTime(AUTO_SYNC_EVERY_MS);
     document.dispatchEvent(new Event("visibilitychange"));
     expect(spy).not.toHaveBeenCalled();
     vis.mockReturnValue("visible");

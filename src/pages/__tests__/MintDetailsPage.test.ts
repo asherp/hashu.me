@@ -283,10 +283,11 @@ describe("MintDetailsPage", () => {
     try {
       const w = await mountPage();
       const power = w.find('[data-testid="mint-details-power"]').text();
-      expect(power).toContain("144 W*");
+      expect(power).toContain("144 W ");
       expect(power).toContain("20 J/TH*, assumed");
       const cost = w.find('[data-testid="mint-details-hashcost"]').text();
-      expect(cost).toContain("96 sats/kWh*");
+      expect(cost).toContain("96 sats/kWh");
+      expect(cost).not.toContain("kWh*");
       expect(cost).toContain("assumed");
     } finally {
       setAssumedEfficiency(null);

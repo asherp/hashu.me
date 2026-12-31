@@ -226,6 +226,7 @@ import { unitName } from "src/js/hashu";
 import PaymentRequestPayments from "./PaymentRequestPayments.vue";
 import GlossiaWordsDialog from "./GlossiaWordsDialog.vue";
 import { requestToWords } from "src/js/glossia";
+import { useSettingsStore } from "src/stores/settings";
 import { notifyError } from "src/js/notify";
 // type hint for global mixin
 declare const windowMixin: any;
@@ -350,7 +351,10 @@ export default defineComponent({
     async showWords() {
       this.wordsLoading = true;
       try {
-        const words = await requestToWords(this.showPRKData);
+        const words = await requestToWords(
+          this.showPRKData,
+          useSettingsStore().wordsLanguage
+        );
         if (!words) throw new Error("no words");
         this.requestWords = words;
         this.showWordsDialog = true;

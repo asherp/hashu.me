@@ -91,3 +91,32 @@ export function rigWork(
   });
   return out;
 }
+
+/** An MRR rental a rig mines for: its name and rented TH/s. */
+export type RigRental = { id: string; label: string; ths: number };
+
+/**
+ * Running MRR rentals by the rig name of their worker on this mine (see
+ * `rigName`), from `/api/operator`'s `mrr.workers` and
+ * `capacity.rentals`. A worker several rentals share maps to none: those
+ * stay numbered (`mrr`, `mrr #2`…) until each has its own worker.
+ */
+export function rentalsByRig(
+  op: any,
+  nameOf: (user: string) => string
+): Record<string, RigRental> {
+  const workers: Record<string, string[]> = op?.mrr?.workers || {};
+  const rentals = (op?.capacity?.rentals || []).filter(
+    (r: any) => r.source === "mrr" && r.hours_left > 0
+  );
+  const by: Record<string, RigRental> = {};
+  const seen: Record<string, number> = {};
+  for (const r of rentals) {
+    for (const w of new Set((workers[r.id] || []).map(nameOf))) {
+      seen[w] = (seen[w] || 0) + 1;
+      by[w] = { id: String(r.id), label: r.label || `MRR ${r.id}`, ths: r.ths };
+    }
+  }
+  for (const w in seen) if (seen[w] > 1) delete by[w];
+  return by;
+}

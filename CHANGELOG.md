@@ -5,6 +5,24 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #333 Pending voucher: swipe between QR code and words
+  - Tap a dot to switch; Copy copies what shows
+  - Pick the words' language in Settings > Language
+- #330 Redeem ETAs follow how the mine shares rigs
+  - Running redemptions show the mine's finish time
+- #332 Glossia 0.8 (voucher words unchanged)
+- #325 Operator app: rigs named by their MRR rental
+  - Shows measured of rented TH/s
+- #331 Assumed efficiency: only the efficiency shows \*
+  - Amounts and power no longer marked
+- #329 Hashpool ehash is collected whichever tab is open
+  - Refresh and a finished redemption collect too
+- #328 Auto mine switch sits in the mine box on the buy screen
+- #326 Auto mine switch on the buy screen
+  - On before paying: the purchase mines to your Primary pool
+
+## 2026.12.30.4
+
 - #324 Operator app: each connection on the hashrate chart; spans up to 30 days
   - Rentals sharing a worker show as mrr, mrr #2…
 - #323 Speed button shows only when replaying
