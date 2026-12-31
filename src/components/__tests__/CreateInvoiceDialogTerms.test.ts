@@ -1,17 +1,15 @@
-// The seller's terms box on a first buy at a mine: it gates the create
-// button, and creating records the agreement.
+// The mine's terms on the buy screen: a mine whose terms are due (switched
+// to here, or its terms just loaded) opens the terms popup, and creating
+// asks first, then goes on once agreed.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const terms = vi.hoisted(() => ({
   due: null as string | null,
-  agree: vi.fn(),
+  ask: vi.fn(),
 }));
 
 vi.mock("src/stores/mineTerms", () => ({
-  useMineTermsStore: () => ({
-    termsDue: () => terms.due,
-    agree: terms.agree,
-  }),
+  useMineTermsStore: () => ({ termsDue: () => terms.due, ask: terms.ask }),
 }));
 
 let C: any;
@@ -32,10 +30,10 @@ function ctx(over: Record<string, unknown> = {}) {
   };
 }
 
-describe("CreateInvoiceDialog seller terms", () => {
+describe("CreateInvoiceDialog mine terms", () => {
   beforeEach(() => {
     terms.due = `${MINE}/terms/`;
-    terms.agree.mockReset();
+    terms.ask.mockReset();
   });
 
   it("is due on a Hashu buy until agreed, never elsewhere", () => {
@@ -48,44 +46,40 @@ describe("CreateInvoiceDialog seller terms", () => {
     expect(C.computed.termsDue.call(ctx())).toBeNull();
   });
 
-  it("blocks create until ticked", () => {
-    const base = {
-      activeMintErrored: false,
-      isHashuOnchain: false,
-      isOnchain: false,
-      isBolt12: false,
-      buyAmountError: "",
-      invoiceData: { amount: 5 },
-    };
-    expect(
-      C.computed.canCreate.call({ ...base, termsDue: "x", termsAgreed: false })
-    ).toBe(false);
-    expect(
-      C.computed.canCreate.call({ ...base, termsDue: "x", termsAgreed: true })
-    ).toBe(true);
-    expect(
-      C.computed.canCreate.call({ ...base, termsDue: null, termsAgreed: false })
-    ).toBe(true);
+  it("opens the popup when terms become due while the screen is open", () => {
+    C.watch.termsDue.call(
+      { showCreateInvoiceDialog: true, activeMintUrl: MINE },
+      "x"
+    );
+    expect(terms.ask).toHaveBeenCalledWith(MINE);
+    terms.ask.mockReset();
+    C.watch.termsDue.call(
+      { showCreateInvoiceDialog: false, activeMintUrl: MINE },
+      "x"
+    );
+    C.watch.termsDue.call(
+      { showCreateInvoiceDialog: true, activeMintUrl: MINE },
+      null
+    );
+    expect(terms.ask).not.toHaveBeenCalled();
   });
 
-  it("records agreement when the buy starts", async () => {
+  it("asks before creating, then creates once agreed", async () => {
     const requestHashuOnchain = vi.fn();
-    await C.methods.requestMintButton.call({
+    const self: any = {
       canCreate: true,
       termsDue: "x",
       activeMintUrl: MINE,
       isHashuOnchain: true,
       requestHashuOnchain,
-    });
-    expect(terms.agree).toHaveBeenCalledWith(MINE);
-    expect(requestHashuOnchain).toHaveBeenCalled();
-
-    terms.agree.mockReset();
-    await C.methods.requestMintButton.call({
-      canCreate: false,
-      termsDue: "x",
-      activeMintUrl: MINE,
-    });
-    expect(terms.agree).not.toHaveBeenCalled();
+    };
+    self.requestMintButton = () => C.methods.requestMintButton.call(self);
+    await self.requestMintButton();
+    expect(requestHashuOnchain).not.toHaveBeenCalled();
+    const [url, then] = terms.ask.mock.calls[0];
+    expect(url).toBe(MINE);
+    self.termsDue = null;
+    await then();
+    expect(requestHashuOnchain).toHaveBeenCalledTimes(1);
   });
 });

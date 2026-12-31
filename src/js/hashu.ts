@@ -645,6 +645,36 @@ export type HashuMintPrice = {
   seller?: { name?: string; terms_url?: string | null } | null;
 };
 
+/**
+ * Where a mine serves its terms as Markdown text (`/terms.md`), when its
+ * terms link is its own `/terms/` page; else null.
+ */
+export function termsTextUrl(termsUrl: string, mintUrl: string): string | null {
+  try {
+    const t = new URL(termsUrl);
+    if (t.origin !== new URL(mintUrl).origin || t.pathname !== "/terms/")
+      return null;
+    return `${t.origin}/terms.md`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Markdown terms as plain text for a scroll box: headings, emphasis,
+ * escapes and link syntax dropped. Never rendered as HTML.
+ */
+export function plainTerms(md: string): string {
+  return md
+    .replace(/\r\n?/g, "\n")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\[([^\]]*)\]\(([^)\s]*)\)/g, "$1 ($2)")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/\\([\\`*_[\]<>#|~])/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** A mine's seller with its terms as an absolute http(s) URL. */
 export type MineSeller = { name: string; termsUrl: string | null };
 

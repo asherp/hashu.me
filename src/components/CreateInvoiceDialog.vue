@@ -78,14 +78,6 @@
               filter-mint-operation="mint"
               :balance-text="hashuSupplyText"
             >
-              <!-- hashu.me: first buy at a mine: its terms box in place of
-                   the amount for sale -->
-              <template v-if="termsDue" #subtitle>
-                <MineTermsCheck
-                  v-model="termsAgreed"
-                  :mint-url="activeMintUrl"
-                />
-              </template>
               <!-- hashu.me: the mine card's Auto mine switch, set before paying -->
               <template v-if="showAutoMineToggle" #actions>
                 <q-toggle
@@ -273,11 +265,7 @@
               />
             </div>
           </div>
-          <div
-            class="keypad-wrapper"
-            :class="{ 'keypad-tight': !!termsDue }"
-            v-if="showAmountInput"
-          >
+          <div class="keypad-wrapper" v-if="showAmountInput">
             <NumericKeyboard
               :force-visible="true"
               :hide-close="true"
@@ -369,7 +357,6 @@ import AmountInputComponent from "src/components/AmountInputComponent.vue";
 import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
 import EpochPicker from "src/components/EpochPicker.vue";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
-import MineTermsCheck from "src/components/MineTermsCheck.vue";
 import { useMineTermsStore } from "src/stores/mineTerms";
 import { useEpochsStore } from "src/stores/epochs";
 import { canAutoMine, useAutoMineStore } from "src/stores/autoMine";
@@ -423,15 +410,12 @@ export default defineComponent({
     OnchainDepositLimits,
     EpochPicker,
     HashuAmountSlider,
-    MineTermsCheck,
     VueQrcode,
   },
   props: {},
   data: function () {
     return {
       createInvoiceButtonBlocked: false,
-      /** hashu.me: the seller's terms box ticked (first buy at a mine). */
-      termsAgreed: false,
       fiatKeyboardMode: false as boolean,
       bolt12AddAmount: false as boolean,
       onchainAddAmount: false,
@@ -772,7 +756,6 @@ export default defineComponent({
     },
     canCreate(): boolean {
       if (this.activeMintErrored) return false;
-      if (this.termsDue && !this.termsAgreed) return false;
       if (this.isHashuOnchain)
         return (
           this.onchainSupported &&
@@ -871,6 +854,12 @@ export default defineComponent({
     },
   },
   watch: {
+    /** hashu.me: a mine whose terms are due (picked here, or its terms
+     * just loaded): ask before anything is bought there. */
+    termsDue(url: string | null) {
+      if (url && this.showCreateInvoiceDialog)
+        useMineTermsStore().ask(this.activeMintUrl);
+    },
     showCreateInvoiceDialog: function (val) {
       if (val) {
         // hashu.me: a future epoch picked on the mine's card is bought.
@@ -898,7 +887,6 @@ export default defineComponent({
           this.enterNpubCashAmountMode();
         }
         this.syncInvoiceTypeWithActiveMint();
-        this.termsAgreed = false;
         if (this.showCreateInvoiceDialog) this.refreshHashuStock();
       },
       immediate: true,
@@ -1013,7 +1001,13 @@ export default defineComponent({
       if (!this.canCreate) {
         return;
       }
-      if (this.termsDue) useMineTermsStore().agree(this.activeMintUrl);
+      // hashu.me: first buy at a mine: agree to its terms, then go on.
+      if (this.termsDue) {
+        useMineTermsStore().ask(this.activeMintUrl, () =>
+          this.requestMintButton()
+        );
+        return;
+      }
       if (this.isHashuOnchain) {
         await this.requestHashuOnchain();
         return;
@@ -1354,20 +1348,5 @@ export default defineComponent({
   width: 100%;
   display: flex;
   justify-content: center;
-}
-/* hashu.me: room for the terms box on the mine card (first buy at a
-   mine), so the amount, price and slider don't overlap on phones. */
-@media (max-height: 760px) {
-  .keypad-tight :deep(.numeric-keyboard) {
-    padding-top: 4px !important;
-    padding-bottom: 4px !important;
-  }
-  .keypad-tight :deep(.keyboard-grid) {
-    gap: 4px;
-  }
-  .keypad-tight :deep(.keyboard-grid .q-btn) {
-    min-height: 44px;
-    padding: 6px 0;
-  }
 }
 </style>

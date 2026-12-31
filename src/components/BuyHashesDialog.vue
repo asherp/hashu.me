@@ -174,11 +174,6 @@
           }}
         </div>
 
-        <MineTermsCheck
-          v-if="store.stage === 'form'"
-          v-model="termsAgreed"
-          :mint-url="store.toUrl"
-        />
         <q-btn
           v-if="store.stage === 'form'"
           unelevated
@@ -188,9 +183,7 @@
           class="full-width"
           :loading="busy"
           :disable="
-            !(store.budgetSats >= 1) ||
-            store.budgetSats > store.sourceSats ||
-            (termsDue && !termsAgreed)
+            !(store.budgetSats >= 1) || store.budgetSats > store.sourceSats
           "
           :label="$t('BuyHashesDialog.review')"
           data-testid="buy-review"
@@ -214,7 +207,7 @@
             :loading="store.stage === 'paying'"
             :label="$t('BuyHashesDialog.buy')"
             data-testid="buy-confirm"
-            @click="pay"
+            @click="store.pay()"
           />
         </div>
         <q-btn
@@ -238,7 +231,6 @@ import { mapState } from "pinia";
 import { X as XIcon } from "lucide-vue-next";
 import { useBuyHashesStore } from "src/stores/buyHashes";
 import { useMineTermsStore } from "src/stores/mineTerms";
-import MineTermsCheck from "src/components/MineTermsCheck.vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { getShortUrl } from "src/js/wallet-helpers";
@@ -247,9 +239,9 @@ import { sellsTihOverLightning, tihForBudget } from "src/js/buy-hashes";
 export default defineComponent({
   name: "BuyHashesDialog",
   mixins: [windowMixin],
-  components: { XIcon, MineTermsCheck },
+  components: { XIcon },
   data() {
-    return { busy: false, termsAgreed: false };
+    return { busy: false };
   },
   computed: {
     ...mapState(useMintsStore, ["mints"]),
@@ -278,17 +270,23 @@ export default defineComponent({
       return tihForBudget(this.store.budgetSats, this.store.msatPerPih);
     },
   },
+  watch: {
+    /** A mine whose terms are due (picked here): ask before buying. */
+    termsDue(url: string | null) {
+      if (url && this.store.show) useMineTermsStore().ask(this.store.toUrl);
+    },
+  },
   methods: {
     onTargetChange(url: string) {
-      this.termsAgreed = false;
       usePriceStore().fetchHashuPrice(url);
     },
-    /** Pay the quote; the terms ticked for this mine count from here on. */
-    pay() {
-      if (this.termsAgreed) useMineTermsStore().agree(this.store.toUrl);
-      return this.store.pay();
-    },
+
     async review() {
+      // A mine switched to here whose terms are due: ask, then review.
+      if (this.termsDue) {
+        useMineTermsStore().ask(this.store.toUrl, () => this.review());
+        return;
+      }
       this.busy = true;
       try {
         await this.store.quote();

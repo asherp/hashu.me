@@ -3,7 +3,7 @@
     <q-checkbox
       :model-value="modelValue"
       dense
-      size="xs"
+      size="sm"
       color="primary"
       data-testid="mine-terms-agree"
       @update:model-value="(v: boolean) => $emit('update:modelValue', v)"
@@ -21,8 +21,8 @@ import { defineComponent } from "vue";
 import { useMineTermsStore } from "src/stores/mineTerms";
 
 /**
- * hashu.me: the seller's terms box on a first purchase from a mine. Shows
- * nothing once agreed, or when the mine links no terms.
+ * hashu.me: "I agree to the mine's Terms of Service" with the link, in the
+ * terms popup. Shows nothing once agreed, or when the mine links no terms.
  */
 export default defineComponent({
   name: "MineTermsCheck",
@@ -40,10 +40,6 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.mine-terms {
-  font-size: 12px;
-  line-height: 1.3;
-}
 .mine-terms a {
   color: var(--q-primary);
 }
