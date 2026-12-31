@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #337 Auto mine waits while a redemption is running
+
 ## 2026.12.31.1
 
 - #333 Pending voucher: swipe between QR code and words
