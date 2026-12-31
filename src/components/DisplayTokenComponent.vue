@@ -160,26 +160,64 @@
     <!-- Content area -->
     <div class="content-area">
       <q-card-section class="q-pa-none">
-        <div v-if="qrCodeFragment" class="row justify-center q-mb-md">
-          <div class="col-12 col-sm-11 col-md-8 q-px-md">
-            <q-responsive :ratio="1" class="q-mx-none">
-              <vue-qrcode
-                :value="qrCodeFragment"
-                :options="{ width: 600, height: 600 }"
-                class="rounded-borders"
-                style="width: 100%; height: 100%"
-                @click="copyTokens"
-              >
-              </vue-qrcode>
-            </q-responsive>
-            <div style="height: 2px">
-              <q-linear-progress
-                v-if="runnerActive"
-                indeterminate
-                color="primary"
-              />
+        <!-- hashu.me: swipe (or tap a dot) between the QR code and the words -->
+        <div
+          v-touch-swipe.mouse.horizontal="onSwipe"
+          class="token-views"
+          data-testid="token-views"
+        >
+          <div
+            v-if="qrCodeFragment && view === 'qr'"
+            class="row justify-center q-mb-md"
+          >
+            <div class="col-12 col-sm-11 col-md-8 q-px-md">
+              <q-responsive :ratio="1" class="q-mx-none">
+                <vue-qrcode
+                  :value="qrCodeFragment"
+                  :options="{ width: 600, height: 600 }"
+                  class="rounded-borders"
+                  style="width: 100%; height: 100%"
+                  @click="copyTokens"
+                >
+                </vue-qrcode>
+              </q-responsive>
+              <div style="height: 2px">
+                <q-linear-progress
+                  v-if="runnerActive"
+                  indeterminate
+                  color="primary"
+                />
+              </div>
             </div>
           </div>
+          <div v-if="view === 'words'" class="row justify-center q-mb-md">
+            <div class="col-12 col-sm-11 col-md-8 q-px-md">
+              <div ref="wordsBox" class="token-words" data-testid="token-words">
+                <div
+                  v-if="wordsLoading"
+                  class="full-height row items-center justify-center"
+                >
+                  <q-spinner color="primary" size="md" />
+                </div>
+                <template v-else>{{ tokenWords }}</template>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          v-if="canShowWords"
+          class="row justify-center no-wrap q-mb-sm view-dots"
+        >
+          <button
+            v-for="v in views"
+            :key="v"
+            type="button"
+            class="view-dot"
+            :class="{ 'view-dot--active': view === v }"
+            :data-testid="'token-view-' + v"
+            :aria-label="v === 'qr' ? 'QR code' : 'Words'"
+            @click="setView(v)"
+          />
         </div>
         <div class="row justify-center q-pb-xs q-ba-none">
           <div
@@ -189,7 +227,7 @@
             <div class="row justify-center items-center no-wrap">
               <div class="q-gutter-sm">
                 <q-btn
-                  v-if="showAnimatedQR"
+                  v-if="showAnimatedQR && view === 'qr'"
                   flat
                   style="font-size: 10px"
                   color="grey"
@@ -200,7 +238,7 @@
                   Speed: {{ fragmentSpeedLabel }}
                 </q-btn>
                 <q-btn
-                  v-if="showAnimatedQR"
+                  v-if="showAnimatedQR && view === 'qr'"
                   flat
                   style="font-size: 10px"
                   class="q-ma-none"
@@ -278,29 +316,10 @@
           >
             {{ copyButtonLabel }}
           </q-btn>
-          <q-btn
-            v-if="canShowWords"
-            class="full-width q-mt-sm"
-            flat
-            rounded
-            no-caps
-            color="grey-5"
-            data-testid="show-token-words"
-            :loading="wordsLoading"
-            :label="$t('DisplayTokenComponent.words.show')"
-            @click="showWords"
-          />
         </div>
       </div>
     </div>
   </div>
-  <!-- hashu.me: the token as Glossia words -->
-  <GlossiaWordsDialog
-    v-model="showWordsDialog"
-    :title="$t('DisplayTokenComponent.words.title')"
-    :description="$t('DisplayTokenComponent.words.text')"
-    :words="tokenWords"
-  />
   <!-- popup dialog to confirm deletion -->
   <q-dialog v-model="showDeleteDialog">
     <q-card class="q-pa-lg q-pt-md qcard">
@@ -359,7 +378,6 @@ import { sumProofAmounts } from "src/js/proofs";
 import token from "src/js/token";
 import { notifyError, notifySuccess } from "src/js/notify";
 import { tokenToWords } from "src/js/glossia";
-import GlossiaWordsDialog from "src/components/GlossiaWordsDialog.vue";
 import { copyToClipboard } from "quasar";
 import {
   Scan as ScanIcon,
@@ -374,7 +392,6 @@ export default defineComponent({
   name: "DisplayTokenComponent",
   mixins: [windowMixin],
   components: {
-    GlossiaWordsDialog,
     TokenInformation,
     MeltQuoteInformation,
     SendPaymentRequest,
@@ -386,9 +403,12 @@ export default defineComponent({
   },
   data: function () {
     return {
-      showWordsDialog: false,
+      // hashu.me: "qr" or "words", swiped between
+      view: "qr" as "qr" | "words",
+      views: ["qr", "words"] as const,
       wordsLoading: false,
       tokenWords: "",
+      wordsFor: "",
       baseURL: location.protocol + "//" + location.host + location.pathname,
       showAnimatedQR: false,
       qrCodeFragment: "",
@@ -417,7 +437,7 @@ export default defineComponent({
     ...mapWritableState(useCameraStore, ["hasCamera"]),
     ...mapState(useUiStore, ["ndefSupported", "webShareSupported"]),
     ...mapState(useTransactionWorkerStore, ["outgoingPayments"]),
-    ...mapState(useSettingsStore, ["nfcEncoding"]),
+    ...mapState(useSettingsStore, ["nfcEncoding", "wordsLanguage"]),
     // display helpers
     sumProofs: function () {
       return token.decodeMeta(this.sendData.tokensBase64)?.amount ?? 0;
@@ -449,11 +469,19 @@ export default defineComponent({
       if (this.copyButtonCopied) {
         return "Copied";
       }
+      if (this.view === "words") {
+        return this.$t("DisplayTokenComponent.words.copy");
+      }
       return this.$t("SendTokenDialog.actions.copy_tokens.label");
     },
   },
   watch: {
+    wordsLanguage: function () {
+      if (this.view === "words") this.loadWords();
+    },
     "sendData.tokensBase64": function (val: string) {
+      if (!this.canShowWords) this.view = "qr";
+      else if (this.view === "words") this.loadWords();
       this.showAnimatedQR = false;
       if (!val?.length) {
         return;
@@ -684,22 +712,75 @@ export default defineComponent({
       this.showSendTokens = false;
       this.showDeleteDialog = false;
     },
-    showWords: async function () {
+    onSwipe: function ({ direction }: { direction?: string }) {
+      if (!this.canShowWords) return;
+      if (direction === "left") this.setView("words");
+      else if (direction === "right") this.setView("qr");
+    },
+    setView: function (v: "qr" | "words") {
+      if (v === "words" && !this.canShowWords) return;
+      this.view = v;
+      if (v === "words") this.loadWords();
+    },
+    /** The voucher as words in the chosen language (Settings > Language). */
+    loadWords: async function () {
+      const tok = this.sendData.tokensBase64;
+      const key = this.wordsLanguage + " " + tok;
+      if (this.wordsFor === key && this.tokenWords) {
+        this.fitWords();
+        return;
+      }
+      this.wordsFor = key;
       this.wordsLoading = true;
       try {
-        const words = await tokenToWords(this.sendData.tokensBase64);
+        const words = await tokenToWords(tok, this.wordsLanguage);
+        if (this.wordsFor !== key) return;
         if (!words) throw new Error("this token can't be written as words");
         this.tokenWords = words;
-        this.showWordsDialog = true;
       } catch (e) {
+        if (this.wordsFor !== key) return;
+        this.wordsFor = "";
+        this.tokenWords = "";
+        this.view = "qr";
         notifyError(String((e as Error)?.message ?? e));
       } finally {
-        this.wordsLoading = false;
+        if (this.wordsFor === key || !this.wordsFor) this.wordsLoading = false;
       }
+      this.fitWords();
+    },
+    /**
+     * The largest font (17 px down to 10 px) at which every word fits in
+     * the QR code's square, so one screenshot holds them all. Below that
+     * the square scrolls.
+     */
+    fitWords: async function () {
+      await this.$nextTick();
+      const box = this.$refs.wordsBox as HTMLElement | undefined;
+      if (!box || !box.clientHeight) return;
+      const fits = (px: number) => {
+        box.style.fontSize = px + "px";
+        return box.scrollHeight <= box.clientHeight + 1;
+      };
+      let lo = 10;
+      let hi = 17;
+      if (fits(hi)) {
+        lo = hi;
+      } else {
+        while (hi - lo > 0.25) {
+          const mid = (lo + hi) / 2;
+          if (fits(mid)) lo = mid;
+          else hi = mid;
+        }
+      }
+      box.style.fontSize = Math.floor(lo * 4) / 4 + "px";
     },
     copyTokens: async function () {
       try {
-        await copyToClipboard(this.sendData.tokensBase64);
+        await copyToClipboard(
+          this.view === "words" && this.tokenWords
+            ? this.tokenWords
+            : this.sendData.tokensBase64
+        );
         this.copyButtonCopied = true;
         // Clear any existing timeout
         if (this.copyButtonTimeout) {
@@ -759,6 +840,37 @@ export default defineComponent({
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.token-words {
+  aspect-ratio: 1 / 1;
+  overflow-y: auto;
+  font-size: 17px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  text-align: left;
+  user-select: text;
+}
+/* A 24 px tap target around each 8 px dot. */
+.view-dot {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.view-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.45);
+}
+.view-dot--active::after {
+  background: var(--q-primary);
 }
 .bottom-panel {
   margin-top: auto;

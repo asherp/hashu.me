@@ -194,21 +194,124 @@ describe("DisplayTokenComponent", () => {
     expect(w.vm.copyButtonCopied).toBe(false);
   });
 
-  it("shows the token as words, or says why it can't", async () => {
+  it("swipes or taps a dot between the QR code and the words", async () => {
     glossia.tokenToWords.mockResolvedValue("alpha beta");
     const w = await mountDisplay(encode());
+    expect(w.vm.view).toBe("qr");
+    expect(
+      document.querySelector('[data-testid="show-token-words"]')
+    ).toBeNull();
     (
-      document.querySelector('[data-testid="show-token-words"]') as HTMLElement
+      document.querySelector('[data-testid="token-view-words"]') as HTMLElement
     ).click();
     await settle();
-    expect(w.vm.tokenWords).toBe("alpha beta");
-    expect(w.vm.showWordsDialog).toBe(true);
+    expect(w.vm.view).toBe("words");
+    expect(glossia.tokenToWords).toHaveBeenCalledWith(
+      useSendTokensStore().sendData.tokensBase64,
+      "english/bip39"
+    );
+    expect(
+      document.querySelector('[data-testid="token-words"]')!.textContent
+    ).toContain("alpha beta");
+    // Copy copies what is showing.
+    expect(w.vm.copyButtonLabel).toBe("Copy words");
+    clip.copy.mockResolvedValue(undefined);
+    await w.vm.copyTokens();
+    expect(clip.copy).toHaveBeenLastCalledWith("alpha beta");
+    // Back again: the words are kept, not made twice.
+    w.vm.onSwipe({ direction: "right" });
+    expect(w.vm.view).toBe("qr");
+    w.vm.onSwipe({ direction: "left" });
+    await settle();
+    expect(w.vm.view).toBe("words");
+    expect(glossia.tokenToWords).toHaveBeenCalledTimes(1);
+    w.vm.onSwipe({ direction: "up" });
+    expect(w.vm.view).toBe("words");
+  });
+
+  it("shrinks the words to fit the QR code's square", async () => {
+    glossia.tokenToWords.mockResolvedValue("alpha beta");
+    const w = await mountDisplay(encode());
+    w.vm.setView("words");
+    await settle();
+    const box = w.vm.$refs.wordsBox as HTMLElement;
+    // A 300 px square; the words' height grows with the font size.
+    Object.defineProperty(box, "clientHeight", {
+      value: 300,
+      configurable: true,
+    });
+    Object.defineProperty(box, "scrollHeight", {
+      get: () => parseFloat(box.style.fontSize) * 25,
+      configurable: true,
+    });
+    await w.vm.fitWords();
+    expect(box.style.fontSize).toBe("11.75px");
+    // Short enough at full size.
+    Object.defineProperty(box, "scrollHeight", {
+      value: 100,
+      configurable: true,
+    });
+    await w.vm.fitWords();
+    expect(box.style.fontSize).toBe("17px");
+    // Opening the words again refits without making them again.
+    w.vm.setView("qr");
+    w.vm.setView("words");
+    await settle();
+    expect(glossia.tokenToWords).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the words in the language from Settings", async () => {
+    glossia.tokenToWords.mockResolvedValue("alpha beta");
+    const w = await mountDisplay(encode());
+    w.vm.setView("words");
+    await settle();
+    glossia.tokenToWords.mockResolvedValue("gamma delta");
+    useSettingsStore().wordsLanguage = "german/default";
+    await settle();
+    expect(glossia.tokenToWords).toHaveBeenLastCalledWith(
+      useSendTokensStore().sendData.tokensBase64,
+      "german/default"
+    );
+    expect(w.vm.tokenWords).toBe("gamma delta");
+    useSettingsStore().wordsLanguage = "english/bip39";
+  });
+
+  it("goes back to the QR code when a token can't be words", async () => {
     glossia.tokenToWords.mockResolvedValue(null);
-    await w.vm.showWords();
+    const w = await mountDisplay(encode());
+    w.vm.setView("words");
+    await settle();
     expect(notes.notifyError).toHaveBeenCalledWith(
       "this token can't be written as words"
     );
+    expect(w.vm.view).toBe("qr");
     expect(w.vm.wordsLoading).toBe(false);
+  });
+
+  it("has no words view for a token that can't be words", async () => {
+    const w = await mountDisplay(encode());
+    w.vm.view = "words";
+    // A V3 (JSON) token, which has no words form.
+    const v3 =
+      "cashuA" +
+      btoa(
+        JSON.stringify({
+          token: [
+            { mint: MINT, proofs: [{ id: KS, amount: 2, secret: "s0", C }] },
+          ],
+          unit: "sat",
+        })
+      );
+    useSendTokensStore().sendData.tokensBase64 = v3;
+    await settle();
+    expect(w.vm.view).toBe("qr");
+    expect(w.vm.canShowWords).toBe(false);
+    expect(
+      document.querySelector('[data-testid="token-view-words"]')
+    ).toBeNull();
+    w.vm.setView("words");
+    w.vm.onSwipe({ direction: "left" });
+    expect(w.vm.view).toBe("qr");
   });
 
   it("deletes the token from history after confirming", async () => {

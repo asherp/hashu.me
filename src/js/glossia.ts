@@ -28,6 +28,29 @@ function load(): Promise<GlossiaModule> {
 }
 
 /**
+ * The languages words can be written in (Settings > Language), as Glossia
+ * `language/wordlist`. Reading words back tries every one, so a receiver
+ * needs no setting. Same list as the wasm's `LANGUAGES` and the mine's
+ * `hashu_cli::words::LANGUAGES`.
+ */
+export const WORDS_LANGUAGES = [
+  { value: "english/bip39", label: "English" },
+  { value: "czech/default", label: "Čeština" },
+  { value: "german/default", label: "Deutsch" },
+  { value: "korean/default", label: "한국어" },
+  { value: "korean/bip39", label: "한국어 (BIP-39)" },
+  { value: "latin/default", label: "Latina" },
+  { value: "latin/hp", label: "Latina (spells)" },
+  { value: "sindarin/default", label: "Sindarin" },
+] as const;
+
+export const DEFAULT_WORDS_LANGUAGE = "english/bip39";
+
+// A word in any of those languages (letters of any script), with
+// trailing punctuation.
+const PLAIN_WORD = /^\p{L}[\p{L}\p{M}'’-]*[.,;:!?]?$/u;
+
+/**
  * Cheap check before loading the codec: a voucher in words is dozens of
  * sentences of plain words (1 proof is ~100 words), with no token prefix.
  */
@@ -36,7 +59,7 @@ export function looksLikeWords(text: string): boolean {
   if (!t || /^(cashu|creq|ln|bitcoin:|http)/i.test(t)) return false;
   const words = t.split(/\s+/);
   if (words.length < 40) return false;
-  const plain = words.filter((w) => /^[A-Za-z][A-Za-z'’-]*[.,;:!?]?$/.test(w));
+  const plain = words.filter((w) => PLAIN_WORD.test(w));
   return plain.length / words.length > 0.8;
 }
 
@@ -63,7 +86,7 @@ export async function requestFromWords(
   if (!t || /^(cashu|creq|ln|bitcoin:|http)/i.test(t)) return null;
   const words = t.split(/\s+/);
   if (words.length < 12) return null;
-  const plain = words.filter((w) => /^[A-Za-z][A-Za-z'’-]*[.,;:!?]?$/.test(w));
+  const plain = words.filter((w) => PLAIN_WORD.test(w));
   if (plain.length / words.length <= 0.8) return null;
   try {
     const m = await load();
@@ -75,19 +98,28 @@ export async function requestFromWords(
   }
 }
 
-/** `creqA…` → a paragraph of words, or null. */
-export async function requestToWords(request: string): Promise<string | null> {
+/** `creqA…` → a paragraph of words in `language`, or null. */
+export async function requestToWords(
+  request: string,
+  language: string = DEFAULT_WORDS_LANGUAGE
+): Promise<string | null> {
   if (!request || !request.trim().startsWith("creqA")) return null;
   const m = await load();
-  const r = JSON.parse(m.requestToWords(request));
+  const r = JSON.parse(m.requestToWords(request, language));
   return r.words ?? null;
 }
 
-/** `cashuB…` → a paragraph of words, or null (e.g. a V3 `cashuA` token). */
-export async function tokenToWords(token: string): Promise<string | null> {
+/**
+ * `cashuB…` → a paragraph of words in `language`, or null (e.g. a V3
+ * `cashuA` token).
+ */
+export async function tokenToWords(
+  token: string,
+  language: string = DEFAULT_WORDS_LANGUAGE
+): Promise<string | null> {
   if (!token || !token.trim().startsWith("cashuB")) return null;
   const m = await load();
-  const r = JSON.parse(m.cashuToWords(token));
+  const r = JSON.parse(m.cashuToWords(token, language));
   return r.words ?? null;
 }
 

@@ -30,6 +30,35 @@
         </q-item-section>
       </q-item>
     </SettingsSection>
+    <!-- hashu.me: the language vouchers are shown in as words -->
+    <SettingsSection
+      :title="$t('Settings.words_language.title')"
+      :caption="$t('Settings.words_language.description')"
+    >
+      <q-item
+        v-for="option in wordsLanguageOptions"
+        :key="option.value"
+        clickable
+        :data-testid="'words-language-' + option.value"
+        @click="wordsLanguage = option.value"
+        :active="wordsLanguage === option.value"
+        active-class="text-weight-bold text-primary"
+      >
+        <q-item-section avatar>
+          <q-icon
+            :color="wordsLanguage === option.value ? 'primary' : 'grey'"
+            :name="
+              wordsLanguage === option.value
+                ? 'check_circle'
+                : 'radio_button_unchecked'
+            "
+          />
+        </q-item-section>
+        <q-item-section>
+          <q-item-label>{{ option.label }}</q-item-label>
+        </q-item-section>
+      </q-item>
+    </SettingsSection>
   </SettingsPageShell>
 </template>
 
@@ -37,6 +66,9 @@
 import { defineComponent } from "vue";
 import SettingsPageShell from "./SettingsPageShell.vue";
 import SettingsSection from "./SettingsSection.vue";
+import { mapWritableState } from "pinia";
+import { useSettingsStore } from "src/stores/settings";
+import { WORDS_LANGUAGES } from "src/js/glossia";
 
 export default defineComponent({
   name: "LanguageSettings",
@@ -63,9 +95,11 @@ export default defineComponent({
         { label: "中文", value: "zh-CN" },
         { label: "日本語", value: "ja-JP" },
       ],
+      wordsLanguageOptions: WORDS_LANGUAGES,
     };
   },
   computed: {
+    ...mapWritableState(useSettingsStore, ["wordsLanguage"]),
     activeLocale() {
       return this.$i18n.locale;
     },

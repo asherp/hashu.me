@@ -74,6 +74,12 @@ export const useSettingsStore = defineStore("settings", {
         "cashu.settings.includeFeesInSendAmount",
         false
       ),
+      // hashu.me: the language "Show as words" writes in (src/js/glossia.ts
+      // WORDS_LANGUAGES). Reading words back tries every language.
+      wordsLanguage: useLocalStorage<string>(
+        "cashu.settings.wordsLanguage",
+        "english/bip39"
+      ),
       nfcEncoding: useLocalStorage<string>(
         "cashu.settings.nfcEncoding",
         "weburl"
