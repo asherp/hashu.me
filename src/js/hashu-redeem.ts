@@ -3,6 +3,7 @@ import {
   isDisplayUnit,
   isEnergyDisplayUnit,
   energyJPerTh,
+  curveSeconds,
   type DisplayUnit,
   type MintDelivery,
   type PrimePoolKeys,
@@ -553,6 +554,10 @@ export type RedemptionProgress = {
    * mine's operator sees it (newer mines; null while paused, finished,
    * or before a rig has a rate). */
   rigs_hashrate_hs?: number | null;
+  /** Seconds until it should be filled, by the mine's replay of its
+   * rig-sharing rules with the other open redemptions (newer mines; null
+   * while paused, finished, or without an estimate). */
+  finish_in_s?: number | null;
   /** The work delivered so far at the efficiency its rigs' operator
    * states, `{basis, j_per_th, j_per_tih, kwh}` (newer mines; null when
    * any share came from a rig with no stated figure). */
@@ -570,11 +575,12 @@ export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
 }
 
-/** Seconds a new redemption of `amountTih` should take at the mint's
- * current hashrate, counting what earlier redemptions are still owed.
- * Newer mines give a redemption no more rigs than finish it in
- * `min_run_s`, after the wait for its first rig, so it takes at least
- * that long. Null when the mint has no hashrate right now. */
+/** Seconds a new redemption of `amountTih` should take: read off the
+ * mine's `finish_curve` (its replay of how it shares rigs) where it has
+ * one; else at the mint's current hashrate, counting what earlier
+ * redemptions are still owed, and on mines that say `min_run_s` no
+ * sooner than that after the wait for a first rig. Null when the mint
+ * has no hashrate right now. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery,
@@ -586,7 +592,9 @@ export function estimateRedeemSeconds(
   const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
   const minRun = Number(delivery.min_run_s) || 0;
   const start = Math.max(0, Number(delivery.start_in_s) || 0);
-  const base = minRun > 0 ? Math.max(start + minRun, all) : all;
+  const base =
+    curveSeconds(delivery.finish_curve, amountTih) ??
+    (minRun > 0 ? Math.max(start + minRun, all) : all);
   if (!prime) return base;
   // A new key: the mine first mines the pool's unpaid minutes itself,
   // then the redemption runs no faster than the pool will pay.
@@ -637,10 +645,15 @@ export function redemptionRate(p: RedemptionProgress): number {
   return p.track ? trackRate(p.track, p.now_ms ?? Date.now()) : 0;
 }
 
-/** Seconds left on an open redemption at its current rate (see
- * {@link redemptionRate}); null if unknown. */
+/** Seconds left on an open redemption: the mine's finish estimate
+ * (`finish_in_s`, sharing rigs with the other open ones), else at its
+ * current rate (see {@link redemptionRate}); null if unknown. */
 export function secondsLeft(p: RedemptionProgress): number | null {
   if (p.state === "completed" || p.state === "settled") return null;
+  const fin = Number(p.finish_in_s);
+  if (p.finish_in_s != null && Number.isFinite(fin) && fin >= 0) {
+    return p.amount_tih > p.filled_tih ? fin : null;
+  }
   const rate = redemptionRate(p);
   const remaining = (p.amount_tih - p.filled_tih) * HASHES_PER_TIH;
   return rate > 0 && remaining > 0 ? remaining / rate : null;

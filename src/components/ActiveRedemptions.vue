@@ -226,9 +226,13 @@ export default defineComponent({
           ? this.$t("RedemptionsTable.progress_only", { filled: parts.filled })
           : this.$t("RedemptionsTable.progress", parts)
       ) as string;
-      if (startsIn) return `${t} · ${startsIn}`;
+      // Waiting for its turn on a rig: the mine's finish estimate still
+      // holds (older mines: none while no rig).
       const left =
-        this.pausedBy(r) || this.waitingForRig(r) ? null : secondsLeft(p);
+        this.pausedBy(r) || (this.waitingForRig(r) && p.finish_in_s == null)
+          ? null
+          : secondsLeft(p);
+      if (startsIn) t += ` · ${startsIn}`;
       if (left != null) {
         t +=
           " · " +

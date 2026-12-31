@@ -211,3 +211,25 @@ describe("a Hashu mine's info", () => {
     expect(price.hashuEfficiency[MINT]).toBeUndefined();
   });
 });
+
+describe("a mine's finish table", () => {
+  it("keeps rising [tih, seconds] pairs and drops the rest", async () => {
+    const { parseFinishCurve } = await import("src/stores/price");
+    expect(parseFinishCurve(undefined)).toEqual([]);
+    expect(parseFinishCurve("x")).toEqual([]);
+    expect(
+      parseFinishCurve([
+        [1024, 60],
+        "bad",
+        [2048, "nope"],
+        [512, 10],
+        [0, 1],
+        [2048, -1],
+        [4096, 300],
+      ])
+    ).toEqual([
+      [1024, 60],
+      [4096, 300],
+    ]);
+  });
+});

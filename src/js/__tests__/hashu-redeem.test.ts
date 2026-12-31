@@ -212,6 +212,18 @@ describe("new pool key priming", () => {
     expect(estimateRedeemSeconds(1200, d)).toBe(12);
     // 1200 TiH at 3 TiH/s: 400 s, after the 300 s gate.
     expect(estimateRedeemSeconds(1200, d, prime)).toBe(700);
+    // The mine's own finish curve is the base when it sends one.
+    const curve = {
+      ...d,
+      finish_curve: [
+        [1024, 20],
+        [2048, 40],
+      ] as [number, number][],
+    };
+    expect(estimateRedeemSeconds(1200, curve, prime)).toBe(700);
+    expect(
+      estimateRedeemSeconds(2048, { ...curve, hashrate_hs: T }, prime)
+    ).toBe(300 + 2048 / 3);
     // Slower than the cap anyway: only the gate is added.
     expect(estimateRedeemSeconds(1200, { ...d, hashrate_hs: T }, prime)).toBe(
       1500
@@ -251,6 +263,42 @@ describe("redemption time estimates", () => {
     }
     // Older mines: amount / hashrate only.
     expect(estimateRedeemSeconds(1024, { ...d, min_run_s: null })).toBe(10.24);
+  });
+
+  it("reads a new redemption's time off the mine's finish table", async () => {
+    const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");
+    const d = {
+      hashrate_hs: 2 ** 40,
+      queue_tih: 100_000,
+      open_redemptions: 1,
+      start_in_s: 10,
+      min_run_s: 300,
+      finish_curve: [
+        [1024, 600],
+        [2048, 1000],
+        [4096, 3000],
+      ] as [number, number][],
+    };
+    expect(estimateRedeemSeconds(1024, d)).toBe(600);
+    expect(estimateRedeemSeconds(512, d)).toBe(600);
+    expect(estimateRedeemSeconds(1536, d)).toBe(800);
+    expect(estimateRedeemSeconds(3072, d)).toBe(2000);
+    // Past the table: today's math.
+    expect(estimateRedeemSeconds(8192, d)).toBe(108_192);
+    expect(estimateRedeemSeconds(1024, { ...d, finish_curve: [] })).toBe(
+      101_024
+    );
+  });
+
+  it("takes the mine's finish estimate for a running one", async () => {
+    const { secondsLeft } = await import("src/js/hashu-redeem");
+    const p = { state: "active", amount_tih: 2048, filled_tih: 1024 };
+    expect(secondsLeft({ ...p, finish_in_s: 420 })).toBe(420);
+    // Even while it waits its turn for a rig.
+    expect(secondsLeft({ ...p, finish_in_s: 0 })).toBe(0);
+    expect(secondsLeft({ ...p, filled_tih: 2048, finish_in_s: 5 })).toBeNull();
+    // Without one and no rate: unknown.
+    expect(secondsLeft({ ...p, finish_in_s: null })).toBeNull();
   });
 
   it("takes a redemption's rate over its last minute", async () => {

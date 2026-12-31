@@ -672,6 +672,11 @@ export type MintDelivery = {
   /** Unix ms since every rig has been offline long enough that the mine
    * refuses new redemptions; null while any is up (newer mines). */
   rigs_down_since_ms?: number | null;
+  /** `[tih, seconds]`: when a redemption of that many TiH opened now
+   * should be filled, by the mine's replay of its rig-sharing rules (if
+   * no other comes in). Amounts double from the floor; empty or absent on
+   * older mines. See {@link curveSeconds}. */
+  finish_curve?: [number, number][];
 };
 
 /**
@@ -704,6 +709,23 @@ export function parsePrimePoolKeys(v: unknown): PrimePoolKeys | null {
   if (!pools.length || !(gateS >= 0) || !(maxHs > 0) || !(capFactor > 0))
     return null;
   return { pools, gateS, maxHs, capFactor };
+}
+
+/** Seconds for `tih` off a mine's `finish_curve`, linear between its
+ * points (below the first: the first); null past its end or without
+ * one. */
+export function curveSeconds(
+  curve: [number, number][] | null | undefined,
+  tih: number
+): number | null {
+  if (!Array.isArray(curve) || !curve.length) return null;
+  if (tih <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [a0, s0] = curve[i - 1];
+    const [a1, s1] = curve[i];
+    if (tih <= a1) return s0 + ((s1 - s0) * (tih - a0)) / (a1 - a0);
+  }
+  return null;
 }
 
 /** The mine's miners are offline, so it won't open a redemption: no rig

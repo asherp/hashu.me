@@ -266,6 +266,7 @@ export const usePriceStore = defineStore("price", {
                 d.rigs_down_since_ms == null
                   ? null
                   : Number(d.rigs_down_since_ms) || null,
+              finish_curve: parseFinishCurve(d.finish_curve),
               capacityEndsMs: Number(data?.capacity_ends_ms) || undefined,
               updated: Date.now(),
             },
@@ -350,3 +351,19 @@ export const usePriceStore = defineStore("price", {
     },
   },
 });
+
+/** A mine's `delivery.finish_curve`: `[tih, seconds]` pairs with both
+ * numbers finite and at least 0, amounts rising; anything else dropped. */
+export function parseFinishCurve(v: unknown): [number, number][] {
+  if (!Array.isArray(v)) return [];
+  const out: [number, number][] = [];
+  for (const p of v) {
+    if (!Array.isArray(p)) continue;
+    const a = Number(p[0]);
+    const s = Number(p[1]);
+    if (!Number.isFinite(a) || !Number.isFinite(s) || a <= 0 || s < 0) continue;
+    if (out.length && a <= out[out.length - 1][0]) continue;
+    out.push([a, s]);
+  }
+  return out;
+}

@@ -260,14 +260,14 @@ describe("redeem form", () => {
     expect(w.vm.etaWarn).toBe(true);
     expect(w.vm.etaNote).toMatch(/All rigs busy/);
     expect(w.vm.estimateText).toMatch(/Estimated time to redeem/);
-    expect(w.vm.estimateText).toMatch(/still owed to earlier redemptions/);
+    expect(w.vm.estimateText).toMatch(/still owed to open redemptions/);
     expect(w.vm.estimateText).toMatch(/runs past the mine's current/);
     expect(document.querySelector('[data-testid="redeem-eta"]')).not.toBeNull();
 
     price.hashuDelivery = {
       [MINT]: { hashrate_hs: 2 ** 40, queue_tih: 5 } as any,
     };
-    expect(w.vm.etaNote).toMatch(/queued ahead/);
+    expect(w.vm.etaNote).toMatch(/Shares rigs with/);
     useSettingsStore().hashuDisplayUnit = "PiH" as any;
     useSettingsStore().hashuAutoScaleUnit = false;
     expect(w.vm.amountHint).toMatch(/PiH/);
