@@ -230,6 +230,15 @@ export function hashpoolPoolId(mintUrl: string): string {
   return `hashpool:${mintUrl}`;
 }
 
+/** Picker labels for Hashpool mines: just the name, with each one's
+ * stratum address added only when there is more than one. */
+export function hashpoolOptionLabels(
+  name: string,
+  stratums: string[]
+): string[] {
+  return stratums.map((s) => (stratums.length > 1 ? `${name} · ${s}` : name));
+}
+
 /** The Hashpool mine a pool choice id names, else "". */
 export function hashpoolMintFromPoolId(poolId: string | undefined): string {
   return poolId?.startsWith("hashpool:")
