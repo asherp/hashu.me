@@ -143,6 +143,11 @@ export default defineComponent({
   .op-muted {
     opacity: 0.65;
   }
+  // The list row shown in detail above the list.
+  .op-row-on {
+    background: rgba(128, 128, 128, 0.14);
+    color: inherit;
+  }
   .op-mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px;

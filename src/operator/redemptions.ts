@@ -58,3 +58,83 @@ export function redemptionTotals(list: any[]): RedemptionTotals {
   }
   return { count: (list || []).length, finished, deliveredTih, redeemedTih };
 }
+
+/** `GET /api/track`: a redemption's delivered work over time. */
+export interface RedemptionTrack {
+  id: string;
+  amount_tih: number;
+  opened_ms: number;
+  completed_ms?: number | null;
+  /** `[Unix ms, hashes so far]`, oldest first. */
+  points: [number, number][];
+}
+
+export interface TrackGeometry {
+  /** SVG path of TiH delivered over time. */
+  line: string;
+  /** Under the line, to the axis. */
+  area: string;
+  /** Y of the target (the amount redeemed). */
+  targetY: number;
+  /** Dashed path from now to the target at the ETA, if one is known. */
+  projection: string;
+  /** Axis labels. */
+  yTop: number;
+  spanMs: number;
+  doneTih: number;
+}
+
+/**
+ * Chart geometry for one redemption in a `w`×`h` box: TiH delivered from
+ * its opening, the target, and (open, not paused) a dashed line to the
+ * target at `finishInS` seconds from `nowMs`. Null with nothing to draw.
+ */
+export function trackGeometry(
+  t: RedemptionTrack | null | undefined,
+  nowMs: number,
+  finishInS: number | null,
+  w = 600,
+  h = 160
+): TrackGeometry | null {
+  if (!t || !(t.points || []).length) return null;
+  const pts = t.points.map(([ms, hashes]) => [ms, hashes / 2 ** 40]);
+  const end = t.completed_ms || Math.max(nowMs, pts[pts.length - 1][0]);
+  if (!t.completed_ms) pts.push([end, pts[pts.length - 1][1]]);
+  const doneTih = pts[pts.length - 1][1];
+  const eta =
+    !t.completed_ms && finishInS != null && doneTih < t.amount_tih
+      ? end + Math.max(0, finishInS) * 1000
+      : null;
+  const x0 = t.opened_ms;
+  const x1 = Math.max(eta ?? end, end, x0 + 60_000);
+  const yTop = Math.max(t.amount_tih, doneTih) * 1.08 || 1;
+  const X = (ms: number) => ((ms - x0) / (x1 - x0)) * w;
+  const Y = (v: number) => h - (v / yTop) * h;
+  const f = (n: number) => n.toFixed(1);
+  const line = pts
+    .map(([ms, v], i) => `${i ? "L" : "M"}${f(X(ms))},${f(Y(v))}`)
+    .join("");
+  const area = `${line}L${f(X(end))},${h}L${f(X(pts[0][0]))},${h}Z`;
+  const projection =
+    eta != null
+      ? `M${f(X(end))},${f(Y(doneTih))}L${f(X(eta))},${f(Y(t.amount_tih))}`
+      : "";
+  return {
+    line,
+    area,
+    targetY: Y(t.amount_tih),
+    projection,
+    yTop,
+    spanMs: x1 - x0,
+    doneTih,
+  };
+}
+
+/** What the operator's Stop does to `r`, for the confirm dialog. */
+export function settleText(r: any): string {
+  if (r?.stop_change_tih == null)
+    return "The redeemer pays for what was delivered (at least the minimum) and gets the rest back as change.";
+  return r.stop_change_tih > 0
+    ? `The redeemer pays ${r.stop_charge_tih} TiH and gets ${r.stop_change_tih} TiH back as change.`
+    : `The redeemer gets nothing back: all ${r.stop_charge_tih} TiH are charged. Use this only to clear a stuck redemption.`;
+}
