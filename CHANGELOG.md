@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #344 History shows unpaid invoices as Unpaid or Expired
 - #343 Pool picker shows Hashpool by name only
 - #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 
