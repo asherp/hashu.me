@@ -29,6 +29,8 @@
       </div>
     </div>
 
+    <SupplyCard v-if="mint.kind === 'operator'" :mint="mint" />
+
     <div class="op-section-title">Live stock from your rigs</div>
     <div class="op-card q-pa-md">
       <div class="text-body2 op-muted q-mb-md">
@@ -154,13 +156,14 @@
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
+import SupplyCard from "./SupplyCard.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import { fmtDuration, fmtHashes, fmtThs, fmtTime } from "../format";
 
 export default defineComponent({
   name: "StockTab",
-  components: { HashuLogoIcon },
+  components: { HashuLogoIcon, SupplyCard },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },

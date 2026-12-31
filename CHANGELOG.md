@@ -6,6 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #345 First buy at a mine asks you to agree to its Terms of Service
+- #344 History shows unpaid invoices as Unpaid or Expired
 - #343 Pool picker shows Hashpool by name only
 - #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 

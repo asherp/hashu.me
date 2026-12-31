@@ -43,6 +43,7 @@
       v-else-if="tab === 'redemptions'"
       :mint="mint"
       :snap="snap"
+      @changed="$emit('changed')"
     />
     <SalesTab
       v-else-if="tab === 'sales'"
@@ -56,7 +57,12 @@
       :snap="snap"
       @changed="$emit('changed')"
     />
-    <RentalsTab v-else-if="tab === 'rentals'" :mint="mint" :snap="snap" />
+    <RentalsTab
+      v-else-if="tab === 'rentals'"
+      :mint="mint"
+      :snap="snap"
+      @changed="$emit('changed')"
+    />
     <PlannerTab v-else-if="tab === 'planner'" :mint="mint" :snap="snap" />
     <MessagesTab
       v-else-if="tab === 'messages'"
