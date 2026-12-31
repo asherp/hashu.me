@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #330 Redeem ETAs follow how the mine shares rigs
   - Running redemptions show the mine's finish time
+- #332 Glossia 0.8 (voucher words unchanged)
 - #325 Operator app: rigs named by their MRR rental
   - Shows measured of rented TH/s
 - #331 Assumed efficiency: only the efficiency shows \*
