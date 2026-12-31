@@ -74,7 +74,7 @@ describe("pool form", () => {
     expect(w.vm.poolOptions.map((o: any) => o.value)).toEqual(
       expect.arrayContaining([`hashpool:${POOL}`, "ocean", "braiins", "other"])
     );
-    expect(w.vm.poolOptions[0].label).toMatch(/pool\.example/);
+    expect(w.vm.poolOptions[0].label).toBe("Hashpool");
   });
 
   it("links a preset's setup guide on the redeeming mine", async () => {
@@ -110,12 +110,10 @@ describe("pool form", () => {
     expect(settings.hashuPoolUrl).toBe("stratum+tcp://pool.example:3333");
     expect(settings.hashuWorkerName).toBe("npub.rig");
     expect(w.vm.hashpoolHost).toBe("stratum.pool.example:34256");
-    expect(w.text()).toContain("stratum.pool.example:34256");
     const opt = w.vm.poolOptions.find(
       (o: { value: string }) => o.value === `hashpool:${POOL}`
     );
-    expect(opt.label).toContain("stratum.pool.example:34256");
-    expect(opt.label).not.toContain("https://");
+    expect(opt.label).toBe("Hashpool");
     expect(helpText(w, "pool-hashpool-note")).toContain(
       "stratum.pool.example:34256 under this wallet's key"
     );
@@ -339,7 +337,7 @@ describe("Hashpool saved as a typed-in URL", () => {
     ];
     const w = await mountIt(FallbackPoolsForm);
     expect(w.vm.poolOptions[0]).toEqual({
-      label: expect.stringContaining("stratum.pool.example:34256"),
+      label: "Hashpool",
       value: `hashpool:${POOL}`,
     });
     expect(w.vm.shownId(settings.hashuFallbackPools[0])).toBe(
