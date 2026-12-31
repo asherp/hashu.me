@@ -29,6 +29,9 @@ vi.mock("src/js/notify", async (orig) => ({
   notify,
 }));
 
+const OLD_BOLT11 =
+  "lnbc60n1p43ne47pp5cl8nzv892n062tk3grr3mfv092y0seud79ystkwpnjxwujc35w2qcqzyssp5y3way2zfxmrlvkqq7cc0dnpprxnexkfwa739adlu2zelk6h5d3wq9q7sqqqqqqqqqqqqqqqqqqqsqqqqqysgqdqcfpshx6r48gsrsdehxys9g62gmqz9gxqrrssrzjqwryaup9lh50kkranzgcdnn2fgvx390wgj5jd07rwr3vxeje0glcllu7udnja478wuqqqqlgqqqqqeqqjq09fvshc3fu6atju86x7ylayfjpehkgr7yyyr82gzvvzpxuz5elk3yan0eahag7uxfuu7ncqh60dsps4xn8p4545emgk6usjhelxuqdcp29n8vd";
+
 const iso = (minAgo: number) =>
   new Date(Date.now() - minAgo * 60_000).toISOString();
 
@@ -222,11 +225,11 @@ describe("HistoryTable", () => {
       w.vm.getTransactionLabel(
         all.find((t: any) => t.quote === q || t.id === q)
       );
-    expect(label("q-buy")).toBe("Purchased");
+    expect(label("q-buy")).toBe("Unpaid");
     expect(label("q-sat")).toBe("Received");
     expect(label("q-pay")).toBe("Paid");
     expect(label("q-mined")).toBe("Mined");
-    expect(label("q-chain")).toBe("Purchased");
+    expect(label("q-chain")).toBe("Unpaid");
     expect(label("q-oc")).toBe("On-chain");
     expect(label("t1")).toBe("Received");
     expect(label("t2")).toBe("Sent");
@@ -253,6 +256,60 @@ describe("HistoryTable", () => {
     expect(w.vm.formattedDate(iso(1))).toContain("minute");
     expect(w.vm.shortenString("x".repeat(50)).length).toBeLessThan(50);
     expect(w.vm.getTransactionKey({ id: "k" })).toBe("k");
+  });
+
+  it("labels invoices by payment: unpaid, expired, then purchased", async () => {
+    const w = await mountTable();
+    const past = Math.floor(Date.now() / 1000) - 60;
+    const future = past + 3600;
+    const buy = (extra: any) =>
+      w.vm.getTransactionLabel({
+        type: "lightning",
+        amount: 1024,
+        unit: "tih",
+        status: "pending",
+        ...extra,
+      });
+    expect(buy({ mintQuote: { expiry: future } })).toBe("Unpaid");
+    expect(buy({ mintQuote: { expiry: past } })).toBe("Expired");
+    // No stored quote: the BOLT11 invoice's own expiry (an old invoice).
+    expect(buy({ request: OLD_BOLT11 })).toBe("Expired");
+    expect(buy({ request: "lno1offer" })).toBe("Unpaid");
+    expect(buy({ unit: "sat", mintQuote: { expiry: past } })).toBe("Expired");
+    // On-chain orders still count a late payment.
+    expect(
+      buy({
+        type: "onchain",
+        method: "hashu-onchain",
+        mintQuote: { expiry: past },
+      })
+    ).toBe("Unpaid");
+    expect(buy({ status: "paid", mintQuote: { expiry: past } })).toBe(
+      "Purchased"
+    );
+    expect(buy({ amount: -1024 })).toBe("Paid");
+
+    // The row drops "Pending" (the label says it) and relabels once paid.
+    wallet.store.invoiceHistory = [
+      {
+        quote: "q-new",
+        amount: 1024,
+        unit: "tih",
+        status: "pending",
+        date: iso(0),
+        mint: "https://m",
+        mintQuote: { expiry: future },
+      },
+    ];
+    useTokensStore().historyTokens = [];
+    await settle();
+    let row = w.find('[data-testid="history-row"]');
+    expect(row.text()).toContain("Unpaid");
+    expect(row.text()).not.toContain("Pending");
+    wallet.store.invoiceHistory[0].status = "paid";
+    await settle();
+    row = w.find('[data-testid="history-row"]');
+    expect(row.text()).toContain("Purchased");
   });
 
   it("shows msat amounts in sats, like the pool's balance", async () => {

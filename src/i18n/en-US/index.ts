@@ -2725,6 +2725,8 @@ export default {
         paid: "Paid",
         received: "Received",
         sent: "Sent",
+        unpaid: "Unpaid",
+        expired: "Expired",
       },
     },
     actions: {
