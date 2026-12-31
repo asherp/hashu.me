@@ -4,6 +4,7 @@ import { nextTick } from "vue";
 
 const wallet = vi.hoisted(() => ({
   mnemonic: "words",
+  invoiceHistory: [] as any[],
   redeemToPool: vi.fn(async () => ({ state: "PENDING" })),
 }));
 vi.mock("src/stores/wallet", () => ({ useWalletStore: () => wallet }));
@@ -27,6 +28,7 @@ import {
   canAutoMine,
   currentEpochProofs,
   primaryPool,
+  redemptionOpen,
   useAutoMineStore,
 } from "src/stores/autoMine";
 import { useMintsStore } from "src/stores/mints";
@@ -118,6 +120,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW_S * 1000);
   wallet.mnemonic = "words";
+  wallet.invoiceHistory = [];
   wallet.redeemToPool.mockResolvedValue({ state: "PENDING" });
   useMintsStore().mints = [
     JSON.parse(JSON.stringify(mine)),
@@ -230,6 +233,33 @@ describe("useAutoMineStore", () => {
     await s.setOn(MINE, false);
     expect(s.isOn(MINE)).toBe(false);
     expect(await s.check(MINE)).toBe(false);
+  });
+
+  it("waits while a redemption at that mine is open", async () => {
+    hold([{ id: "k2", amount: 2048 }]);
+    const row = (mint: string, status: string) => ({
+      type: "hashrate",
+      quote: `q-${mint}-${status}`,
+      mint,
+      amount: -1024,
+      status,
+      date: "2026-12-31T00:00:00Z",
+    });
+    // Another mine's open redemption and this mine's finished one don't hold it.
+    wallet.invoiceHistory = [row(CASHU, "pending"), row(MINE, "paid")];
+    const s = useAutoMineStore();
+    s.enabled = { [MINE]: true };
+    // Open here, even started by hand (URL written differently).
+    wallet.invoiceHistory.push(row(`${MINE}/`, "pending"));
+    expect(redemptionOpen(MINE)).toBe(true);
+    expect(await s.check(MINE)).toBe(false);
+    expect(wallet.redeemToPool).not.toHaveBeenCalled();
+    expect(s.failedAt).toEqual({});
+
+    wallet.invoiceHistory[2].status = "paid";
+    expect(redemptionOpen(MINE)).toBe(false);
+    expect(await s.check(MINE)).toBe(true);
+    expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
   });
 
   it("leaves out backups the mine doesn't redeem to", async () => {
