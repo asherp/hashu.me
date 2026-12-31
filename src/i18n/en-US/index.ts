@@ -2029,6 +2029,7 @@ export default {
         label: "Pool",
         unlisted:
           "This mine doesn't redeem to {host}. Message the mine to add it.",
+        new_key: "New key: Hashpool doesn't pay for its first 5 min.",
       },
       other_pool: "Other pool",
       hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",
@@ -2134,7 +2135,6 @@ export default {
         "Waiting for a rig. Every rig is busy with earlier redemptions; one should start on this in about { time }.",
       rig_wait_unknown:
         "Waiting for a rig. Every rig is busy with earlier redemptions; this starts once one frees up.",
-      priming: "New pool key: the mine pays its first { time }.",
       no_progress:
         "Progress isn't available from this mine. The wallet checks the redemption in the background and adds the change when it ends.",
     },

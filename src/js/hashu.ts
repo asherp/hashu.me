@@ -631,15 +631,6 @@ export type HashuMintPrice = {
   redeem_pools?: string[] | null;
   capacity_ends_ms?: number | null;
   delivery?: MintDelivery | null;
-  /** Ehash pools whose new keys the mine pays to prime (see
-   * {@link PrimePoolKeys}); null or missing: none. */
-  prime_pool_keys?: {
-    pools?: unknown;
-    gate_s?: unknown;
-    max_hs?: unknown;
-    cap_factor?: unknown;
-    min_tih?: unknown;
-  } | null;
   /** Ehash pools whose ehash the mine swaps for TiH (hashu #227). */
   ehash_mints?: string[] | null;
   /** On-chain rail (NUT-04 method `onchain`); null when the mint has it
@@ -679,41 +670,6 @@ export type MintDelivery = {
    * older mines. See {@link curveSeconds}. */
   finish_curve?: [number, number][];
 };
-
-/**
- * A new key at an ehash pool (Hashpool) earns nothing for its first
- * `gateS` seconds. A mine that primes keys mines that time itself, with
- * rigs adding up to at most `maxHs`, when the redemption sends its
- * `pool_key_signature`. Then the redemption runs at most `capFactor` x
- * `maxHs`, so the pool pays all of it.
- */
-export type PrimePoolKeys = {
-  /** Hosts of the pools it primes for. */
-  pools: string[];
-  gateS: number;
-  maxHs: number;
-  capFactor: number;
-  /** Smallest order the mine primes, TiH (0 on mines that don't say). */
-  minTih: number;
-};
-
-/** `prime_pool_keys` from a mine's info; null when absent or unusable. */
-export function parsePrimePoolKeys(v: unknown): PrimePoolKeys | null {
-  if (!v || typeof v !== "object") return null;
-  const o = v as Record<string, unknown>;
-  const pools = Array.isArray(o.pools)
-    ? o.pools
-        .filter((p): p is string => typeof p === "string" && p !== "")
-        .map((p) => p.toLowerCase())
-    : [];
-  const gateS = Number(o.gate_s);
-  const maxHs = Number(o.max_hs);
-  const capFactor = Number(o.cap_factor);
-  if (!pools.length || !(gateS >= 0) || !(maxHs > 0) || !(capFactor > 0))
-    return null;
-  const minTih = Math.max(0, Number(o.min_tih) || 0);
-  return { pools, gateS, maxHs, capFactor, minTih };
-}
 
 /** Seconds for `tih` off a mine's `finish_curve`, linear between its
  * points (below the first: the first); null past its end or without

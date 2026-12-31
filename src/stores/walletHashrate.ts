@@ -21,7 +21,6 @@ import {
 import { UNIT_TIH, minersOffline } from "src/js/hashu";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { usePriceStore } from "src/stores/price";
-import { poolHost } from "src/js/pool-accounts";
 import { i18n } from "src/boot/i18n";
 
 /** cdk's code for every refused hashrate quote ("Unit unsupported"),
@@ -106,34 +105,6 @@ export type RedeemToPoolInput = {
   proofs?: WalletProof[];
 };
 
-/**
- * The worker's pool key signature, when the mine primes new keys at that
- * pool and the key is this wallet's (see hashpoolMiner.poolKeySignature).
- */
-export async function poolKeySignatureFor(
-  mintUrl: string,
-  poolUrl: string,
-  workerName: string,
-  amountTih: number
-): Promise<string | undefined> {
-  const prime = usePriceStore().hashuPrimePoolKeys?.[mintUrl];
-  if (!prime || !prime.pools.includes(poolHost(poolUrl))) return undefined;
-  // The mine primes no smaller order: nothing to send.
-  if (!(amountTih >= prime.minTih)) return undefined;
-  try {
-    const { useHashpoolMinerStore } = await import("./hashpoolMiner");
-    const { usePoolAccountsStore } = await import("./poolAccounts");
-    const sig = await useHashpoolMinerStore().poolKeySignature(
-      poolUrl,
-      workerName,
-      usePoolAccountsStore().hashpoolStratums
-    );
-    return sig ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Ask the active mint for a `hashrate` melt quote. */
 export async function meltQuoteHashrate(
   this: any,
@@ -156,13 +127,7 @@ export async function meltQuoteHashrate(
     input.workerPassword,
     nonce,
     input.fallbackPools ?? [],
-    stopHash,
-    await poolKeySignatureFor(
-      input.mintUrl || mintStore.activeMintUrl,
-      input.poolUrl,
-      input.workerName,
-      input.amountTih
-    )
+    stopHash
   );
   try {
     // cdk's custom-method handler also wants the method in the body.

@@ -14,6 +14,7 @@ import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { useProofsStore } from "src/stores/proofs";
@@ -234,6 +235,38 @@ describe("redeem form", () => {
     settings.hashuDisplayUnit = "TiH" as any;
     await settle();
     expect(w.vm.typedUnit).toBe("TiH");
+  });
+
+  it("warns that Hashpool doesn't pay a new key's first minutes", async () => {
+    const HP = "https://mint.hashpool.dev";
+    const KEY = `02${"ab".repeat(32)}`;
+    useMintsStore().mints.push({
+      url: HP,
+      keys: [],
+      keysets: [],
+      info: { nuts: { 4: { methods: [{ method: "ehash" }] } } },
+    } as any);
+    const settings = useSettingsStore();
+    settings.hashuPoolUrl = "stratum+tcp://stratum.hashpool.dev:34256";
+    settings.hashuWorkerName = `${KEY}.hashu`;
+    const miner = useHashpoolMinerStore();
+    const read = vi.spyOn(miner, "refreshEarned").mockResolvedValue(undefined);
+    const w = await open();
+    // Its earnings are read first; until then, no warning.
+    expect(read).toHaveBeenCalledWith(HP, [KEY]);
+    expect(w.vm.newKeyWarning).toBe("");
+    miner.earned = { [HP]: { [KEY]: {} } };
+    await settle();
+    expect(w.vm.newKeyWarning).toBe(
+      "New key: Hashpool doesn't pay for its first 5 min."
+    );
+    expect(
+      document.querySelector('[data-testid="redeem-new-key"]')
+    ).not.toBeNull();
+    // A key that has earned: no warning.
+    miner.earned = { [HP]: { [KEY]: { hash_x_1: 3 } } };
+    expect(w.vm.newKeyWarning).toBe("");
+    read.mockRestore();
   });
 
   it("estimates delivery from the mine's hashrate and queue", async () => {
@@ -798,74 +831,6 @@ describe("a redemption", () => {
     await settle();
     expect(stop).toHaveBeenCalled();
     expect(stopNotes).toHaveBeenCalled();
-  });
-
-  it("counts a new pool key's unpaid minutes the mine pays", async () => {
-    const HP = "https://mint.hashpool.dev";
-    useMintsStore().mints.push({
-      url: HP,
-      keys: [],
-      keysets: [],
-      info: { nuts: { 4: { methods: [{ method: "ehash" }] } } },
-    } as any);
-    const settings = useSettingsStore();
-    settings.hashuPoolUrl = "stratum+tcp://stratum.hashpool.dev:34256";
-    settings.hashuWorkerName = `02${"ab".repeat(32)}.hashu`;
-    const w = await open();
-    const price = usePriceStore();
-    price.hashuDelivery = {
-      [MINT]: { hashrate_hs: 100 * 2 ** 40, queue_tih: 0 } as any,
-    };
-    w.vm.amountTih = 1200;
-    await settle();
-    expect(w.vm.etaSeconds).toBe(12);
-    price.hashuPrimePoolKeys = {
-      [MINT]: {
-        pools: ["stratum.hashpool.dev"],
-        gateS: 300,
-        maxHs: 2 ** 40,
-        capFactor: 3,
-        minTih: 1024,
-      },
-    };
-    await settle();
-    expect(w.vm.etaPrime).not.toBeNull();
-    expect(w.vm.etaSeconds).toBe(700);
-    expect(w.vm.estimateText).toMatch(/12 min/);
-  });
-
-  it("says while the mine pays a new key's first minutes", async () => {
-    historyEntry("pending");
-    http.get.mockResolvedValue({
-      data: {
-        state: "active",
-        amount_tih: 4096,
-        filled_tih: 0,
-        priming: {
-          gate_s: 300,
-          started_ms: 1,
-          primed_ms: null,
-          mine_tih: 10,
-          max_hs: 1,
-          cap_hs: 3,
-        },
-      },
-    });
-    useUiStore().redeemPoolQuote = "q1";
-    const w = await open();
-    await settle();
-    expect(w.vm.primingText).toBe(
-      "New pool key: the mine pays its first 5 min."
-    );
-    expect(
-      document.querySelector('[data-testid="redeem-priming"]')
-    ).not.toBeNull();
-    w.vm.progress = {
-      ...w.vm.progress,
-      priming: { ...w.vm.progress.priming, primed_ms: 2 },
-    };
-    expect(w.vm.primingText).toBe("");
-    w.vm.stopPolling();
   });
 
   it("reopens a running one and polls it", async () => {

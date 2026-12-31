@@ -32,7 +32,6 @@ import {
   usableDisplayUnit,
   tihPerEhash,
   formatEhash,
-  parsePrimePoolKeys,
 } from "src/js/hashu";
 
 describe("hashu.me defaults", () => {
@@ -406,41 +405,5 @@ describe("ehash (Hashpool's share unit)", () => {
     // Flat epoch or scale not known yet: Hashpool's own figure.
     expect(formatEhash(163, "en-US", "TiH", null)).toBe("163 ehash");
     expect(formatEhash(163, "en-US")).toBe("163 ehash");
-  });
-});
-
-describe("prime_pool_keys", () => {
-  it("parses a mine's priming info and drops unusable values", () => {
-    expect(
-      parsePrimePoolKeys({
-        pools: ["Stratum.HP", 3, ""],
-        gate_s: 300,
-        max_hs: 7.5e12,
-        cap_factor: 3,
-        min_tih: 2048,
-      })
-    ).toEqual({
-      pools: ["stratum.hp"],
-      gateS: 300,
-      maxHs: 7.5e12,
-      capFactor: 3,
-      minTih: 2048,
-    });
-    expect(parsePrimePoolKeys(null)).toBeNull();
-    expect(parsePrimePoolKeys("x")).toBeNull();
-    expect(
-      parsePrimePoolKeys({ pools: [], gate_s: 300, max_hs: 1, cap_factor: 3 })
-    ).toBeNull();
-    expect(
-      parsePrimePoolKeys({
-        pools: ["a"],
-        gate_s: 300,
-        max_hs: 0,
-        cap_factor: 3,
-      })
-    ).toBeNull();
-    expect(
-      parsePrimePoolKeys({ pools: ["a"], gate_s: 300, max_hs: 1 })
-    ).toBeNull();
   });
 });

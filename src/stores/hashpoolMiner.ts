@@ -20,7 +20,6 @@ import {
   fetchKeyEarned,
   fetchMintableQuotes,
   hashpoolPoolId,
-  lookupSignature,
   type KeyEarned,
   MAX_KEY_INDEX,
   mintableAmount,
@@ -636,44 +635,6 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         this.lastAutoSync = { ...this.lastAutoSync, [mintUrl]: Date.now() };
         await this.sync(mintUrl, { collect: true });
       }
-    },
-    /**
-     * The lookup signature of this wallet's key that `workerName` mines
-     * to at the Hashpool mine whose stratum is `poolUrl`, so a Hashu mine
-     * can ask that mine whether the key is new (and prime it). The
-     * signature only lists that key's quotes there. Null when the pool or
-     * key isn't this wallet's, or the key is known to have earned ehash.
-     */
-    async poolKeySignature(
-      poolUrl: string,
-      workerName: string,
-      hashpools: { mintUrl: string; host: string }[]
-    ): Promise<string | null> {
-      const host = poolHost(poolUrl);
-      const mintUrl = host
-        ? hashpools.find((h) => h.host === host)?.mintUrl
-        : undefined;
-      const pub = (workerName || "").split(".")[0].toLowerCase();
-      if (!mintUrl || !/^0[23][0-9a-f]{64}$/.test(pub)) return null;
-      if (this.keyEhash(mintUrl, pub, false).length) return null;
-      const mint = useMintsStore().mints.find((m) => m.url === mintUrl);
-      const mintPubkey = (mint?.info as any)?.pubkey;
-      if (!mintPubkey) return null;
-      const last = Math.min(
-        this.minerSettings(mintUrl).keyIndex + KEY_GAP,
-        MAX_KEY_INDEX
-      );
-      for (let index = 0; index <= last; index++) {
-        let key: MinerKey;
-        try {
-          key = await this.key(mintUrl, index);
-        } catch {
-          return null;
-        }
-        if (key.pubHex.toLowerCase() === pub)
-          return lookupSignature(key, mintPubkey);
-      }
-      return null;
     },
     /**
      * Collect new shares (and, with `convert`, swap paid epochs for msat).

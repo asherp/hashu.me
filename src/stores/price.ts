@@ -14,8 +14,6 @@ import {
   hashuInfoUrl,
   type HashuMintPrice,
   type MintDelivery,
-  parsePrimePoolKeys,
-  type PrimePoolKeys,
 } from "src/js/hashu";
 
 export const usePriceStore = defineStore("price", {
@@ -63,9 +61,6 @@ export const usePriceStore = defineStore("price", {
     // Mints that test a pool before a redemption (pool-check API). Not
     // persisted.
     hashuPoolCheck: {} as Record<string, boolean>,
-    /** Ehash pools whose new keys each mine primes; absent: none. Not
-     * persisted. */
-    hashuPrimePoolKeys: {} as Record<string, PrimePoolKeys>,
     /** Pools each mine redeems to (`redeem_pools`); absent: any pool. */
     hashuRedeemPools: {} as Record<string, string[]>,
     // On-chain rail of each Hashu mint (`onchain` in /checkout/api/info):
@@ -175,11 +170,6 @@ export const usePriceStore = defineStore("price", {
           );
         else delete redeemPools[mintUrl];
         this.hashuRedeemPools = redeemPools;
-        const prime = { ...this.hashuPrimePoolKeys };
-        const parsed = parsePrimePoolKeys(data?.prime_pool_keys);
-        if (parsed) prime[mintUrl] = parsed;
-        else delete prime[mintUrl];
-        this.hashuPrimePoolKeys = prime;
         this.hashuMaxFallbackPools = {
           ...this.hashuMaxFallbackPools,
           [mintUrl]: Math.max(

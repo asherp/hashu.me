@@ -35,11 +35,6 @@ import {
 
 describe("hashrate melt request", () => {
   it("serializes pool, worker, amount and nonce in the mint's field order", () => {
-    expect(
-      JSON.parse(
-        hashrateRequest("stratum+tcp://h:1", "w", 1024, "", "n", [], "", "sig")
-      ).pool_key_signature
-    ).toBe("sig");
     const r = hashrateRequest(
       " stratum+tcp://mine.ocean.xyz:3334 ",
       " bc1qxyz.hashu ",
@@ -179,58 +174,19 @@ describe("resolvePoolUrl", () => {
   });
 });
 
-describe("new pool key priming", () => {
-  const KEY = "02" + "ab".repeat(32);
-  const prime = {
-    pools: ["stratum.hp"],
-    gateS: 300,
-    maxHs: 2 ** 40,
-    capFactor: 3,
-    minTih: 1024,
-  };
-  const hp = [{ mintUrl: "https://mint.hp", host: "stratum.hp" }];
-
-  it("applies to this wallet's Hashpool keys that haven't earned", async () => {
-    const { primeApplies } = await import("src/js/hashu-redeem");
+describe("Hashpool keys", () => {
+  it("finds the wallet's Hashpool mine and key a redemption mines to", async () => {
+    const { hashpoolKeyOf } = await import("src/js/hashu-redeem");
+    const KEY = "02" + "ab".repeat(32);
+    const hp = [{ mintUrl: "https://mint.hp", host: "stratum.hp" }];
     const url = "stratum+tcp://Stratum.HP:34256";
-    const no = () => false;
-    expect(primeApplies(prime, url, `${KEY}.w`, hp, no, 1200)).toBe(prime);
-    expect(primeApplies(null, url, `${KEY}.w`, hp, no, 1200)).toBeNull();
-    expect(
-      primeApplies(prime, "stratum+tcp://x:1", `${KEY}.w`, hp, no, 1200)
-    ).toBeNull();
-    expect(primeApplies(prime, url, `${KEY}.w`, [], no, 1200)).toBeNull();
-    expect(primeApplies(prime, url, "asherp.w", hp, no, 1200)).toBeNull();
-    const earned = (m: string, p: string) =>
-      m === "https://mint.hp" && p === KEY;
-    expect(primeApplies(prime, url, `${KEY}.w`, hp, earned, 1200)).toBeNull();
-    // Smaller than the mine primes.
-    expect(primeApplies(prime, url, `${KEY}.w`, hp, no, 1023)).toBeNull();
-  });
-
-  it("adds the unpaid minutes and runs no faster than the pool pays", async () => {
-    const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");
-    const T = 2 ** 40;
-    const d = { hashrate_hs: 100 * T, queue_tih: 0, open_redemptions: 0 };
-    expect(estimateRedeemSeconds(1200, d)).toBe(12);
-    // 1200 TiH at 3 TiH/s: 400 s, after the 300 s gate.
-    expect(estimateRedeemSeconds(1200, d, prime)).toBe(700);
-    // The mine's own finish curve is the base when it sends one.
-    const curve = {
-      ...d,
-      finish_curve: [
-        [1024, 20],
-        [2048, 40],
-      ] as [number, number][],
-    };
-    expect(estimateRedeemSeconds(1200, curve, prime)).toBe(700);
-    expect(
-      estimateRedeemSeconds(2048, { ...curve, hashrate_hs: T }, prime)
-    ).toBe(300 + 2048 / 3);
-    // Slower than the cap anyway: only the gate is added.
-    expect(estimateRedeemSeconds(1200, { ...d, hashrate_hs: T }, prime)).toBe(
-      1500
-    );
+    expect(hashpoolKeyOf(url, `${KEY.toUpperCase()}.w`, hp)).toEqual({
+      mintUrl: "https://mint.hp",
+      pub: KEY,
+    });
+    expect(hashpoolKeyOf("stratum+tcp://x:1", `${KEY}.w`, hp)).toBeNull();
+    expect(hashpoolKeyOf(url, "asherp.w", hp)).toBeNull();
+    expect(hashpoolKeyOf(url, `${KEY}.w`, [])).toBeNull();
   });
 });
 

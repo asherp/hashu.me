@@ -6,7 +6,6 @@ import {
   curveSeconds,
   type DisplayUnit,
   type MintDelivery,
-  type PrimePoolKeys,
 } from "src/js/hashu";
 
 /**
@@ -187,9 +186,6 @@ export type HashrateRequest = {
   nonce?: string;
   fallback_pools?: FallbackPoolRequest[];
   stop_hash?: string;
-  /** This wallet's Hashpool lookup signature for the worker's key, so
-   * the mine can see the key is new there and prime it. */
-  pool_key_signature?: string;
 };
 
 /** Most backup pools a Hashu mint takes after the main one. */
@@ -321,8 +317,7 @@ export function hashrateRequest(
   workerPassword?: string,
   nonce: string = randomNonce(),
   fallbackPools: FallbackPoolRequest[] = [],
-  stopHash?: string,
-  poolKeySignature?: string
+  stopHash?: string
 ): string {
   const req: HashrateRequest = {
     pool_url: poolUrl.trim(),
@@ -335,7 +330,6 @@ export function hashrateRequest(
   // Only when there are some: older mints refuse unknown fields.
   if (fallbackPools.length) req.fallback_pools = fallbackPools;
   if (stopHash) req.stop_hash = stopHash;
-  if (poolKeySignature) req.pool_key_signature = poolKeySignature;
   return JSON.stringify(req);
 }
 
@@ -536,17 +530,6 @@ export type RedemptionProgress = {
   /** Open, not paused, and no rig on it: every rig is busy with earlier
    * redemptions. */
   waiting_for_rig?: boolean;
-  /** The mine is paying the pool's unpaid first minutes of a new key
-   * (newer mines; null when not primed). */
-  priming?: {
-    gate_s: number;
-    started_ms: number | null;
-    /** Null until the pool pays the key's work. */
-    primed_ms: number | null;
-    mine_tih: number;
-    max_hs: number;
-    cap_hs: number;
-  } | null;
   /** While waiting for a rig, seconds until one should take it; null
    * when the mint has no estimate. */
   start_in_s?: number | null;
@@ -583,47 +566,36 @@ export function formatStartIn(seconds: number): string {
  * has no hashrate right now. */
 export function estimateRedeemSeconds(
   amountTih: number,
-  delivery: MintDelivery,
-  prime?: PrimePoolKeys | null
+  delivery: MintDelivery
 ): number | null {
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
+  const curve = curveSeconds(delivery.finish_curve, amountTih);
+  if (curve != null) return curve;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
   const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
   const minRun = Number(delivery.min_run_s) || 0;
+  if (!(minRun > 0)) return all;
   const start = Math.max(0, Number(delivery.start_in_s) || 0);
-  const base =
-    curveSeconds(delivery.finish_curve, amountTih) ??
-    (minRun > 0 ? Math.max(start + minRun, all) : all);
-  if (!prime) return base;
-  // A new key: the mine first mines the pool's unpaid minutes itself,
-  // then the redemption runs no faster than the pool will pay.
-  const capped = (amountTih * HASHES_PER_TIH) / (prime.capFactor * prime.maxHs);
-  return prime.gateS + Math.max(base, start + capped);
+  return Math.max(start + minRun, all);
 }
 
 /**
- * The mine's priming for a redemption of `workerName` to `poolUrl`: when
- * the mine primes keys at that pool and the worker is one of this
- * wallet's keys there (`hashpools`) not known to have earned yet, and the
- * order is at least the mine's smallest primed order. Null
- * otherwise, so the estimate leaves priming out.
+ * The Hashpool mine and key a redemption to `poolUrl` mines to, when the
+ * pool is one of the wallet's Hashpool mines (`hashpools`, by stratum
+ * host) and the worker starts with a pool key. Null otherwise.
  */
-export function primeApplies(
-  prime: PrimePoolKeys | null | undefined,
+export function hashpoolKeyOf(
   poolUrl: string,
   workerName: string,
-  hashpools: { mintUrl: string; host: string }[],
-  earned: (mintUrl: string, pubHex: string) => boolean,
-  amountTih: number
-): PrimePoolKeys | null {
+  hashpools: { mintUrl: string; host: string }[]
+): { mintUrl: string; pub: string } | null {
   const host = poolHost(poolUrl).toLowerCase();
-  if (!prime || !host || !prime.pools.includes(host)) return null;
-  if (!(amountTih >= prime.minTih)) return null;
-  const mintUrl = hashpools.find((h) => h.host === host)?.mintUrl;
+  const mintUrl = host
+    ? hashpools.find((h) => h.host.toLowerCase() === host)?.mintUrl
+    : undefined;
   const pub = (workerName || "").split(".")[0].toLowerCase();
-  if (!mintUrl || !/^0[23][0-9a-f]{64}$/.test(pub)) return null;
-  return earned(mintUrl, pub) ? null : prime;
+  return mintUrl && /^0[23][0-9a-f]{64}$/.test(pub) ? { mintUrl, pub } : null;
 }
 
 /** Hashes per second a redemption is getting, over its last minute (the
