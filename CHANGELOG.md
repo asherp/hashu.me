@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #333 Pending voucher: swipe between QR code and words
+  - Tap a dot to switch; Copy copies what shows
+  - Pick the words' language in Settings > Language
 - #332 Glossia 0.8 (voucher words unchanged)
 - #328 Auto mine switch sits in the mine box on the buy screen
 - #326 Auto mine switch on the buy screen
