@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #330 Redeem ETAs follow how the mine shares rigs
+  - Running redemptions show the mine's finish time
 - #328 Auto mine switch sits in the mine box on the buy screen
 - #326 Auto mine switch on the buy screen
   - On before paying: the purchase mines to your Primary pool
