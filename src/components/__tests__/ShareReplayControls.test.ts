@@ -378,6 +378,63 @@ describe("ShareReplayControls", () => {
     expect(w.vm.timer).toBeNull();
   });
 
+  it("while open: the thumb sits at the share delivered, so a later estimate doesn't pull it back", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const now = vi.spyOn(Date, "now").mockReturnValue(T0 + 5000);
+    // 2 of 8 TiH delivered: a quarter of the way.
+    const w = await mountControls(2, rows, {
+      open: true,
+      etaMs: T0 + 20_000,
+      amountTih: 8,
+    });
+    const slider = w.findComponent({ name: "QSlider" });
+    const at = () => {
+      const min = slider.props("min") as number;
+      const max = slider.props("max") as number;
+      return (w.vm.pos - min) / (max - min);
+    };
+    expect(at()).toBeCloseTo(0.25, 6);
+    // A rig leaves: the finish moves a minute later. Still a quarter.
+    const before = at();
+    await w.setProps({ etaMs: T0 + 80_000 });
+    await settle();
+    expect(at()).toBeGreaterThanOrEqual(before);
+    // Time goes by with nothing new delivered: it holds still.
+    now.mockReturnValue(T0 + 9000);
+    w.vm.refresh();
+    await settle();
+    expect(at()).toBeCloseTo(0.25, 6);
+    // The clock still shows the real estimate.
+    expect(w.vm.endMs).toBe(T0 + 80_000);
+    // A share lands (4 of 8): half way.
+    const store = useRedemptionSharesStore();
+    vi.mocked(store.sharesOf).mockResolvedValue([
+      ...rows,
+      { key: URL_, seq: 2, credited_ms: T0 + 8000, filled_tih: 4 },
+    ] as any);
+    store.records[URL_].held = 3;
+    await settle();
+    w.vm.refresh();
+    await settle();
+    expect(at()).toBeCloseTo(0.5, 6);
+    // Dragged back: the slider still reads real times.
+    w.vm.dragTo(T0 + 500);
+    expect(w.vm.clock).toBe(
+      new Date(T0 + 500).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    );
+    // Finished: the track ends at the last share again.
+    w.vm.close();
+    w.vm.dragging = false;
+    await w.setProps({ open: false });
+    await settle();
+    expect(slider.props("max")).toBe(T0 + 8000);
+  });
+
   it("follows the redemption it's for, and stops on unmount", async () => {
     vi.spyOn(performance, "now").mockReturnValue(0);
     const w = await mountControls(2);

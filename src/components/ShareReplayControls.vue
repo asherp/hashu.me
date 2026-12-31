@@ -8,7 +8,7 @@
       class="col q-mr-sm"
       :model-value="pos"
       :min="timeline.startMs"
-      :max="Math.max(endMs, timeline.startMs + 1)"
+      :max="sliderMax"
       :inner-max="liveMs"
       :step="0"
       dense
@@ -97,6 +97,9 @@ export default defineComponent({
     /** Paused: the time it still needs, ms; the finish moves on with now
      * (Asher 12-19: a pause delays it, it doesn't end it). */
     pausedLeftMs: { type: Number as PropType<number | null>, default: null },
+    /** The redemption's size, TiH: while open, the thumb sits at the
+     * share of it delivered (null: unknown, it runs to `etaMs`). */
+    amountTih: { type: Number as PropType<number | null>, default: null },
   },
   /** `ended`: a drag of a finished one was released at its end (Asher
    * 12-26: that plays the finishing chime). */
@@ -114,6 +117,8 @@ export default defineComponent({
       /** Timeline end, and the furthest it can go (now while open). */
       endMs: 0,
       liveMs: 0,
+      /** Open: the share of the redemption delivered by now (0: unknown). */
+      doneFrac: 0,
       /** The slider is being dragged. */
       dragging: false,
       /** When the replay got back to now (0: it isn't there). */
@@ -137,6 +142,21 @@ export default defineComponent({
      * read as a hashrate multiplier (Asher 12-30). */
     atLive(): boolean {
       return this.open && !(this.replay || this.handed) && !this.dragging;
+    },
+    /** The track's end. Finished: the last share. Open: where now sits
+     * at the share delivered, so the thumb only moves on as shares land.
+     * Ending it at the estimated finish pulled the thumb back each time
+     * that estimate moved later (a rig left); the clock still shows it.
+     * With no size known, the estimate. */
+    sliderMax(): number {
+      const t = this.timeline;
+      if (!t) return 1;
+      const start = t.startMs;
+      const end =
+        this.open && this.doneFrac > 0
+          ? start + (this.liveMs - start) / this.doneFrac
+          : this.endMs;
+      return Math.max(end, start + 1);
     },
     speedLabel(): string {
       return `${this.rate}×`;
@@ -302,6 +322,11 @@ export default defineComponent({
       }
       this.endMs = t ? t.endMs : 0;
       this.liveMs = t ? t.liveMs : 0;
+      const amount = Number(this.amountTih);
+      this.doneFrac =
+        t && t.open && amount > 0
+          ? Math.min(1, t.filledAt(this.liveMs) / amount)
+          : 0;
       const atNow = !!r && !this.dragging && this.pos >= this.liveMs;
       if (!atNow) this.atNowSince = 0;
       else if (!this.atNowSince) this.atNowSince = now;
