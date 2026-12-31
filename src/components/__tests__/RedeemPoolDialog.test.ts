@@ -14,6 +14,7 @@ import type { VueWrapper } from "@vue/test-utils";
 import { bootApp, mountApp, settle } from "app/test/vitest/helpers/mountApp";
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { useProofsStore } from "src/stores/proofs";
@@ -234,6 +235,38 @@ describe("redeem form", () => {
     settings.hashuDisplayUnit = "TiH" as any;
     await settle();
     expect(w.vm.typedUnit).toBe("TiH");
+  });
+
+  it("warns that Hashpool doesn't pay a new key's first minutes", async () => {
+    const HP = "https://mint.hashpool.dev";
+    const KEY = `02${"ab".repeat(32)}`;
+    useMintsStore().mints.push({
+      url: HP,
+      keys: [],
+      keysets: [],
+      info: { nuts: { 4: { methods: [{ method: "ehash" }] } } },
+    } as any);
+    const settings = useSettingsStore();
+    settings.hashuPoolUrl = "stratum+tcp://stratum.hashpool.dev:34256";
+    settings.hashuWorkerName = `${KEY}.hashu`;
+    const miner = useHashpoolMinerStore();
+    const read = vi.spyOn(miner, "refreshEarned").mockResolvedValue(undefined);
+    const w = await open();
+    // Its earnings are read first; until then, no warning.
+    expect(read).toHaveBeenCalledWith(HP, [KEY]);
+    expect(w.vm.newKeyWarning).toBe("");
+    miner.earned = { [HP]: { [KEY]: {} } };
+    await settle();
+    expect(w.vm.newKeyWarning).toBe(
+      "New key: Hashpool doesn't pay for its first 5 min."
+    );
+    expect(
+      document.querySelector('[data-testid="redeem-new-key"]')
+    ).not.toBeNull();
+    // A key that has earned: no warning.
+    miner.earned = { [HP]: { [KEY]: { hash_x_1: 3 } } };
+    expect(w.vm.newKeyWarning).toBe("");
+    read.mockRestore();
   });
 
   it("estimates delivery from the mine's hashrate and queue", async () => {
@@ -534,6 +567,9 @@ describe("a redemption", () => {
   it("starts, polls the mine and follows delivery", async () => {
     const ws = startedRedemption();
     historyEntry("pending");
+    // One clock reading, so the rate is exactly 2^40 H/s however slow
+    // the runner.
+    const t = Date.now();
     http.get.mockResolvedValue({
       data: {
         state: "active",
@@ -546,13 +582,13 @@ describe("a redemption", () => {
         serving_pool_url: "stratum+ssl://backup.example:3333",
         // 2^40 hashes a second for a minute: about 1 TH/s.
         track: {
-          opened_ms: Date.now() - 60_000,
+          opened_ms: t - 60_000,
           points: [
-            [Date.now() - 60_000, 0],
-            [Date.now(), 60 * 2 ** 40],
+            [t - 60_000, 0],
+            [t, 60 * 2 ** 40],
           ],
         },
-        now_ms: Date.now(),
+        now_ms: t,
       },
     });
     const w = await open();
@@ -595,7 +631,7 @@ describe("a redemption", () => {
       "pool.example:3333 isn't taking work (10 shares rejected in a row (Stale share)). Mining at backup backup.example:3333."
     );
     // In the unit system's speed (Binary here), auto scaled.
-    expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · .* left$/);
     // The replay timeline runs to the same estimate: 3072 TiH at 2^40 H/s.
     expect(w.vm.replayEtaMs).toBe(w.vm.progress.now_ms + 3072 * 1000);
     expect(w.vm.replayPausedLeftMs).toBeNull();
@@ -605,10 +641,10 @@ describe("a redemption", () => {
     expect(w.vm.replayPausedLeftMs).toBe(3072 * 1000);
     w.vm.progress = { ...w.vm.progress, paused: false };
     useSettingsStore().hashuAutoScaleUnit = false;
-    expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/TiH\/s · .* left$/);
     useSettingsStore().hashuAutoScaleUnit = true;
     useSettingsStore().setUnitSystem("decimal");
-    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/H\/s · .* left$/);
     expect(w.vm.rateText).not.toMatch(/iH\/s/);
     useSettingsStore().setUnitSystem("binary");
     // "Live" sits at the end of the rate line only while the mine's share
@@ -987,20 +1023,32 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.stopHint).toMatch(/would return nothing/);
   });
 
-  it("says it keeps mining after the sheet closes, only while running", async () => {
-    const note = () =>
-      document.querySelector('[data-testid="redeem-keeps-mining"]');
+  it("puts Change pool between Pause and Stop, with no Close or keeps-mining note", async () => {
     const w = await running(base);
-    expect(note()?.textContent).toMatch(
-      /^\s*Keeps mining if you close this\s*$/
+    await settle();
+    const ids = Array.from(
+      document.querySelectorAll(
+        '[data-testid="redeem-pause"], [data-testid="redeem-change-pool"], [data-testid="redeem-stop"]'
+      )
+    ).map((e) => e.getAttribute("data-testid"));
+    expect(ids).toEqual(["redeem-pause", "redeem-change-pool", "redeem-stop"]);
+    expect(
+      document.querySelector('[data-testid="redeem-keeps-mining"]')
+    ).toBeNull();
+    const labels = Array.from(document.querySelectorAll(".q-btn")).map((b) =>
+      b.textContent?.trim()
     );
-    w.vm.progress = { ...w.vm.progress, paused: true };
+    expect(labels).not.toContain("Close");
+    (
+      document.querySelector(
+        '[data-testid="redeem-change-pool"]'
+      ) as HTMLElement
+    ).click();
     await settle();
-    expect(note()).toBeNull();
-    w.vm.progress = { ...w.vm.progress, paused: false };
-    w.vm.confirmingStop = true;
-    await settle();
-    expect(note()).toBeNull();
+    expect(w.vm.changingPool).toBe(true);
+    expect(
+      document.querySelector('[data-testid="redeem-change-pool"]')
+    ).toBeNull();
   });
 
   it("tapping Stop confirms when a stop is allowed", async () => {

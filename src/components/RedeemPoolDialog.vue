@@ -88,6 +88,13 @@
             })
           }}
         </div>
+        <div
+          v-if="newKeyWarning"
+          class="text-warning text-caption"
+          data-testid="redeem-new-key"
+        >
+          {{ newKeyWarning }}
+        </div>
         <HashAmountInput
           v-model="amountTih"
           outlined
@@ -365,12 +372,13 @@
             v-if="!confirmingStop && !changingPool"
             class="row q-col-gutter-sm"
           >
-            <div class="col-6">
+            <div class="col-4">
               <q-btn
                 rounded
                 outline
                 color="primary"
-                class="full-width"
+                no-caps
+                class="full-width ctl-btn"
                 :loading="actionBusy === 'pause' || actionBusy === 'resume'"
                 :disable="actionBusy !== '' || pausedByOperator"
                 :label="
@@ -390,12 +398,26 @@
                 </template>
               </q-btn>
             </div>
-            <div class="col-6">
+            <div class="col-4">
+              <q-btn
+                rounded
+                outline
+                color="primary"
+                no-caps
+                class="full-width ctl-btn"
+                :disable="actionBusy !== ''"
+                :label="$t('RedeemPoolDialog.actions.change_pool.label')"
+                data-testid="redeem-change-pool"
+                @click="changingPool = true"
+              />
+            </div>
+            <div class="col-4">
               <q-btn
                 rounded
                 outline
                 color="negative"
-                class="full-width"
+                no-caps
+                class="full-width ctl-btn"
                 :class="{ 'stop-blocked': !!stopHint }"
                 :disable="(!canStopNow && !stopHint) || actionBusy !== ''"
                 :label="$t('RedeemPoolDialog.actions.stop.label')"
@@ -423,31 +445,12 @@
             </div>
           </div>
           <div
-            v-if="!paused && !confirmingStop && !changingPool"
-            class="text-grey-5 text-caption text-center"
-            data-testid="redeem-keeps-mining"
-          >
-            {{ $t("RedeemPoolDialog.controls.keeps_mining") }}
-          </div>
-          <div
             v-if="stopNote && !changingPool"
             class="text-grey-5 text-body2"
             data-testid="redeem-stop-note"
           >
             {{ stopNote }}
           </div>
-          <q-btn
-            v-if="!confirmingStop && !changingPool"
-            flat
-            rounded
-            no-caps
-            color="primary"
-            class="full-width"
-            :disable="actionBusy !== ''"
-            :label="$t('RedeemPoolDialog.actions.change_pool.label')"
-            data-testid="redeem-change-pool"
-            @click="changingPool = true"
-          />
           <template v-if="changingPool">
             <div class="text-grey-5 text-body2">
               {{ $t("RedeemPoolDialog.controls.change_pool") }}
@@ -537,14 +540,6 @@
         >
           {{ $t("RedeemPoolDialog.controls.unsupported") }}
         </div>
-        <q-btn
-          rounded
-          outline
-          color="primary"
-          class="full-width"
-          v-close-popup
-          :label="$t('RedeemPoolDialog.actions.close.label')"
-        />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -571,6 +566,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
@@ -600,6 +596,7 @@ import {
   formatHashrate,
   secondsLeft,
   pausedSecondsLeft,
+  hashpoolKeyOf,
   redemptionRate,
   redemptionUrl,
   redemptionActionUrl,
@@ -1039,6 +1036,24 @@ export default defineComponent({
     offline(): boolean {
       return minersOffline(this.delivery);
     },
+    /** This wallet's Hashpool key the redemption mines to, if any. */
+    hashpoolKey(): { mintUrl: string; pub: string } | null {
+      return hashpoolKeyOf(
+        this.resolvedPoolUrl,
+        this.workerName,
+        usePoolAccountsStore().hashpoolStratums
+      );
+    },
+    /** Hashpool pays a new key nothing for its first minutes: say so
+     * when the key has never earned (once its earnings are read). */
+    newKeyWarning(): string {
+      const k = this.hashpoolKey;
+      if (!k || this.started) return "";
+      const miner = useHashpoolMinerStore();
+      if (!miner.keyRead(k.mintUrl, k.pub)) return "";
+      if (miner.keyEhash(k.mintUrl, k.pub, false).length) return "";
+      return this.$t("RedeemPoolDialog.inputs.pool.new_key");
+    },
     /** A backup pool this mine doesn't redeem to, by host. */
     unlistedBackup(): string {
       const listed = this.hashuRedeemPools[this.activeMintUrl];
@@ -1198,6 +1213,15 @@ export default defineComponent({
     },
   },
   watch: {
+    /** Read a Hashpool key's earnings once, for the new key warning. */
+    hashpoolKey: {
+      immediate: true,
+      handler(k: { mintUrl: string; pub: string } | null) {
+        const miner = useHashpoolMinerStore();
+        if (!k || miner.keyRead(k.mintUrl, k.pub)) return;
+        void miner.refreshEarned(k.mintUrl, [k.pub]).catch(() => undefined);
+      },
+    },
     showRedeemPoolDialog(open: boolean) {
       if (open && this.redeemPoolQuote) this.resume(this.redeemPoolQuote);
       else if (open) {
@@ -1522,6 +1546,15 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/* Pause / Change pool / Stop share one row, even on phones. */
+.ctl-btn {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.ctl-btn :deep(.q-btn__content) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
 .stop-blocked {
   opacity: 0.6;
 }

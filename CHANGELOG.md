@@ -5,6 +5,20 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
+- #340 Waiting redemptions show only when they start
+  - No "about" in time estimates
+- #339 Operator app: Rentals tab
+  - MiningRigRentals (with automatic renting) and NiceHash sections
+  - Rent shows the cost, a second tap rents
+- #338 Sindarin shows as Elvish (Sindarin) in Vouchers as words
+- #337 Auto mine waits while a redemption is running
+- #336 Redeem sheet: Change pool sits between Pause and Stop
+  - No Close button or "keeps mining" note
+  - Stop confirm: Continue or Stop
+
+## 2026.12.31.1
+
 - #333 Pending voucher: swipe between QR code and words
   - Tap a dot to switch; Copy copies what shows
   - Pick the words' language in Settings > Language

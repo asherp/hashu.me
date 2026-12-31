@@ -70,7 +70,7 @@
             :label="$t(`RedemptionsTable.paused_${pausedBy(r)}`)"
           />
           <q-badge
-            v-else-if="waitingForRig(r)"
+            v-else-if="waitingForRig(r) && !startsIn(r)"
             outline
             color="warning"
             class="q-mr-xs"
@@ -192,6 +192,17 @@ export default defineComponent({
     waitingForRig(r: RedemptionEntry): boolean {
       return this.progress[r.quote]?.waiting_for_rig === true;
     },
+    /** "Starts in about 3 min" while it waits in line for a rig and the
+     * mine says when one should free up; else "". */
+    startsIn(r: RedemptionEntry): string {
+      const p = this.progress[r.quote];
+      if (!this.waitingForRig(r) || this.pausedBy(r) || p?.start_in_s == null) {
+        return "";
+      }
+      return this.$t("RedemptionsTable.starts_in", {
+        time: formatStartIn(p.start_in_s),
+      }) as string;
+    },
     progressText(r: RedemptionEntry): string {
       const started = this.$t("RedemptionsTable.started", {
         date: formatDistanceToNow(parseISO(r.date), { addSuffix: true }),
@@ -200,16 +211,10 @@ export default defineComponent({
         return `${this.$t("RedemptionsTable.no_progress")} · ${started}`;
       }
       const p = this.progress[r.quote];
-      const startsIn =
-        this.waitingForRig(r) && p?.start_in_s != null
-          ? this.$t("RedemptionsTable.starts_in", {
-              time: formatStartIn(p.start_in_s),
-            })
-          : "";
+      // Waiting in line: only when it starts (or the badge alone when
+      // the mine doesn't say).
+      if (this.waitingForRig(r) && !this.pausedBy(r)) return this.startsIn(r);
       if (!p || !(p.filled_tih > 0)) {
-        if (this.waitingForRig(r)) {
-          return startsIn ? `${startsIn} · ${started}` : started;
-        }
         return `${this.$t("RedemptionsTable.waiting")} · ${started}`;
       }
       // With energy units: see deliveredParts (src/js/energy.ts).
@@ -226,13 +231,7 @@ export default defineComponent({
           ? this.$t("RedemptionsTable.progress_only", { filled: parts.filled })
           : this.$t("RedemptionsTable.progress", parts)
       ) as string;
-      // Waiting for its turn on a rig: the mine's finish estimate still
-      // holds (older mines: none while no rig).
-      const left =
-        this.pausedBy(r) || (this.waitingForRig(r) && p.finish_in_s == null)
-          ? null
-          : secondsLeft(p);
-      if (startsIn) t += ` · ${startsIn}`;
+      const left = this.pausedBy(r) ? null : secondsLeft(p);
       if (left != null) {
         t +=
           " · " +

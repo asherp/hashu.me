@@ -552,7 +552,7 @@ export type RedemptionProgress = {
   } | null;
 };
 
-/** "about 8 min" style text for a start estimate: whole minutes, at
+/** "8 min" style text for a start estimate: whole minutes, at
  * least one. */
 export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
@@ -578,6 +578,24 @@ export function estimateRedeemSeconds(
   if (!(minRun > 0)) return all;
   const start = Math.max(0, Number(delivery.start_in_s) || 0);
   return Math.max(start + minRun, all);
+}
+
+/**
+ * The Hashpool mine and key a redemption to `poolUrl` mines to, when the
+ * pool is one of the wallet's Hashpool mines (`hashpools`, by stratum
+ * host) and the worker starts with a pool key. Null otherwise.
+ */
+export function hashpoolKeyOf(
+  poolUrl: string,
+  workerName: string,
+  hashpools: { mintUrl: string; host: string }[]
+): { mintUrl: string; pub: string } | null {
+  const host = poolHost(poolUrl).toLowerCase();
+  const mintUrl = host
+    ? hashpools.find((h) => h.host.toLowerCase() === host)?.mintUrl
+    : undefined;
+  const pub = (workerName || "").split(".")[0].toLowerCase();
+  return mintUrl && /^0[23][0-9a-f]{64}$/.test(pub) ? { mintUrl, pub } : null;
 }
 
 /** Hashes per second a redemption is getting, over its last minute (the

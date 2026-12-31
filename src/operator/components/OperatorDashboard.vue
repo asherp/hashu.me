@@ -27,6 +27,7 @@
       </q-tab>
       <q-tab name="sales" label="Sales" />
       <q-tab name="stock" label="Stock" />
+      <q-tab name="rentals" label="Rentals" />
       <q-tab v-if="planOn" name="planner" label="Planner" />
       <q-tab name="messages">
         <div class="row items-center no-wrap q-gutter-x-xs">
@@ -55,6 +56,7 @@
       :snap="snap"
       @changed="$emit('changed')"
     />
+    <RentalsTab v-else-if="tab === 'rentals'" :mint="mint" :snap="snap" />
     <PlannerTab v-else-if="tab === 'planner'" :mint="mint" :snap="snap" />
     <MessagesTab
       v-else-if="tab === 'messages'"
@@ -80,6 +82,7 @@ import OverviewTab from "./OverviewTab.vue";
 import RedemptionsTab from "./RedemptionsTab.vue";
 import SalesTab from "./SalesTab.vue";
 import StockTab from "./StockTab.vue";
+import RentalsTab from "./RentalsTab.vue";
 import PlannerTab from "./PlannerTab.vue";
 import MessagesTab from "./MessagesTab.vue";
 import ControlsTab from "./ControlsTab.vue";
@@ -93,6 +96,7 @@ export default defineComponent({
     RedemptionsTab,
     SalesTab,
     StockTab,
+    RentalsTab,
     PlannerTab,
     MessagesTab,
     ControlsTab,
