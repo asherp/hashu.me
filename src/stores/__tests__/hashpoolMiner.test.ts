@@ -31,7 +31,13 @@ const shareWallet = {
   }),
 };
 const wallet = {
-  mnemonic: WORDS,
+  words: WORDS,
+  get mnemonic() {
+    return this.words;
+  },
+  set mnemonic(w: string) {
+    this.words = w;
+  },
   send: vi.fn(async (_p: any[], _w: any, amount: number) => ({
     keepProofs: [],
     sendProofs: [{ unit: OPEN, id: "ks-open", amount, secret: "s", C: "c" }],
@@ -305,6 +311,15 @@ describe("hashpool miner store", () => {
       (fetch as any).mockClear();
       await s.claimSwept();
       expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("leaves the wallet alone with no sweep to fetch", async () => {
+      const s = useHashpoolMinerStore();
+      usePaymentHistoryStore().paymentHistory = [row(null)] as any;
+      const read = vi.spyOn(wallet, "mnemonic", "get");
+      expect(await s.claimSwept()).toBe(0);
+      expect(read).not.toHaveBeenCalled();
+      read.mockRestore();
     });
 
     it("skips sweeps to a key or pool this wallet doesn't have", async () => {

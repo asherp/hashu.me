@@ -153,16 +153,21 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
      */
     async claimSwept(): Promise<number> {
       if (this.sweeping) return 0;
+      const rows = [];
+      for (const row of usePaymentHistoryStore().paymentHistory) {
+        if (row.direction !== "melt") continue;
+        const req = parseHashrateRequest(row.request);
+        const sw = req?.ehash_sweep as SweepRequest | undefined;
+        if (req && sw?.secret) rows.push({ row, req, sw });
+      }
+      // The wallet store needs the app up (i18n); don't make it for nothing.
+      if (!rows.length) return 0;
       const wallet = await walletStore();
       if (!wallet.mnemonic) return 0;
       this.sweeping = true;
       let got = 0;
       try {
-        for (const row of usePaymentHistoryStore().paymentHistory) {
-          if (row.direction !== "melt") continue;
-          const req = parseHashrateRequest(row.request);
-          const sw = req?.ehash_sweep as SweepRequest | undefined;
-          if (!req || !sw?.secret) continue;
+        for (const { row, req, sw } of rows) {
           const id = await redemptionId(row.request);
           const seen = this.swept[id] ?? { outputs: 0, done: false };
           if (seen.done) continue;
