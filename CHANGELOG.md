@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #341 Hashpool redemptions skip the new-key wait
+  - The mine mines to its own Hashpool key and passes the ehash on
 - #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 - #340 Waiting redemptions show only when they start
   - No "about" in time estimates
