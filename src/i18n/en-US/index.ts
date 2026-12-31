@@ -2079,7 +2079,7 @@ export default {
       resume: { label: "Resume" },
       stop: { label: "Stop" },
       confirm_stop: { label: "Stop" },
-      cancel: { label: "Keep going" },
+      cancel: { label: "Continue" },
       change_pool: { label: "Change pool" },
       cancel_change: { label: "Cancel" },
       apply_pool: { label: "Send hashes here" },
