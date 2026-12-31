@@ -734,6 +734,8 @@ describe("auto pool cards", () => {
     const miner = useHashpoolMinerStore();
     const refreshEarned = vi.fn(async () => {});
     miner.refreshEarned = refreshEarned as any;
+    const autoSync = vi.fn(async () => {});
+    miner.autoSync = autoSync as any;
     // D1 converted already; the wallet still holds D2
     miner.earned = {
       [HP_MINT]: { [K1]: { [D1]: 40, [D2]: 7 }, [K2]: { [D2]: 5 } },
@@ -764,6 +766,8 @@ describe("auto pool cards", () => {
     await card().trigger("click");
     await settle(2);
     expect(refreshEarned).toHaveBeenCalledWith(HP_MINT, [K1, K2]);
+    // Opening the card collects too, so Pending keeps up.
+    expect(autoSync).toHaveBeenCalledWith(HP_MINT);
     const workers = card().findAll('[data-testid="pool-card-worker-tih"]');
     expect(workers.map((w) => w.text())).toEqual([
       "1,500 TiH",

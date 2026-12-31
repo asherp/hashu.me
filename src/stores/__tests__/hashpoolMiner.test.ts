@@ -185,6 +185,38 @@ describe("hashpool miner store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("re-reads and collects a Hashpool key when a redemption to it ends", async () => {
+    const s = useHashpoolMinerStore();
+    const settings = useSettingsStore();
+    const read = vi.spyOn(s, "refreshEarned").mockResolvedValue(undefined);
+    const sync = vi.spyOn(s, "sync").mockResolvedValue(undefined);
+    const pools = [{ mintUrl: MINT, host: "stratum.hashpool.dev" }];
+    await s.afterRedemption(
+      "stratum+tcp://stratum.hashpool.dev:34256",
+      "02abc.hashu",
+      pools
+    );
+    expect(read).toHaveBeenCalledWith(MINT, ["02abc"]);
+    expect(sync).toHaveBeenCalledWith(MINT, { collect: true });
+    // Another pool, or no worker: nothing.
+    read.mockClear();
+    sync.mockClear();
+    await s.afterRedemption("stratum+tcp://other.pool:3333", "a.b", pools);
+    await s.afterRedemption("stratum+tcp://stratum.hashpool.dev:1", "", pools);
+    await s.afterRedemption("", "a.b", pools);
+    expect(read).not.toHaveBeenCalled();
+    // Auto collect off: re-read only.
+    settings.hashpoolAutoCollect = false;
+    await s.afterRedemption(
+      "stratum+tcp://stratum.hashpool.dev:34256",
+      "02abc.hashu",
+      pools
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(sync).not.toHaveBeenCalled();
+    settings.hashpoolAutoCollect = true;
+  });
+
   it("collects every credited quote with the wallet's key", async () => {
     const first = deriveMinerKey(WORDS, MINT, 0).pubHex;
     const asked: string[] = [];
@@ -331,7 +363,7 @@ describe("hashpool miner store", () => {
     vi.unstubAllGlobals();
   });
 
-  it("auto-converts every Hashpool mine while the app is open", async () => {
+  it("auto collects and converts every Hashpool mine while the app is open", async () => {
     held = [{ unit: PAID, id: "ks-paid", amount: 100, secret: "a", C: "c" }];
     const urls: string[] = [];
     vi.stubGlobal(
@@ -349,27 +381,34 @@ describe("hashpool miner store", () => {
     const s = useHashpoolMinerStore();
 
     settings.hashpoolAutoConvert = false;
-    await s.autoConvertAll();
+    settings.hashpoolAutoCollect = false;
+    await s.autoSyncAll();
     expect(urls).toHaveLength(0);
 
-    // Converts paid days without collecting new shares.
+    // Auto collect off: converts paid days without collecting new shares.
     settings.hashpoolAutoConvert = true;
-    await s.autoConvertAll();
+    await s.autoSyncAll();
     expect(urls.some((u) => u.endsWith("/v1/swap"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(false);
 
+    // Auto collect on: collects too, whichever mine is active.
+    urls.length = 0;
+    settings.hashpoolAutoCollect = true;
+    await s.autoSyncAll(true);
+    expect(urls.some((u) => u.endsWith("/v1/mint/quote/pubkey"))).toBe(true);
+
     // Not again within 10 minutes, unless the toggle was just turned on.
     urls.length = 0;
-    await s.autoConvertAll();
+    await s.autoSyncAll();
     expect(urls).toHaveLength(0);
-    await s.autoConvertAll(true);
+    await s.autoSyncAll(true);
     expect(urls.length).toBeGreaterThan(0);
 
     // No seed words yet: nothing.
     urls.length = 0;
     const words = wallet.mnemonic;
     wallet.mnemonic = "";
-    await s.autoConvertAll(true);
+    await s.autoSyncAll(true);
     expect(urls).toHaveLength(0);
     wallet.mnemonic = words;
     vi.unstubAllGlobals();

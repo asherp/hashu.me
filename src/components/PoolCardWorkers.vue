@@ -253,6 +253,11 @@ export default defineComponent({
   mounted() {
     this.loadCurrentKey();
     if (this.keyEhash && this.mintUrl) {
+      // Collect too (auto collect on, at most every 10 minutes), so
+      // Pending catches up with the key lines.
+      useHashpoolMinerStore()
+        .autoSync(this.mintUrl)
+        .catch(() => {});
       useHashpoolMinerStore()
         .refreshEarned(
           this.mintUrl,
