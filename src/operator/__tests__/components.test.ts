@@ -182,6 +182,8 @@ beforeAll(async () => {
     "OperatorDashboard",
     "AlertList",
     "StockTab",
+    "RentalsTab",
+    "AutoRentCard",
     "ControlsTab",
     "SatMintsCard",
     "NiceHashCard",
@@ -390,7 +392,7 @@ describe("OperatorDashboard", () => {
     expect(w.vm.unread).toBe(1);
     expect(w.vm.planOn).toBe(true);
     expect(w.findAll('[data-testid="redemption-row"]').length).toBe(2);
-    for (const tab of ["stock", "messages", "controls", "planner"]) {
+    for (const tab of ["stock", "rentals", "messages", "controls", "planner"]) {
       await w.setProps({ tab });
       await settle();
     }
@@ -555,6 +557,256 @@ describe("StockTab", () => {
     snap2.op.capacity.live.stock.next_restock_ms = 0;
     await w.setProps({ snap: snap2 });
     expect(w.vm.liveRows[4][1]).toBe("when the rigs report hashrate");
+  });
+});
+
+function arStatus(extra: any = {}) {
+  return {
+    has_key: true,
+    settings: {
+      auto: false,
+      base_ths: 30,
+      lanes: 3,
+      lane_hours: 6,
+      max_sats_per_rental: 3000,
+      max_sats_per_day: 15000,
+      fee_bps: 300,
+    },
+    pool: {
+      url: "stratum+tcp://mine:3333",
+      user: "op",
+      pass_set: true,
+      saved: true,
+    },
+    last_check: { backlog_tih: 2048, need_ths: 12, have_ths: 10 },
+    next_check_ms: NOW + 3_600_000,
+    running: [{ kind: "lane", lane: 0, sats_per_th_day: 100 }],
+    running_ths: 10,
+    spent_24h_sats: 1200,
+    proposals: [
+      {
+        outcome: "propose",
+        kind: "lane",
+        lane: 1,
+        ths: 10,
+        hours: 6,
+        worker: "op.accio-lumos",
+        cost_sats: 260,
+        msat_per_pih: 640,
+        above_sale_price: true,
+      },
+      {
+        outcome: "stop",
+        kind: "backlog",
+        wanted_ths: 40,
+        reason: "daily_cap",
+        cost_sats: 20000,
+      },
+    ],
+    renting: [],
+    rentals: [
+      {
+        id: 7,
+        ths: 10,
+        hours: 6,
+        avg_ths: 9.8,
+        start_ms: NOW - 3_600_000,
+        end_ms: NOW + 18_000_000,
+        worker: "op.nox-expelliarmus",
+        purpose: { kind: "lane", lane: 0 },
+        cost_sats: 250,
+      },
+      {
+        id: 8,
+        ths: 5,
+        hours: 3,
+        ended: true,
+        rig_name: "S19 by bob",
+        start_ms: NOW - 86_400_000,
+        end_ms: NOW - 75_600_000,
+      },
+    ],
+    log: [
+      { outcome: "rented", at_ms: NOW, worker: "a" },
+      {
+        outcome: "failed",
+        at_ms: NOW,
+        kind: "lane",
+        lane: 2,
+        ths: 10,
+        worker: "op.x",
+        error: "balance too low",
+      },
+    ],
+    ...extra,
+  };
+}
+
+describe("RentalsTab", () => {
+  it("has a MiningRigRentals section (key + automatic renting) and a NiceHash one", async () => {
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/autorent" ? arStatus() : { connected: false }
+    );
+    const snap = opSnap();
+    snap.op.mrr = {
+      connected: true,
+      key_hint: "ab12",
+      rental_ids: [1, 2],
+    } as any;
+    (snap.op.capacity as any).mrr_synced_ms = NOW;
+    const w = await mountIt(C.RentalsTab, { mint, snap });
+    const text = w.text();
+    expect(text.indexOf("MiningRigRentals")).toBeLessThan(
+      text.indexOf("Automatic renting")
+    );
+    expect(text.indexOf("Automatic renting")).toBeLessThan(
+      text.indexOf("NiceHash")
+    );
+    expect(w.find('[data-testid="mrr-account"]').text()).toContain(
+      "key …ab12, rentals 1, 2"
+    );
+    expect(w.find('[data-testid="mrr-account"] a').attributes("href")).toBe(
+      "https://mint.example/operator/#rentals"
+    );
+    expect(call).toHaveBeenCalledWith(mint, "/api/autorent");
+    expect(call).toHaveBeenCalledWith(mint, "/api/nicehash");
+    await w.setProps({ snap: opSnap() });
+    expect(w.find('[data-testid="mrr-account"]').text()).toContain(
+      "Not connected."
+    );
+  });
+});
+
+describe("AutoRentCard", () => {
+  it("shows the plan, proposals, rentals and refusals", async () => {
+    call.mockResolvedValue(arStatus());
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.find('[data-testid="ar-pill"]').text()).toBe("asks first");
+    const text = w.text();
+    expect(text).toContain("about 3,090 sats/day");
+    expect(text).toContain("1,200 of 15,000 sats");
+    expect(text).toContain("op.accio-lumos");
+    expect(text).toContain("above sale price");
+    expect(text).toContain("Daily cap (needs 20,000 sats)");
+    expect(text).toContain("op.nox-expelliarmus");
+    expect(text).toContain("Base rig 1");
+    expect(text).toContain("S19 by bob");
+    expect(w.findAll('[data-testid="ar-refused"]').length).toBe(1);
+    expect(text).toContain("balance too low");
+    expect(w.vm.form.base_ths).toBe(30);
+    expect(w.vm.pool.url).toBe("stratum+tcp://mine:3333");
+  });
+
+  it("lists warnings: no key, no pool, paused, error", async () => {
+    call.mockResolvedValue(
+      arStatus({
+        has_key: false,
+        pool: {},
+        paused_until_ms: NOW + 1_800_000,
+        error: "MRR down",
+        rentals: [],
+        proposals: [],
+        log: [],
+        last_check: null,
+        next_check_ms: null,
+        settings: { ...arStatus().settings, base_ths: 0, auto: true },
+      })
+    );
+    const w = await mountIt(C.AutoRentCard, { mint });
+    const rows = Object.fromEntries(w.vm.rows.map((r: any) => [r[0], r[1]]));
+    expect(rows["Base"]).toBe("No base");
+    expect(rows["Last check"]).toBe("–");
+    expect(rows["MRR key"]).toBe("Connect one first");
+    expect(rows["Pool"]).toBe("Save the pool rentals mine into");
+    expect(rows["Auto purchase"]).toMatch(/^Paused/);
+    expect(rows["Error"]).toBe("MRR down");
+    expect(w.text()).toContain("Nothing to rent.");
+    expect(w.text()).toContain("Connect an MRR key to see rentals.");
+    expect(w.find('[data-testid="ar-pill"]').text()).toBe("no MRR key");
+  });
+
+  it("hides itself on a mine without automatic renting", async () => {
+    call.mockRejectedValue(
+      new ApiError(404, "automatic renting is not set up")
+    );
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.find('[data-testid="autorent"]').exists()).toBe(false);
+  });
+
+  it("saves limits, pool and auto; rent asks twice", async () => {
+    call.mockResolvedValue(arStatus());
+    const w = await mountIt(C.AutoRentCard, { mint });
+    w.vm.form.base_ths = 12;
+    w.vm.dirty = true;
+    // A poll while typing leaves the field alone.
+    await w.vm.load();
+    expect(w.vm.form.base_ths).toBe(12);
+    await w.vm.saveLimits();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: {
+        base_ths: 12,
+        lanes: 3,
+        max_sats_per_rental: 3000,
+        max_sats_per_day: 15000,
+      },
+    });
+    expect(w.vm.dirty).toBe(false);
+    await w.vm.savePool();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { pool: { url: "stratum+tcp://mine:3333", user: "op" } },
+    });
+    w.vm.pool.pass = "x";
+    await w.vm.savePool();
+    expect(call.mock.calls.at(-1)[2].body.pool.pass).toBe("x");
+    await w.vm.setAuto(true);
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { auto: true },
+    });
+    await w.vm.setAuto(false);
+
+    call.mockClear();
+    await w.find('[data-testid="ar-rent"]').trigger("click");
+    expect(call).not.toHaveBeenCalled();
+    expect(w.find('[data-testid="ar-rent"]').text()).toContain(
+      "Rent for 260 sats?"
+    );
+    // The second tap must come within 6 s; let the first run out.
+    const st = vi.spyOn(window, "setTimeout");
+    w.vm.rent("op.x");
+    (st.mock.calls.at(-1)![0] as () => void)();
+    expect(w.vm.armed).toBe("");
+    expect(w.vm.armed).toBe("");
+    w.vm.rent("op.accio-lumos");
+    await w.vm.rent("op.accio-lumos");
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { rent: "op.accio-lumos" },
+    });
+
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValueOnce(new Error("refused"));
+    expect(await w.vm.setAuto(true)).toBe(false);
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative", message: "refused" })
+    );
+  });
+
+  it("marks the form typed in from every field", async () => {
+    call.mockResolvedValue(arStatus());
+    const w = await mountIt(C.AutoRentCard, { mint });
+    const inputs = w.findAllComponents({ name: "QInput" });
+    expect(inputs.length).toBe(7);
+    for (const c of inputs) {
+      w.vm.dirty = false;
+      c.vm.$emit("update:modelValue", "1");
+      expect(w.vm.dirty).toBe(true);
+    }
+  });
+
+  it("shows renting… while a rental is under way", async () => {
+    call.mockResolvedValue(arStatus({ renting: ["op.accio-lumos"] }));
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.text()).toContain("renting…");
+    expect(w.find('[data-testid="ar-rent"]').exists()).toBe(false);
   });
 });
 

@@ -148,40 +148,19 @@
         </div>
       </div>
     </div>
-
-    <div class="op-section-title">MiningRigRentals</div>
-    <div class="op-card q-pa-md text-body2">
-      <template v-if="mrr.connected">
-        Connected (key …{{ mrr.key_hint
-        }}<template v-if="mrr.rental_ids?.length"
-          >, rentals {{ mrr.rental_ids.join(", ") }}</template
-        >).
-        <span v-if="cap.mrr_synced_ms" class="op-muted"
-          >Synced {{ fmtAgo(cap.mrr_synced_ms) }}.</span
-        >
-      </template>
-      <template v-else>Not connected.</template>
-      <span class="op-muted"> Change the API key on the</span>
-      <a :href="`${mint.api}/`" target="_blank" class="text-primary"
-        >full dashboard</a
-      >.
-    </div>
-
-    <NiceHashCard v-if="mint.kind === 'operator'" :mint="mint" />
   </div>
 </template>
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
-import NiceHashCard from "./NiceHashCard.vue";
 import { call, type OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
-import { fmtAgo, fmtDuration, fmtHashes, fmtThs, fmtTime } from "../format";
+import { fmtDuration, fmtHashes, fmtThs, fmtTime } from "../format";
 
 export default defineComponent({
   name: "StockTab",
-  components: { HashuLogoIcon, NiceHashCard },
+  components: { HashuLogoIcon },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
@@ -205,9 +184,6 @@ export default defineComponent({
     },
     live(): any {
       return this.cap.live || {};
-    },
-    mrr(): any {
-      return this.snap.op?.mrr || {};
     },
     rentals(): any[] {
       return this.cap.rentals || [];
@@ -234,7 +210,6 @@ export default defineComponent({
     },
   },
   methods: {
-    fmtAgo,
     fmtHashes,
     fmtThs,
     fmtTime,
