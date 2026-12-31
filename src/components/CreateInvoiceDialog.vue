@@ -265,7 +265,11 @@
               />
             </div>
           </div>
-          <div class="keypad-wrapper" v-if="showAmountInput">
+          <div
+            class="keypad-wrapper"
+            :class="{ 'keypad-tight': !!termsDue }"
+            v-if="showAmountInput"
+          >
             <NumericKeyboard
               :force-visible="true"
               :hide-close="true"
@@ -1348,5 +1352,14 @@ export default defineComponent({
   width: 100%;
   display: flex;
   justify-content: center;
+}
+/* hashu.me: room for the seller's terms box on a first buy at a mine,
+   so the amount, price and slider don't overlap on phones. */
+.keypad-tight :deep(.numeric-keyboard) {
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+.keypad-tight :deep(.keyboard-grid) {
+  gap: 4px;
 }
 </style>
