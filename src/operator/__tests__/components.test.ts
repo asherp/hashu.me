@@ -209,6 +209,7 @@ beforeAll(async () => {
     "RedemptionDetail",
     "TestRedeemCard",
     "ReserveCard",
+    "SupplyCard",
   ])
     C[n] = (await import(`../components/${n}.vue`)).default;
 });
@@ -3801,5 +3802,103 @@ describe("ReserveCard", () => {
     expect(notify).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: "negative" })
     );
+  });
+});
+
+describe("SupplyCard", () => {
+  const H = 3600e3;
+  const row = (at: number, extra: any = {}) => ({
+    at_ms: at,
+    window_hours: 1,
+    supply_tih: 6548,
+    redeeming_tih: 100,
+    held_tih: 3274,
+    available_tih: 3000,
+    sold_total_tih: 0,
+    delivered_total_tih: 0,
+    ...extra,
+  });
+  const data = {
+    rows: [row(NOW - 2 * H), row(NOW - H, { sold_total_tih: 2048 })],
+    live: { ...row(NOW), window_hours: 6, delivered_total_tih: 1024 },
+    epochs: [
+      {
+        epoch: 9,
+        starts_at: (NOW + 8 * H) / 1000,
+        hours_in_window: 12,
+        capacity_tih: 40000,
+        owed_tih: 1000,
+        free_tih: 39000,
+      },
+    ],
+    mined: [{ hour: (NOW - H) / 1000, work_tih: 4096 }],
+  };
+  const at = (frac: number) =>
+    ({
+      clientX: frac * 300,
+      currentTarget: {
+        getBoundingClientRect: () => ({ left: 0, width: 300 }),
+      },
+    } as any);
+
+  it("charts supply and running totals, and reads out what is tapped", async () => {
+    call.mockResolvedValue(data);
+    const w = await mountIt(C.SupplyCard, { mint });
+    expect(call).toHaveBeenCalledWith(mint, "/api/supply");
+    expect(w.find('[data-testid="supply-chart"]').exists()).toBe(true);
+    expect(w.find('[data-testid="totals-chart"]').exists()).toBe(true);
+    const readout = () => w.find('[data-testid="supply-readout"]').text();
+    expect(readout()).toContain("Now: current stock");
+    expect(readout()).toContain("Redeeming");
+    w.vm.pickSupply(at(0));
+    await w.vm.$nextTick();
+    expect(readout()).toContain("covering 1 h");
+    w.vm.pickSupply(at(0.99));
+    await w.vm.$nextTick();
+    expect(readout()).toContain("Epoch 9");
+    expect(readout()).not.toContain("Redeeming");
+    const totals = () => w.find('[data-testid="totals-readout"]').text();
+    expect(totals()).toContain("Mined 4 PiH");
+    w.vm.pickTotals(at(0));
+    await w.vm.$nextTick();
+    expect(totals()).toContain("Mined 0 TiH");
+    // A zero-width box reads as the right edge.
+    expect(
+      w.vm.timeAt(
+        {
+          clientX: 0,
+          currentTarget: {
+            getBoundingClientRect: () => ({ left: 0, width: 0 }),
+          },
+        },
+        1,
+        2
+      )
+    ).toBe(2);
+  });
+
+  it("hides without history, waits for a second row for totals", async () => {
+    call.mockRejectedValue(new Error("supply history is off"));
+    const w = await mountIt(C.SupplyCard, { mint });
+    expect(w.find('[data-testid="supply"]').exists()).toBe(false);
+    call.mockResolvedValue({ rows: [] });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="supply"]').exists()).toBe(false);
+    call.mockResolvedValue({ rows: [row(NOW - H)] });
+    await w.vm.load();
+    await w.vm.$nextTick();
+    expect(w.text()).toContain("Running totals start after");
+    expect(w.find('[data-testid="supply-readout"]').text()).toContain(
+      "covering 1 h"
+    );
+  });
+
+  it("sits on the Stock tab of an operator mine only", async () => {
+    call.mockResolvedValue(data);
+    const w = await mountIt(C.StockTab, { mint, snap: opSnap() });
+    expect(w.findComponent(C.SupplyCard).exists()).toBe(true);
+    const s = await mountIt(C.StockTab, { mint: supplierMint, snap: opSnap() });
+    expect(s.findComponent(C.SupplyCard).exists()).toBe(false);
   });
 });
