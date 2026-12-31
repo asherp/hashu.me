@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #334 A new Hashpool key's first 5 min are paid by the mine
   - Shown while it runs; the estimate counts them
+
+## 2026.12.31.1
+
 - #333 Pending voucher: swipe between QR code and words
   - Tap a dot to switch; Copy copies what shows
   - Pick the words' language in Settings > Language
