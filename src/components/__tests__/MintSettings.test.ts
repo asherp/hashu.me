@@ -321,7 +321,7 @@ describe("Mines, Pools and Mints tabs", () => {
     settings.hashuAutoScaleUnit = true;
   });
 
-  it("uses the assumed J/TH where a mine states none, marked *", async () => {
+  it("uses the assumed J/TH where a mine states none, marking only the efficiency", async () => {
     const { setEnergyEfficiency, setAssumedEfficiency } = await import(
       "src/js/hashu"
     );
@@ -340,8 +340,9 @@ describe("Mines, Pools and Mints tabs", () => {
       const w = await mountTab();
       const mine = useMintsStore().mints.find((m) => m.url === MINE)!;
       expect(w.vm.mineJPerTh(MINE)).toBeNull();
-      expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh*");
-      expect(w.vm.mintHashrateText(MINE)).toBe("144 W*");
+      // Amounts and power unmarked; only the efficiency gets "*".
+      expect(w.vm.balanceChips(mine)[0].text).toBe("25.02 Wh");
+      expect(w.vm.mintHashrateText(MINE)).toBe("144 W");
       expect(w.vm.mintEfficiency(MINE)).toBe("5.56 mWh/TH*");
       expect(w.find('[data-testid="mint-efficiency"]').text()).toContain(
         "mWh/TH*"
