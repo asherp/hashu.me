@@ -174,6 +174,22 @@ describe("resolvePoolUrl", () => {
   });
 });
 
+describe("Hashpool keys", () => {
+  it("finds the wallet's Hashpool mine and key a redemption mines to", async () => {
+    const { hashpoolKeyOf } = await import("src/js/hashu-redeem");
+    const KEY = "02" + "ab".repeat(32);
+    const hp = [{ mintUrl: "https://mint.hp", host: "stratum.hp" }];
+    const url = "stratum+tcp://Stratum.HP:34256";
+    expect(hashpoolKeyOf(url, `${KEY.toUpperCase()}.w`, hp)).toEqual({
+      mintUrl: "https://mint.hp",
+      pub: KEY,
+    });
+    expect(hashpoolKeyOf("stratum+tcp://x:1", `${KEY}.w`, hp)).toBeNull();
+    expect(hashpoolKeyOf(url, "asherp.w", hp)).toBeNull();
+    expect(hashpoolKeyOf(url, `${KEY}.w`, [])).toBeNull();
+  });
+});
+
 describe("redemption time estimates", () => {
   it("counts the queue ahead at the mint's hashrate", async () => {
     const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");

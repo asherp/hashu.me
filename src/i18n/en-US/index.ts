@@ -2029,6 +2029,7 @@ export default {
         label: "Pool",
         unlisted:
           "This mine doesn't redeem to {host}. Message the mine to add it.",
+        new_key: "New key: Hashpool doesn't pay for its first 5 min.",
       },
       other_pool: "Other pool",
       hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",

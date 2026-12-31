@@ -88,6 +88,13 @@
             })
           }}
         </div>
+        <div
+          v-if="newKeyWarning"
+          class="text-warning text-caption"
+          data-testid="redeem-new-key"
+        >
+          {{ newKeyWarning }}
+        </div>
         <HashAmountInput
           v-model="amountTih"
           outlined
@@ -559,6 +566,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
@@ -588,6 +596,7 @@ import {
   formatHashrate,
   secondsLeft,
   pausedSecondsLeft,
+  hashpoolKeyOf,
   redemptionRate,
   redemptionUrl,
   redemptionActionUrl,
@@ -1027,6 +1036,24 @@ export default defineComponent({
     offline(): boolean {
       return minersOffline(this.delivery);
     },
+    /** This wallet's Hashpool key the redemption mines to, if any. */
+    hashpoolKey(): { mintUrl: string; pub: string } | null {
+      return hashpoolKeyOf(
+        this.resolvedPoolUrl,
+        this.workerName,
+        usePoolAccountsStore().hashpoolStratums
+      );
+    },
+    /** Hashpool pays a new key nothing for its first minutes: say so
+     * when the key has never earned (once its earnings are read). */
+    newKeyWarning(): string {
+      const k = this.hashpoolKey;
+      if (!k || this.started) return "";
+      const miner = useHashpoolMinerStore();
+      if (!miner.keyRead(k.mintUrl, k.pub)) return "";
+      if (miner.keyEhash(k.mintUrl, k.pub, false).length) return "";
+      return this.$t("RedeemPoolDialog.inputs.pool.new_key");
+    },
     /** A backup pool this mine doesn't redeem to, by host. */
     unlistedBackup(): string {
       const listed = this.hashuRedeemPools[this.activeMintUrl];
@@ -1186,6 +1213,15 @@ export default defineComponent({
     },
   },
   watch: {
+    /** Read a Hashpool key's earnings once, for the new key warning. */
+    hashpoolKey: {
+      immediate: true,
+      handler(k: { mintUrl: string; pub: string } | null) {
+        const miner = useHashpoolMinerStore();
+        if (!k || miner.keyRead(k.mintUrl, k.pub)) return;
+        void miner.refreshEarned(k.mintUrl, [k.pub]).catch(() => undefined);
+      },
+    },
     showRedeemPoolDialog(open: boolean) {
       if (open && this.redeemPoolQuote) this.resume(this.redeemPoolQuote);
       else if (open) {
