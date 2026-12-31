@@ -230,9 +230,7 @@ test("startup checking can be disabled and re-enabled for an unpaid invoice", as
       checks++;
   });
   await wallet.home("History");
-  await expect(page.getByTestId("history-row").first()).toContainText(
-    "Pending"
-  );
+  await expect(page.getByTestId("history-row").first()).toContainText("Unpaid");
   expect(checks).toBe(0);
   await wallet.settings("privacy");
   await wallet.toggleSetting("Check pending invoices on startup", true);

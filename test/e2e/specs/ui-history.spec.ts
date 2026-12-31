@@ -32,9 +32,9 @@ for (const method of ["bolt11", "bolt12", "onchain"] as const) {
     await wallet.closeFullscreenDialog();
     await wallet.home("History");
     const row = page.getByTestId("history-row").first();
-    await expect(row).toContainText("Pending");
+    await expect(row).toContainText("Unpaid");
     await page.reload();
-    await expect(row).toContainText("Pending");
+    await expect(row).toContainText("Unpaid");
     await expect
       .poll(async () => {
         const response = await request.get(
@@ -53,7 +53,7 @@ for (const method of ["bolt11", "bolt12", "onchain"] as const) {
     await expect
       .poll(() => wallet.balanceSats())
       .toBe(method === "onchain" ? 1000 : 27);
-    await expect(row).not.toContainText("Pending");
+    await expect(row).not.toContainText("Unpaid");
     await row.getByTestId("history-details").click();
     // The details open over History.
     await expect(page.locator(".q-dialog:visible").last()).toBeVisible();
