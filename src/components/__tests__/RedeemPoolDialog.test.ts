@@ -534,6 +534,9 @@ describe("a redemption", () => {
   it("starts, polls the mine and follows delivery", async () => {
     const ws = startedRedemption();
     historyEntry("pending");
+    // One clock reading, so the rate is exactly 2^40 H/s however slow
+    // the runner.
+    const t = Date.now();
     http.get.mockResolvedValue({
       data: {
         state: "active",
@@ -546,13 +549,13 @@ describe("a redemption", () => {
         serving_pool_url: "stratum+ssl://backup.example:3333",
         // 2^40 hashes a second for a minute: about 1 TH/s.
         track: {
-          opened_ms: Date.now() - 60_000,
+          opened_ms: t - 60_000,
           points: [
-            [Date.now() - 60_000, 0],
-            [Date.now(), 60 * 2 ** 40],
+            [t - 60_000, 0],
+            [t, 60 * 2 ** 40],
           ],
         },
-        now_ms: Date.now(),
+        now_ms: t,
       },
     });
     const w = await open();
