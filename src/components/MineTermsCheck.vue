@@ -1,15 +1,14 @@
 <template>
-  <div v-if="termsUrl" class="mine-terms text-caption" data-testid="mine-terms">
-    <div class="text-grey-6">Sold by {{ seller }}</div>
+  <div v-if="termsUrl" class="mine-terms" data-testid="mine-terms">
     <q-checkbox
       :model-value="modelValue"
       dense
-      size="sm"
+      size="xs"
       color="primary"
       data-testid="mine-terms-agree"
       @update:model-value="(v: boolean) => $emit('update:modelValue', v)"
     >
-      I agree to the
+      I agree to the mine's
       <a :href="termsUrl" target="_blank" rel="noopener" @click.stop
         >Terms of Service</a
       >
@@ -19,7 +18,6 @@
 
 <script lang="ts">
 import { defineComponent } from "vue";
-import { usePriceStore } from "src/stores/price";
 import { useMineTermsStore } from "src/stores/mineTerms";
 
 /**
@@ -37,14 +35,15 @@ export default defineComponent({
     termsUrl(): string | null {
       return this.mintUrl ? useMineTermsStore().termsDue(this.mintUrl) : null;
     },
-    seller(): string {
-      return usePriceStore().hashuSeller[this.mintUrl]?.name || "";
-    },
   },
 });
 </script>
 
 <style scoped>
+.mine-terms {
+  font-size: 12px;
+  line-height: 1.3;
+}
 .mine-terms a {
   color: var(--q-primary);
 }

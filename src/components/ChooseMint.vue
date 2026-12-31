@@ -51,7 +51,22 @@
                   $t("ChooseMint.placeholder")
                 }}
               </div>
-              <div v-if="showBalances && chosenMint" class="mint-balance-label">
+              <!-- hashu.me: a line in place of the balance (terms box);
+                   taps on it don't open the sheet -->
+              <div
+                v-if="$slots.subtitle && chosenMint"
+                class="mint-balance-label"
+                data-testid="choose-mint-subtitle"
+                @click.stop
+                @mousedown.stop
+                @touchstart.stop
+              >
+                <slot name="subtitle" />
+              </div>
+              <div
+                v-else-if="showBalances && chosenMint"
+                class="mint-balance-label"
+              >
                 <span v-if="!chosenMint.errored" class="text-grey-6">
                   <template v-if="balanceText">{{ balanceText }}</template>
                   <template v-else>

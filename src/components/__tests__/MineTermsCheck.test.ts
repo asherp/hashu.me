@@ -25,10 +25,10 @@ describe("MineTermsCheck", () => {
     };
   });
 
-  it("names the seller and links the terms", () => {
+  it("links the terms, without naming the seller", () => {
     const w = render();
-    expect(w.text()).toContain("Sold by Pembroke Creative, LLC");
-    expect(w.text()).toContain("I agree to the Terms of Service");
+    expect(w.text()).not.toContain("Sold by");
+    expect(w.text()).toContain("I agree to the mine's Terms of Service");
     expect(w.find("a").attributes("href")).toBe(`${MINE}/terms/`);
   });
 

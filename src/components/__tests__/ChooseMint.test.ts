@@ -84,6 +84,18 @@ describe("ChooseMint", () => {
     expect(vm.showMintSheet).toBe(true);
   });
 
+  it("shows a subtitle in place of the balance without opening the picker", async () => {
+    const vm = await mountChoose(
+      { balanceText: "3 TiH for sale" },
+      { subtitle: '<span data-testid="sub">terms</span>' }
+    );
+    const w = wrapper!;
+    expect(w.find('[data-testid="choose-mint-subtitle"]').exists()).toBe(true);
+    expect(w.text()).not.toContain("3 TiH for sale");
+    await w.find('[data-testid="sub"]').trigger("click");
+    expect(vm.showMintSheet).toBe(false);
+  });
+
   it("has no actions box without the slot", async () => {
     await mountChoose();
     expect(wrapper!.find('[data-testid="choose-mint-actions"]').exists()).toBe(

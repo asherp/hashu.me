@@ -78,6 +78,14 @@
               filter-mint-operation="mint"
               :balance-text="hashuSupplyText"
             >
+              <!-- hashu.me: first buy at a mine: its terms box in place of
+                   the amount for sale -->
+              <template v-if="termsDue" #subtitle>
+                <MineTermsCheck
+                  v-model="termsAgreed"
+                  :mint-url="activeMintUrl"
+                />
+              </template>
               <!-- hashu.me: the mine card's Auto mine switch, set before paying -->
               <template v-if="showAutoMineToggle" #actions>
                 <q-toggle
@@ -325,14 +333,8 @@
                 :label="$t('PaymentRequestDialog.actions.add_amount.label')"
                 @click="enterNpubCashAmountMode"
               />
-              <MineTermsCheck
-                v-if="!showNpubCashPreview && termsDue"
-                v-model="termsAgreed"
-                :mint-url="activeMintUrl"
-                class="q-mb-sm"
-              />
               <q-btn
-                v-if="!showNpubCashPreview"
+                v-else
                 class="full-width"
                 unelevated
                 data-testid="create-payment-request"
@@ -1353,13 +1355,19 @@ export default defineComponent({
   display: flex;
   justify-content: center;
 }
-/* hashu.me: room for the seller's terms box on a first buy at a mine,
-   so the amount, price and slider don't overlap on phones. */
-.keypad-tight :deep(.numeric-keyboard) {
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-}
-.keypad-tight :deep(.keyboard-grid) {
-  gap: 4px;
+/* hashu.me: room for the terms box on the mine card (first buy at a
+   mine), so the amount, price and slider don't overlap on phones. */
+@media (max-height: 760px) {
+  .keypad-tight :deep(.numeric-keyboard) {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  .keypad-tight :deep(.keyboard-grid) {
+    gap: 4px;
+  }
+  .keypad-tight :deep(.keyboard-grid .q-btn) {
+    min-height: 44px;
+    padding: 6px 0;
+  }
 }
 </style>
