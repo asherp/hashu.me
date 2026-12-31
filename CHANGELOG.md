@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #325 Operator app: rigs named by their MRR rental
   - Shows measured of rented TH/s
+- #328 Auto mine switch sits in the mine box on the buy screen
+- #326 Auto mine switch on the buy screen
+  - On before paying: the purchase mines to your Primary pool
 
 ## 2026.12.30.4
 

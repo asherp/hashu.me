@@ -41,7 +41,10 @@
 
             <!-- Mint Info -->
             <div class="col text-left mint-info-section">
-              <div class="mint-name-label">
+              <div
+                class="mint-name-label"
+                :class="{ ellipsis: !!$slots.actions }"
+              >
                 {{
                   chosenMint?.shorturl ||
                   placeholder ||
@@ -60,6 +63,18 @@
                   {{ $t("ChooseMint.badge_mint_error_text") }}
                 </span>
               </div>
+            </div>
+
+            <!-- hashu.me: controls beside the mine; taps don't open the sheet -->
+            <div
+              v-if="$slots.actions"
+              class="q-ml-sm"
+              data-testid="choose-mint-actions"
+              @click.stop
+              @mousedown.stop
+              @touchstart.stop
+            >
+              <slot name="actions" />
             </div>
 
             <!-- Chevron -->
