@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #NNN Assumed efficiency: only the efficiency shows \*
+  - Amounts and power no longer marked
 - #328 Auto mine switch sits in the mine box on the buy screen
 - #326 Auto mine switch on the buy screen
   - On before paying: the purchase mines to your Primary pool

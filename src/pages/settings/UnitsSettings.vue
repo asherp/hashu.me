@@ -191,7 +191,6 @@ import {
   ALL_DISPLAY_UNITS,
   formatHashprice,
   formatTih,
-  ASSUMED_MARK,
   tihPerEhash,
   isDisplayUnit,
   isEnergyDisplayUnit,
@@ -347,7 +346,7 @@ export default defineComponent({
               maximumSignificantDigits: 4,
             }).format(tihToDisplay(TIH_PER_PIH, unit))} ${displayUnitLabel(
               unit
-            )}${eff.assumed ? ASSUMED_MARK : ""}`
+            )}`
         ),
         efficiency: formatJPerTh(eff.jPerTh, navigator.language),
       });
