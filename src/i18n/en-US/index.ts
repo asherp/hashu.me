@@ -327,6 +327,10 @@ export default {
       title: "Language",
       description: "Please choose your preferred language from the list below.",
     },
+    words_language: {
+      title: "Vouchers as words",
+      description: "Hashu reads them in any of these.",
+    },
     sections: {
       backup_restore: "BACKUP & RESTORE",
       lightning_address: "LIGHTNING ADDRESS",

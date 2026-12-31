@@ -1,13 +1,19 @@
 /* tslint:disable */
 /* eslint-disable */
 /**
- * `cashuB…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+ * The languages words can be written in, as JSON `["english/bip39", …]`.
  */
-export function cashuToWords(token: string): string;
+export function languages(): string;
 /**
- * A paragraph of English → `cashuB…`. Text around the paragraph is
- * ignored. JSON `{ token, repaired }` (how many words parity repaired) or
+ * `cashuB…` → a paragraph in `language` (`"language/wordlist"`, one of
+ * [`languages`]; anything else means English). JSON `{ words }` or
  * `{ error }`.
+ */
+export function cashuToWords(token: string, language: string): string;
+/**
+ * A paragraph in any of [`languages`] → `cashuB…`. Text around the
+ * paragraph is ignored. JSON `{ token, repaired, language }` (how many
+ * words parity repaired, and which language it was) or `{ error }`.
  */
 export function cashuFromWords(text: string): string;
 /**
@@ -17,12 +23,13 @@ export function cashuFromWords(text: string): string;
  */
 export function vocabulary(): string;
 /**
- * `creqA…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+ * `creqA…` → a paragraph in `language` (as for [`cashu_to_words`]). JSON
+ * `{ words }` or `{ error }`.
  */
-export function requestToWords(request: string): string;
+export function requestToWords(request: string, language: string): string;
 /**
- * A paragraph of English → `creqA…`. JSON `{ request, repaired }` or
- * `{ error }`.
+ * A paragraph in any of [`languages`] → `creqA…`. JSON `{ request,
+ * repaired }` or `{ error }`.
  */
 export function requestFromWords(text: string): string;
 
@@ -31,14 +38,15 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
   readonly memory: WebAssembly.Memory;
   readonly cashuFromWords: (a: number, b: number) => [number, number];
-  readonly cashuToWords: (a: number, b: number) => [number, number];
+  readonly cashuToWords: (a: number, b: number, c: number, d: number) => [number, number];
+  readonly languages: () => [number, number];
   readonly requestFromWords: (a: number, b: number) => [number, number];
-  readonly requestToWords: (a: number, b: number) => [number, number];
+  readonly requestToWords: (a: number, b: number, c: number, d: number) => [number, number];
   readonly vocabulary: () => [number, number];
   readonly __wbindgen_export_0: WebAssembly.Table;
+  readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-  readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_start: () => void;
 }
 
