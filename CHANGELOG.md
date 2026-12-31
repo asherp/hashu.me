@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #334 A new Hashpool key's first 5 min are paid by the mine
   - Shown while it runs; the estimate counts them
+- #333 Pending voucher: swipe between QR code and words
+  - Tap a dot to switch; Copy copies what shows
+  - Pick the words' language in Settings > Language
 - #330 Redeem ETAs follow how the mine shares rigs
   - Running redemptions show the mine's finish time
 - #332 Glossia 0.8 (voucher words unchanged)

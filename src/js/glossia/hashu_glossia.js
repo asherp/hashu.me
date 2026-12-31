@@ -17,6 +17,22 @@ function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
+/**
+ * The languages words can be written in, as JSON `["english/bip39", …]`.
+ * @returns {string}
+ */
+export function languages() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.languages();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
 
 let WASM_VECTOR_LEN = 0;
 
@@ -74,29 +90,34 @@ function passStringToWasm0(arg, malloc, realloc) {
     return ptr;
 }
 /**
- * `cashuB…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+ * `cashuB…` → a paragraph in `language` (`"language/wordlist"`, one of
+ * [`languages`]; anything else means English). JSON `{ words }` or
+ * `{ error }`.
  * @param {string} token
+ * @param {string} language
  * @returns {string}
  */
-export function cashuToWords(token) {
-    let deferred2_0;
-    let deferred2_1;
+export function cashuToWords(token, language) {
+    let deferred3_0;
+    let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(token, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.cashuToWords(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        const ptr1 = passStringToWasm0(language, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.cashuToWords(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
 /**
- * A paragraph of English → `cashuB…`. Text around the paragraph is
- * ignored. JSON `{ token, repaired }` (how many words parity repaired) or
- * `{ error }`.
+ * A paragraph in any of [`languages`] → `cashuB…`. Text around the
+ * paragraph is ignored. JSON `{ token, repaired, language }` (how many
+ * words parity repaired, and which language it was) or `{ error }`.
  * @param {string} text
  * @returns {string}
  */
@@ -135,28 +156,32 @@ export function vocabulary() {
 }
 
 /**
- * `creqA…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+ * `creqA…` → a paragraph in `language` (as for [`cashu_to_words`]). JSON
+ * `{ words }` or `{ error }`.
  * @param {string} request
+ * @param {string} language
  * @returns {string}
  */
-export function requestToWords(request) {
-    let deferred2_0;
-    let deferred2_1;
+export function requestToWords(request, language) {
+    let deferred3_0;
+    let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.requestToWords(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        const ptr1 = passStringToWasm0(language, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.requestToWords(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
 /**
- * A paragraph of English → `creqA…`. JSON `{ request, repaired }` or
- * `{ error }`.
+ * A paragraph in any of [`languages`] → `creqA…`. JSON `{ request,
+ * repaired }` or `{ error }`.
  * @param {string} text
  * @returns {string}
  */

@@ -7,24 +7,74 @@ use wasm_bindgen::prelude::*;
 const LANGUAGE: &str = "english";
 const WORDLIST: &str = "bip39";
 
-/// `cashuB…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+/// Every language/wordlist the wallet may write words in (Settings), tried
+/// in order when reading words back, so words read without being told
+/// their language. Same list as the mine's `hashu_cli::words::LANGUAGES`.
+/// Each one writes a voucher and reads it back exactly, and no language's
+/// words read as another's.
+const LANGUAGES: &[(&str, &str)] = &[
+    (LANGUAGE, WORDLIST),
+    ("czech", "default"),
+    ("german", "default"),
+    ("korean", "default"),
+    ("korean", "bip39"),
+    ("latin", "default"),
+    ("latin", "hp"),
+    ("sindarin", "default"),
+];
+
+/// `"language/wordlist"` → that pair if it's one of [`LANGUAGES`], else
+/// English.
+fn pick(language: &str) -> (&'static str, &'static str) {
+    LANGUAGES
+        .iter()
+        .copied()
+        .find(|(l, w)| format!("{l}/{w}") == language)
+        .unwrap_or((LANGUAGE, WORDLIST))
+}
+
+/// The languages words can be written in, as JSON `["english/bip39", …]`.
+#[wasm_bindgen]
+pub fn languages() -> String {
+    let all: Vec<String> = LANGUAGES.iter().map(|(l, w)| format!("{l}/{w}")).collect();
+    serde_json::json!(all).to_string()
+}
+
+/// `cashuB…` → a paragraph in `language` (`"language/wordlist"`, one of
+/// [`languages`]; anything else means English). JSON `{ words }` or
+/// `{ error }`.
 #[wasm_bindgen(js_name = cashuToWords)]
-pub fn cashu_to_words(token: &str) -> String {
-    match glossia::cashu::cashu_to_words(token.trim(), LANGUAGE, WORDLIST) {
+pub fn cashu_to_words(token: &str, language: &str) -> String {
+    let (l, w) = pick(language);
+    match glossia::cashu::cashu_to_words(token.trim(), l, w) {
         Ok(words) => serde_json::json!({ "words": words }).to_string(),
         Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
     }
 }
 
-/// A paragraph of English → `cashuB…`. Text around the paragraph is
-/// ignored. JSON `{ token, repaired }` (how many words parity repaired) or
-/// `{ error }`.
+/// A paragraph in any of [`languages`] → `cashuB…`. Text around the
+/// paragraph is ignored. JSON `{ token, repaired, language }` (how many
+/// words parity repaired, and which language it was) or `{ error }`.
 #[wasm_bindgen(js_name = cashuFromWords)]
 pub fn cashu_from_words(text: &str) -> String {
-    match glossia::cashu::cashu_from_words(text, LANGUAGE, WORDLIST) {
-        Ok(d) => serde_json::json!({ "token": d.token, "repaired": d.repaired.len() }).to_string(),
-        Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
+    let mut first_error = None;
+    for (l, w) in LANGUAGES {
+        match glossia::cashu::cashu_from_words(text, l, w) {
+            Ok(d) => {
+                return serde_json::json!({
+                    "token": d.token,
+                    "repaired": d.repaired.len(),
+                    "language": format!("{l}/{w}"),
+                })
+                .to_string()
+            }
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
     }
+    let e = first_error.map(|e| e.to_string()).unwrap_or_default();
+    serde_json::json!({ "error": e }).to_string()
 }
 
 /// Every word a voucher paragraph can contain, for snapping OCR misreads to
@@ -85,9 +135,10 @@ fn bytes_to_b64url(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// `creqA…` → a paragraph of English. JSON `{ words }` or `{ error }`.
+/// `creqA…` → a paragraph in `language` (as for [`cashu_to_words`]). JSON
+/// `{ words }` or `{ error }`.
 #[wasm_bindgen(js_name = requestToWords)]
-pub fn request_to_words(request: &str) -> String {
+pub fn request_to_words(request: &str, language: &str) -> String {
     let Some(cbor) = request
         .trim()
         .strip_prefix("creqA")
@@ -97,26 +148,38 @@ pub fn request_to_words(request: &str) -> String {
     };
     let mut payload = vec![PAYMENT_REQUEST];
     payload.extend_from_slice(&cbor);
-    match glossia::canonical_encode(&payload, LANGUAGE, WORDLIST) {
+    let (l, w) = pick(language);
+    match glossia::canonical_encode(&payload, l, w) {
         Ok(words) => serde_json::json!({ "words": words }).to_string(),
         Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
     }
 }
 
-/// A paragraph of English → `creqA…`. JSON `{ request, repaired }` or
-/// `{ error }`.
+/// A paragraph in any of [`languages`] → `creqA…`. JSON `{ request,
+/// repaired }` or `{ error }`.
 #[wasm_bindgen(js_name = requestFromWords)]
 pub fn request_from_words(text: &str) -> String {
-    match glossia::canonical_decode(text.trim(), LANGUAGE, WORDLIST) {
-        Ok(d) => match d.payload.split_first() {
-            Some((&PAYMENT_REQUEST, cbor)) => serde_json::json!({
-                "request": format!("creqA{}", bytes_to_b64url(cbor)),
-                "repaired": d.repaired.len(),
-            })
-            .to_string(),
-            _ => serde_json::json!({ "error": "the text decodes, but not to a payment request" })
-                .to_string(),
-        },
-        Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
+    let mut first_error = None;
+    for (l, w) in LANGUAGES {
+        match glossia::canonical_decode(text.trim(), l, w) {
+            Ok(d) => match d.payload.split_first() {
+                Some((&PAYMENT_REQUEST, cbor)) => {
+                    return serde_json::json!({
+                        "request": format!("creqA{}", bytes_to_b64url(cbor)),
+                        "repaired": d.repaired.len(),
+                    })
+                    .to_string()
+                }
+                _ => {
+                    first_error.get_or_insert_with(|| {
+                        "the text decodes, but not to a payment request".to_string()
+                    });
+                }
+            },
+            Err(e) => {
+                first_error.get_or_insert_with(|| e.to_string());
+            }
+        }
     }
+    serde_json::json!({ "error": first_error.unwrap_or_default() }).to_string()
 }
