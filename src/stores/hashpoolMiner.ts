@@ -29,7 +29,7 @@ import {
   type MinerKey,
 } from "src/js/hashpool-miner";
 import { sumProofAmounts } from "src/js/proofs";
-import { setDefaultPool } from "src/js/pool-accounts";
+import { poolHost, setDefaultPool } from "src/js/pool-accounts";
 import {
   ehashSwapUrl,
   nothingSpent,
@@ -84,8 +84,6 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
     dialogMint: "",
     busy: false,
     lastAutoSync: {} as Record<string, number>,
-    /** When auto-convert last ran per Hashpool mine (app-wide, see boot). */
-    lastAutoConvert: {} as Record<string, number>,
     lastCollect: null as CollectResult | null,
     lastConvert: null as ConvertResult | null,
     /** Every epoch swap this wallet made, per mine, for the realized
@@ -591,13 +589,17 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       });
     },
     /**
-     * Auto-convert to sats, app-wide: while the app is open, every Hashpool
-     * mine in the wallet gets its paid days converted, whatever tab or mine
-     * is showing. At most every 10 minutes per mine unless `force` (the
+     * Auto collect and auto-convert, app-wide: while the app is open, every
+     * Hashpool mine in the wallet gets its new shares collected and its
+     * paid days converted (each per its Settings toggle), whatever tab or
+     * mine is showing. At most every 10 minutes per mine unless `force` (a
      * toggle was just turned on), and only once the wallet has seed words.
      */
-    async autoConvertAll(force = false) {
-      if (!useSettingsStore().hashpoolAutoConvert) return;
+    async autoSyncAll(force = false) {
+      const settings = useSettingsStore();
+      const collect = settings.hashpoolAutoCollect;
+      const convert = settings.hashpoolAutoConvert;
+      if (!collect && !convert) return;
       const hashpool = useHashpoolStore();
       const urls = useMintsStore()
         .mints.map((m) => m.url)
@@ -605,10 +607,33 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       if (!urls.length) return;
       if (!(await walletStore()).mnemonic) return;
       for (const url of urls) {
-        const last = this.lastAutoConvert[url] ?? 0;
+        const last = this.lastAutoSync[url] ?? 0;
         if (!force && Date.now() - last < AUTO_SYNC_MS) continue;
-        this.lastAutoConvert = { ...this.lastAutoConvert, [url]: Date.now() };
-        await this.sync(url, { collect: false, convert: true });
+        this.lastAutoSync = { ...this.lastAutoSync, [url]: Date.now() };
+        await this.sync(url, { collect, convert });
+      }
+    },
+    /**
+     * A redemption to `poolUrl` as `workerName` finished. If that pool is
+     * one of `hashpools` (this wallet's Hashpool mines), re-read what the
+     * key earned, so its card line isn't an old reading, and collect it
+     * with auto collect on.
+     */
+    async afterRedemption(
+      poolUrl: string,
+      workerName: string,
+      hashpools: { mintUrl: string; host: string }[]
+    ): Promise<void> {
+      const host = poolHost(poolUrl);
+      const mintUrl = host
+        ? hashpools.find((h) => h.host === host)?.mintUrl
+        : undefined;
+      const pub = (workerName || "").split(".")[0];
+      if (!mintUrl || !pub) return;
+      await this.refreshEarned(mintUrl, [pub]);
+      if (useSettingsStore().hashpoolAutoCollect) {
+        this.lastAutoSync = { ...this.lastAutoSync, [mintUrl]: Date.now() };
+        await this.sync(mintUrl, { collect: true });
       }
     },
     /**
