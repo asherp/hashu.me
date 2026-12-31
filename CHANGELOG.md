@@ -7,7 +7,11 @@ with no entry here shows its PR title instead.
 
 - #334 A new Hashpool key's first 5 min are paid by the mine
   - Shown while it runs; the estimate counts them
+- #338 Sindarin shows as Elvish (Sindarin) in Vouchers as words
 - #337 Auto mine waits while a redemption is running
+- #336 Redeem sheet: Change pool sits between Pause and Stop
+  - No Close button or "keeps mining" note
+  - Stop confirm: Continue or Stop
 
 ## 2026.12.31.1
 

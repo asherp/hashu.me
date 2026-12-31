@@ -1058,20 +1058,32 @@ describe("stop, pause and change pool", () => {
     expect(w.vm.stopHint).toMatch(/would return nothing/);
   });
 
-  it("says it keeps mining after the sheet closes, only while running", async () => {
-    const note = () =>
-      document.querySelector('[data-testid="redeem-keeps-mining"]');
+  it("puts Change pool between Pause and Stop, with no Close or keeps-mining note", async () => {
     const w = await running(base);
-    expect(note()?.textContent).toMatch(
-      /^\s*Keeps mining if you close this\s*$/
+    await settle();
+    const ids = Array.from(
+      document.querySelectorAll(
+        '[data-testid="redeem-pause"], [data-testid="redeem-change-pool"], [data-testid="redeem-stop"]'
+      )
+    ).map((e) => e.getAttribute("data-testid"));
+    expect(ids).toEqual(["redeem-pause", "redeem-change-pool", "redeem-stop"]);
+    expect(
+      document.querySelector('[data-testid="redeem-keeps-mining"]')
+    ).toBeNull();
+    const labels = Array.from(document.querySelectorAll(".q-btn")).map((b) =>
+      b.textContent?.trim()
     );
-    w.vm.progress = { ...w.vm.progress, paused: true };
+    expect(labels).not.toContain("Close");
+    (
+      document.querySelector(
+        '[data-testid="redeem-change-pool"]'
+      ) as HTMLElement
+    ).click();
     await settle();
-    expect(note()).toBeNull();
-    w.vm.progress = { ...w.vm.progress, paused: false };
-    w.vm.confirmingStop = true;
-    await settle();
-    expect(note()).toBeNull();
+    expect(w.vm.changingPool).toBe(true);
+    expect(
+      document.querySelector('[data-testid="redeem-change-pool"]')
+    ).toBeNull();
   });
 
   it("tapping Stop confirms when a stop is allowed", async () => {
