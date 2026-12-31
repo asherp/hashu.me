@@ -7,7 +7,7 @@ export function isOpen(r: any): boolean {
  * rigs with the other open redemptions), else at `hs`; null if unknown. */
 export function etaSeconds(
   r: any,
-  hs: number | null | undefined,
+  hs: number | null | undefined
 ): number | null {
   if (!(r.remaining_tih > 0)) return null;
   if (r.finish_in_s != null && Number.isFinite(Number(r.finish_in_s))) {

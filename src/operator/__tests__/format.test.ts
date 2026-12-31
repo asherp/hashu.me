@@ -86,7 +86,7 @@ describe("operator redemptions", () => {
 
   it("labels each state", () => {
     expect(stateLabel({ state: "active", paused_by: "operator" })).toBe(
-      "Paused",
+      "Paused"
     );
     expect(stateLabel({ state: "pending" })).toBe("Waiting for a rig");
     expect(stateLabel({ state: "pending", rigs: ["a"] })).toBe("Starting");

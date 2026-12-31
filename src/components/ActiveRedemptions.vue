@@ -219,7 +219,7 @@ export default defineComponent({
         p.amount_tih,
         isEnergyDisplayUnit(useSettingsStore().hashuUnit),
         this.mineJPerTh(r),
-        this.deliveredJPerTh(p),
+        this.deliveredJPerTh(p)
       );
       let t = (
         parts.amount === null
@@ -260,7 +260,7 @@ export default defineComponent({
       if (!this.urls[r.quote]) {
         this.urls[r.quote] = redemptionUrl(
           r.mint,
-          await redemptionId(r.request),
+          await redemptionId(r.request)
         );
       }
       return this.urls[r.quote];
@@ -272,7 +272,7 @@ export default defineComponent({
       try {
         const { data } = await axios.get<RedemptionProgress>(
           await this.urlFor(r),
-          { timeout: 5000 },
+          { timeout: 5000 }
         );
         this.progress[r.quote] = data;
         this.unavailable[r.quote] = false;

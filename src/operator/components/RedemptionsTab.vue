@@ -96,7 +96,7 @@
                     (g) =>
                       `${rigName(g.rig)} ${
                         g.hashrate_hs != null ? fmtRate(g.hashrate_hs) : ""
-                      }`,
+                      }`
                   )
                   .join(" · ")
               }}
@@ -143,7 +143,7 @@ export default defineComponent({
   computed: {
     list(): any[] {
       return [...(this.snap.op?.redemptions || [])].sort(
-        (a, b) => (b.opened_ms || 0) - (a.opened_ms || 0),
+        (a, b) => (b.opened_ms || 0) - (a.opened_ms || 0)
       );
     },
     totals(): RedemptionTotals {
@@ -179,7 +179,7 @@ export default defineComponent({
     rateOf(r: any): number {
       return (r.rigs || []).reduce(
         (a: number, g: any) => a + (g.hashrate_hs || 0),
-        0,
+        0
       );
     },
   },

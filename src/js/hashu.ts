@@ -254,7 +254,9 @@ export const DISPLAY_UNITS = {
  * day says (see {@link ehashTih}).
  */
 export type DisplayUnit =
-  keyof typeof DISPLAY_UNITS | EnergyDisplayUnit | "EHASH";
+  | keyof typeof DISPLAY_UNITS
+  | EnergyDisplayUnit
+  | "EHASH";
 
 export const ALL_DISPLAY_UNITS: DisplayUnit[] = [
   ...(Object.keys(DISPLAY_UNITS) as DisplayUnit[]),
@@ -323,7 +325,7 @@ export function displayUnitLabel(unit: DisplayUnit): string {
  * label, or null when amounts are typed in whole TiH (display unit TiH).
  */
 export function hashTypingUnit(
-  unit: unknown,
+  unit: unknown
 ): { factor: number; label: string } | null {
   if (!isDisplayUnit(unit)) return null;
   const u = usableDisplayUnit(unit);
@@ -339,7 +341,7 @@ export function hashTypingUnit(
 export function hashTypingBuffer(
   amount: unknown,
   buffer: string,
-  factor: number,
+  factor: number
 ): string {
   const tih = Number(amount) || 0;
   const typed = Number(buffer);
@@ -373,7 +375,7 @@ const DISPLAY_UNIT_FAMILIES: DisplayUnit[][] = [
  */
 export function autoScaleDisplayUnit(
   unit: DisplayUnit,
-  tih: number | bigint,
+  tih: number | bigint
 ): DisplayUnit {
   unit = usableDisplayUnit(unit);
   const amount = Math.abs(Number(tih));
@@ -427,7 +429,7 @@ export function isDisplayUnit(unit: unknown): unit is DisplayUnit {
 /** Convert an integer TiH amount to the display unit. */
 export function tihToDisplay(
   tih: number | bigint,
-  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
 ): number {
   return Number(tih) / tihPerDisplayUnit(unit);
 }
@@ -440,7 +442,7 @@ export function tihToDisplay(
 export function formatTih(
   value: number | bigint,
   locale?: string,
-  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT
 ): string {
   // An energy unit with no stated efficiency: hashes, at a fitting size.
   if (isEnergyDisplayUnit(unit) && energyJPerTh() === null) {
@@ -458,7 +460,7 @@ export function formatTih(
       ? { maximumFractionDigits: 3 }
       : { maximumSignificantDigits: 3 };
   return `${new Intl.NumberFormat(locale, options).format(
-    shown,
+    shown
   )} ${displayUnitLabel(unit)}${
     isEnergyDisplayUnit(unit) ? assumedMark() : ""
   }`;
@@ -477,7 +479,7 @@ export function formatEhash(
   locale?: string,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
   shareScale?: number | null,
-  autoScale = false,
+  autoScale = false
 ): string {
   const perEhash = tihPerEhash(shareScale);
   if (unit === "EHASH" || perEhash === null) return formatShares(value, locale);
@@ -485,7 +487,7 @@ export function formatEhash(
   return formatTih(
     tih,
     locale,
-    autoScale ? autoScaleDisplayUnit(unit, tih) : unit,
+    autoScale ? autoScaleDisplayUnit(unit, tih) : unit
   );
 }
 
@@ -498,7 +500,7 @@ export function formatTihApprox(
   value: number,
   locale?: string,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
-  autoScale = false,
+  autoScale = false
 ): string {
   unit = autoScale
     ? autoScaleDisplayUnit(unit, value)
@@ -563,7 +565,7 @@ export function formatHashprice(
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
   locale?: string,
   money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
-  autoScale = energyAutoScale,
+  autoScale = energyAutoScale
 ): string {
   unit = usableDisplayUnit(unit);
   if (isEnergyDisplayUnit(unit)) unit = "TiH";
@@ -681,7 +683,7 @@ export type MintDelivery = {
  * one. */
 export function curveSeconds(
   curve: [number, number][] | null | undefined,
-  tih: number,
+  tih: number
 ): number | null {
   if (!Array.isArray(curve) || !curve.length) return null;
   if (tih <= curve[0][0]) return curve[0][1];

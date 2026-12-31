@@ -40,17 +40,17 @@ describe("hashrate melt request", () => {
       " bc1qxyz.hashu ",
       4096,
       "",
-      "00ff",
+      "00ff"
     );
     expect(r).toBe(
-      '{"pool_url":"stratum+tcp://mine.ocean.xyz:3334","worker_name":"bc1qxyz.hashu","amount_tih":4096,"nonce":"00ff"}',
+      '{"pool_url":"stratum+tcp://mine.ocean.xyz:3334","worker_name":"bc1qxyz.hashu","amount_tih":4096,"nonce":"00ff"}'
     );
     expect(parseHashrateRequest(r)?.worker_name).toBe("bc1qxyz.hashu");
   });
 
   it("includes a password only when given", () => {
     const r = JSON.parse(
-      hashrateRequest("stratum+tcp://h:1", "w", 1024, " x ", "n"),
+      hashrateRequest("stratum+tcp://h:1", "w", 1024, " x ", "n")
     );
     expect(r.worker_password).toBe("x");
   });
@@ -73,10 +73,10 @@ describe("backup pools", () => {
       { pool_url: "stratum+tcp://b:2", worker_name: "w2" },
     ]);
     expect(r).toBe(
-      '{"pool_url":"stratum+tcp://h:1","worker_name":"w","amount_tih":1024,"nonce":"n","fallback_pools":[{"pool_url":"stratum+tcp://b:2","worker_name":"w2"}]}',
+      '{"pool_url":"stratum+tcp://h:1","worker_name":"w","amount_tih":1024,"nonce":"n","fallback_pools":[{"pool_url":"stratum+tcp://b:2","worker_name":"w2"}]}'
     );
     expect(
-      hashrateRequest("stratum+tcp://h:1", "w", 1, "", "n", []),
+      hashrateRequest("stratum+tcp://h:1", "w", 1, "", "n", [])
     ).not.toContain("fallback");
   });
 
@@ -115,7 +115,7 @@ describe("backup pools", () => {
           workerPassword: "",
         },
       ],
-      2,
+      2
     );
     expect(out).toEqual([
       { pool_url: ocean.url, worker_name: "bc1q.b" },
@@ -140,7 +140,7 @@ describe("pool URLs", () => {
   it("accepts Stratum V2 URLs with an authority key", () => {
     const key = "9auqWEzQDVyd2oe1JVGFLMLHZtCo2FFqZwtKA5gd9xbuEu7PH72";
     expect(isStratumUrl(`stratum2+tcp://v2.stratum.braiins.com/${key}`)).toBe(
-      true,
+      true
     );
     expect(isStratumUrl(`stratum2+tcp://pool.example:3336/${key}`)).toBe(true);
     expect(isStratumUrl("stratum2+tcp://pool.example:3336")).toBe(false);
@@ -157,18 +157,19 @@ describe("redemption id", () => {
     // sha256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
     expect(await redemptionId("abc")).toBe("ba7816bf8f01cfea414140de5dae2223");
     expect(redemptionUrl("https://mint.hashu.io/", "ab")).toBe(
-      "https://mint.hashu.io/checkout/api/redemption/ab",
+      "https://mint.hashu.io/checkout/api/redemption/ab"
     );
   });
 });
 
 describe("resolvePoolUrl", () => {
   it("uses the preset's URL, else the custom one", async () => {
-    const { resolvePoolUrl, POOL_PRESETS, OTHER_POOL_ID } =
-      await import("src/js/hashu-redeem");
+    const { resolvePoolUrl, POOL_PRESETS, OTHER_POOL_ID } = await import(
+      "src/js/hashu-redeem"
+    );
     expect(resolvePoolUrl("ocean", "ignored")).toBe(POOL_PRESETS[0].url);
     expect(
-      resolvePoolUrl(OTHER_POOL_ID, " stratum+tcp://pool.example:3333 "),
+      resolvePoolUrl(OTHER_POOL_ID, " stratum+tcp://pool.example:3333 ")
     ).toBe("stratum+tcp://pool.example:3333");
   });
 });
@@ -228,7 +229,7 @@ describe("redemption time estimates", () => {
     // Past the table: today's math.
     expect(estimateRedeemSeconds(8192, d)).toBe(108_192);
     expect(estimateRedeemSeconds(1024, { ...d, finish_curve: [] })).toBe(
-      101_024,
+      101_024
     );
   });
 
@@ -262,10 +263,10 @@ describe("redemption time estimates", () => {
         filled_tih: 90,
         track,
         now_ms: 120_000,
-      }),
+      })
     ).toBe(1024);
     expect(
-      secondsLeft({ state: "completed", amount_tih: 1, filled_tih: 1, track }),
+      secondsLeft({ state: "completed", amount_tih: 1, filled_tih: 1, track })
     ).toBeNull();
   });
 
@@ -297,7 +298,7 @@ describe("redemption time estimates", () => {
     expect(redemptionRate({ ...p, track: null })).toBe(0);
     expect(secondsLeft({ ...p, track: null })).toBeNull();
     expect(secondsLeft({ ...p, track: null, rigs_hashrate_hs: 2 * T })).toBe(
-      512,
+      512
     );
     // In a chosen speed unit.
     const { formatHashrate } = await import("src/js/hashu-redeem");
@@ -322,8 +323,9 @@ describe("redemption time estimates", () => {
   });
 
   it("formats rates and durations", async () => {
-    const { formatHashrate, formatDuration } =
-      await import("src/js/hashu-redeem");
+    const { formatHashrate, formatDuration } = await import(
+      "src/js/hashu-redeem"
+    );
     expect(formatHashrate(1.2e12)).toBe("1.2 TH/s");
     expect(formatHashrate(0)).toBe("0 H/s");
     // In the scale of the chosen display unit.
@@ -361,7 +363,7 @@ describe("balanceRedeemEta", () => {
       minTih: 1024,
     });
     expect(
-      balanceRedeemEta(4096, { ...delivery, hashrate_hs: 0 }, 1024),
+      balanceRedeemEta(4096, { ...delivery, hashrate_hs: 0 }, 1024)
     ).toEqual({ kind: "no_hashrate" });
   });
 });
@@ -373,7 +375,7 @@ describe("redemptions list", () => {
       "bc1q.rig",
       4096,
       "",
-      n,
+      n
     );
   const history = [
     {
@@ -426,7 +428,7 @@ describe("redemptions list", () => {
 
   it("labels pools by host and port", () => {
     expect(poolLabel("stratum+tcp://mine.ocean.xyz:3334")).toBe(
-      "mine.ocean.xyz:3334",
+      "mine.ocean.xyz:3334"
     );
     expect(poolLabel("stratum2+tcp://pool.example/9abc")).toBe("pool.example");
   });
@@ -456,17 +458,17 @@ describe("redeemer stop key", () => {
       "",
       "00ff",
       [],
-      hash,
+      hash
     );
     expect(r).toBe(
-      `{"pool_url":"stratum+tcp://p:3333","worker_name":"w","amount_tih":2048,"nonce":"00ff","stop_hash":"${hash}"}`,
+      `{"pool_url":"stratum+tcp://p:3333","worker_name":"w","amount_tih":2048,"nonce":"00ff","stop_hash":"${hash}"}`
     );
     expect(parseHashrateRequest(r)?.stop_hash).toBe(hash);
   });
 
   it("posts actions next to the progress URL", () => {
     expect(
-      redemptionActionUrl("https://m/checkout/api/redemption/ab/", "pause"),
+      redemptionActionUrl("https://m/checkout/api/redemption/ab/", "pause")
     ).toBe("https://m/checkout/api/redemption/ab/pause");
   });
 });
@@ -480,7 +482,7 @@ describe("per-pool totals", () => {
           { pool_url: 5, tih: 1 },
           { pool_url: "stratum+tcp://b:2", tih: "2" },
         ],
-      }),
+      })
     ).toEqual([
       { pool_url: "stratum+tcp://a:1", worker_name: "w", tih: 3 },
       { pool_url: "stratum+tcp://b:2", worker_name: "", tih: 2 },
@@ -517,7 +519,7 @@ describe("per-pool totals", () => {
 describe("pool check", () => {
   it("builds the pool-check URL", () => {
     expect(poolCheckUrl("https://mint.hashu.io/")).toBe(
-      "https://mint.hashu.io/checkout/api/pool-check",
+      "https://mint.hashu.io/checkout/api/pool-check"
     );
   });
   it("lets plain links through unless they are blocked", () => {
@@ -533,13 +535,13 @@ describe("pool check", () => {
   });
   it("goes ahead only for an accepted worker on an encrypted link", () => {
     expect(
-      poolCheckClear({ ok: true, transport: "tls", encrypted: true }),
+      poolCheckClear({ ok: true, transport: "tls", encrypted: true })
     ).toBe(true);
     expect(
-      poolCheckClear({ ok: true, transport: "plain", encrypted: false }),
+      poolCheckClear({ ok: true, transport: "plain", encrypted: false })
     ).toBe(false);
     expect(
-      poolCheckClear({ ok: false, transport: "sv2", encrypted: true }),
+      poolCheckClear({ ok: false, transport: "sv2", encrypted: true })
     ).toBe(false);
     expect(
       poolCheckClear({
@@ -547,20 +549,20 @@ describe("pool check", () => {
         transport: "tls",
         encrypted: true,
         refused: true,
-      }),
+      })
     ).toBe(false);
   });
   it("keys a check by pool, worker and password", () => {
     expect(poolCheckKey(" stratum+ssl://p:1 ", "w ", "x")).toBe(
-      poolCheckKey("stratum+ssl://p:1", "w", "x"),
+      poolCheckKey("stratum+ssl://p:1", "w", "x")
     );
     expect(poolCheckKey("stratum+ssl://p:1", "w", "x")).not.toBe(
-      poolCheckKey("stratum+ssl://p:1", "w", "y"),
+      poolCheckKey("stratum+ssl://p:1", "w", "y")
     );
   });
   it("Braiins preset uses TLS", () => {
     expect(POOL_PRESETS.find((p) => p.id === "braiins")?.url).toBe(
-      "stratum+ssl://stratum.braiins.com:3443",
+      "stratum+ssl://stratum.braiins.com:3443"
     );
   });
 });
@@ -570,7 +572,7 @@ describe("redemptionsByPool", () => {
     quote: string,
     poolUrl: string,
     date: string,
-    extra: Partial<RedemptionEntry> = {},
+    extra: Partial<RedemptionEntry> = {}
   ): RedemptionEntry => ({
     quote,
     mint: "https://mine.example",
@@ -644,11 +646,11 @@ describe("redemptionsByPool", () => {
             tih: 0,
           },
         ],
-      },
+      }
     );
     const groups = redemptionsByPool([moved]);
     expect(
-      groups.map((g) => [g.host, g.sentTih, g.entries.length, g.active]),
+      groups.map((g) => [g.host, g.sentTih, g.entries.length, g.active])
     ).toEqual([
       ["first.example", 10, 1, 1],
       ["second.example", 25, 1, 1],
@@ -657,7 +659,7 @@ describe("redemptionsByPool", () => {
 
   it("skips entries without a pool and handles no history", () => {
     expect(redemptionsByPool([entry("x", "", "2026-12-01 10:00:00")])).toEqual(
-      [],
+      []
     );
     expect(redemptionsByPool(undefined as any)).toEqual([]);
   });
@@ -712,7 +714,7 @@ describe("pools with a fixed worker prefix (Rigly Block Party)", () => {
           workerName: `${PRE}.${ADDR}`,
           workerPassword: "",
         },
-      ]),
+      ])
     ).toEqual([
       {
         pool_url: "stratum+tcp://solo.ckpool.org:3333",
@@ -750,7 +752,7 @@ describe("servingBackup", () => {
       worker_name: "me.new",
     });
     expect(
-      servingBackup({ ...p, fallback_pools: [], worker_name: "" }),
+      servingBackup({ ...p, fallback_pools: [], worker_name: "" })
     ).toEqual({ pool_url: "stratum+ssl://bk:2", worker_name: "" });
     expect(servingBackup({ ...p, fallback_pools: undefined })).toEqual({
       pool_url: "stratum+ssl://bk:2",
@@ -787,7 +789,7 @@ describe("pausedSecondsLeft", () => {
       pauses: [{ from_ms: 60_000, to_ms: null }],
       now_ms: 120_000,
       ...over,
-    }) as any;
+    } as any);
   it("owed at the average speed while hashing", () => {
     // 100 TiH in 60 s hashing: 200 TiH more is 120 s.
     expect(pausedSecondsLeft(p())).toBe(120);
@@ -798,7 +800,7 @@ describe("pausedSecondsLeft", () => {
     expect(pausedSecondsLeft(p({ filled_tih: 300 }))).toBeNull();
     expect(pausedSecondsLeft(p({ state: "completed" }))).toBeNull();
     expect(
-      pausedSecondsLeft(p({ pauses: [{ from_ms: 0, to_ms: null }] })),
+      pausedSecondsLeft(p({ pauses: [{ from_ms: 0, to_ms: null }] }))
     ).toBeNull();
   });
   it("uses the wall clock and no pauses when the mine omits them", () => {
@@ -822,11 +824,11 @@ describe("poolListed", () => {
     expect(
       poolListed(
         "stratum2+tcp://mine.ocean.xyz/9awtMD5KQgvRUh2yFbjVeT7b6hjipWcAsQHd6wEhgtDT9soosna",
-        list,
-      ),
+        list
+      )
     ).toBe(true);
     expect(poolListed("stratum+tcp://evil.mine.ocean.xyz:3334", list)).toBe(
-      false,
+      false
     );
     expect(poolListed("stratum+tcp://mine.hashu.io:3333", list)).toBe(false);
     expect(poolListed("stratum+tcp://[::1:3333", list)).toBe(false);
