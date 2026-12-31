@@ -135,26 +135,29 @@ describe("pool key signatures", () => {
     setActivePinia(createPinia());
     const p = usePriceStore();
     p.hashuPrimePoolKeys = pools
-      ? { [MINE]: { pools, gateS: 300, maxHs: 1, capFactor: 3 } }
+      ? { [MINE]: { pools, gateS: 300, maxHs: 1, capFactor: 3, minTih: 1024 } }
       : {};
   }
 
   it("are sent only to a mine that primes keys at that pool", async () => {
     keySig.mockClear();
     primes(null);
-    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1024)).toBeUndefined();
     primes(["other.pool"]);
-    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1024)).toBeUndefined();
     expect(keySig).not.toHaveBeenCalled();
     primes(["stratum.hp"]);
-    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBe("ab".repeat(64));
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1024)).toBe(
+      "ab".repeat(64)
+    );
     expect(keySig).toHaveBeenCalledWith(HP, "02aa.w", [
       { mintUrl: "https://mint.hp", host: "stratum.hp" },
     ]);
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1023)).toBeUndefined();
     keySig.mockResolvedValueOnce(null);
-    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1024)).toBeUndefined();
     keySig.mockRejectedValueOnce(new Error("no seed"));
-    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w", 1024)).toBeUndefined();
   });
 
   it("go in the hashrate request", async () => {

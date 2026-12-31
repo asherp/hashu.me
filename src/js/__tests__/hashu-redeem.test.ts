@@ -186,6 +186,7 @@ describe("new pool key priming", () => {
     gateS: 300,
     maxHs: 2 ** 40,
     capFactor: 3,
+    minTih: 1024,
   };
   const hp = [{ mintUrl: "https://mint.hp", host: "stratum.hp" }];
 
@@ -193,16 +194,18 @@ describe("new pool key priming", () => {
     const { primeApplies } = await import("src/js/hashu-redeem");
     const url = "stratum+tcp://Stratum.HP:34256";
     const no = () => false;
-    expect(primeApplies(prime, url, `${KEY}.w`, hp, no)).toBe(prime);
-    expect(primeApplies(null, url, `${KEY}.w`, hp, no)).toBeNull();
+    expect(primeApplies(prime, url, `${KEY}.w`, hp, no, 1200)).toBe(prime);
+    expect(primeApplies(null, url, `${KEY}.w`, hp, no, 1200)).toBeNull();
     expect(
-      primeApplies(prime, "stratum+tcp://x:1", `${KEY}.w`, hp, no)
+      primeApplies(prime, "stratum+tcp://x:1", `${KEY}.w`, hp, no, 1200)
     ).toBeNull();
-    expect(primeApplies(prime, url, `${KEY}.w`, [], no)).toBeNull();
-    expect(primeApplies(prime, url, "asherp.w", hp, no)).toBeNull();
+    expect(primeApplies(prime, url, `${KEY}.w`, [], no, 1200)).toBeNull();
+    expect(primeApplies(prime, url, "asherp.w", hp, no, 1200)).toBeNull();
     const earned = (m: string, p: string) =>
       m === "https://mint.hp" && p === KEY;
-    expect(primeApplies(prime, url, `${KEY}.w`, hp, earned)).toBeNull();
+    expect(primeApplies(prime, url, `${KEY}.w`, hp, earned, 1200)).toBeNull();
+    // Smaller than the mine primes.
+    expect(primeApplies(prime, url, `${KEY}.w`, hp, no, 1023)).toBeNull();
   });
 
   it("adds the unpaid minutes and runs no faster than the pool pays", async () => {

@@ -605,7 +605,8 @@ export function estimateRedeemSeconds(
 /**
  * The mine's priming for a redemption of `workerName` to `poolUrl`: when
  * the mine primes keys at that pool and the worker is one of this
- * wallet's keys there (`hashpools`) not known to have earned yet. Null
+ * wallet's keys there (`hashpools`) not known to have earned yet, and the
+ * order is at least the mine's smallest primed order. Null
  * otherwise, so the estimate leaves priming out.
  */
 export function primeApplies(
@@ -613,10 +614,12 @@ export function primeApplies(
   poolUrl: string,
   workerName: string,
   hashpools: { mintUrl: string; host: string }[],
-  earned: (mintUrl: string, pubHex: string) => boolean
+  earned: (mintUrl: string, pubHex: string) => boolean,
+  amountTih: number
 ): PrimePoolKeys | null {
   const host = poolHost(poolUrl).toLowerCase();
   if (!prime || !host || !prime.pools.includes(host)) return null;
+  if (!(amountTih >= prime.minTih)) return null;
   const mintUrl = hashpools.find((h) => h.host === host)?.mintUrl;
   const pub = (workerName || "").split(".")[0].toLowerCase();
   if (!mintUrl || !/^0[23][0-9a-f]{64}$/.test(pub)) return null;

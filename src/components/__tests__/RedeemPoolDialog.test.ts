@@ -825,6 +825,7 @@ describe("a redemption", () => {
         gateS: 300,
         maxHs: 2 ** 40,
         capFactor: 3,
+        minTih: 1024,
       },
     };
     await settle();

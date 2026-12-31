@@ -417,12 +417,14 @@ describe("prime_pool_keys", () => {
         gate_s: 300,
         max_hs: 7.5e12,
         cap_factor: 3,
+        min_tih: 2048,
       })
     ).toEqual({
       pools: ["stratum.hp"],
       gateS: 300,
       maxHs: 7.5e12,
       capFactor: 3,
+      minTih: 2048,
     });
     expect(parsePrimePoolKeys(null)).toBeNull();
     expect(parsePrimePoolKeys("x")).toBeNull();

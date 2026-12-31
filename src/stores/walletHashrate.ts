@@ -113,10 +113,13 @@ export type RedeemToPoolInput = {
 export async function poolKeySignatureFor(
   mintUrl: string,
   poolUrl: string,
-  workerName: string
+  workerName: string,
+  amountTih: number
 ): Promise<string | undefined> {
   const prime = usePriceStore().hashuPrimePoolKeys?.[mintUrl];
   if (!prime || !prime.pools.includes(poolHost(poolUrl))) return undefined;
+  // The mine primes no smaller order: nothing to send.
+  if (!(amountTih >= prime.minTih)) return undefined;
   try {
     const { useHashpoolMinerStore } = await import("./hashpoolMiner");
     const { usePoolAccountsStore } = await import("./poolAccounts");
@@ -157,7 +160,8 @@ export async function meltQuoteHashrate(
     await poolKeySignatureFor(
       input.mintUrl || mintStore.activeMintUrl,
       input.poolUrl,
-      input.workerName
+      input.workerName,
+      input.amountTih
     )
   );
   try {

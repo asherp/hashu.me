@@ -638,6 +638,7 @@ export type HashuMintPrice = {
     gate_s?: unknown;
     max_hs?: unknown;
     cap_factor?: unknown;
+    min_tih?: unknown;
   } | null;
   /** Ehash pools whose ehash the mine swaps for TiH (hashu #227). */
   ehash_mints?: string[] | null;
@@ -692,6 +693,8 @@ export type PrimePoolKeys = {
   gateS: number;
   maxHs: number;
   capFactor: number;
+  /** Smallest order the mine primes, TiH (0 on mines that don't say). */
+  minTih: number;
 };
 
 /** `prime_pool_keys` from a mine's info; null when absent or unusable. */
@@ -708,7 +711,8 @@ export function parsePrimePoolKeys(v: unknown): PrimePoolKeys | null {
   const capFactor = Number(o.cap_factor);
   if (!pools.length || !(gateS >= 0) || !(maxHs > 0) || !(capFactor > 0))
     return null;
-  return { pools, gateS, maxHs, capFactor };
+  const minTih = Math.max(0, Number(o.min_tih) || 0);
+  return { pools, gateS, maxHs, capFactor, minTih };
 }
 
 /** Seconds for `tih` off a mine's `finish_curve`, linear between its

@@ -837,7 +837,8 @@ export default defineComponent({
         this.resolvedPoolUrl,
         this.workerName,
         usePoolAccountsStore().hashpoolStratums,
-        (mint, pub) => miner.keyEhash(mint, pub, false).length > 0
+        (mint, pub) => miner.keyEhash(mint, pub, false).length > 0,
+        this.amountTih ?? 0
       );
     },
     currentPoolKey(): string {
