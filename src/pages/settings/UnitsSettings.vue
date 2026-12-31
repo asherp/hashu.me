@@ -116,8 +116,8 @@
           }}</q-item-label>
         </q-item-section>
       </q-item>
-      <!-- Energy units where a mine states no J/TH: an assumed figure,
-           and everything worked out from it is marked "*" -->
+      <!-- Energy units where a mine states no J/TH: an assumed figure;
+           only the efficiency itself is marked "*" -->
       <q-item v-if="hashuUnitSystem === 'energy'">
         <q-item-section>
           <q-input
@@ -191,7 +191,6 @@ import {
   ALL_DISPLAY_UNITS,
   formatHashprice,
   formatTih,
-  ASSUMED_MARK,
   tihPerEhash,
   isDisplayUnit,
   isEnergyDisplayUnit,
@@ -347,7 +346,7 @@ export default defineComponent({
               maximumSignificantDigits: 4,
             }).format(tihToDisplay(TIH_PER_PIH, unit))} ${displayUnitLabel(
               unit
-            )}${eff.assumed ? ASSUMED_MARK : ""}`
+            )}`
         ),
         efficiency: formatJPerTh(eff.jPerTh, navigator.language),
       });

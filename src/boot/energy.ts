@@ -12,8 +12,8 @@ import {
 /**
  * hashu.me: energy and power units convert at the efficiency the active
  * mine states for its rigs (`efficiency` in /checkout/api/info), or where
- * it states none at the one the user assumes (Settings > Units), marked
- * "*". A boot file, not App.vue, so the stores load after Pinia.
+ * it states none at the one the user assumes (Settings > Units; only the
+ * efficiency itself is marked "*"). A boot file, not App.vue, so the stores load after Pinia.
  */
 export function watchEnergyEfficiency(store?: any) {
   const mints = useMintsStore(store);
