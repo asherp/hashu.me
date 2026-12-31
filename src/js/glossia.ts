@@ -41,7 +41,7 @@ export const WORDS_LANGUAGES = [
   { value: "korean/bip39", label: "한국어 (BIP-39)" },
   { value: "latin/default", label: "Latina" },
   { value: "latin/hp", label: "Latina (spells)" },
-  { value: "sindarin/default", label: "Sindarin" },
+  { value: "sindarin/default", label: "Elvish (Sindarin)" },
 ] as const;
 
 export const DEFAULT_WORDS_LANGUAGE = "english/bip39";

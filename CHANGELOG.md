@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #338 Sindarin shows as Elvish (Sindarin) in Vouchers as words
 - #337 Auto mine waits while a redemption is running
 - #336 Redeem sheet: Change pool sits between Pause and Stop
   - No Close button or "keeps mining" note
