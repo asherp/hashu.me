@@ -6,6 +6,14 @@
         No redemptions yet. When a holder redeems, their pool shows up here.
       </div>
     </div>
+    <RedemptionDetail
+      v-if="selected"
+      :mint="mint"
+      :r="selected"
+      :now-ms="snap.op?.now_ms || undefined"
+      class="q-mb-sm"
+      @changed="$emit('changed')"
+    />
     <div v-if="list.length" class="op-tiles q-mb-sm">
       <div class="op-tile op-card" data-testid="tile-delivered">
         <div class="op-tile-label row items-center no-wrap q-gutter-x-xs">
@@ -40,7 +48,11 @@
         <q-item
           v-for="r in group.items"
           :key="r.id"
+          clickable
+          :active="r.id === selected?.id"
+          active-class="op-row-on"
           data-testid="redemption-row"
+          @click="pick(r.id)"
         >
           <q-item-section avatar style="min-width: 36px">
             <PickaxeIcon :size="22" :class="isOpen(r) ? '' : 'op-muted'" />
@@ -105,6 +117,15 @@
         </q-item>
       </q-list>
     </template>
+    <template v-if="mint.kind === 'operator'">
+      <div class="op-section-title">Test redemption</div>
+      <TestRedeemCard
+        :mint="mint"
+        :snap="snap"
+        @redeemed="pick"
+        @changed="$emit('changed')"
+      />
+    </template>
   </div>
 </template>
 
@@ -112,6 +133,8 @@
 import { defineComponent, type PropType } from "vue";
 import { Pickaxe as PickaxeIcon } from "lucide-vue-next";
 import HashuLogoIcon from "components/icons/HashuLogoIcon.vue";
+import RedemptionDetail from "./RedemptionDetail.vue";
+import TestRedeemCard from "./TestRedeemCard.vue";
 import type { OperatorMint } from "../api";
 import type { MintSnapshot } from "../store";
 import {
@@ -135,12 +158,30 @@ const SHOWN = 30;
 
 export default defineComponent({
   name: "RedemptionsTab",
-  components: { HashuLogoIcon, PickaxeIcon },
+  components: { HashuLogoIcon, PickaxeIcon, RedemptionDetail, TestRedeemCard },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
     snap: { type: Object as PropType<MintSnapshot>, required: true },
   },
+  emits: ["changed"],
+  data() {
+    return {
+      /** The redemption tapped; else the one mining now. */
+      pinned: "",
+    };
+  },
   computed: {
+    /** Shown in detail: the one tapped, else the current, else the latest. */
+    selected(): any {
+      const byId = (id?: string) => id && this.list.find((r) => r.id === id);
+      return (
+        byId(this.pinned) ||
+        byId(this.snap.op?.current?.id) ||
+        this.list.find(isOpen) ||
+        this.list[0] ||
+        null
+      );
+    },
     list(): any[] {
       return [...(this.snap.op?.redemptions || [])].sort(
         (a, b) => (b.opened_ms || 0) - (a.opened_ms || 0)
@@ -164,6 +205,9 @@ export default defineComponent({
     },
   },
   methods: {
+    pick(id: string) {
+      this.pinned = id;
+    },
     fmtAgo,
     fmtDuration,
     fmtHashes,
