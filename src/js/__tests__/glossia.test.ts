@@ -73,7 +73,9 @@ describe("glossia words", () => {
       expect(await tokenToWords(back!.token), value).toBe(english);
     }
     expect(seen.size).toBe(WORDS_LANGUAGES.length);
-  });
+    // 8 languages written and read (reading tries each in turn) in wasm:
+    // ~5 s on a CI runner.
+  }, 60_000);
 
   it("falls back to English for an unknown language", async () => {
     expect(await tokenToWords(TOKEN, "klingon/default")).toBe(
