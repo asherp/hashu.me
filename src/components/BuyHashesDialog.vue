@@ -174,6 +174,11 @@
           }}
         </div>
 
+        <MineTermsCheck
+          v-if="store.stage === 'form'"
+          v-model="termsAgreed"
+          :mint-url="store.toUrl"
+        />
         <q-btn
           v-if="store.stage === 'form'"
           unelevated
@@ -183,7 +188,9 @@
           class="full-width"
           :loading="busy"
           :disable="
-            !(store.budgetSats >= 1) || store.budgetSats > store.sourceSats
+            !(store.budgetSats >= 1) ||
+            store.budgetSats > store.sourceSats ||
+            (termsDue && !termsAgreed)
           "
           :label="$t('BuyHashesDialog.review')"
           data-testid="buy-review"
@@ -207,7 +214,7 @@
             :loading="store.stage === 'paying'"
             :label="$t('BuyHashesDialog.buy')"
             data-testid="buy-confirm"
-            @click="store.pay()"
+            @click="pay"
           />
         </div>
         <q-btn
@@ -230,6 +237,8 @@ import { defineComponent } from "vue";
 import { mapState } from "pinia";
 import { X as XIcon } from "lucide-vue-next";
 import { useBuyHashesStore } from "src/stores/buyHashes";
+import { useMineTermsStore } from "src/stores/mineTerms";
+import MineTermsCheck from "src/components/MineTermsCheck.vue";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { getShortUrl } from "src/js/wallet-helpers";
@@ -238,9 +247,9 @@ import { sellsTihOverLightning, tihForBudget } from "src/js/buy-hashes";
 export default defineComponent({
   name: "BuyHashesDialog",
   mixins: [windowMixin],
-  components: { XIcon },
+  components: { XIcon, MineTermsCheck },
   data() {
-    return { busy: false };
+    return { busy: false, termsAgreed: false };
   },
   computed: {
     ...mapState(useMintsStore, ["mints"]),
@@ -258,6 +267,12 @@ export default defineComponent({
     toHost(): string {
       return getShortUrl(this.store.toUrl);
     },
+    /** Terms link to agree to on a first buy at this mine, else null. */
+    termsDue(): string | null {
+      return this.store.toUrl
+        ? useMineTermsStore().termsDue(this.store.toUrl)
+        : null;
+    },
     /** Before quoting: TiH the budget buys, ignoring the Lightning fee. */
     estimateTih(): number {
       return tihForBudget(this.store.budgetSats, this.store.msatPerPih);
@@ -265,7 +280,13 @@ export default defineComponent({
   },
   methods: {
     onTargetChange(url: string) {
+      this.termsAgreed = false;
       usePriceStore().fetchHashuPrice(url);
+    },
+    /** Pay the quote; the terms ticked for this mine count from here on. */
+    pay() {
+      if (this.termsAgreed) useMineTermsStore().agree(this.store.toUrl);
+      return this.store.pay();
     },
     async review() {
       this.busy = true;

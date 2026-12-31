@@ -321,8 +321,14 @@
                 :label="$t('PaymentRequestDialog.actions.add_amount.label')"
                 @click="enterNpubCashAmountMode"
               />
+              <MineTermsCheck
+                v-if="!showNpubCashPreview && termsDue"
+                v-model="termsAgreed"
+                :mint-url="activeMintUrl"
+                class="q-mb-sm"
+              />
               <q-btn
-                v-else
+                v-if="!showNpubCashPreview"
                 class="full-width"
                 unelevated
                 data-testid="create-payment-request"
@@ -357,6 +363,8 @@ import AmountInputComponent from "src/components/AmountInputComponent.vue";
 import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
 import EpochPicker from "src/components/EpochPicker.vue";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
+import MineTermsCheck from "src/components/MineTermsCheck.vue";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { useEpochsStore } from "src/stores/epochs";
 import { canAutoMine, useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
@@ -409,12 +417,15 @@ export default defineComponent({
     OnchainDepositLimits,
     EpochPicker,
     HashuAmountSlider,
+    MineTermsCheck,
     VueQrcode,
   },
   props: {},
   data: function () {
     return {
       createInvoiceButtonBlocked: false,
+      /** hashu.me: the seller's terms box ticked (first buy at a mine). */
+      termsAgreed: false,
       fiatKeyboardMode: false as boolean,
       bolt12AddAmount: false as boolean,
       onchainAddAmount: false,
@@ -745,8 +756,17 @@ export default defineComponent({
         !!this.onchainAmountError
       );
     },
+    /**
+     * hashu.me: terms link the user must agree to before this first buy at
+     * the mine; null once agreed or when the mine links no terms.
+     */
+    termsDue(): string | null {
+      if (!this.isHashuBuy || !this.showAmountInput) return null;
+      return useMineTermsStore().termsDue(this.activeMintUrl);
+    },
     canCreate(): boolean {
       if (this.activeMintErrored) return false;
+      if (this.termsDue && !this.termsAgreed) return false;
       if (this.isHashuOnchain)
         return (
           this.onchainSupported &&
@@ -872,6 +892,7 @@ export default defineComponent({
           this.enterNpubCashAmountMode();
         }
         this.syncInvoiceTypeWithActiveMint();
+        this.termsAgreed = false;
         if (this.showCreateInvoiceDialog) this.refreshHashuStock();
       },
       immediate: true,
@@ -986,6 +1007,7 @@ export default defineComponent({
       if (!this.canCreate) {
         return;
       }
+      if (this.termsDue) useMineTermsStore().agree(this.activeMintUrl);
       if (this.isHashuOnchain) {
         await this.requestHashuOnchain();
         return;

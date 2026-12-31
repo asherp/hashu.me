@@ -640,7 +640,35 @@ export type HashuMintPrice = {
     confirmations?: number;
     min_sats?: number;
   } | null;
+  /** Who sells this mine's vouchers and their terms (`/terms/` or an
+   * http(s) URL); missing when the operator set no seller. */
+  seller?: { name?: string; terms_url?: string | null } | null;
 };
+
+/** A mine's seller with its terms as an absolute http(s) URL. */
+export type MineSeller = { name: string; termsUrl: string | null };
+
+/**
+ * The seller a mine names in `/checkout/api/info`, with a relative terms
+ * link (`/terms/`) resolved against the mine. Null without a name; a
+ * terms link that isn't http(s) is dropped.
+ */
+export function parseSeller(raw: unknown, mintUrl: string): MineSeller | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { name?: unknown; terms_url?: unknown };
+  const name = typeof r.name === "string" ? r.name.trim() : "";
+  if (!name) return null;
+  let termsUrl: string | null = null;
+  if (typeof r.terms_url === "string" && r.terms_url) {
+    try {
+      const u = new URL(r.terms_url, mintUrl.replace(/\/*$/, "/"));
+      if (u.protocol === "https:" || u.protocol === "http:") termsUrl = u.href;
+    } catch {
+      termsUrl = null;
+    }
+  }
+  return { name, termsUrl };
+}
 
 /**
  * What a Hashu mint reports for delivery estimates (`delivery` in
