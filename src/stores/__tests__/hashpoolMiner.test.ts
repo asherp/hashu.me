@@ -123,6 +123,8 @@ vi.mock("src/stores/epochs", () => ({
   }),
 }));
 
+import { schnorr } from "@noble/curves/secp256k1";
+import { sha256 } from "@noble/hashes/sha256";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { useSettingsStore } from "src/stores/settings";
 import { useTokensStore } from "src/stores/tokens";
@@ -541,6 +543,35 @@ describe("hashpool miner store", () => {
     expect(r.quotes).toBe(1);
     expect(s.minerSettings(MINT).keyIndex).toBe(2);
     vi.unstubAllGlobals();
+  });
+
+  it("signs a pool key lookup for this wallet's new keys only", async () => {
+    const s = useHashpoolMinerStore();
+    const pools = [{ mintUrl: MINT, host: "stratum.hashpool.dev" }];
+    const url = "stratum+tcp://stratum.hashpool.dev:34256";
+    const k2 = deriveMinerKey(WORDS, MINT, 2);
+    const mintPubkey =
+      "02c59d8f6bef159d6fc2efa6a75249d267fb5135162e2727db973cfc818e6ca60d";
+    // Index 2 is within the gap past key 0.
+    const sig = await s.poolKeySignature(url, `${k2.pubHex}.hashu`, pools);
+    const msg = new TextEncoder().encode(
+      "Cashu_MintQuoteLookup_v1" + mintPubkey + k2.pubHex
+    );
+    expect(schnorr.verify(sig as string, sha256(msg), k2.pubHex.slice(2))).toBe(
+      true
+    );
+    expect(
+      await s.poolKeySignature(url, `02${"cd".repeat(32)}.hashu`, pools)
+    ).toBeNull();
+    expect(await s.poolKeySignature(url, "asherp.rig", pools)).toBeNull();
+    expect(
+      await s.poolKeySignature("stratum+tcp://x:1", `${k2.pubHex}.h`, pools)
+    ).toBeNull();
+    // A key known to have earned isn't new: nothing to prime.
+    s.earned = { [MINT]: { [k2.pubHex]: { [OPEN]: 3 } as any } };
+    expect(
+      await s.poolKeySignature(url, `${k2.pubHex}.hashu`, pools)
+    ).toBeNull();
   });
 
   it("refuses a key index past the BIP-32 range", async () => {

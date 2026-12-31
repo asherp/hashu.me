@@ -302,6 +302,14 @@
           <div class="col">{{ rigWaitText }}</div>
         </div>
         <div
+          v-if="primingText"
+          class="row no-wrap items-start text-grey-5 text-body2"
+          data-testid="redeem-priming"
+        >
+          <q-icon name="vpn_key" size="18px" class="q-mr-xs q-mt-xs" />
+          <div class="col">{{ primingText }}</div>
+        </div>
+        <div
           v-else-if="rateText || showLiveChip"
           class="row no-wrap items-center text-body2"
           data-testid="redeem-rate-row"
@@ -571,6 +579,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import PoolSettingsForm from "src/components/PoolSettingsForm.vue";
 import HelpChip from "src/components/HelpChip.vue";
 import FallbackPoolsForm from "src/components/FallbackPoolsForm.vue";
@@ -600,6 +609,7 @@ import {
   formatHashrate,
   secondsLeft,
   pausedSecondsLeft,
+  primeApplies,
   redemptionRate,
   redemptionUrl,
   redemptionActionUrl,
@@ -627,6 +637,7 @@ import {
   UNIT_TIH,
   hashTypingUnit,
   minersOffline,
+  type PrimePoolKeys,
 } from "src/js/hashu";
 import { deliveredJPerTh } from "src/js/energy";
 
@@ -815,7 +826,20 @@ export default defineComponent({
       "hashuRedeemerControls",
       "hashuPoolCheck",
       "hashuRedeemPools",
+      "hashuPrimePoolKeys",
     ]),
+    /** The mine primes this pool key (a new Hashpool key of this
+     * wallet's), so the estimate adds the pool's unpaid minutes. */
+    etaPrime(): PrimePoolKeys | null {
+      const miner = useHashpoolMinerStore();
+      return primeApplies(
+        this.hashuPrimePoolKeys?.[this.activeMintUrl],
+        this.resolvedPoolUrl,
+        this.workerName,
+        usePoolAccountsStore().hashpoolStratums,
+        (mint, pub) => miner.keyEhash(mint, pub, false).length > 0
+      );
+    },
     currentPoolKey(): string {
       return poolCheckKey(
         this.resolvedPoolUrl,
@@ -997,7 +1021,7 @@ export default defineComponent({
       const d = this.delivery;
       const a = this.amountTih;
       if (!d || !a || a <= 0 || this.amountError !== "") return null;
-      return estimateRedeemSeconds(a, d);
+      return estimateRedeemSeconds(a, d, this.etaPrime);
     },
     /** The ETA shown inside the Amount box, e.g. "~41 min". */
     etaShort(): string {
@@ -1064,7 +1088,7 @@ export default defineComponent({
       const d = this.delivery;
       const a = this.amountTih;
       if (!d || !a || a <= 0 || this.amountError !== "") return "";
-      const secs = estimateRedeemSeconds(a, d);
+      const secs = estimateRedeemSeconds(a, d, this.etaPrime);
       if (secs == null) return "";
       let t = this.$t("RedeemPoolDialog.estimate.time", {
         time: formatDuration(secs),
@@ -1096,6 +1120,14 @@ export default defineComponent({
             time: formatStartIn(p.start_in_s),
           })
         : this.$t("RedeemPoolDialog.status.rig_wait_unknown");
+    },
+    /** The mine is mining a new pool key's unpaid first minutes. */
+    primingText(): string {
+      const p = this.progress?.priming;
+      if (!p || p.primed_ms != null || this.settled || this.paused) return "";
+      return this.$t("RedeemPoolDialog.status.priming", {
+        time: formatDuration(p.gate_s),
+      });
     },
     /** Shares arrive over the mine's open stream right now (not polled). */
     // "Live" means nothing once delivery is done, even mid-replay.

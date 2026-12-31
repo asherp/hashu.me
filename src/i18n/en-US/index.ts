@@ -2131,6 +2131,7 @@ export default {
         "Waiting for a rig. Every rig is busy with earlier redemptions; one should start on this in about { time }.",
       rig_wait_unknown:
         "Waiting for a rig. Every rig is busy with earlier redemptions; this starts once one frees up.",
+      priming: "New pool key: the mine pays its first { time }.",
       no_progress:
         "Progress isn't available from this mine. The wallet checks the redemption in the background and adds the change when it ends.",
     },

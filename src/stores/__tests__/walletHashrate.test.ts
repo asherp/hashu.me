@@ -3,6 +3,7 @@ import { MeltQuoteState } from "@cashu/cashu-ts";
 import { setActivePinia, createPinia } from "pinia";
 import {
   meltQuoteHashrate,
+  poolKeySignatureFor,
   quoteRefusal,
   redeemToPool,
   rememberBackup,
@@ -14,6 +15,17 @@ vi.mock("src/stores/paymentHistory", () => ({
   usePaymentHistoryStore: () => ({ updatePayment }),
 }));
 import { PaymentMethod } from "src/stores/walletTypes";
+const keySig = vi.hoisted(() =>
+  vi.fn(async (..._a: any[]) => "ab".repeat(64) as string | null)
+);
+vi.mock("src/stores/hashpoolMiner", () => ({
+  useHashpoolMinerStore: () => ({ poolKeySignature: keySig }),
+}));
+vi.mock("src/stores/poolAccounts", () => ({
+  usePoolAccountsStore: () => ({
+    hashpoolStratums: [{ mintUrl: "https://mint.hp", host: "stratum.hp" }],
+  }),
+}));
 
 function fakeWallet(state: MeltQuoteState, meltError?: Error) {
   const quote = { quote: "q1", amount: 1024, fee_reserve: 3072, state };
@@ -113,6 +125,56 @@ describe("meltQuoteHashrate", () => {
       mintUrl: "https://other.example",
     });
     expect(self.mintWallet.mock.calls[0][0]).toBe("https://other.example");
+  });
+});
+
+describe("pool key signatures", () => {
+  const HP = "stratum+tcp://stratum.hp:34256";
+  const MINE = "https://mine.example";
+  function primes(pools: string[] | null) {
+    setActivePinia(createPinia());
+    const p = usePriceStore();
+    p.hashuPrimePoolKeys = pools
+      ? { [MINE]: { pools, gateS: 300, maxHs: 1, capFactor: 3 } }
+      : {};
+  }
+
+  it("are sent only to a mine that primes keys at that pool", async () => {
+    keySig.mockClear();
+    primes(null);
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    primes(["other.pool"]);
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    expect(keySig).not.toHaveBeenCalled();
+    primes(["stratum.hp"]);
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBe("ab".repeat(64));
+    expect(keySig).toHaveBeenCalledWith(HP, "02aa.w", [
+      { mintUrl: "https://mint.hp", host: "stratum.hp" },
+    ]);
+    keySig.mockResolvedValueOnce(null);
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+    keySig.mockRejectedValueOnce(new Error("no seed"));
+    expect(await poolKeySignatureFor(MINE, HP, "02aa.w")).toBeUndefined();
+  });
+
+  it("go in the hashrate request", async () => {
+    primes(["stratum.hp"]);
+    const createMeltQuote = vi.fn(async (_m: string, body: any) => ({
+      quote: "q4",
+      amount: 1024,
+      fee_reserve: 0,
+      state: "UNPAID",
+      request: body.request,
+      unit: "tih",
+    }));
+    const self: any = { mintWallet: vi.fn(async () => ({ createMeltQuote })) };
+    const { request } = await meltQuoteHashrate.call(self, {
+      poolUrl: HP,
+      workerName: "02aa.w",
+      amountTih: 1024,
+      mintUrl: MINE,
+    });
+    expect(JSON.parse(request).pool_key_signature).toBe("ab".repeat(64));
   });
 });
 

@@ -797,6 +797,73 @@ describe("a redemption", () => {
     expect(stopNotes).toHaveBeenCalled();
   });
 
+  it("counts a new pool key's unpaid minutes the mine pays", async () => {
+    const HP = "https://mint.hashpool.dev";
+    useMintsStore().mints.push({
+      url: HP,
+      keys: [],
+      keysets: [],
+      info: { nuts: { 4: { methods: [{ method: "ehash" }] } } },
+    } as any);
+    const settings = useSettingsStore();
+    settings.hashuPoolUrl = "stratum+tcp://stratum.hashpool.dev:34256";
+    settings.hashuWorkerName = `02${"ab".repeat(32)}.hashu`;
+    const w = await open();
+    const price = usePriceStore();
+    price.hashuDelivery = {
+      [MINT]: { hashrate_hs: 100 * 2 ** 40, queue_tih: 0 } as any,
+    };
+    w.vm.amountTih = 1200;
+    await settle();
+    expect(w.vm.etaSeconds).toBe(12);
+    price.hashuPrimePoolKeys = {
+      [MINT]: {
+        pools: ["stratum.hashpool.dev"],
+        gateS: 300,
+        maxHs: 2 ** 40,
+        capFactor: 3,
+      },
+    };
+    await settle();
+    expect(w.vm.etaPrime).not.toBeNull();
+    expect(w.vm.etaSeconds).toBe(700);
+    expect(w.vm.estimateText).toMatch(/12 min/);
+  });
+
+  it("says while the mine pays a new key's first minutes", async () => {
+    historyEntry("pending");
+    http.get.mockResolvedValue({
+      data: {
+        state: "active",
+        amount_tih: 4096,
+        filled_tih: 0,
+        priming: {
+          gate_s: 300,
+          started_ms: 1,
+          primed_ms: null,
+          mine_tih: 10,
+          max_hs: 1,
+          cap_hs: 3,
+        },
+      },
+    });
+    useUiStore().redeemPoolQuote = "q1";
+    const w = await open();
+    await settle();
+    expect(w.vm.primingText).toBe(
+      "New pool key: the mine pays its first 5 min."
+    );
+    expect(
+      document.querySelector('[data-testid="redeem-priming"]')
+    ).not.toBeNull();
+    w.vm.progress = {
+      ...w.vm.progress,
+      priming: { ...w.vm.progress.priming, primed_ms: 2 },
+    };
+    expect(w.vm.primingText).toBe("");
+    w.vm.stopPolling();
+  });
+
   it("reopens a running one and polls it", async () => {
     historyEntry("pending");
     http.get.mockResolvedValue({
