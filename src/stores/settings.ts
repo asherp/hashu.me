@@ -134,7 +134,7 @@ export const useSettingsStore = defineStore("settings", {
         true
       ),
       // hashu.me: J/TH to assume for energy units where a mine states none
-      // ("" = none: those amounts show hashes). Figures from it show "*".
+      // ("" = none: those amounts show hashes). Only the efficiency itself shows "*".
       // Default 17 J/TH (modern rigs). New key: the old one stored "" for
       // everyone, so the default would not reach existing wallets.
       hashuAssumedJPerTh: useLocalStorage<string>(

@@ -385,6 +385,10 @@ describe("checking an outgoing payment later", () => {
     const done = vi
       .spyOn(notifier, "notifyRedemptionFinished")
       .mockResolvedValue(true);
+    const { useHashpoolMinerStore } = await import("src/stores/hashpoolMiner");
+    const after = vi
+      .spyOn(useHashpoolMinerStore(), "afterRedemption")
+      .mockRejectedValue(new Error("offline"));
     const self = walletThis(fakeWallet());
     self.t = (k: string, p?: any) => (p ? `${k} ${JSON.stringify(p)}` : k);
     vi.spyOn(useUiStore(), "formatAmountFit").mockReturnValue("5.78 PiH");
@@ -405,6 +409,12 @@ describe("checking an outgoing payment later", () => {
     ];
     await check(self, MeltQuoteState.PAID);
     expect(done).toHaveBeenCalledWith(5919, "tih", "Braiins Pool", "mq");
+    // A Hashpool key gets its count re-read (a failure stays quiet).
+    expect(after).toHaveBeenCalledWith(
+      "stratum+ssl://stratum.braiins.com:3443",
+      "w",
+      expect.any(Array)
+    );
     expect(notes.notifySuccess).toHaveBeenLastCalledWith(
       'wallet.notifications.mined_at {"amount":"5.78 PiH","pool":"Braiins Pool"}'
     );
