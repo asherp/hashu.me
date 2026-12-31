@@ -89,7 +89,13 @@
 
             <!-- Status or empty space for consistent height -->
             <div class="text-grey-6 text-caption">
-              <span v-if="transaction.status === 'pending'">Pending</span>
+              <span
+                v-if="
+                  transaction.status === 'pending' &&
+                  !(isUnpaidInvoice(transaction) && !transaction.label)
+                "
+                >Pending</span
+              >
               <span v-else-if="transaction.swap" data-testid="history-swap-from"
                 >-{{
                   formatBalance(transaction.swap.amount, transaction.swap.unit)
@@ -213,6 +219,7 @@ import { PaymentMethod, UnifiedTransactionType } from "src/stores/walletTypes";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 import { mintQuoteForHistoryInvoice } from "src/js/invoice-history";
 import { UNIT_TIH } from "src/js/hashu";
+import { decode as decodeBolt11 } from "light-bolt11-decoder";
 import { isShareUnit } from "src/js/hashpool";
 import { MIN_PAGE_SIZE, rowsThatFit } from "src/js/history-page-size";
 
@@ -424,6 +431,13 @@ export default defineComponent({
     },
 
     getDefaultLabel(transaction) {
+      // An invoice we made that nobody has paid yet: nothing was bought or
+      // received, so say so instead of "Purchased".
+      if (this.isUnpaidInvoice(transaction)) {
+        return this.isExpiredInvoice(transaction)
+          ? this.$t("HistoryTable.row.labels.expired")
+          : this.$t("HistoryTable.row.labels.unpaid");
+      }
       if (transaction.method === PaymentMethod.HashuOnchain) {
         return this.$t("HistoryTable.row.labels.purchased");
       }
@@ -453,6 +467,37 @@ export default defineComponent({
       return incoming
         ? this.$t("HistoryTable.row.labels.received")
         : this.$t("HistoryTable.row.labels.sent");
+    },
+
+    /** Incoming Lightning or on-chain invoice still waiting for payment. */
+    isUnpaidInvoice(transaction) {
+      return (
+        transaction.status === "pending" &&
+        transaction.amount >= 0 &&
+        transaction.method !== PaymentMethod.Hashrate &&
+        (transaction.type === UnifiedTransactionType.Lightning ||
+          transaction.method === PaymentMethod.HashuOnchain)
+      );
+    },
+
+    /**
+     * Past the quote's expiry (or the BOLT11 invoice's). On-chain orders are
+     * left out: the mine still credits a payment that confirms late.
+     */
+    isExpiredInvoice(transaction, now = Date.now()) {
+      if (transaction.method === PaymentMethod.HashuOnchain) return false;
+      let expiry = Number(transaction.mintQuote?.expiry) || 0;
+      if (!expiry && transaction.request) {
+        try {
+          const sections = decodeBolt11(transaction.request).sections;
+          const at = (name) => sections.find((x) => x.name === name)?.value;
+          const ts = Number(at("timestamp"));
+          if (ts) expiry = ts + (Number(at("expiry")) || 3600);
+        } catch {
+          // Not a BOLT11 invoice (e.g. BOLT12 offer): no expiry known.
+        }
+      }
+      return expiry > 0 && expiry * 1000 < now;
     },
 
     /** Hashu vouchers (TiH), as opposed to sats or another mint unit. */

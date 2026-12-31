@@ -7,6 +7,7 @@ import {
   fetchKeyEarned,
   fetchMintableQuotes,
   hashpoolMintFromPoolId,
+  hashpoolOptionLabels,
   hashpoolPoolId,
   lookupSignature,
   mintableAmount,
@@ -243,6 +244,15 @@ describe("redeeming to a Hashpool mine", () => {
     expect(hashpoolMintFromPoolId(id)).toBe(MINT);
     expect(hashpoolMintFromPoolId("braiins")).toBe("");
     expect(hashpoolMintFromPoolId(undefined)).toBe("");
+  });
+
+  it("labels one Hashpool by name, several by address too", () => {
+    expect(hashpoolOptionLabels("Hashpool", ["a:1"])).toEqual(["Hashpool"]);
+    expect(hashpoolOptionLabels("Hashpool", ["a:1", "b:2"])).toEqual([
+      "Hashpool · a:1",
+      "Hashpool · b:2",
+    ]);
+    expect(hashpoolOptionLabels("Hashpool", [])).toEqual([]);
   });
 
   it("sends the filled-in stratum address to the mine", () => {

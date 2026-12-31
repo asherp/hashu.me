@@ -127,7 +127,11 @@ import { mapState, mapWritableState } from "pinia";
 import { useMintsStore } from "src/stores/mints";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { isHashpoolMintInfo } from "src/js/hashpool";
-import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
+import {
+  hashpoolMintFromPoolId,
+  hashpoolOptionLabels,
+  hashpoolPoolId,
+} from "src/js/hashpool-miner";
 import { useSettingsStore } from "src/stores/settings";
 import { usePriceStore } from "src/stores/price";
 import {
@@ -267,14 +271,17 @@ export default defineComponent({
     },
     /** Hashpool mines in this wallet: redeem there, shares come back here. */
     hashpoolOptions(): { label: string; value: string }[] {
-      return (this.mints as any[])
-        .filter((m) => isHashpoolMintInfo(m.info))
-        .map((m) => ({
-          label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
-            stratum: hashpoolStratumAddress(m.url),
-          }),
-          value: hashpoolPoolId(m.url),
-        }));
+      const mints = (this.mints as any[]).filter((m) =>
+        isHashpoolMintInfo(m.info)
+      );
+      const labels = hashpoolOptionLabels(
+        this.$t("RedeemPoolDialog.inputs.hashpool_pool"),
+        mints.map((m) => hashpoolStratumAddress(m.url))
+      );
+      return mints.map((m, i) => ({
+        label: labels[i],
+        value: hashpoolPoolId(m.url),
+      }));
     },
     /** The Hashpool mine the chosen pool belongs to, if it is one. */
     hashpoolMintUrl(): string {

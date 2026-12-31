@@ -119,7 +119,11 @@ import { mapState, mapWritableState } from "pinia";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
-import { hashpoolMintFromPoolId, hashpoolPoolId } from "src/js/hashpool-miner";
+import {
+  hashpoolMintFromPoolId,
+  hashpoolOptionLabels,
+  hashpoolPoolId,
+} from "src/js/hashpool-miner";
 import {
   MAX_FALLBACK_POOLS,
   OTHER_POOL_ID,
@@ -156,11 +160,13 @@ export default defineComponent({
     ...mapWritableState(useSettingsStore, ["hashuFallbackPools"]),
     ...mapState(usePoolAccountsStore, ["hashpoolStratums", "workersAt"]),
     poolOptions() {
+      const labels = hashpoolOptionLabels(
+        this.$t("RedeemPoolDialog.inputs.hashpool_pool"),
+        this.hashpoolStratums.map((h) => `${h.host}:${h.port}`)
+      );
       return [
-        ...this.hashpoolStratums.map((h) => ({
-          label: this.$t("RedeemPoolDialog.inputs.hashpool_pool", {
-            stratum: `${h.host}:${h.port}`,
-          }),
+        ...this.hashpoolStratums.map((h, i) => ({
+          label: labels[i],
           value: hashpoolPoolId(h.mintUrl),
         })),
         ...POOL_PRESETS.map((p) => ({ label: p.name, value: p.id })),
