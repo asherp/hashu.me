@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #336 Redeem sheet: Change pool sits between Pause and Stop
   - No Close button or "keeps mining" note
+  - Confirm button just says Stop
 
 ## 2026.12.31.1
 

@@ -2078,7 +2078,7 @@ export default {
       pause: { label: "Pause" },
       resume: { label: "Resume" },
       stop: { label: "Stop" },
-      confirm_stop: { label: "Stop and get change" },
+      confirm_stop: { label: "Stop" },
       cancel: { label: "Keep going" },
       change_pool: { label: "Change pool" },
       cancel_change: { label: "Cancel" },
