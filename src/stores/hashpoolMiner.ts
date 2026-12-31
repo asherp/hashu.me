@@ -24,11 +24,19 @@ import {
   MAX_KEY_INDEX,
   mintableAmount,
   movedCounters,
+  normalizeMintUrl,
   payoutMsat,
   stratumUser,
   type MinerKey,
 } from "src/js/hashpool-miner";
 import { sumProofAmounts } from "src/js/proofs";
+import { restoreSwept, sweepOf, type SweepRequest } from "src/js/ehash-sweep";
+import {
+  parseHashrateRequest,
+  redemptionId,
+  redemptionUrl,
+} from "src/js/hashu-redeem";
+import { usePaymentHistoryStore } from "./paymentHistory";
 import { poolHost, setDefaultPool } from "src/js/pool-accounts";
 import {
   ehashSwapUrl,
@@ -98,9 +106,145 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
       "hashu.hashpool.earned",
       {}
     ),
+    /** Sweeps fetched from the pool so far, by redemption id: outputs
+     * taken in, and whether the mine has finished passing ehash on. */
+    swept: useLocalStorage<Record<string, { outputs: number; done: boolean }>>(
+      "hashu.hashpool.swept",
+      {}
+    ),
+    sweeping: false,
     error: "",
   }),
   actions: {
+    /** The wallet's mine at ehash pool `url` (any spelling), if added. */
+    poolMintOf(url: string): string | undefined {
+      let want = "";
+      try {
+        want = normalizeMintUrl(url);
+      } catch {
+        return undefined;
+      }
+      return useMintsStore().mints.find((m: any) => {
+        try {
+          return normalizeMintUrl(m.url) === want;
+        } catch {
+          return false;
+        }
+      })?.url;
+    },
+    /** This wallet's key `pub` at Hashpool mine `mintUrl`, if it is one. */
+    async ownKey(mintUrl: string, pub: string): Promise<MinerKey | null> {
+      const want = (pub || "").toLowerCase();
+      const last = Math.min(
+        this.minerSettings(mintUrl).keyIndex + KEY_GAP,
+        MAX_KEY_INDEX
+      );
+      for (let index = 0; index <= last; index++) {
+        const k = await this.key(mintUrl, index);
+        if (k.pubHex.toLowerCase() === want) return k;
+      }
+      return null;
+    },
+    /**
+     * Ehash the mines passed on for redemptions this wallet sent through
+     * their sweep (see src/js/ehash-sweep.ts): rebuild what each mine
+     * reports, fetch it from the pool and take it in with this wallet's
+     * key. Returns the ehash taken in.
+     */
+    async claimSwept(): Promise<number> {
+      if (this.sweeping) return 0;
+      const wallet = await walletStore();
+      if (!wallet.mnemonic) return 0;
+      this.sweeping = true;
+      let got = 0;
+      try {
+        for (const row of usePaymentHistoryStore().paymentHistory) {
+          if (row.direction !== "melt") continue;
+          const req = parseHashrateRequest(row.request);
+          const sw = req?.ehash_sweep as SweepRequest | undefined;
+          if (!req || !sw?.secret) continue;
+          const id = await redemptionId(row.request);
+          const seen = this.swept[id] ?? { outputs: 0, done: false };
+          if (seen.done) continue;
+          try {
+            got += await this.claimOne(row.mint, id, req.worker_name, sw, seen);
+          } catch (e) {
+            console.warn("hashpool: could not take in swept ehash", id, e);
+          }
+        }
+      } finally {
+        this.sweeping = false;
+      }
+      return got;
+    },
+    async claimOne(
+      mine: string,
+      id: string,
+      worker: string,
+      sw: SweepRequest,
+      seen: { outputs: number; done: boolean }
+    ): Promise<number> {
+      const res = await fetch(redemptionUrl(mine, id), { cache: "no-store" });
+      if (!res.ok) return 0;
+      const progress = sweepOf(await res.json());
+      if (!progress) return 0;
+      const poolMint = this.poolMintOf(sw.mint);
+      const holder = (worker || "").split(".")[0];
+      const key = poolMint ? await this.ownKey(poolMint, holder) : null;
+      if (!poolMint || !key) return 0;
+      let got = 0;
+      if (progress.outputs > seen.outputs) {
+        const locked = await restoreSwept(
+          poolMint,
+          sw.secret,
+          holder,
+          seen.outputs,
+          progress.outputs
+        );
+        got = await this.takeLocked(poolMint, locked, key);
+      }
+      this.swept = {
+        ...this.swept,
+        [id]: { outputs: progress.outputs, done: progress.state !== "open" },
+      };
+      if (got) await useHashpoolStore().refresh(poolMint);
+      return got;
+    },
+    /** Swap proofs locked to `key` into this wallet's own, per unit; ones
+     * already spent (taken in before) are skipped. */
+    async takeLocked(
+      mintUrl: string,
+      locked: { unit: string; proof: any }[],
+      key: MinerKey
+    ): Promise<number> {
+      const wallet = await walletStore();
+      const mints = useMintsStore();
+      const mint = mints.mints.find((m) => m.url === mintUrl);
+      const byUnit = new Map<string, any[]>();
+      for (const l of locked) {
+        byUnit.set(l.unit, [...(byUnit.get(l.unit) ?? []), l.proof]);
+      }
+      let got = 0;
+      for (const [unit, proofs] of byUnit) {
+        const mw = await wallet.mintWallet(mintUrl, unit, true);
+        const states = await mw.checkProofsStates(proofs);
+        const fresh = proofs.filter(
+          (_, i) => (states[i] as any)?.state === "UNSPENT"
+        );
+        if (!fresh.length) continue;
+        const mine = await mw.receive(
+          fresh,
+          {
+            privkey: key.privHex,
+            proofsWeHave: mint ? mints.mintUnitProofs(mint, unit) : [],
+          },
+          { type: "deterministic", counter: 0 }
+        );
+        await useProofsStore().addProofs(mine);
+        got += sumProofAmounts(mine);
+      }
+      return got;
+    },
     /**
      * Ehash `pubHex` earned at the mine, as rows per day; `heldOnly`
      * keeps only the days this wallet still holds ehash of (not converted
@@ -629,6 +773,7 @@ export const useHashpoolMinerStore = defineStore("hashpoolMiner", {
         ? hashpools.find((h) => h.host === host)?.mintUrl
         : undefined;
       const pub = (workerName || "").split(".")[0];
+      await this.claimSwept();
       if (!mintUrl || !pub) return;
       await this.refreshEarned(mintUrl, [pub]);
       if (useSettingsStore().hashpoolAutoCollect) {

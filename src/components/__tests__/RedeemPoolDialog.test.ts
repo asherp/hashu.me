@@ -266,6 +266,11 @@ describe("redeem form", () => {
     // A key that has earned: no warning.
     miner.earned = { [HP]: { [KEY]: { hash_x_1: 3 } } };
     expect(w.vm.newKeyWarning).toBe("");
+    // A mine that mines it to its own key and passes the ehash on: none.
+    miner.earned = { [HP]: { [KEY]: {} } };
+    usePriceStore().hashuEhashSweep = { [MINT]: [HP + "/"] };
+    expect(w.vm.newKeyWarning).toBe("");
+    usePriceStore().hashuEhashSweep = {};
     read.mockRestore();
   });
 

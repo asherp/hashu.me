@@ -76,6 +76,9 @@ export const usePriceStore = defineStore("price", {
     // Ehash pools each Hashu mine swaps for TiH (`ehash_mints` in
     // /checkout/api/info); missing or empty: none. Not persisted.
     hashuEhashMints: {} as Record<string, string[]>,
+    /** Per Hashu mine: ehash pools whose redemptions it mines to its own
+     * key and passes on (`ehash_sweep` in its info). */
+    hashuEhashSweep: {} as Record<string, string[]>,
     // Sat mints each Hashu mine takes ecash from (`sat_mints`), and
     // whether it holds that ecash and melts it in batches (`sats_held`):
     // then a purchase sends ecash with no Lightning fee. Not persisted.
@@ -186,6 +189,15 @@ export const usePriceStore = defineStore("price", {
         if (pools.length) ehash[mintUrl] = pools;
         else delete ehash[mintUrl];
         this.hashuEhashMints = ehash;
+        const sweeps = Array.isArray((data as any)?.ehash_sweep)
+          ? ((data as any).ehash_sweep as unknown[]).filter(
+              (u): u is string => typeof u === "string"
+            )
+          : [];
+        const sweep = { ...this.hashuEhashSweep };
+        if (sweeps.length) sweep[mintUrl] = sweeps;
+        else delete sweep[mintUrl];
+        this.hashuEhashSweep = sweep;
         const satMints = Array.isArray((data as any)?.sat_mints)
           ? ((data as any).sat_mints as unknown[]).filter(
               (u): u is string => typeof u === "string"

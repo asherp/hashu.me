@@ -56,7 +56,32 @@ export function startAutoSync(store?: any, startDelayMs = 3000) {
   };
 }
 
+/** How often ehash a mine passed on is fetched while the app is open. */
+export const SWEEP_EVERY_MS = 60 * 1000;
+
+/**
+ * hashu.me: ehash the mines passed on (redemptions mined to a mine's own
+ * Hashpool key) is fetched from Hashpool every minute while the app is
+ * open and in front, and shortly after start. Returns a stop function.
+ */
+export function startSweepClaims(store?: any, startDelayMs = 5000) {
+  const miner = useHashpoolMinerStore(store);
+  const run = () =>
+    miner.claimSwept().catch((e) => {
+      console.error("hashpool: fetching swept ehash failed", e);
+    });
+  const first = setTimeout(run, startDelayMs);
+  const every = setInterval(() => {
+    if (document.visibilityState !== "hidden") run();
+  }, SWEEP_EVERY_MS);
+  return () => {
+    clearTimeout(first);
+    clearInterval(every);
+  };
+}
+
 export default boot(({ store }) => {
   watchEhashScale(store);
   startAutoSync(store);
+  startSweepClaims(store);
 });

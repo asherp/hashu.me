@@ -19,6 +19,11 @@ import {
   servingBackup,
 } from "src/js/hashu-redeem";
 import { UNIT_TIH, minersOffline } from "src/js/hashu";
+import { hashpoolKeyOf } from "src/js/hashu-redeem";
+import { normalizeMintUrl } from "src/js/hashpool-miner";
+import { sweepSecretFor } from "src/js/ehash-sweep";
+import { usePoolAccountsStore } from "src/stores/poolAccounts";
+import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
 import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { usePriceStore } from "src/stores/price";
 import { i18n } from "src/boot/i18n";
@@ -88,6 +93,45 @@ export async function rememberBackup(
   }
 }
 
+/**
+ * The request's `ehash_sweep` when mine `mine` sweeps the Hashpool pool
+ * the redemption goes to and the worker is this wallet's own key there:
+ * the mine then mines to its own key and passes the ehash on, so the
+ * pool's unpaid first minutes for a new key are the mine's, paid once.
+ */
+export async function sweepFor(
+  mine: string,
+  poolUrl: string,
+  workerName: string,
+  seed: Uint8Array,
+  nonce: string
+): Promise<{ mint: string; secret: string } | undefined> {
+  const listed = usePriceStore().hashuEhashSweep[mine] ?? [];
+  if (!listed.length) return undefined;
+  const k = hashpoolKeyOf(
+    poolUrl,
+    workerName,
+    usePoolAccountsStore().hashpoolStratums
+  );
+  if (!k) return undefined;
+  const norm = (u: string) => {
+    try {
+      return normalizeMintUrl(u);
+    } catch {
+      return "";
+    }
+  };
+  const mint = listed.find((m) => norm(m) === norm(k.mintUrl));
+  if (!mint) return undefined;
+  try {
+    if (!(await useHashpoolMinerStore().ownKey(k.mintUrl, k.pub)))
+      return undefined;
+  } catch {
+    return undefined;
+  }
+  return { mint, secret: sweepSecretFor(seed, nonce) };
+}
+
 export type RedeemToPoolInput = {
   poolUrl: string;
   workerName: string;
@@ -120,6 +164,13 @@ export async function meltQuoteHashrate(
   const stopHash = input.stopKey
     ? await stopHashFor(await stopSecretFor(this.seed, nonce))
     : undefined;
+  const ehashSweep = await sweepFor(
+    input.mintUrl || mintStore.activeMintUrl,
+    input.poolUrl,
+    input.workerName,
+    this.seed,
+    nonce
+  );
   const request = hashrateRequest(
     input.poolUrl,
     input.workerName,
@@ -127,7 +178,8 @@ export async function meltQuoteHashrate(
     input.workerPassword,
     nonce,
     input.fallbackPools ?? [],
-    stopHash
+    stopHash,
+    ehashSweep
   );
   try {
     // cdk's custom-method handler also wants the method in the body.

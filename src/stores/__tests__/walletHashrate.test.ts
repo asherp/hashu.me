@@ -14,6 +14,91 @@ vi.mock("src/stores/paymentHistory", () => ({
   usePaymentHistoryStore: () => ({ updatePayment }),
 }));
 import { PaymentMethod } from "src/stores/walletTypes";
+import { sweepFor } from "src/stores/walletHashrate";
+
+const KEY = "02" + "ab".repeat(32);
+const HP = "https://mint.hashpool.dev";
+const own = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("src/stores/poolAccounts", () => ({
+  usePoolAccountsStore: () => ({
+    hashpoolStratums: [
+      { mintUrl: "https://mint.hashpool.dev", host: "stratum.hashpool.dev" },
+    ],
+  }),
+}));
+vi.mock("src/stores/hashpoolMiner", () => ({
+  useHashpoolMinerStore: () => ({ ownKey: (...a: any[]) => own.fn(...a) }),
+}));
+
+describe("sweepFor", () => {
+  const POOL = "stratum+tcp://stratum.hashpool.dev:34256";
+  const seed = new Uint8Array(64).fill(3);
+  it("sweeps this wallet's key at a Hashpool pool the mine lists", async () => {
+    setActivePinia(createPinia());
+    own.fn.mockResolvedValue({ pubHex: KEY });
+    const price = usePriceStore();
+    expect(await sweepFor("https://mine", POOL, `${KEY}.rig`, seed, "n")).toBe(
+      undefined
+    );
+    price.hashuEhashSweep = { "https://mine": [HP + "/"] };
+    const sw = await sweepFor("https://mine", POOL, `${KEY}.rig`, seed, "n");
+    expect(sw?.mint).toBe(HP + "/");
+    expect(sw?.secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(own.fn).toHaveBeenCalledWith(HP, KEY);
+    // Another pool, a worker without a key, or a key not this wallet's.
+    expect(
+      await sweepFor(
+        "https://mine",
+        "stratum+tcp://o.pool:1",
+        `${KEY}.r`,
+        seed,
+        "n"
+      )
+    ).toBe(undefined);
+    expect(await sweepFor("https://mine", POOL, "rig", seed, "n")).toBe(
+      undefined
+    );
+    own.fn.mockResolvedValue(null);
+    expect(await sweepFor("https://mine", POOL, `${KEY}.rig`, seed, "n")).toBe(
+      undefined
+    );
+    own.fn.mockRejectedValue(new Error("no seed"));
+    expect(await sweepFor("https://mine", POOL, `${KEY}.rig`, seed, "n")).toBe(
+      undefined
+    );
+    price.hashuEhashSweep = { "https://mine": ["https://other.pool"] };
+    expect(await sweepFor("https://mine", POOL, `${KEY}.rig`, seed, "n")).toBe(
+      undefined
+    );
+  });
+
+  it("puts the sweep in the melt request", async () => {
+    setActivePinia(createPinia());
+    own.fn.mockResolvedValue({ pubHex: KEY });
+    usePriceStore().hashuEhashSweep = { "https://m": [HP] };
+    const createMeltQuote = vi.fn(async (_m: string, body: any) => ({
+      quote: "q9",
+      amount: 1024,
+      fee_reserve: 0,
+      state: "UNPAID",
+      request: body.request,
+      unit: "tih",
+    }));
+    const self: any = {
+      seed,
+      mintWallet: vi.fn(async () => ({ createMeltQuote })),
+    };
+    const { request } = await meltQuoteHashrate.call(self, {
+      poolUrl: POOL,
+      workerName: `${KEY}.rig`,
+      amountTih: 1024,
+      mintUrl: "https://m",
+    });
+    const r = JSON.parse(request);
+    expect(r.ehash_sweep.mint).toBe(HP);
+    expect(r.ehash_sweep.secret).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
 
 function fakeWallet(state: MeltQuoteState, meltError?: Error) {
   const quote = { quote: "q1", amount: 1024, fee_reserve: 3072, state };
