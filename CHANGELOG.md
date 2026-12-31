@@ -7,10 +7,10 @@ with no entry here shows its PR title instead.
 
 - #344 History shows unpaid invoices as Unpaid or Expired
 - #343 Pool picker shows Hashpool by name only
-- #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 
 ## 2026.12.31.2
 
+- #334 Redeem sheet warns that Hashpool doesn't pay a new key's first 5 min
 - #340 Waiting redemptions show only when they start
   - No "about" in time estimates
 - #339 Operator app: Rentals tab
