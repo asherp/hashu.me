@@ -469,9 +469,6 @@ export default defineComponent({
       if (this.copyButtonCopied) {
         return "Copied";
       }
-      if (this.view === "words") {
-        return this.$t("DisplayTokenComponent.words.copy");
-      }
       return this.$t("SendTokenDialog.actions.copy_tokens.label");
     },
   },

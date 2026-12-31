@@ -214,7 +214,9 @@ describe("DisplayTokenComponent", () => {
       document.querySelector('[data-testid="token-words"]')!.textContent
     ).toContain("alpha beta");
     // Copy copies what is showing.
-    expect(w.vm.copyButtonLabel).toBe("Copy words");
+    expect(w.vm.copyButtonLabel).toBe(
+      w.vm.$t("SendTokenDialog.actions.copy_tokens.label")
+    );
     clip.copy.mockResolvedValue(undefined);
     await w.vm.copyTokens();
     expect(clip.copy).toHaveBeenLastCalledWith("alpha beta");
