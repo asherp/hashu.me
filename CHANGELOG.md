@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #334 A new Hashpool key's first 5 min are paid by the mine
+  - Shown while it runs; the estimate counts them
 - #325 Operator app: rigs named by their MRR rental
   - Shows measured of rented TH/s
 - #331 Assumed efficiency: only the efficiency shows \*
