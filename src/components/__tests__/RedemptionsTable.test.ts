@@ -252,6 +252,14 @@ describe("RedemptionsTable", () => {
       a: { ...w.vm.progress.a, waiting_for_rig: true, start_in_s: 60 },
     };
     expect(w.vm.progressText(a)).toMatch(/delivered · starts in about/);
+    expect(w.vm.progressText(a)).not.toMatch(/left$/);
+    // Waiting its turn on a mine that says when it should finish.
+    w.vm.progress = {
+      a: { ...w.vm.progress.a, finish_in_s: 1800 },
+    };
+    expect(w.vm.progressText(a)).toMatch(
+      /starts in about .* · about 30 min left$/
+    );
   });
 
   it("opens a redemption in the redeem sheet, and pages past ones", async () => {

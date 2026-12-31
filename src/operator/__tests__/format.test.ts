@@ -78,6 +78,10 @@ describe("operator redemptions", () => {
     expect(etaSeconds({ remaining_tih: 10 }, null)).toBeNull();
     expect(etaSeconds({ remaining_tih: 0 }, 1e12)).toBeNull();
     expect(etaSeconds({ remaining_tih: 1 }, 2 ** 40)).toBe(1);
+    // The mine's finish estimate wins, even with no rig on it now.
+    expect(etaSeconds({ remaining_tih: 1, finish_in_s: 90 }, 2 ** 40)).toBe(90);
+    expect(etaSeconds({ remaining_tih: 1, finish_in_s: 90 }, 0)).toBe(90);
+    expect(etaSeconds({ remaining_tih: 1, finish_in_s: null }, 0)).toBeNull();
   });
 
   it("labels each state", () => {

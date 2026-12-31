@@ -75,8 +75,13 @@
                 fmtHashes(r.filled_tih)
               }})
               <template v-if="isOpen(r) && rateOf(r)">
-                · {{ fmtRate(rateOf(r)) }} · ETA
-                {{ fmtDuration(etaSeconds(r, rateOf(r))) }}
+                · {{ fmtRate(rateOf(r)) }}</template
+              ><template
+                v-if="
+                  isOpen(r) && !r.paused_by && etaSeconds(r, rateOf(r)) != null
+                "
+              >
+                · ETA {{ fmtDuration(etaSeconds(r, rateOf(r))) }}
               </template>
               <template v-if="!isOpen(r) && r.completed_ms">
                 · {{ fmtTime(r.completed_ms) }}</template
