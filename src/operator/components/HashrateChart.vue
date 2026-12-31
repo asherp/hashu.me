@@ -52,7 +52,7 @@
     >
       <li v-for="b in bands.slice().reverse()" :key="b.name">
         <span class="op-chart-sw" :style="{ background: b.color }" />
-        <span class="op-chart-nm">{{ b.name }}</span>
+        <span class="op-chart-nm">{{ rentals[b.name]?.label || b.name }}</span>
       </li>
     </ul>
   </div>
@@ -61,7 +61,12 @@
 <script lang="ts">
 import { defineComponent, markRaw, type PropType } from "vue";
 import { fmtRate, rigName } from "../format";
-import { rigWork, slotRates, type RigWorkSample } from "../hashrate";
+import {
+  rigWork,
+  slotRates,
+  type RigRental,
+  type RigWorkSample,
+} from "../hashrate";
 
 type Sample = RigWorkSample;
 
@@ -83,6 +88,11 @@ export default defineComponent({
      * the saved history's long spans. */
     slotMs: { type: Number, default: 15_000 },
     avgMs: { type: Number, default: 60_000 },
+    /** MRR rentals by rig name, to label their bands. */
+    rentals: {
+      type: Object as PropType<Record<string, RigRental>>,
+      default: () => ({}),
+    },
   },
   data() {
     // Rigs keep the colour they first got while the chart is open, so a
