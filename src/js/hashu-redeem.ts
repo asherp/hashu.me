@@ -4,6 +4,7 @@ import {
   isEnergyDisplayUnit,
   energyJPerTh,
   assumedMark,
+  curveSeconds,
   type DisplayUnit,
   type MintDelivery,
 } from "src/js/hashu";
@@ -154,7 +155,7 @@ export function workerOptionsFor(poolId: string, names: string[]): string[] {
   const prefix = poolPreset(poolId)?.workerPrefix;
   const ok = prefix
     ? (names ?? []).filter((n) => workerNameValid(poolId, n))
-    : names ?? [];
+    : (names ?? []);
   return ok.map((n) => workerInputFor(poolId, n));
 }
 
@@ -216,7 +217,7 @@ export function emptySavedPool(): SavedPool {
  */
 export function fallbackPoolsFor(
   saved: SavedPool[] | undefined,
-  max: number = MAX_FALLBACK_POOLS
+  max: number = MAX_FALLBACK_POOLS,
 ): FallbackPoolRequest[] {
   const out: FallbackPoolRequest[] = [];
   for (const p of saved ?? []) {
@@ -278,7 +279,7 @@ function poolHostPort(s: string): { host: string; port: number | null } | null {
  */
 export function poolListed(
   url: string,
-  listed: string[] | null | undefined
+  listed: string[] | null | undefined,
 ): boolean {
   if (!listed) return true;
   const u = poolHostPort(url.trim());
@@ -300,7 +301,7 @@ export function isStratumUrl(url: string): boolean {
   return (
     /^stratum\+(tcp|ssl):\/\/[^\s/:]+:\d{1,5}\/?$/.test(u) ||
     /^stratum2\+tcp:\/\/[^\s/:]+(:\d{1,5})?\/[1-9A-HJ-NP-Za-km-z]{40,60}\/?$/.test(
-      u
+      u,
     )
   );
 }
@@ -317,7 +318,7 @@ export function hashrateRequest(
   workerPassword?: string,
   nonce: string = randomNonce(),
   fallbackPools: FallbackPoolRequest[] = [],
-  stopHash?: string
+  stopHash?: string,
 ): string {
   const req: HashrateRequest = {
     pool_url: poolUrl.trim(),
@@ -334,7 +335,7 @@ export function hashrateRequest(
 }
 
 export function parseHashrateRequest(
-  request: string | undefined
+  request: string | undefined,
 ): HashrateRequest | null {
   if (!request) return null;
   try {
@@ -363,16 +364,16 @@ export function randomNonce(): string {
 export async function redemptionId(request: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(request)
+    new TextEncoder().encode(request),
   );
   return Array.from(new Uint8Array(digest).slice(0, 16), (x) =>
-    x.toString(16).padStart(2, "0")
+    x.toString(16).padStart(2, "0"),
   ).join("");
 }
 
 function toHex(b: ArrayBuffer | Uint8Array): string {
   return Array.from(new Uint8Array(b), (x) =>
-    x.toString(16).padStart(2, "0")
+    x.toString(16).padStart(2, "0"),
   ).join("");
 }
 
@@ -385,19 +386,19 @@ function toHex(b: ArrayBuffer | Uint8Array): string {
  */
 export async function stopSecretFor(
   seed: Uint8Array,
-  nonce: string
+  nonce: string,
 ): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     seed,
     { name: "HMAC", hash: "SHA-256" },
     false,
-    ["sign"]
+    ["sign"],
   );
   const mac = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(`hashu-stop:${nonce}`)
+    new TextEncoder().encode(`hashu-stop:${nonce}`),
   );
   return toHex(mac);
 }
@@ -405,7 +406,7 @@ export async function stopSecretFor(
 /** The request's `stop_hash` for a stop secret: hex SHA-256 of its bytes. */
 export async function stopHashFor(secretHex: string): Promise<string> {
   const bytes = new Uint8Array(
-    (secretHex.match(/../g) ?? []).map((h) => parseInt(h, 16))
+    (secretHex.match(/../g) ?? []).map((h) => parseInt(h, 16)),
   );
   return toHex(await crypto.subtle.digest("SHA-256", bytes));
 }
@@ -416,7 +417,7 @@ export type RedeemerAction = "stop" | "pause" | "resume" | "pool";
 /** `POST` target for a redeemer action, next to the progress URL. */
 export function redemptionActionUrl(
   progressUrl: string,
-  action: RedeemerAction
+  action: RedeemerAction,
 ): string {
   return `${progressUrl.replace(/\/+$/, "")}/${action}`;
 }
@@ -436,13 +437,13 @@ export type PoolTih = { pool_url: string; worker_name: string; tih: number };
 /** The per-pool totals in a progress answer, cleaned up; empty when the
  * mint doesn't report them. */
 export function poolTihOf(
-  p: { pool_tih?: unknown } | null | undefined
+  p: { pool_tih?: unknown } | null | undefined,
 ): PoolTih[] {
   if (!p || !Array.isArray(p.pool_tih)) return [];
   return p.pool_tih
     .filter(
       (x: any) =>
-        x && typeof x.pool_url === "string" && Number.isFinite(Number(x.tih))
+        x && typeof x.pool_url === "string" && Number.isFinite(Number(x.tih)),
     )
     .map((x: any) => ({
       pool_url: x.pool_url,
@@ -459,7 +460,7 @@ export function samePoolTih(a: PoolTih[], b: PoolTih[]): boolean {
       (x, i) =>
         x.pool_url === b[i].pool_url &&
         x.worker_name === b[i].worker_name &&
-        x.tih === b[i].tih
+        x.tih === b[i].tih,
     )
   );
 }
@@ -472,7 +473,7 @@ export type PauseSpan = { from_ms: number; to_ms: number | null };
 export function hashingMs(
   openedMs: number,
   pauses: PauseSpan[],
-  atMs: number
+  atMs: number,
 ): number {
   let ms = atMs - openedMs;
   for (const p of pauses) {
@@ -537,6 +538,10 @@ export type RedemptionProgress = {
    * mine's operator sees it (newer mines; null while paused, finished,
    * or before a rig has a rate). */
   rigs_hashrate_hs?: number | null;
+  /** Seconds until it should be filled, by the mine's replay of its
+   * rig-sharing rules with the other open redemptions (newer mines; null
+   * while paused, finished, or without an estimate). */
+  finish_in_s?: number | null;
   /** The work delivered so far at the efficiency its rigs' operator
    * states, `{basis, j_per_th, j_per_tih, kwh}` (newer mines; null when
    * any share came from a rig with no stated figure). */
@@ -554,17 +559,20 @@ export function formatStartIn(seconds: number): string {
   return formatDuration(Math.max(60, Math.round(seconds / 60) * 60));
 }
 
-/** Seconds a new redemption of `amountTih` should take at the mint's
- * current hashrate, counting what earlier redemptions are still owed.
- * Newer mines give a redemption no more rigs than finish it in
- * `min_run_s`, after the wait for its first rig, so it takes at least
- * that long. Null when the mint has no hashrate right now. */
+/** Seconds a new redemption of `amountTih` should take: read off the
+ * mine's `finish_curve` (its replay of how it shares rigs) where it has
+ * one; else at the mint's current hashrate, counting what earlier
+ * redemptions are still owed, and on mines that say `min_run_s` no
+ * sooner than that after the wait for a first rig. Null when the mint
+ * has no hashrate right now. */
 export function estimateRedeemSeconds(
   amountTih: number,
-  delivery: MintDelivery
+  delivery: MintDelivery,
 ): number | null {
   const hs = Number(delivery.hashrate_hs) || 0;
   if (!(hs > 0)) return null;
+  const curve = curveSeconds(delivery.finish_curve, amountTih);
+  if (curve != null) return curve;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
   const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
   const minRun = Number(delivery.min_run_s) || 0;
@@ -595,10 +603,15 @@ export function redemptionRate(p: RedemptionProgress): number {
   return p.track ? trackRate(p.track, p.now_ms ?? Date.now()) : 0;
 }
 
-/** Seconds left on an open redemption at its current rate (see
- * {@link redemptionRate}); null if unknown. */
+/** Seconds left on an open redemption: the mine's finish estimate
+ * (`finish_in_s`, sharing rigs with the other open ones), else at its
+ * current rate (see {@link redemptionRate}); null if unknown. */
 export function secondsLeft(p: RedemptionProgress): number | null {
   if (p.state === "completed" || p.state === "settled") return null;
+  const fin = Number(p.finish_in_s);
+  if (p.finish_in_s != null && Number.isFinite(fin) && fin >= 0) {
+    return p.amount_tih > p.filled_tih ? fin : null;
+  }
   const rate = redemptionRate(p);
   const remaining = (p.amount_tih - p.filled_tih) * HASHES_PER_TIH;
   return rate > 0 && remaining > 0 ? remaining / rate : null;
@@ -733,7 +746,7 @@ export function formatHashrate(
   hs: number,
   unit?: DisplayUnit | SpeedUnit | string,
   locale?: string,
-  autoScale = false
+  autoScale = false,
 ): string {
   // Energy goes with power, scaled to each speed.
   if (isEnergyDisplayUnit(unit)) {
@@ -755,8 +768,8 @@ export function formatHashrate(
       v >= 100 || v === 0
         ? { maximumFractionDigits: 0 }
         : v >= 1
-        ? { maximumFractionDigits: 1 }
-        : { maximumSignificantDigits: 2 };
+          ? { maximumFractionDigits: 1 }
+          : { maximumSignificantDigits: 2 };
     const power = isPowerUnit(u.label);
     return `${new Intl.NumberFormat(locale, options).format(v)} ${u.label}${
       power ? assumedMark() : ""
@@ -828,7 +841,7 @@ export const PLAIN_POOL_POLICIES: PlainPoolPolicy[] = [
  * or plain links aren't blocked. */
 export function poolCheckAllows(
   c: PoolCheckResult,
-  policy: PlainPoolPolicy
+  policy: PlainPoolPolicy,
 ): boolean {
   return c.ok && !c.refused && (c.encrypted || policy !== "block");
 }
@@ -838,7 +851,7 @@ export function poolCheckAllows(
 export function poolCheckKey(
   poolUrl: string,
   worker: string,
-  password?: string
+  password?: string,
 ): string {
   return [poolUrl.trim(), worker.trim(), password ?? ""].join("\n");
 }
@@ -857,7 +870,7 @@ export type BalanceEta =
 export function balanceRedeemEta(
   balanceTih: number,
   delivery: MintDelivery,
-  minRedeemTih?: number
+  minRedeemTih?: number,
 ): BalanceEta {
   if (!(balanceTih > 0)) return { kind: "empty" };
   if (minRedeemTih && balanceTih < minRedeemTih) {
@@ -941,7 +954,7 @@ export function poolHost(poolUrl: string): string {
 /** The backup pool a redemption's rigs are on now, or null while they
  * are on its main pool (or none, or the mine doesn't say). */
 export function servingBackup(
-  p: RedemptionProgress | null | undefined
+  p: RedemptionProgress | null | undefined,
 ): { pool_url: string; worker_name: string } | null {
   const i = Number(p?.serving_pool);
   if (!p || !(i > 0) || !p.serving_pool_url) return null;
@@ -974,7 +987,7 @@ export function redemptionEntries(history: HistoryLike[]): RedemptionEntry[] {
     const locked =
       mq && mq.amount != null
         ? Number(mq.amount) + Number(mq.fee_reserve ?? 0)
-        : req?.amount_tih ?? Math.abs(Number(h.amount) || 0);
+        : (req?.amount_tih ?? Math.abs(Number(h.amount) || 0));
     const active = h.status !== "paid";
     const charged = active ? null : Math.abs(Number(h.amount) || 0);
     out.push({
@@ -1018,7 +1031,7 @@ export type PoolRedemptions = {
  * most recently used.
  */
 export function redemptionsByPool(
-  entries: RedemptionEntry[]
+  entries: RedemptionEntry[],
 ): PoolRedemptions[] {
   const byHost = new Map<string, PoolRedemptions>();
   const add = (poolUrl: string, e: RedemptionEntry, tih: number) => {
@@ -1036,14 +1049,14 @@ export function redemptionsByPool(
     }
   };
   const newestFirst = [...(entries ?? [])].sort((a, b) =>
-    a.date < b.date ? 1 : a.date > b.date ? -1 : 0
+    a.date < b.date ? 1 : a.date > b.date ? -1 : 0,
   );
   for (const e of newestFirst) {
     const reported = e.poolTih.filter((p) => p.tih > 0);
     if (reported.length) {
       for (const p of reported) add(p.pool_url, e, p.tih);
     } else {
-      add(e.poolUrl, e, e.active ? 0 : e.chargedTih ?? 0);
+      add(e.poolUrl, e, e.active ? 0 : (e.chargedTih ?? 0));
     }
   }
   return [...byHost.values()].sort((a, b) => {

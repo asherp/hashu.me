@@ -3,12 +3,17 @@ export function isOpen(r: any): boolean {
   return r && !["completed", "settled"].includes(r.state);
 }
 
-/** Seconds left at `hs`, or null. */
+/** Seconds left: the mine's finish estimate (`finish_in_s`, sharing
+ * rigs with the other open redemptions), else at `hs`; null if unknown. */
 export function etaSeconds(
   r: any,
-  hs: number | null | undefined
+  hs: number | null | undefined,
 ): number | null {
-  if (!hs || !(r.remaining_tih > 0)) return null;
+  if (!(r.remaining_tih > 0)) return null;
+  if (r.finish_in_s != null && Number.isFinite(Number(r.finish_in_s))) {
+    return Math.max(0, Number(r.finish_in_s));
+  }
+  if (!hs) return null;
   return (r.remaining_tih * 2 ** 40) / hs;
 }
 
