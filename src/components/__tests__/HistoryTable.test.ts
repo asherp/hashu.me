@@ -306,6 +306,20 @@ describe("HistoryTable", () => {
     let row = w.find('[data-testid="history-row"]');
     expect(row.text()).toContain("Unpaid");
     expect(row.text()).not.toContain("Pending");
+    // A row with its own label (e.g. a BOLT12 offer) keeps "Pending".
+    wallet.store.invoiceHistory.push({
+      quote: "q-offer",
+      label: "Lightning Bolt12",
+      amount: 10,
+      unit: "sat",
+      status: "pending",
+      date: iso(1),
+      mint: "https://m",
+    });
+    await settle();
+    expect(w.findAll('[data-testid="history-row"]')[1].text()).toContain(
+      "Pending"
+    );
     wallet.store.invoiceHistory[0].status = "paid";
     await settle();
     row = w.find('[data-testid="history-row"]');

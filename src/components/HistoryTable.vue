@@ -92,7 +92,7 @@
               <span
                 v-if="
                   transaction.status === 'pending' &&
-                  !isUnpaidInvoice(transaction)
+                  !(isUnpaidInvoice(transaction) && !transaction.label)
                 "
                 >Pending</span
               >
