@@ -631,7 +631,7 @@ describe("a redemption", () => {
       "pool.example:3333 isn't taking work (10 shares rejected in a row (Stale share)). Mining at backup backup.example:3333."
     );
     // In the unit system's speed (Binary here), auto scaled.
-    expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/[0-9] [TP]iH\/s · .* left$/);
     // The replay timeline runs to the same estimate: 3072 TiH at 2^40 H/s.
     expect(w.vm.replayEtaMs).toBe(w.vm.progress.now_ms + 3072 * 1000);
     expect(w.vm.replayPausedLeftMs).toBeNull();
@@ -641,10 +641,10 @@ describe("a redemption", () => {
     expect(w.vm.replayPausedLeftMs).toBe(3072 * 1000);
     w.vm.progress = { ...w.vm.progress, paused: false };
     useSettingsStore().hashuAutoScaleUnit = false;
-    expect(w.vm.rateText).toMatch(/TiH\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/TiH\/s · .* left$/);
     useSettingsStore().hashuAutoScaleUnit = true;
     useSettingsStore().setUnitSystem("decimal");
-    expect(w.vm.rateText).toMatch(/H\/s · about .* left$/);
+    expect(w.vm.rateText).toMatch(/H\/s · .* left$/);
     expect(w.vm.rateText).not.toMatch(/iH\/s/);
     useSettingsStore().setUnitSystem("binary");
     // "Live" sits at the end of the rate line only while the mine's share

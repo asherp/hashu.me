@@ -2062,13 +2062,13 @@ export default {
       refused: "Mine refused it",
     },
     estimate: {
-      time: "Estimated time to redeem: about { time } at the mine's current { rate }, if nobody else redeems.",
+      time: "Estimated time to redeem: { time } at the mine's current { rate }, if nobody else redeems.",
       queue:
         "It shares the rigs with { queue } still owed to open redemptions.",
       past_rental:
         "That runs past the mine's current hashrate rental, so it may take longer.",
       short: {
-        rigs_busy: "All rigs busy · starts in about { time }",
+        rigs_busy: "All rigs busy · starts in { time }",
         queue: "Shares rigs with { queue }",
       },
     },
@@ -2129,10 +2129,10 @@ export default {
       delivered: "Delivered { delivered } to { pool }.",
       stopped_change:
         "Stopped after delivering { delivered } to { pool }. { change } came back to your wallet.",
-      rate: "{ rate } · about { time } left",
+      rate: "{ rate } · { time } left",
       waiting: "Waiting for the first shares…",
       rig_wait:
-        "Waiting for a rig. Every rig is busy with earlier redemptions; one should start on this in about { time }.",
+        "Waiting for a rig. Every rig is busy with earlier redemptions; one should start on this in { time }.",
       rig_wait_unknown:
         "Waiting for a rig. Every rig is busy with earlier redemptions; this starts once one frees up.",
       no_progress:
@@ -2703,14 +2703,14 @@ export default {
     no_progress: "Progress isn't available from this mine",
     progress: "{ filled } of { amount } delivered",
     progress_only: "{ filled } delivered",
-    left: "about { time } left",
+    left: "{ time } left",
     started: "Started { date }",
     finished: "{ start } to { end }",
     charged: "Charged { spent } · { change } back",
     paused_redeemer: "Paused by you",
     paused_operator: "Paused by the mine",
     rig_wait: "Waiting for a rig",
-    starts_in: "starts in about { time }",
+    starts_in: "Starts in { time }",
     more_pools: "{ pool } and { count } more",
   },
   HistoryTable: {

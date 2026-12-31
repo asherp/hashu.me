@@ -157,10 +157,10 @@ describe("RedemptionsTable", () => {
     expect(vm.pausedBy(a)).toBe("operator");
     expect(vm.pausedBy(b)).toBe("");
     expect(vm.progressText(a)).toMatch(/of .* delivered$/);
-    expect(vm.progressText(b)).toMatch(/^starts in about .* · Started/);
+    expect(vm.progressText(b)).toMatch(/^Starts in [^·]*$/);
     expect(w0.vm.pastPools(w0.vm.past[0])).toMatch(/two\.example.* and 1 more/);
     expect(w0.text()).toContain("Paused by the mine");
-    expect(w0.text()).toContain("Waiting for a rig");
+    expect(w0.text()).not.toContain("Waiting for a rig");
     expect(remember).toHaveBeenCalled();
     expect(vm.mintHost(MINT)).toBe("mine.example");
     expect(vm.mintHost("not a url")).toBe("not a url");
@@ -230,7 +230,10 @@ describe("RedemptionsTable", () => {
         waiting_for_rig: true,
       },
     };
-    expect(w.vm.progressText(a)).toMatch(/^Started/);
+    // No start time from the mine: the badge alone.
+    expect(w.vm.progressText(a)).toBe("");
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="redemption-rig-wait"]').exists()).toBe(true);
     const now = Date.now();
     w.vm.progress = {
       a: {
@@ -247,19 +250,23 @@ describe("RedemptionsTable", () => {
         },
       },
     };
-    expect(w.vm.progressText(a)).toMatch(/about .* left$/);
+    expect(w.vm.progressText(a)).toMatch(/delivered · \d+ min left$/);
     w.vm.progress = {
       a: { ...w.vm.progress.a, waiting_for_rig: true, start_in_s: 60 },
     };
-    expect(w.vm.progressText(a)).toMatch(/delivered · starts in about/);
-    expect(w.vm.progressText(a)).not.toMatch(/left$/);
-    // Waiting its turn on a mine that says when it should finish.
+    // Waiting in line: only when it starts, no badge.
+    expect(w.vm.progressText(a)).toBe("Starts in 1 min");
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="redemption-rig-wait"]').exists()).toBe(false);
     w.vm.progress = {
       a: { ...w.vm.progress.a, finish_in_s: 1800 },
     };
-    expect(w.vm.progressText(a)).toMatch(
-      /starts in about .* · about 30 min left$/
-    );
+    expect(w.vm.progressText(a)).toBe("Starts in 1 min");
+    // Paused wins over waiting.
+    w.vm.progress = {
+      a: { ...w.vm.progress.a, paused_by: "redeemer" },
+    };
+    expect(w.vm.startsIn(a)).toBe("");
   });
 
   it("opens a redemption in the redeem sheet, and pages past ones", async () => {
