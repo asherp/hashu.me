@@ -4,7 +4,6 @@ import {
   TIH_PER_PIH,
   activeEnergyJPerTh,
   assumedEnergyJPerTh,
-  assumedMark,
   energyAssumed,
   setAssumedEfficiency,
   atEfficiency,
@@ -145,7 +144,7 @@ describe("energy units", () => {
 });
 
 describe("assumed efficiency", () => {
-  it("stands in only where no J/TH is stated, marked *", () => {
+  it("stands in only where no J/TH is stated, amounts unmarked", () => {
     expect(assumedEnergyJPerTh()).toBeNull();
     expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("1 PiH");
     setAssumedEfficiency("20");
@@ -153,11 +152,10 @@ describe("assumed efficiency", () => {
     expect(energyJPerTh()).toBe(20);
     expect(activeEnergyJPerTh()).toBe(20);
     expect(energyAssumed()).toBe(true);
-    expect(assumedMark()).toBe("*");
     // 1 PiH at 20 J/TH ≈ 6.25 Wh; 1 TH/s draws 20 W.
-    expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("6.255 Wh*");
-    expect(formatHashrate(1e12, "W", L)).toBe("20 W*");
-    expect(formatHashcost(600_000, L)).toMatch(/sats\/kWh\*$/);
+    expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("6.255 Wh");
+    expect(formatHashrate(1e12, "W", L)).toBe("20 W");
+    expect(formatHashcost(600_000, L)).toMatch(/sats\/kWh$/);
     // Hash units are never marked.
     expect(formatTih(TIH_PER_PIH, L, "PiH")).toBe("1 PiH");
     expect(formatHashrate(1e12, "TH/s", L)).toBe("1 TH/s");
@@ -167,8 +165,9 @@ describe("assumed efficiency", () => {
     expect(energyAssumed()).toBe(false);
     expect(formatTih(TIH_PER_PIH, L, "WH")).toBe("9.382 Wh");
     // Another mine with none stated: assumed again.
+    expect(atEfficiency(null, () => energyAssumed())).toBe(true);
     expect(atEfficiency(null, () => formatTih(TIH_PER_PIH, L, "WH"))).toBe(
-      "6.255 Wh*"
+      "6.255 Wh"
     );
     expect(atEfficiency(25, () => energyAssumed())).toBe(false);
   });
@@ -178,7 +177,6 @@ describe("assumed efficiency", () => {
       setAssumedEfficiency(v);
       expect(assumedEnergyJPerTh()).toBeNull();
       expect(energyAssumed()).toBe(false);
-      expect(assumedMark()).toBe("");
     }
   });
 });

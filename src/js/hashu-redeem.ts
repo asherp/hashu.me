@@ -3,7 +3,6 @@ import {
   isDisplayUnit,
   isEnergyDisplayUnit,
   energyJPerTh,
-  assumedMark,
   type DisplayUnit,
   type MintDelivery,
 } from "src/js/hashu";
@@ -757,10 +756,7 @@ export function formatHashrate(
         : v >= 1
         ? { maximumFractionDigits: 1 }
         : { maximumSignificantDigits: 2 };
-    const power = isPowerUnit(u.label);
-    return `${new Intl.NumberFormat(locale, options).format(v)} ${u.label}${
-      power ? assumedMark() : ""
-    }`;
+    return `${new Intl.NumberFormat(locale, options).format(v)} ${u.label}`;
   }
   if (!(hs > 0)) return "0 H/s";
   const units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"];
