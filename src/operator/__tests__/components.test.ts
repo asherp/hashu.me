@@ -173,6 +173,8 @@ function opSnap(extra: any = {}) {
 
 const C: Record<string, any> = {};
 let wrapper: VueWrapper<any> | null = null;
+/** Every wrapper a test mounted, so none keeps a poll timer running. */
+const mounted: VueWrapper<any>[] = [];
 let router: any;
 
 beforeAll(async () => {
@@ -221,7 +223,9 @@ beforeEach(async () => {
   await router.push("/");
 });
 afterEach(() => {
-  wrapper?.unmount();
+  for (const m of new Set([...mounted, ...(wrapper ? [wrapper] : [])]))
+    m.unmount();
+  mounted.length = 0;
   wrapper = null;
   vi.restoreAllMocks();
   document.body.innerHTML = "";
@@ -229,6 +233,7 @@ afterEach(() => {
 
 async function mountIt(c: any, props: any = {}) {
   wrapper = await mountApp(c, { props, global: { plugins: [router] } });
+  mounted.push(wrapper);
   await settle();
   return wrapper;
 }
