@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM Operator app: automatic renting sets a daily budget
+- #348 Operator app: automatic renting sets a daily budget
   - Half keeps base rigs running, each twice the one before
   - Says when waiting redemptions need a bigger budget
 - #343 Pool picker shows Hashpool by name only
