@@ -4,7 +4,9 @@
  * (with its backups and saved worker) as soon as they reach the mine's
  * redemption floor: new purchases, received hashes and redemption change
  * keep mining without a tap on Mine. Future-epoch vouchers wait until
- * their epoch starts; expired ones are left alone. Off by default.
+ * their epoch starts; expired ones are left alone. It waits while any
+ * redemption at that mine is still open (started by hand or by itself),
+ * so it never runs two at once. Off by default.
  */
 import { defineStore } from "pinia";
 import { useLocalStorage } from "@vueuse/core";
@@ -22,6 +24,7 @@ import {
   fallbackPoolsFor,
   isStratumUrl,
   poolListed,
+  redemptionEntries,
   poolCheckAllows,
   poolCheckUrl,
   resolvePoolUrl,
@@ -82,6 +85,17 @@ export function currentEpochProofs(mintUrl: string): WalletProof[] {
   if (!index) return proofs;
   const now = Date.now() / 1000;
   return proofs.filter((p) => epochStatus(index, p.id, now) === "current");
+}
+
+const sameUrl = (u: string) => (u ?? "").replace(/\/+$/, "").toLowerCase();
+
+/** A redemption at `mintUrl` is still open (running or paused). */
+export function redemptionOpen(mintUrl: string): boolean {
+  const url = sameUrl(mintUrl);
+  const history = ((useWalletStore() as any).invoiceHistory as any[]) ?? [];
+  return redemptionEntries(history).some(
+    (e) => e.active && sameUrl(e.mint) === url
+  );
 }
 
 /** Why auto mine didn't start: shown once, then retried quietly. */
@@ -178,6 +192,8 @@ export const useAutoMineStore = defineStore("autoMine", {
       if (!wallet.mnemonic) return false;
       const pool = primaryPool();
       if (!pool) return false;
+      // One at a time: wait for the open redemption to finish.
+      if (redemptionOpen(mintUrl)) return false;
 
       this.starting = { ...this.starting, [mintUrl]: true };
       try {
