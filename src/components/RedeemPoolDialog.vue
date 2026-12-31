@@ -365,12 +365,13 @@
             v-if="!confirmingStop && !changingPool"
             class="row q-col-gutter-sm"
           >
-            <div class="col-6">
+            <div class="col-4">
               <q-btn
                 rounded
                 outline
                 color="primary"
-                class="full-width"
+                no-caps
+                class="full-width ctl-btn"
                 :loading="actionBusy === 'pause' || actionBusy === 'resume'"
                 :disable="actionBusy !== '' || pausedByOperator"
                 :label="
@@ -390,12 +391,26 @@
                 </template>
               </q-btn>
             </div>
-            <div class="col-6">
+            <div class="col-4">
+              <q-btn
+                rounded
+                outline
+                color="primary"
+                no-caps
+                class="full-width ctl-btn"
+                :disable="actionBusy !== ''"
+                :label="$t('RedeemPoolDialog.actions.change_pool.label')"
+                data-testid="redeem-change-pool"
+                @click="changingPool = true"
+              />
+            </div>
+            <div class="col-4">
               <q-btn
                 rounded
                 outline
                 color="negative"
-                class="full-width"
+                no-caps
+                class="full-width ctl-btn"
                 :class="{ 'stop-blocked': !!stopHint }"
                 :disable="(!canStopNow && !stopHint) || actionBusy !== ''"
                 :label="$t('RedeemPoolDialog.actions.stop.label')"
@@ -423,31 +438,12 @@
             </div>
           </div>
           <div
-            v-if="!paused && !confirmingStop && !changingPool"
-            class="text-grey-5 text-caption text-center"
-            data-testid="redeem-keeps-mining"
-          >
-            {{ $t("RedeemPoolDialog.controls.keeps_mining") }}
-          </div>
-          <div
             v-if="stopNote && !changingPool"
             class="text-grey-5 text-body2"
             data-testid="redeem-stop-note"
           >
             {{ stopNote }}
           </div>
-          <q-btn
-            v-if="!confirmingStop && !changingPool"
-            flat
-            rounded
-            no-caps
-            color="primary"
-            class="full-width"
-            :disable="actionBusy !== ''"
-            :label="$t('RedeemPoolDialog.actions.change_pool.label')"
-            data-testid="redeem-change-pool"
-            @click="changingPool = true"
-          />
           <template v-if="changingPool">
             <div class="text-grey-5 text-body2">
               {{ $t("RedeemPoolDialog.controls.change_pool") }}
@@ -537,14 +533,6 @@
         >
           {{ $t("RedeemPoolDialog.controls.unsupported") }}
         </div>
-        <q-btn
-          rounded
-          outline
-          color="primary"
-          class="full-width"
-          v-close-popup
-          :label="$t('RedeemPoolDialog.actions.close.label')"
-        />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -1522,6 +1510,15 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/* Pause / Change pool / Stop share one row, even on phones. */
+.ctl-btn {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.ctl-btn :deep(.q-btn__content) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
 .stop-blocked {
   opacity: 0.6;
 }

@@ -2078,8 +2078,8 @@ export default {
       pause: { label: "Pause" },
       resume: { label: "Resume" },
       stop: { label: "Stop" },
-      confirm_stop: { label: "Stop and get change" },
-      cancel: { label: "Keep going" },
+      confirm_stop: { label: "Stop" },
+      cancel: { label: "Continue" },
       change_pool: { label: "Change pool" },
       cancel_change: { label: "Cancel" },
       apply_pool: { label: "Send hashes here" },
@@ -2102,7 +2102,6 @@ export default {
       },
     },
     controls: {
-      keeps_mining: "Keeps mining if you close this",
       stop_auto_mine:
         "Stopping also turns off Auto mine at {mine}, so the change stays in your wallet.",
       auto_mine_off:
