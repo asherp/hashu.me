@@ -93,11 +93,11 @@ export const usePriceStore = defineStore("price", {
       {} as Record<string, MineEfficiency>
     ),
     // Seller each Hashu mine names, with its terms link (`seller` in
-    // /checkout/api/info). Kept between visits so a cached price can't
-    // skip the terms box on a first buy.
+    // /checkout/api/info); null when it names none. Kept between visits so
+    // a cached price can't skip the terms on a first buy.
     hashuSeller: useLocalStorage(
       "hashu.price.seller",
-      {} as Record<string, MineSeller>
+      {} as Record<string, MineSeller | null>
     ),
     hashuStock: {} as Record<
       string,
@@ -208,11 +208,11 @@ export const usePriceStore = defineStore("price", {
           ...this.hashuSatsHeld,
           [mintUrl]: (data as any)?.sats_held === true,
         };
-        const seller = parseSeller(data?.seller, mintUrl);
-        const sellers = { ...this.hashuSeller };
-        if (seller) sellers[mintUrl] = seller;
-        else delete sellers[mintUrl];
-        this.hashuSeller = sellers;
+        // null: the mine names no seller (known, unlike a missing entry).
+        this.hashuSeller = {
+          ...this.hashuSeller,
+          [mintUrl]: parseSeller(data?.seller, mintUrl),
+        };
         const rawEff = (data as any)?.efficiency;
         const eff = parseMineEfficiency(rawEff);
         const effs = { ...this.hashuEfficiency };

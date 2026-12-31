@@ -360,7 +360,7 @@ import {
   mintForTab,
 } from "src/js/account-kind";
 import { isListSheet, walletTab } from "src/stores/ui";
-import { useAutoMineStore } from "src/stores/autoMine";
+import { askAutoMineTerms, useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
@@ -1202,6 +1202,8 @@ export default {
 
     // hashu.me: mines with Auto mine on redeem new hashes by themselves.
     useAutoMineStore().start();
+    // Auto mine waits at a mine whose terms aren't agreed: ask for them.
+    askAutoMineTerms().catch((e) => console.warn("auto mine terms", e));
   },
 };
 </script>

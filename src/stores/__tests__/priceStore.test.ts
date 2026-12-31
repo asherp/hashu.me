@@ -148,7 +148,7 @@ describe("a Hashu mine's info", () => {
     });
     http.get.mockResolvedValueOnce({ data: {} });
     await price.fetchHashuInfo(MINT);
-    expect(price.hashuSeller[MINT]).toBeUndefined();
+    expect(price.hashuSeller[MINT]).toBeNull();
   });
 
   it("keeps the mine's one price when it has no price per epoch", async () => {
