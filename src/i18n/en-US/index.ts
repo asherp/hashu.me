@@ -2032,7 +2032,7 @@ export default {
         new_key: "New key: Hashpool doesn't pay for its first 5 min.",
       },
       other_pool: "Other pool",
-      hashpool_pool: "Hashpool · { stratum } (ehash to this wallet)",
+      hashpool_pool: "Hashpool",
       pool_url: {
         label: "Pool URL",
         hint: "stratum+ssl://host:port",
