@@ -30,7 +30,12 @@
       />
     </div>
     <div class="op-card q-pa-md">
-      <HashrateChart v-if="!long" :samples="series" :span-ms="30 * 60_000" />
+      <HashrateChart
+        v-if="!long"
+        :samples="series"
+        :span-ms="30 * 60_000"
+        :rentals="rentals"
+      />
       <div
         v-else-if="histError"
         class="op-muted text-caption"
@@ -44,6 +49,7 @@
         :span-ms="long.span"
         :slot-ms="long.slot"
         :avg-ms="long.slot"
+        :rentals="rentals"
       />
     </div>
 
@@ -76,7 +82,9 @@
           <span class="op-dot" :class="r.online ? 'op-dot-on' : 'op-dot-off'" />
         </q-item-section>
         <q-item-section>
-          <q-item-label class="text-weight-medium">{{ r.name }}</q-item-label>
+          <q-item-label class="text-weight-medium">{{
+            rentals[r.name]?.label || r.name
+          }}</q-item-label>
           <q-item-label caption>
             {{
               r.online
@@ -90,6 +98,12 @@
         </q-item-section>
         <q-item-section side class="text-weight-medium">
           {{ r.online ? fmtRate(r.hs) : "–" }}
+          <span
+            v-if="rentals[r.name]"
+            class="text-caption op-muted"
+            data-testid="rig-rented"
+            >of {{ fmtRate(rentals[r.name].ths * 1e12) }}</span
+          >
         </q-item-section>
       </q-item>
     </q-list>
@@ -170,6 +184,7 @@ import {
   rigName,
 } from "../format";
 import { isOpen } from "../redemptions";
+import { rentalsByRig } from "../hashrate";
 import { copyToClipboard } from "quasar";
 
 /** One row of the Mint section; rows with `copy` copy on tap. */
@@ -253,6 +268,10 @@ export default defineComponent({
     },
     rigs() {
       return rigStatus(this.snap.hashrate);
+    },
+    /** MRR rentals by rig name, once each has its own worker. */
+    rentals() {
+      return rentalsByRig(this.op, rigName);
     },
     stratum(): string | undefined {
       return this.op?.proxy?.stratum?.url;

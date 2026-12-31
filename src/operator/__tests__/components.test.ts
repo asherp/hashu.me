@@ -285,6 +285,34 @@ describe("OverviewTab", () => {
     );
   });
 
+  it("names rigs and bands by their MRR rental", async () => {
+    const t0 = NOW - 300_000;
+    const s: any[] = [];
+    for (let i = 0; i <= 300; i++)
+      s.push({
+        t_ms: t0 + i * 1000,
+        total_hashes: i * 7e13,
+        rigs: { "op.mrr-1": i * 6.7e13, "op.mrr-2": i * 3e12 },
+      });
+    call.mockResolvedValue({ samples: [] });
+    const snap = opSnap();
+    (snap.op as any).mrr = { workers: { "1": ["op.mrr-1"] } };
+    (snap.op as any).capacity.rentals = [
+      { source: "mrr", id: "1", label: "SN.2", ths: 67, hours_left: 5 },
+    ];
+    snap.hashrate = { sessions: [], samples: s };
+    const w = await mountIt(C.OverviewTab, { mint, snap });
+    expect(w.vm.rentals["mrr-1"].label).toBe("SN.2");
+    expect(w.text()).toContain("SN.2");
+    expect(w.find('[data-testid="rig-rented"]').text()).toBe("of 67 TH/s");
+    const c = await mountIt(C.HashrateChart, {
+      samples: s,
+      rentals: w.vm.rentals,
+    });
+    expect(c.find('[data-testid="chart-legend"]').text()).toContain("SN.2");
+    expect(c.find('[data-testid="chart-legend"]').text()).toContain("mrr-2");
+  });
+
   it("loads the saved history for long spans", async () => {
     call.mockResolvedValue({ samples: samples(10) });
     const w = await mountIt(C.OverviewTab, { mint, snap: opSnap() });
