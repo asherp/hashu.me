@@ -290,7 +290,7 @@ export function alertsFor(m: OperatorMint, s?: MintSnapshot): Alert[] {
       level: "warning",
       title: "MiningRigRentals sync failed",
       detail: op.capacity.mrr_error,
-      tab: "stock",
+      tab: "rentals",
     });
   }
   return out;
