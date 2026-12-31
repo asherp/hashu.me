@@ -7,6 +7,8 @@ with no entry here shows its PR title instead.
 
 - #331 Assumed efficiency: only the efficiency shows \*
   - Amounts and power no longer marked
+- #329 Hashpool ehash is collected whichever tab is open
+  - Refresh and a finished redemption collect too
 - #328 Auto mine switch sits in the mine box on the buy screen
 - #326 Auto mine switch on the buy screen
   - On before paying: the purchase mines to your Primary pool
