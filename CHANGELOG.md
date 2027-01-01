@@ -8,6 +8,7 @@ with no entry here shows its PR title instead.
 - #348 Operator app: automatic renting sets a daily budget
   - Half keeps base rigs running, each twice the one before
   - Says when waiting redemptions need a bigger budget
+- #349 Share timeline no longer jumps back when the finish time moves
 
 ## 2026.12.31.3
 
