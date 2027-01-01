@@ -727,6 +727,7 @@ describe("AutoRentCard", () => {
     expect(text).toContain("S19 by bob");
     expect(text).toMatch(/Base rig 1\s*· Auto/);
     expect(text).toMatch(/S19 by bob\s*· Manual/);
+    expect(text).toMatch(/Placed\s*1 auto, 0 manual/);
     expect(w.findAll('[data-testid="ar-refused"]').length).toBe(1);
     expect(text).toContain("balance too low");
     expect(w.vm.form.max_sats_per_day).toBe(15000);
@@ -1008,6 +1009,7 @@ describe("ControlsTab", () => {
     expect(w.vm.sourceOptions.map((o: any) => o.value)).toEqual([
       "market",
       "rental",
+      "planned",
       "fixed",
     ]);
     expect(w.vm.priceNote).toBe(
@@ -1033,6 +1035,24 @@ describe("ControlsTab", () => {
     delete (s3.op.mint.controls as any).market;
     await w.setProps({ snap: s3 });
     expect(w.vm.priceNote).toContain("following the fallback price");
+  });
+
+  it("prices from what the planner would rent", async () => {
+    const snap = opSnap();
+    snap.op.mint.controls.price_source = "planned";
+    (snap.op.mint.controls as any).planned_msat_per_pih = 729;
+    (snap.op.mint.controls as any).rental_msat_per_pih = 780;
+    const w = await mountIt(C.ControlsTab, { mint, snap });
+    expect(w.vm.priceNote).toBe(
+      "Each purchase is priced at what Automatic renting would pay, MRR's fee included, to finish it if redeemed at once (729 msat/PiH for 1,000 PiH now), before markup. When it would rent nothing: Your running MRR rentals cost 780 msat/PiH with MRR's fee, before markup. Your own rigs don't count."
+    );
+    expect(w.text()).toContain("Markup over rental cost");
+    expect(w.vm.dirty).toBe(false);
+    const s2 = opSnap();
+    s2.op.mint.controls.price_source = "planned";
+    await w.setProps({ snap: s2 });
+    expect(w.vm.priceNote).toContain("if redeemed at once, before markup");
+    expect(w.vm.priceNote).toContain("following MiningRigRentals");
   });
 
   it("types the fixed price in msat for small hash units", async () => {

@@ -66,3 +66,33 @@ describe("pool settings", () => {
     );
   });
 });
+
+describe("wallets made at a checkout", () => {
+  beforeEach(() => {
+    useWelcomeStore().resetWelcome();
+  });
+
+  it("skips onboarding, then finishes it from the seed", () => {
+    const welcome = useWelcomeStore();
+    welcome.startFromCheckout();
+    expect(welcome.showWelcome).toBe(false);
+    expect(welcome.termsAccepted).toBe(true);
+    expect(welcome.onboardingPath).toBe("new");
+    expect(welcome.setupDeferred).toBe(true);
+    welcome.resumeSetup();
+    expect(welcome.showWelcome).toBe(true);
+    expect(welcome.currentSlide).toBe(WELCOME_SLIDES.seed);
+    // Its wallet holds hashes: no going back to pick another.
+    expect(welcome.canGoPrev).toBe(false);
+    welcome.setCurrentSlide(WELCOME_SLIDES.mints);
+    expect(welcome.canGoPrev).toBe(true);
+  });
+
+  it("is done when setup closes", () => {
+    const welcome = useWelcomeStore();
+    welcome.startFromCheckout();
+    welcome.closeWelcome();
+    expect(welcome.setupDeferred).toBe(false);
+    expect(welcome.showWelcome).toBe(false);
+  });
+});

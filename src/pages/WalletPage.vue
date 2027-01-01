@@ -3,6 +3,7 @@
     <div class="col-12 col-sm-11 col-md-8 text-center q-gutter-y-md">
       <StorageFullBanner />
       <LostDataBanner />
+      <FinishSetupBanner />
       <NoMintWarnBanner v-if="mints.length == 0" />
       <BalanceView v-else :set-tab="setTab" />
       <div
@@ -283,6 +284,7 @@ import HistoryTable from "components/HistoryTable.vue";
 import RedemptionsTable from "components/RedemptionsTable.vue";
 import NoMintWarnBanner from "components/NoMintWarnBanner.vue";
 import WelcomeDialog from "components/WelcomeDialog.vue";
+import FinishSetupBanner from "components/FinishSetupBanner.vue";
 import SendTokenDialog from "components/SendTokenDialog.vue";
 import PayInvoiceDialog from "components/PayInvoiceDialog.vue";
 import RedeemPoolDialog from "components/RedeemPoolDialog.vue";
@@ -335,6 +337,7 @@ import { useDexieStore } from "src/stores/dexie";
 import { useStorageStore } from "src/stores/storage";
 import ReceiveTokenDialog from "src/components/ReceiveTokenDialog.vue";
 import { useWelcomeStore } from "../stores/welcome";
+import { buyAmountFromQuery } from "src/js/checkout-link";
 import { useTransactionWorkerStore } from "src/stores/transactionWorker";
 import { notifyError, notify, notifyWarning } from "../js/notify";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
@@ -378,6 +381,7 @@ export default {
     LostDataBanner,
     StorageFullBanner,
     WelcomeDialog,
+    FinishSetupBanner,
     SendTokenDialog,
     ReceiveTokenDialog,
     PayInvoiceDialog,
@@ -859,6 +863,11 @@ export default {
         this.showCreateInvoiceDialog = true;
       });
     },
+    /** hashu.me: the buy screen a mine's checkout link asked for. */
+    openCheckoutBuy: async function (amount: number | null) {
+      await this.showInvoiceCreateDialog();
+      if (amount) this.invoiceData.amount = amount;
+    },
     showSendTokensDialog: function () {
       console.log("##### showSendTokensDialog");
       this.sendData.tokens = "";
@@ -1181,6 +1190,15 @@ export default {
 
     // show welcome dialog
     this.showWelcomePage();
+
+    // hashu.me: a mine's checkout link (/checkout) lands here with ?buy.
+    const query = this.$route?.query ?? {};
+    if ("buy" in query && !useWelcomeStore().showWelcome) {
+      const rest = { ...query };
+      delete rest.buy;
+      this.$router.replace({ path: "/", query: rest });
+      this.openCheckoutBuy(buyAmountFromQuery(query));
+    }
 
     // listen to NWC commands if enabled
     if (this.nwcEnabled) {

@@ -162,6 +162,29 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("WalletPage checkout links", () => {
+  it("opens the buy screen with the amount a checkout link asked for", async () => {
+    route.query = { buy: "2048", list: "history" };
+    await mountPage();
+    expect(replace).toHaveBeenCalledWith({
+      path: "/",
+      query: { list: "history" },
+    });
+    expect(useUiStore().showCreateInvoiceDialog).toBe(true);
+    expect(wallet.store.invoiceData.amount).toBe(2048);
+    useUiStore().showCreateInvoiceDialog = false;
+    useUiStore().listSheet = "";
+  });
+
+  it("opens an empty buy screen without an amount", async () => {
+    route.query = { buy: "" };
+    await mountPage();
+    expect(useUiStore().showCreateInvoiceDialog).toBe(true);
+    expect(wallet.store.invoiceData.amount).toBe("");
+    useUiStore().showCreateInvoiceDialog = false;
+  });
+});
+
 describe("WalletPage tabs and lists", () => {
   it("opens History from a reloaded ?list=history URL", async () => {
     route.query = { list: "history" };
