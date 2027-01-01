@@ -729,12 +729,53 @@ describe("AutoRentCard", () => {
     expect(rows["Base"]).toBe("No base");
     expect(rows["Last check"]).toBe("–");
     expect(rows["MRR key"]).toBe("Connect one first");
-    expect(rows["Pool"]).toBe("Save the pool rentals mine into");
+    expect(rows["Pool"]).toBe("Fill in the pool rentals mine into");
     expect(rows["Auto purchase"]).toMatch(/^Paused/);
     expect(rows["Error"]).toBe("MRR down");
     expect(w.text()).toContain("Nothing to rent.");
     expect(w.text()).toContain("Connect an MRR key to see rentals.");
     expect(w.find('[data-testid="ar-pill"]').text()).toBe("no MRR key");
+  });
+
+  it("fills the pool from the mine, shows the password, keeps defaults following", async () => {
+    const pool = {
+      url: "stratum+tcp://mine:3335",
+      user: "asherp",
+      default_url: "stratum+tcp://mine:3335",
+      default_user: "asherp",
+      pass_set: true,
+      pass_auto: true,
+      ready: true,
+      saved: false,
+    };
+    call.mockResolvedValue(arStatus({ pool }));
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.vm.pool.user).toBe("asherp");
+    expect(w.vm.rows.find((r: any) => r[0] === "Pool")).toBeUndefined();
+    expect(w.text()).toContain("Filled in from the mine");
+    // Show asks the mine for the password.
+    call.mockResolvedValueOnce(arStatus({ pool: { ...pool, pass: "pw=abc" } }));
+    await w.vm.togglePass();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent?reveal=1");
+    expect(w.vm.pool.pass).toBe("pw=abc");
+    // Saving untouched fields keeps them following the mine.
+    call.mockResolvedValue(arStatus({ pool }));
+    await w.vm.savePool();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { pool: { url: "", user: "" } },
+    });
+    expect(w.vm.shownPass).toBe(null);
+    // Hide clears it; an edited prefix is saved.
+    await w.vm.togglePass();
+    await w.vm.togglePass();
+    expect(w.vm.pool.pass).toBe("");
+    w.vm.pool.user = "op";
+    await w.vm.savePool();
+    expect(call.mock.calls.at(-1)[2].body.pool.user).toBe("op");
+    // Show failing says why.
+    call.mockRejectedValueOnce(new Error("nope"));
+    await w.vm.togglePass();
+    expect(w.vm.shownPass).toBe(null);
   });
 
   it("hides itself on a mine without automatic renting", async () => {

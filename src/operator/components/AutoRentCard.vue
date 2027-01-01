@@ -96,13 +96,33 @@
           v-model="pool.pass"
           outlined
           dense
-          type="password"
+          :type="shownPass == null ? 'password' : 'text'"
           autocomplete="off"
           label="Password"
-          :placeholder="d?.pool?.pass_set ? 'saved' : ''"
+          stack-label
+          :placeholder="
+            d?.pool?.pass_auto
+              ? 'set by the mine'
+              : d?.pool?.pass_set
+              ? 'saved'
+              : ''
+          "
           @update:model-value="dirty = true"
-        />
+          data-testid="ar-pass"
+        >
+          <template #append>
+            <q-icon
+              :name="shownPass == null ? 'visibility' : 'visibility_off'"
+              class="cursor-pointer"
+              @click="togglePass"
+              data-testid="ar-show"
+            />
+          </template>
+        </q-input>
       </div>
+    </div>
+    <div class="text-caption op-muted q-mt-xs">
+      Filled in from the mine. Save only to change them.
     </div>
     <q-btn
       outline
@@ -268,6 +288,8 @@ export default defineComponent({
         max_sats_per_day: 0,
       },
       pool: { url: "", user: "", pass: "" },
+      /** The password as the mine sent it for Show; null while hidden. */
+      shownPass: null as string | null,
       /** Typed but not saved: polls leave the fields alone. */
       dirty: false,
       /** Proposal whose Rent was tapped once. */
@@ -321,8 +343,8 @@ export default defineComponent({
           true,
         ]);
       if (!d.has_key) rows.push(["MRR key", "Connect one first"]);
-      if (!d.pool?.saved)
-        rows.push(["Pool", "Save the pool rentals mine into"]);
+      if (!d.pool?.ready)
+        rows.push(["Pool", "Fill in the pool rentals mine into"]);
       if (d.paused_until_ms)
         rows.push([
           "Auto purchase",
@@ -400,10 +422,40 @@ export default defineComponent({
         "Saved"
       );
     },
-    savePool() {
-      const pool: any = { url: this.pool.url, user: this.pool.user };
-      if (this.pool.pass) pool.pass = this.pool.pass;
-      return this.post({ pool }, "pool", "Pool saved");
+    /** Show fetches the password from the mine; Hide clears it. */
+    async togglePass() {
+      if (this.shownPass != null) {
+        this.shownPass = null;
+        this.pool.pass = "";
+        return;
+      }
+      try {
+        const d = await call(this.mint, "/api/autorent?reveal=1");
+        this.shownPass = d?.pool?.pass || "";
+        this.pool.pass = this.shownPass as string;
+      } catch (e: any) {
+        this.$q.notify({
+          type: "negative",
+          message: e?.message || String(e),
+          position: "top",
+        });
+      }
+    },
+    /** A field left as the mine's value keeps following the mine. */
+    async savePool() {
+      const p = this.d?.pool || {};
+      const own = (v: string, d?: string | null) =>
+        v.trim() === (d || "") ? "" : v.trim();
+      const pool: any = {
+        url: own(this.pool.url, p.default_url),
+        user: own(this.pool.user, p.default_user),
+      };
+      const pass = this.pool.pass;
+      if (pass && !(p.pass_auto && pass === this.shownPass)) pool.pass = pass;
+      const ok = await this.post({ pool }, "pool", "Pool saved");
+      this.shownPass = null;
+      this.pool.pass = "";
+      return ok;
     },
     setAuto(on: boolean) {
       return this.post(

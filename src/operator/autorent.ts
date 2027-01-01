@@ -16,7 +16,20 @@ export type ArSettings = {
 export type ArStatus = {
   has_key: boolean;
   settings: ArSettings;
-  pool: { url?: string; user?: string; pass_set?: boolean; saved?: boolean };
+  pool: {
+    url?: string;
+    user?: string;
+    default_url?: string | null;
+    default_user?: string | null;
+    pass_set?: boolean;
+    /** Password is the mine's own for rentals (not typed in). */
+    pass_auto?: boolean;
+    /** Only with ?reveal=1. */
+    pass?: string;
+    /** Enough to rent; Save pool is optional. */
+    ready?: boolean;
+    saved?: boolean;
+  };
   paused_until_ms?: number | null;
   last_check?: {
     backlog_tih: number;
