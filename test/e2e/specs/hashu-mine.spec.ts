@@ -21,12 +21,13 @@ test.beforeEach(async ({ request }) => {
   await rentCapacity(request);
 });
 
-async function buy(wallet: WalletPage, tih: number, submit = true) {
+/** Auto scale types a buy in the unit fitting the mine's 1 PiH minimum. */
+async function buy(wallet: WalletPage, pih: number, submit = true) {
   await wallet.openReceive("lightning");
   await expect(
     wallet.page.locator(".dialog-header", { hasText: "Buy with Lightning" })
   ).toBeVisible();
-  await wallet.enterAmount(tih);
+  await wallet.enterAmount(pih);
   if (submit) await wallet.page.getByTestId("create-payment-request").click();
 }
 
@@ -54,7 +55,7 @@ test("buys TiH over Lightning and keeps them across a reload", async ({
 }) => {
   const wallet = new WalletPage(page);
   await wallet.onboard(HASHU_URL);
-  await buy(wallet, 2048);
+  await buy(wallet, 2);
   // 2,048 TiH at 600 msat/PiH is 1.2 sat: the invoice rounds up to 2.
   await expect(wallet.balance).toHaveText(/2 PiH/);
   await wallet.closeFullscreenDialog();
@@ -67,7 +68,7 @@ test("buys TiH over Lightning and keeps them across a reload", async ({
 test("refuses to buy less than the mine's minimum", async ({ page }) => {
   const wallet = new WalletPage(page);
   await wallet.onboard(HASHU_URL);
-  await buy(wallet, 512, false);
+  await buy(wallet, 0.5, false);
   // The mine sells 1 PiH (1,024 TiH) at least: no invoice for less.
   await expect(page.getByTestId("create-payment-request")).toBeDisabled();
 });
@@ -79,7 +80,7 @@ test("redeems to a pool, and the change comes back when the mine settles", async
   const wallet = new WalletPage(page);
   const name = worker();
   await wallet.onboard(HASHU_URL);
-  await buy(wallet, 3072);
+  await buy(wallet, 3);
   await expect(wallet.balance).toHaveText(/3 PiH/);
   await wallet.closeFullscreenDialog();
 

@@ -134,6 +134,16 @@
       @click="savePool"
       data-testid="ar-pool"
     />
+    <q-btn
+      v-if="d?.pool?.pass_set && d?.pool?.pass_auto === false"
+      flat
+      no-caps
+      class="q-mt-sm q-ml-sm"
+      label="Use the mine's password"
+      :loading="busy === 'reset'"
+      @click="resetPass"
+      data-testid="ar-reset-pass"
+    />
 
     <q-toggle
       class="q-mt-sm"
@@ -216,7 +226,8 @@
               ><span class="text-mono">{{ x.worker }}</span> ·
               {{ arFor(x.purpose) }}</template
             >
-            <template v-else>{{ x.rig_name || `rental ${x.id}` }}</template>
+            <template v-else>{{ x.rig_name || `rental ${x.id}` }}</template
+            >{{ arPlaced(x) }}
           </q-item-label>
           <q-item-label v-if="x.start_ms" caption
             >{{ fmtTime(x.start_ms) }} ·
@@ -268,6 +279,7 @@ import {
   arFor,
   arForSale,
   arPill,
+  arPlaced,
   arRunning,
   arStop,
   type ArStatus,
@@ -369,6 +381,7 @@ export default defineComponent({
   },
   methods: {
     arFor,
+    arPlaced,
     arStop,
     fmtSats,
     fmtThs,
@@ -457,6 +470,17 @@ export default defineComponent({
       const pass = this.pool.pass;
       if (pass && !(p.pass_auto && pass === this.shownPass)) pool.pass = pass;
       const ok = await this.post({ pool }, "pool", "Pool saved");
+      this.shownPass = null;
+      this.pool.pass = "";
+      return ok;
+    },
+    /** Drop the typed password: rentals use the one the mine made. */
+    async resetPass() {
+      const ok = await this.post(
+        { pool: { pass: "" } },
+        "reset",
+        "Using the mine's password"
+      );
       this.shownPass = null;
       this.pool.pass = "";
       return ok;
