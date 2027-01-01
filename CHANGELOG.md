@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+
+## 2027.01.01.4
+
 - #357 Operator app: Sales shows hashprice, last 24 h and all time
 
 ## 2027.01.01.3
