@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #369 Mines show available hashrate; ETA counts rigs they'd rent
+
 ## 2027.01.01.7
 
 - #365 Redeem no longer warns about the mine's rental ending
