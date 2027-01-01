@@ -29,14 +29,20 @@ export default defineComponent({
     const route = useRoute();
 
     const goBack = () => {
-      // Prefer history back when there is a previous in-app entry,
-      // otherwise fall back to the hierarchical parent route.
-      if (window.history.state && window.history.state.back) {
+      const parentPath = route.path.replace(/\/[^/]+\/?$/, "") || "/";
+      const back = window.history.state?.back;
+      // Back into one of this page's own subpages (e.g. Settings after
+      // Units) would loop, so go up instead.
+      const backIsChild =
+        typeof back === "string" &&
+        back.split(/[?#]/)[0].startsWith(route.path.replace(/\/$/, "") + "/");
+      if (back && !backIsChild) {
         router.back();
         return;
       }
-      const parentPath = route.path.replace(/\/[^/]+\/?$/, "");
-      router.push(parentPath.length > 0 ? parentPath : "/");
+      // No previous in-app entry: go up to the parent, replacing this
+      // entry so the parent's back does not return here.
+      router.replace(parentPath);
     };
 
     return {
