@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #353 Back on Settings no longer returns to Units
+
 ## 2027.01.01.1
 
 - #345 First buy or redemption at a mine asks you to agree to its Terms of Service
