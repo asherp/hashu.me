@@ -727,6 +727,7 @@ describe("AutoRentCard", () => {
     expect(text).toContain("S19 by bob");
     expect(text).toMatch(/Base rig 1\s*· Auto/);
     expect(text).toMatch(/S19 by bob\s*· Manual/);
+    expect(text).toMatch(/Placed\s*1 auto, 0 manual/);
     expect(w.findAll('[data-testid="ar-refused"]').length).toBe(1);
     expect(text).toContain("balance too low");
     expect(w.vm.form.max_sats_per_day).toBe(15000);
