@@ -156,6 +156,7 @@ export default defineComponent({
       // only the approximate cost follows.
       if (
         !this.inDisplayUnit &&
+        !this.hashuBuy &&
         isDisplayUnit(unit) &&
         unit !== "TiH" &&
         amount > 0
