@@ -1629,6 +1629,9 @@ export default {
       "The mine's cheapest hashprice. Small orders can cost more. THd is 1 TH/s for a day.",
     hashrate_tooltip:
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
+    hashrate_available: "{ rate } ({ available } available)",
+    hashrate_available_tooltip:
+      "Available: what the mine would also rent with its budget.",
     efficiency_tooltip:
       "Energy per hash of this mine's rigs, as its operator states it (not measured by the mine).",
     efficiency_assumed:
@@ -2066,11 +2069,12 @@ export default {
     },
     estimate: {
       time: "Estimated time to redeem: { time } at the mine's current { rate }, if nobody else redeems.",
+      time_available:
+        "Estimated time to redeem: { time } at the mine's current { rate } plus rigs it would rent, if nobody else redeems.",
       queue:
         "It shares the rigs with { queue } still owed to open redemptions.",
       short: {
         rigs_busy: "All rigs busy · starts in { time }",
-        queue: "Shares rigs with { queue }",
       },
     },
     actions: {

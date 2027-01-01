@@ -563,15 +563,17 @@ export function formatStartIn(seconds: number): string {
  * one; else at the mint's current hashrate, counting what earlier
  * redemptions are still owed, and on mines that say `min_run_s` no
  * sooner than that after the wait for a first rig. Null when the mint
- * has no hashrate right now. */
+ * has neither. */
 export function estimateRedeemSeconds(
   amountTih: number,
   delivery: MintDelivery
 ): number | null {
-  const hs = Number(delivery.hashrate_hs) || 0;
-  if (!(hs > 0)) return null;
+  // The curve first: with Auto purchase on it counts rigs the mine would
+  // rent, so it has an ETA even with none mining now.
   const curve = curveSeconds(delivery.finish_curve, amountTih);
   if (curve != null) return curve;
+  const hs = Number(delivery.hashrate_hs) || 0;
+  if (!(hs > 0)) return null;
   const queue = Math.max(0, Number(delivery.queue_tih) || 0);
   const all = ((queue + amountTih) * HASHES_PER_TIH) / hs;
   const minRun = Number(delivery.min_run_s) || 0;

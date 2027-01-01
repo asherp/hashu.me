@@ -384,7 +384,10 @@
             </div>
             <div class="detail-value text-right">
               {{ mintHashrateText }}
-              <div class="text-caption text-grey-6">
+              <div
+                class="text-caption text-grey-6"
+                v-if="mintDelivery.open_redemptions != null"
+              >
                 {{
                   mintDelivery.open_redemptions > 0
                     ? $t(
@@ -583,7 +586,10 @@
             <div class="divider-line"></div>
           </div>
           <div class="detail-section" data-testid="mint-reliability">
-            <div class="detail-item q-mb-md" v-if="mintDelivery">
+            <div
+              class="detail-item q-mb-md"
+              v-if="mintDelivery && mintDelivery.queue_tih != null"
+            >
               <div class="detail-label">
                 <hourglass-icon size="20" color="#9E9E9E" class="detail-icon" />
                 <div class="detail-name">
@@ -830,6 +836,7 @@ import {
   formatTih,
   hashpriceUnit,
   unitName,
+  availableHashrate,
   type DisplayUnit,
   type PriceTier,
 } from "src/js/hashu";
@@ -1062,14 +1069,23 @@ export default defineComponent({
       if (!this.mintDelivery) return "";
       const unit = this.settings.hashuRateUnit;
       const power = isPowerUnit(unit);
-      return atEfficiency(this.mintStatedJPerTh, () =>
-        formatHashrate(
-          this.mintDelivery.hashrate_hs,
-          power ? "TH/s" : unit,
-          this.$i18n.locale,
-          power || this.settings.hashuAutoScaleSpeed
-        )
-      );
+      const fmt = (hs: number) =>
+        atEfficiency(this.mintStatedJPerTh, () =>
+          formatHashrate(
+            hs,
+            power ? "TH/s" : unit,
+            this.$i18n.locale,
+            power || this.settings.hashuAutoScaleSpeed
+          )
+        );
+      const rate = fmt(this.mintDelivery.hashrate_hs);
+      const avail = availableHashrate(this.mintDelivery);
+      return avail == null
+        ? rate
+        : this.$t("MintSettings.hashrate_available", {
+            rate,
+            available: fmt(avail),
+          });
     },
     /** Power the rigs draw now, at the stated J/TH; "" with none stated. */
     mintPowerText(): string {

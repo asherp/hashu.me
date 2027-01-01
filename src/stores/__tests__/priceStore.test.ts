@@ -79,6 +79,7 @@ describe("a Hashu mine's info", () => {
           start_in_s: -5,
           min_run_s: "300",
           rigs_down_since_ms: "7200000",
+          available_hashrate_hs: 107e12,
         },
       },
     });
@@ -124,6 +125,7 @@ describe("a Hashu mine's info", () => {
       start_in_s: 0,
       min_run_s: 300,
       rigs_down_since_ms: 7200000,
+      available_hashrate_hs: 107e12,
     });
     expect(price.money(MINT).usdtPerPih).toBe(0.42);
 
@@ -212,6 +214,9 @@ describe("a Hashu mine's info", () => {
       min_run_s: null,
       rigs_down_since_ms: null,
       hashrate_hs: 0,
+      available_hashrate_hs: null,
+      queue_tih: null,
+      open_redemptions: null,
     });
     expect(price.msatPerPihForMint(MINT)).toBe(0);
 

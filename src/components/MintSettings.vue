@@ -190,6 +190,11 @@
                         </span>
                         <q-tooltip>
                           {{ $t("MintSettings.hashrate_tooltip") }}
+                          <template
+                            v-if="availableHashrate(hashuDelivery[mint.url])"
+                          >
+                            {{ $t("MintSettings.hashrate_available_tooltip") }}
+                          </template>
                         </q-tooltip>
                       </div>
                       <!-- The efficiency the mine states for its rigs -->
@@ -825,6 +830,7 @@ import {
   formatHashcost,
   formatHashprice,
   isEnergyDisplayUnit,
+  availableHashrate,
   tierRange,
 } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
@@ -1070,16 +1076,26 @@ export default defineComponent({
         ) + (stated === null ? ASSUMED_MARK : "")
       );
     },
+    availableHashrate,
     /** A mine's hashrate in the speed unit (power at its own J/TH). */
     mintHashrateText(url: string): string {
-      return atEfficiency(this.mineJPerTh(url), () =>
-        formatHashrate(
-          this.mintHashrate(url) ?? 0,
-          this.hashuRateUnit,
-          this.$i18n.locale,
-          this.hashuAutoScaleSpeed
-        )
-      );
+      const fmt = (hs: number) =>
+        atEfficiency(this.mineJPerTh(url), () =>
+          formatHashrate(
+            hs,
+            this.hashuRateUnit,
+            this.$i18n.locale,
+            this.hashuAutoScaleSpeed
+          )
+        );
+      const rate = fmt(this.mintHashrate(url) ?? 0);
+      const avail = availableHashrate(this.hashuDelivery[url]);
+      return avail == null
+        ? rate
+        : this.$t("MintSettings.hashrate_available", {
+            rate,
+            available: fmt(avail),
+          });
     },
     balanceChipsHere(mint) {
       const mc = this.mintClass(mint);

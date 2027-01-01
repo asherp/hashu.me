@@ -411,6 +411,20 @@ describe("ehash (Hashpool's share unit)", () => {
   });
 });
 
+describe("availableHashrate", () => {
+  it("is the mine's available hashrate only when above the rate now", async () => {
+    const { availableHashrate } = await import("src/js/hashu");
+    const d = { hashrate_hs: 7e12, queue_tih: 0, open_redemptions: 0 };
+    expect(availableHashrate({ ...d, available_hashrate_hs: 107e12 })).toBe(
+      107e12
+    );
+    expect(availableHashrate({ ...d, available_hashrate_hs: 7e12 })).toBeNull();
+    expect(availableHashrate({ ...d, available_hashrate_hs: null })).toBeNull();
+    expect(availableHashrate(d)).toBeNull();
+    expect(availableHashrate(null)).toBeNull();
+  });
+});
+
 describe("price tiers", () => {
   it("parses a mine's price_tiers and finds each amount's tier", () => {
     const t = parsePriceTiers([

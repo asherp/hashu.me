@@ -5,6 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #369 Mines show available hashrate; ETA counts rigs they'd rent
 - #368 Operator app: renting card counts rentals placed auto / manual
 - #367 Operator app: price from what Automatic renting would rent
   - Mines that price by order size show "from" the cheapest price, and a row per size on mine details

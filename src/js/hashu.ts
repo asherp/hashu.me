@@ -762,8 +762,11 @@ export type MintDelivery = {
   /** null from the mint until it has seen shares; stored as 0. */
   hashrate_hs: number;
   window_s?: number;
-  queue_tih: number;
-  open_redemptions: number;
+  /** TiH still owed to open redemptions and how many are open; newer
+   * mines keep both private (null), their finish_curve already counts
+   * them. */
+  queue_tih?: number | null;
+  open_redemptions?: number | null;
   /** Rigs filling the mint's redemptions now (newer mints). */
   rigs?: number | null;
   /** Seconds until a redemption opened now gets its first rig: 0 when a
@@ -780,7 +783,20 @@ export type MintDelivery = {
    * no other comes in). Amounts double from the floor; empty or absent on
    * older mines. See {@link curveSeconds}. */
   finish_curve?: [number, number][];
+  /** The hashrate now plus what the mine would rent with its unspent
+   * budget (Auto purchase on), H/s; null when it would rent nothing or
+   * on older mines. Its `finish_curve` then counts those rentals. */
+  available_hashrate_hs?: number | null;
 };
+
+/** A mine's available hashrate, H/s, when it is more than the hashrate
+ * now; else null. */
+export function availableHashrate(
+  d: MintDelivery | null | undefined
+): number | null {
+  const a = Number(d?.available_hashrate_hs);
+  return a > (Number(d?.hashrate_hs) || 0) ? a : null;
+}
 
 /** Seconds for `tih` off a mine's `finish_curve`, linear between its
  * points (below the first: the first); null past its end or without
