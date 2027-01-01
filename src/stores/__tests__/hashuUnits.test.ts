@@ -110,6 +110,7 @@ describe("hashu price", () => {
     vi.spyOn(axios, "get").mockResolvedValue({
       data: {
         msat_per_pih: 600,
+        // Older mines still send their rental's end; the wallet drops it.
         capacity_ends_ms: 1_900_000_000_000,
         delivery: { hashrate_hs: 5e11, queue_tih: 12.5, open_redemptions: 2 },
       },
@@ -120,8 +121,10 @@ describe("hashu price", () => {
       hashrate_hs: 5e11,
       queue_tih: 12.5,
       open_redemptions: 2,
-      capacityEndsMs: 1_900_000_000_000,
     });
+    expect(price.hashuDelivery["https://eta.example"]).not.toHaveProperty(
+      "capacityEndsMs"
+    );
   });
 
   it("ignores mints without a Hashu price", async () => {

@@ -285,17 +285,15 @@ describe("redeem form", () => {
         hashrate_hs: 2 ** 40,
         queue_tih: 10,
         start_in_s: 600,
-        capacityEndsMs: Date.now() + 1000,
       } as any,
     };
     await settle();
     expect(w.vm.etaSeconds).toBe(2058);
     expect(w.vm.etaShort).toMatch(/^~/);
-    expect(w.vm.etaWarn).toBe(true);
     expect(w.vm.etaNote).toMatch(/All rigs busy/);
     expect(w.vm.estimateText).toMatch(/Estimated time to redeem/);
     expect(w.vm.estimateText).toMatch(/still owed to open redemptions/);
-    expect(w.vm.estimateText).toMatch(/runs past the mine's current/);
+    expect(w.vm.estimateText).not.toMatch(/rental/);
     expect(document.querySelector('[data-testid="redeem-eta"]')).not.toBeNull();
 
     price.hashuDelivery = {

@@ -117,8 +117,7 @@
           </template>
           <template v-if="etaShort" #append>
             <div
-              class="redeem-eta row no-wrap items-center text-body2"
-              :class="etaWarn ? 'text-warning' : 'text-grey-5'"
+              class="redeem-eta row no-wrap items-center text-body2 text-grey-5"
               data-testid="redeem-eta"
             >
               <q-icon name="schedule" size="18px" class="q-mr-xs" />
@@ -1003,12 +1002,6 @@ export default defineComponent({
       const secs = this.etaSeconds;
       return secs == null ? "" : `~${formatDuration(secs)}`;
     },
-    /** The estimate runs past the mint's current hashrate rental. */
-    etaWarn(): boolean {
-      const secs = this.etaSeconds;
-      const ends = this.delivery?.capacityEndsMs;
-      return secs != null && !!ends && Date.now() + secs * 1000 > ends;
-    },
     /** One short clause under the Amount box about what the ETA leaves out. */
     etaNote(): string {
       const d = this.delivery;
@@ -1098,9 +1091,6 @@ export default defineComponent({
           this.$t("RedeemPoolDialog.estimate.queue", {
             queue: this.formatCurrency(Math.round(d.queue_tih), "tih"),
           });
-      }
-      if (d.capacityEndsMs && Date.now() + secs * 1000 > d.capacityEndsMs) {
-        t += " " + this.$t("RedeemPoolDialog.estimate.past_rental");
       }
       return t;
     },
