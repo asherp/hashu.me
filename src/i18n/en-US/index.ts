@@ -2065,8 +2065,6 @@ export default {
       time: "Estimated time to redeem: { time } at the mine's current { rate }, if nobody else redeems.",
       queue:
         "It shares the rigs with { queue } still owed to open redemptions.",
-      past_rental:
-        "That runs past the mine's current hashrate rental, so it may take longer.",
       short: {
         rigs_busy: "All rigs busy · starts in { time }",
         queue: "Shares rigs with { queue }",

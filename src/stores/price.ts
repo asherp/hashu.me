@@ -50,10 +50,7 @@ export const usePriceStore = defineStore("price", {
     hashuEpochPrices: {} as Record<string, Record<number, number>>,
     // Delivery figures by mint URL, for redemption time estimates. Not
     // persisted: they go stale in minutes.
-    hashuDelivery: {} as Record<
-      string,
-      MintDelivery & { capacityEndsMs?: number; updated: number }
-    >,
+    hashuDelivery: {} as Record<string, MintDelivery & { updated: number }>,
     // Backup pools each Hashu mint takes per redemption (0 = none, so the
     // wallet leaves them out of the request). Not persisted.
     hashuMaxFallbackPools: {} as Record<string, number>,
@@ -271,7 +268,6 @@ export const usePriceStore = defineStore("price", {
                   ? null
                   : Number(d.rigs_down_since_ms) || null,
               finish_curve: parseFinishCurve(d.finish_curve),
-              capacityEndsMs: Number(data?.capacity_ends_ms) || undefined,
               updated: Date.now(),
             },
           };
