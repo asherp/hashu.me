@@ -246,7 +246,11 @@
                           }}
                         </span>
                         <q-tooltip>
-                          {{ $t("MintSettings.price_tooltip") }}
+                          {{
+                            mintPriceTiered(mint.url)
+                              ? $t("MintSettings.price_tiered_tooltip")
+                              : $t("MintSettings.price_tooltip")
+                          }}
                         </q-tooltip>
                       </div>
                       <!-- With energy units: hashprice ÷ efficiency, per kWh -->
@@ -827,6 +831,7 @@ import {
   formatHashprice,
   isEnergyDisplayUnit,
   availableHashrate,
+  tierRange,
 } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
@@ -1254,16 +1259,23 @@ export default defineComponent({
     },
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
     mintHashprice(url: string): string {
-      const msat = this.hashuPrices[url]?.msatPerPih;
-      if (!msat) return "";
-      return atEfficiency(this.mineJPerTh(url), () =>
+      const p = this.hashuPrices[url];
+      if (!p?.msatPerPih) return "";
+      // Priced by size: the cheapest tier, "from ...".
+      const range = tierRange(p.tiers);
+      const text = atEfficiency(this.mineJPerTh(url), () =>
         formatHashprice(
-          msat,
+          range ? range.min : p.msatPerPih,
           this.hashuUnit,
           navigator.language,
           usePriceStore().money(url)
         )
       );
+      return range ? this.$t("MintSettings.price_from", { price: text }) : text;
+    },
+    /** Whether a Hashu mint prices by purchase size. */
+    mintPriceTiered(url: string): boolean {
+      return !!tierRange(this.hashuPrices[url]?.tiers);
     },
     /** With an energy hash unit chosen: the mine's hashcost (hashprice ÷
      * its stated efficiency), "78 sats/kWh"; "" otherwise. */

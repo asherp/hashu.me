@@ -273,6 +273,21 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.mintEta(cashu)).toEqual({ kind: "empty" });
     expect(w.find('[data-testid="mint-hashrate"]').exists()).toBe(true);
     expect(w.find('[data-testid="mint-hashprice"]').exists()).toBe(true);
+    expect(w.vm.mintPriceTiered(MINE)).toBe(false);
+    // Priced by size: the cheapest tier, "from".
+    const one = w.vm.mintHashprice(MINE);
+    price.hashuPrices = {
+      [MINE]: {
+        msatPerPih: 900,
+        tiers: [
+          { upToTih: 1024, msatPerPih: 1200 },
+          { upToTih: null, msatPerPih: 600 },
+        ],
+      } as any,
+    };
+    await w.vm.$nextTick();
+    expect(w.vm.mintPriceTiered(MINE)).toBe(true);
+    expect(w.vm.mintHashprice(MINE)).toBe(`from ${one}`);
     expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
   });
 
