@@ -642,6 +642,7 @@ function arStatus(extra: any = {}) {
         worker: "op.nox-expelliarmus",
         purpose: { kind: "lane", lane: 0 },
         cost_sats: 250,
+        placed: "auto",
       },
       {
         id: 8,
@@ -649,6 +650,7 @@ function arStatus(extra: any = {}) {
         hours: 3,
         ended: true,
         rig_name: "S19 by bob",
+        placed: "manual",
         start_ms: NOW - 86_400_000,
         end_ms: NOW - 75_600_000,
       },
@@ -723,6 +725,8 @@ describe("AutoRentCard", () => {
     expect(text).toContain("op.nox-expelliarmus");
     expect(text).toContain("Base rig 1");
     expect(text).toContain("S19 by bob");
+    expect(text).toMatch(/Base rig 1\s*· Auto/);
+    expect(text).toMatch(/S19 by bob\s*· Manual/);
     expect(w.findAll('[data-testid="ar-refused"]').length).toBe(1);
     expect(text).toContain("balance too low");
     expect(w.vm.form.max_sats_per_day).toBe(15000);

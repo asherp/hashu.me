@@ -61,6 +61,13 @@ export function arFor(x: { kind?: string; lane?: number } | null | undefined) {
   return x?.kind === "lane" ? `Base rig ${(x.lane ?? 0) + 1}` : "Redemptions";
 }
 
+/** Who placed a rental, " · Auto" or " · Manual" (Rent here or on MRR);
+ *  empty when the mine doesn't know (older rentals). */
+export function arPlaced(x: { placed?: string } | null | undefined) {
+  const w = { auto: "Auto", manual: "Manual" }[x?.placed || ""];
+  return w ? ` · ${w}` : "";
+}
+
 /** Why the mine couldn't propose a rental. */
 export function arStop(x: any): string {
   switch (x.reason) {

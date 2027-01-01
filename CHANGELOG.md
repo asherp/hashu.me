@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #360 Operator app: rentals say who placed them, Auto or Manual
 - #359 Buy screen amounts follow Auto scale; unit button removed
 
 ## 2027.01.01.4
