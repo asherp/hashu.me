@@ -121,13 +121,25 @@ export function arBase(d: ArStatus): string {
   return `${sizes.map(r).join(" + ")} TH/s, ${s.lane_hours} h each`;
 }
 
-/** Every running rental on the account, and how many the mine made. */
+/** Every running rental on the account. */
 export function arRunning(d: ArStatus): string {
   const live = (d.rentals || []).filter((x) => !x.ended);
   const ths = live.reduce((a, x) => a + (x.ths || 0), 0);
   const n = live.length;
-  const head = `${fmtThs(ths)} on ${n} rental${n === 1 ? "" : "s"}`;
-  return n ? `${head}, ${(d.running || []).length} by the mine` : head;
+  return `${fmtThs(ths)} on ${n} rental${n === 1 ? "" : "s"}`;
+}
+
+/** "Placed" row: running rentals by who placed them, "1 auto, 0 manual"
+ * (plus those from before the mine recorded it). Null with none running. */
+export function arPlacedCounts(d: ArStatus): string | null {
+  const live = (d.rentals || []).filter((x) => !x.ended);
+  if (!live.length) return null;
+  const n = (p?: string) => live.filter((x) => x.placed === p).length;
+  const unknown = n(undefined);
+  return (
+    `${n("auto")} auto, ${n("manual")} manual` +
+    (unknown ? `, ${unknown} unknown` : "")
+  );
 }
 
 /** "For sale" row: hashes sold against the unspent budget, or what Auto

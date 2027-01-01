@@ -296,6 +296,7 @@ import {
   arPlaced,
   arLink,
   arRunning,
+  arPlacedCounts,
   arStop,
   type ArStatus,
 } from "../autorent";
@@ -349,6 +350,9 @@ export default defineComponent({
       const rows: [string, string, boolean?][] = [
         ["Base", arBase(d)],
         ["Running", arRunning(d)],
+        ...(arPlacedCounts(d)
+          ? [["Placed", arPlacedCounts(d)] as [string, string]]
+          : []),
         [
           "Spent, 24 h",
           `${(d.spent_24h_sats ?? 0).toLocaleString()} of ${fmtSats(
