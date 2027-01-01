@@ -6,6 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #345 First buy or redemption at a mine asks you to agree to its Terms of Service
+- #349 Share timeline no longer jumps back when the finish time moves
 
 ## 2026.12.31.3
 
