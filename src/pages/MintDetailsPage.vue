@@ -384,7 +384,10 @@
             </div>
             <div class="detail-value text-right">
               {{ mintHashrateText }}
-              <div class="text-caption text-grey-6">
+              <div
+                class="text-caption text-grey-6"
+                v-if="mintDelivery.open_redemptions != null"
+              >
                 {{
                   mintDelivery.open_redemptions > 0
                     ? $t(
@@ -565,7 +568,10 @@
             <div class="divider-line"></div>
           </div>
           <div class="detail-section" data-testid="mint-reliability">
-            <div class="detail-item q-mb-md" v-if="mintDelivery">
+            <div
+              class="detail-item q-mb-md"
+              v-if="mintDelivery && mintDelivery.queue_tih != null"
+            >
               <div class="detail-label">
                 <hourglass-icon size="20" color="#9E9E9E" class="detail-icon" />
                 <div class="detail-name">

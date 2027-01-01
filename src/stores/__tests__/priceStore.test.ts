@@ -183,6 +183,8 @@ describe("a Hashu mine's info", () => {
       rigs_down_since_ms: null,
       hashrate_hs: 0,
       available_hashrate_hs: null,
+      queue_tih: null,
+      open_redemptions: null,
     });
     expect(price.msatPerPihForMint(MINT)).toBe(0);
 

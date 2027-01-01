@@ -197,6 +197,31 @@ describe("MintDetailsPage", () => {
     const w = await mountPage();
     expect(w.vm.isHashuMint).toBe(true);
     expect(w.find('[data-testid="mint-details-hashrate"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-details-hashrate"]').text()).toMatch(
+      /Shared by 2/
+    );
+    expect(w.find('[data-testid="mint-reliability"]').text()).toMatch(/Owed/i);
+    // Newer mines keep what's owed and how many are open private: no row
+    // or caption, rather than a wrong "idle".
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        open_redemptions: null,
+        queue_tih: null,
+      },
+    } as any;
+    await settle();
+    expect(w.find('[data-testid="mint-details-hashrate"]').text()).not.toMatch(
+      /Shared by|Available now/
+    );
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        open_redemptions: 2,
+        queue_tih: 5000,
+      },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
       "600"
     );

@@ -256,8 +256,12 @@ export const usePriceStore = defineStore("price", {
             [mintUrl]: {
               hashrate_hs: Number(d.hashrate_hs) || 0,
               window_s: d.window_s,
-              queue_tih: Number(d.queue_tih) || 0,
-              open_redemptions: Number(d.open_redemptions) || 0,
+              // Newer mines keep these private (null).
+              queue_tih: d.queue_tih == null ? null : Number(d.queue_tih) || 0,
+              open_redemptions:
+                d.open_redemptions == null
+                  ? null
+                  : Number(d.open_redemptions) || 0,
               rigs: d.rigs == null ? null : Number(d.rigs) || 0,
               start_in_s:
                 d.start_in_s == null ? null : Math.max(0, Number(d.start_in_s)),

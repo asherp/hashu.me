@@ -708,8 +708,11 @@ export type MintDelivery = {
   /** null from the mint until it has seen shares; stored as 0. */
   hashrate_hs: number;
   window_s?: number;
-  queue_tih: number;
-  open_redemptions: number;
+  /** TiH still owed to open redemptions and how many are open; newer
+   * mines keep both private (null), their finish_curve already counts
+   * them. */
+  queue_tih?: number | null;
+  open_redemptions?: number | null;
   /** Rigs filling the mint's redemptions now (newer mints). */
   rigs?: number | null;
   /** Seconds until a redemption opened now gets its first rig: 0 when a
