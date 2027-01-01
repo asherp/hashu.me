@@ -68,6 +68,24 @@ export function arPlaced(x: { placed?: string } | null | undefined) {
   return w ? ` · ${w}` : "";
 }
 
+/** Whether a running rental of the mine's is mining there now: text, and
+ *  whether it's a problem. Null when the mine doesn't say (older mines,
+ *  ended or hand-made rentals). */
+export function arLink(
+  x: { link?: string } | null | undefined
+): { text: string; bad: boolean } | null {
+  switch (x?.link) {
+    case "counted":
+      return { text: "connected", bad: false };
+    case "uncounted":
+      return { text: "wrong password, not counted", bad: true };
+    case "offline":
+      return { text: "not connected", bad: true };
+    default:
+      return null;
+  }
+}
+
 /** Why the mine couldn't propose a rental. */
 export function arStop(x: any): string {
   switch (x.reason) {
