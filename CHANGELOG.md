@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #359 Buy screen amounts follow Auto scale; unit button removed
+
 ## 2027.01.01.4
 
 - #357 Operator app: Sales shows hashprice, last 24 h and all time
