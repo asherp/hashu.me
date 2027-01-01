@@ -1084,6 +1084,20 @@ export default {
       tooltip: "Check all pending vouchers",
     },
   },
+  CheckoutPage: {
+    title: "Buy hashes",
+    continue: "Continue",
+    terms_before: "By continuing, you agree to the",
+    terms_link: "Terms of Service",
+    bad_link: "This checkout link names no mine.",
+    open_wallet: "Open wallet",
+    failed: "Could not open the mine",
+  },
+  FinishSetupBanner: {
+    title: "Back up your wallet",
+    caption: "Save your seed phrase and pick a pool.",
+    action: "Finish setup",
+  },
   WelcomePage: {
     actions: {
       previous: {

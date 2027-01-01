@@ -12,6 +12,9 @@ export type WelcomeState = {
   seedEnteredValid: boolean;
   mintSetupCompleted: boolean;
   ecashRestoreCompleted: boolean;
+  // hashu.me: made from a mine's checkout link; seed backup and pool
+  // setup wait until the buyer finishes setup.
+  setupDeferred: boolean;
 };
 
 /** Onboarding slide indices (the carousel names in WelcomePage.vue). */
@@ -51,6 +54,10 @@ export const useWelcomeStore = defineStore("welcome", {
     ),
     ecashRestoreCompleted: useLocalStorage<boolean>(
       "cashu.welcome.ecashRestoreCompleted",
+      false
+    ),
+    setupDeferred: useLocalStorage<boolean>(
+      "hashu.welcome.setupDeferred",
       false
     ),
   }),
@@ -99,8 +106,11 @@ export const useWelcomeStore = defineStore("welcome", {
       return false;
     },
 
-    // Determines if the user can navigate to the previous slide
-    canGoPrev: (state) => state.currentSlide > 0,
+    // Determines if the user can navigate to the previous slide. Setup
+    // finished after a checkout starts at the seed: its wallet holds
+    // hashes, so it can't go back and pick another one.
+    canGoPrev: (state) =>
+      state.currentSlide > (state.setupDeferred ? WELCOME_SLIDES.seed : 0),
   },
   actions: {
     /**
@@ -118,12 +128,33 @@ export const useWelcomeStore = defineStore("welcome", {
      */
     closeWelcome() {
       this.showWelcome = false;
+      this.setupDeferred = false;
       // Reset the slide to the beginning for next time (if welcome is ever shown again)
       this.currentSlide = 0;
       // Redirect to home or desired route
       window.location.href =
         "/" + window.location.search + window.location.hash;
     },
+    /**
+     * hashu.me: a buyer from a mine's checkout link gets a new wallet
+     * with no onboarding; "By continuing" on the checkout page agrees
+     * to the wallet's terms. Setup is finished later.
+     */
+    startFromCheckout() {
+      this.termsAccepted = true;
+      this.onboardingPath = "new";
+      this.showWelcome = false;
+      this.currentSlide = 0;
+      this.setupDeferred = true;
+    },
+
+    /** hashu.me: finish a checkout wallet's setup from its seed backup. */
+    resumeSetup() {
+      this.onboardingPath = "new";
+      this.currentSlide = WELCOME_SLIDES.seed;
+      this.showWelcome = true;
+    },
+
     setPath(path: "new" | "recover") {
       this.onboardingPath = path;
     },
@@ -162,6 +193,7 @@ export const useWelcomeStore = defineStore("welcome", {
       this.seedEnteredValid = false;
       this.mintSetupCompleted = false;
       this.ecashRestoreCompleted = false;
+      this.setupDeferred = false;
     },
 
     /**

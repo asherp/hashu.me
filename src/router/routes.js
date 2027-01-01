@@ -164,6 +164,13 @@ const walletRoutes = [
     ],
   },
   {
+    path: "/checkout",
+    component: () => import("layouts/BlankLayout.vue"),
+    children: [
+      { path: "", component: () => import("src/pages/CheckoutPage.vue") },
+    ],
+  },
+  {
     path: "/terms",
     component: () => import("layouts/FullscreenLayout.vue"),
     children: [
