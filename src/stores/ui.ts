@@ -91,6 +91,9 @@ export const useUiStore = defineStore("ui", {
     tickerLong: "Satoshis",
     showInvoiceDetails: false,
     showCreateInvoiceDialog: false,
+    // hashu.me: the buy screen a mine's checkout link opened makes its
+    // invoice by itself, once the amount can be bought.
+    checkoutAutoCreate: false,
     showSendDialog: false,
     showReceiveDialog: false,
     showReceiveEcashDrawer: false,

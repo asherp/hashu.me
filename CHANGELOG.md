@@ -7,6 +7,8 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #373 Checkout link opens the invoice in set-up wallets
+  - Shows the mine's terms first if they're due
 - #372 Operator app: set how soon rentals finish each redemption
 
 ## 2027.01.01.8

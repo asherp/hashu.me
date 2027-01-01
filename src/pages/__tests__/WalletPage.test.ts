@@ -172,7 +172,10 @@ describe("WalletPage checkout links", () => {
     });
     expect(useUiStore().showCreateInvoiceDialog).toBe(true);
     expect(wallet.store.invoiceData.amount).toBe(2048);
+    // Straight on to the invoice.
+    expect(useUiStore().checkoutAutoCreate).toBe(true);
     useUiStore().showCreateInvoiceDialog = false;
+    useUiStore().checkoutAutoCreate = false;
     useUiStore().listSheet = "";
   });
 
@@ -181,6 +184,7 @@ describe("WalletPage checkout links", () => {
     await mountPage();
     expect(useUiStore().showCreateInvoiceDialog).toBe(true);
     expect(wallet.store.invoiceData.amount).toBe("");
+    expect(useUiStore().checkoutAutoCreate).toBe(false);
     useUiStore().showCreateInvoiceDialog = false;
   });
 });
