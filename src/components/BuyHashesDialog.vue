@@ -230,6 +230,7 @@ import { defineComponent } from "vue";
 import { mapState } from "pinia";
 import { X as XIcon } from "lucide-vue-next";
 import { useBuyHashesStore } from "src/stores/buyHashes";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { useMintsStore } from "src/stores/mints";
 import { usePriceStore } from "src/stores/price";
 import { getShortUrl } from "src/js/wallet-helpers";
@@ -258,16 +259,34 @@ export default defineComponent({
     toHost(): string {
       return getShortUrl(this.store.toUrl);
     },
+    /** Terms link to agree to on a first buy at this mine, else null. */
+    termsDue(): string | null {
+      return this.store.toUrl
+        ? useMineTermsStore().termsDue(this.store.toUrl)
+        : null;
+    },
     /** Before quoting: TiH the budget buys, ignoring the Lightning fee. */
     estimateTih(): number {
       return tihForBudget(this.store.budgetSats, this.store.msatPerPih);
+    },
+  },
+  watch: {
+    /** A mine whose terms are due (picked here): ask before buying. */
+    termsDue(url: string | null) {
+      if (url && this.store.show) useMineTermsStore().ask(this.store.toUrl);
     },
   },
   methods: {
     onTargetChange(url: string) {
       usePriceStore().fetchHashuPrice(url);
     },
+
     async review() {
+      // A mine switched to here whose terms are due: ask, then review.
+      if (this.termsDue) {
+        useMineTermsStore().ask(this.store.toUrl, () => this.review());
+        return;
+      }
       this.busy = true;
       try {
         await this.store.quote();
