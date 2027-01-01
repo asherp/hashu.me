@@ -3225,6 +3225,28 @@ describe("RigEfficiencyCard", () => {
     expect(w.emitted("current")![0][0]).toMatchObject({ watts: null });
   });
 
+  it("shows a rig's own eff= figure greyed, used until one is typed", async () => {
+    call.mockResolvedValue(
+      eff({
+        rigs: [
+          {
+            worker: "op.bitaxe",
+            j_per_th: null,
+            rig_j_per_th: 17.5,
+            hashrate_hs: 1e12,
+          },
+        ],
+      })
+    );
+    const w = await mountIt(C.RigEfficiencyCard, { mint });
+    const row = w.find('[data-testid="eff-rig"]');
+    expect(row.html()).toContain("17.5 (rig)");
+    // 1 TH/s at the rig's 17.5 J/TH.
+    expect(row.text()).toContain("18 W");
+    expect(w.vm.draft["op.bitaxe"]).toBe("");
+    expect(w.vm.changed).toBe(false);
+  });
+
   it("shows the mine's efficiency and power once every rig is stated", async () => {
     call.mockResolvedValue(
       eff({

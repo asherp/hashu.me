@@ -46,7 +46,9 @@
               step="0.1"
               :min="min"
               :max="max"
-              placeholder="none"
+              :placeholder="
+                r.rig_j_per_th == null ? 'none' : `${r.rig_j_per_th} (rig)`
+              "
               suffix="J/TH"
               class="op-eff-input"
               :aria-label="`J/TH for ${r.worker}`"
@@ -112,8 +114,11 @@
       <div class="text-caption op-muted q-mt-md">
         The mine measures hashrate, not power. State each rig's efficiency and
         the mine publishes its own, weighted by hashrate, so wallets can show
-        hashes as energy. A blank rig has no efficiency: nothing is assumed, and
-        the mine reports none until every rig filling its orders has one.
+        hashes as energy. A rig can state its own with
+        <span class="op-mono">eff=17.5</span> in its password; a number typed
+        here wins. A blank rig stating none has no efficiency: nothing is
+        assumed, and the mine reports none until every rig filling its orders
+        has one.
       </div>
     </div>
   </div>
@@ -128,6 +133,8 @@ import { fmtJ, fmtRate, fmtW } from "../format";
 export type EffRig = {
   worker: string;
   j_per_th: number | null;
+  /** What the rig states for itself (`eff=`); `j_per_th` wins. */
+  rig_j_per_th?: number | null;
   hashrate_hs: number | null;
 };
 
@@ -205,10 +212,11 @@ export default defineComponent({
       const n = Number(v);
       return Number.isFinite(n) ? n : NaN;
     },
-    /** A rig's draw at its stated efficiency, from its measured rate. */
+    /** A rig's draw at its efficiency (typed, else the rig's own), from its measured rate. */
     rigWatts(r: EffRig): number | null {
-      if (r.j_per_th == null || r.hashrate_hs == null) return null;
-      return (r.hashrate_hs / 1e12) * r.j_per_th;
+      const j = r.j_per_th ?? r.rig_j_per_th ?? null;
+      if (j == null || r.hashrate_hs == null) return null;
+      return (r.hashrate_hs / 1e12) * j;
     },
     show(v: any) {
       this.state = "ready";
