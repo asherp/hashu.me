@@ -292,6 +292,7 @@
             :open="!settled"
             :eta-ms="replayEtaMs"
             :paused-left-ms="replayPausedLeftMs"
+            :amount-tih="progress.amount_tih"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
