@@ -6,7 +6,6 @@ import { fmtThs } from "./format";
 
 export type ArSettings = {
   auto: boolean;
-  base_ths: number;
   lanes: number;
   lane_hours: number;
   max_sats_per_rental: number;
@@ -17,9 +16,31 @@ export type ArSettings = {
 export type ArStatus = {
   has_key: boolean;
   settings: ArSettings;
-  pool: { url?: string; user?: string; pass_set?: boolean; saved?: boolean };
+  pool: {
+    url?: string;
+    user?: string;
+    default_url?: string | null;
+    default_user?: string | null;
+    pass_set?: boolean;
+    /** Password is the mine's own for rentals (not typed in). */
+    pass_auto?: boolean;
+    /** Only with ?reveal=1. */
+    pass?: string;
+    /** Enough to rent; Save pool is optional. */
+    ready?: boolean;
+    saved?: boolean;
+  };
   paused_until_ms?: number | null;
-  last_check?: { backlog_tih: number; need_ths: number; have_ths: number };
+  last_check?: {
+    backlog_tih: number;
+    need_ths: number;
+    have_ths: number;
+    /** Daily budget that would cover waiting redemptions, when more. */
+    budget_for_gap_sats?: number | null;
+  } | null;
+  /** What half the budget buys, in total and per base rig. */
+  base_ths?: number;
+  lane_ths?: number[];
   next_check_ms?: number | null;
   running?: any[];
   running_ths?: number;
@@ -61,18 +82,21 @@ export function arPill(d: ArStatus): string {
   return d.paused_until_ms ? "auto paused" : "auto purchase";
 }
 
-/** "7 TH/s on 3 rigs, 6 h each · about 1,234 sats/day" (cost at the going
- * lane price: a proposal's, else a running base rig's). */
+/** "8.9 + 18 + 35 TH/s, 6 h each": the base rigs half the budget buys. */
 export function arBase(d: ArStatus): string {
   const s = d.settings;
-  if (!s.base_ths) return "No base";
-  const head = `${fmtThs(s.base_ths)} on ${s.lanes} rig${
-    s.lanes === 1 ? "" : "s"
-  }, ${s.lane_hours} h each`;
-  const lane = [...(d.proposals || []), ...(d.running || [])].find(
-    (x) => x.kind === "lane" && x.sats_per_th_day
-  );
-  if (!lane) return head;
-  const sats = s.base_ths * lane.sats_per_th_day * (1 + s.fee_bps / 10000);
-  return `${head} · about ${Math.round(sats).toLocaleString()} sats/day`;
+  if (!s.lanes) return "No base";
+  const sizes = d.lane_ths || [];
+  if (!sizes.length) return "Waiting for MRR prices";
+  const r = (x: number) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+  return `${sizes.map(r).join(" + ")} TH/s, ${s.lane_hours} h each`;
+}
+
+/** Every running rental on the account, and how many the mine made. */
+export function arRunning(d: ArStatus): string {
+  const live = (d.rentals || []).filter((x) => !x.ended);
+  const ths = live.reduce((a, x) => a + (x.ths || 0), 0);
+  const n = live.length;
+  const head = `${fmtThs(ths)} on ${n} rental${n === 1 ? "" : "s"}`;
+  return n ? `${head}, ${(d.running || []).length} by the mine` : head;
 }
