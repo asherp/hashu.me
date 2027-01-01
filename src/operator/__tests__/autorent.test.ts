@@ -7,6 +7,7 @@ import {
   arPlaced,
   arLink,
   arRunning,
+  arPlacedCounts,
   arStop,
 } from "src/operator/autorent";
 
@@ -99,10 +100,30 @@ describe("autorent words", () => {
       rentals: [{ ths: 76 }, { ths: 81 }, { ths: 50, ended: true }],
       running: [],
     };
-    expect(arRunning(live)).toBe("157 TH/s on 2 rentals, 0 by the mine");
+    expect(arRunning(live)).toBe("157 TH/s on 2 rentals");
     expect(arRunning({ ...live, rentals: [{ ths: 76 }], running: [{}] })).toBe(
-      "76 TH/s on 1 rental, 1 by the mine"
+      "76 TH/s on 1 rental"
     );
+  });
+
+  it("counts running rentals by who placed them", () => {
+    const d: any = { has_key: true, settings, pool: {} };
+    expect(arPlacedCounts(d)).toBeNull();
+    expect(
+      arPlacedCounts({ ...d, rentals: [{ ended: true, placed: "auto" }] })
+    ).toBeNull();
+    expect(
+      arPlacedCounts({
+        ...d,
+        rentals: [{ placed: "auto" }, { placed: "auto", ended: true }],
+      })
+    ).toBe("1 auto, 0 manual");
+    expect(
+      arPlacedCounts({
+        ...d,
+        rentals: [{ placed: "manual" }, {}, { placed: "auto" }],
+      })
+    ).toBe("1 auto, 1 manual, 1 unknown");
   });
 
   it("says what the budget puts up for sale", () => {

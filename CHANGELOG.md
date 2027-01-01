@@ -8,6 +8,7 @@ with no entry here shows its PR title instead.
 - #370 Buy from a mine's website in the wallet
   - New buyers skip setup until after buying
   - "Finish setup" backs up the seed and picks a pool
+- #368 Operator app: renting card counts rentals placed auto / manual
 
 ## 2027.01.01.7
 
