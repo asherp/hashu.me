@@ -229,6 +229,13 @@
             <template v-else>{{ x.rig_name || `rental ${x.id}` }}</template
             >{{ arPlaced(x) }}
           </q-item-label>
+          <q-item-label
+            v-if="arLink(x)"
+            caption
+            :class="arLink(x)!.bad ? 'text-negative' : ''"
+            data-testid="ar-link"
+            >{{ arLink(x)!.text }}</q-item-label
+          >
           <q-item-label v-if="x.start_ms" caption
             >{{ fmtTime(x.start_ms) }} ·
             {{ x.ended ? "ended" : `until ${fmtTime(x.end_ms)}` }}</q-item-label
@@ -280,6 +287,7 @@ import {
   arForSale,
   arPill,
   arPlaced,
+  arLink,
   arRunning,
   arStop,
   type ArStatus,
@@ -382,6 +390,7 @@ export default defineComponent({
   methods: {
     arFor,
     arPlaced,
+    arLink,
     arStop,
     fmtSats,
     fmtThs,

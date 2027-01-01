@@ -827,6 +827,32 @@ describe("AutoRentCard", () => {
     expect(w.vm.pool.pass).toBe("");
   });
 
+  it("says whether each running rental is mining here", async () => {
+    const r = (id: string, link?: string) => ({
+      id,
+      ths: 76,
+      hours: 6,
+      start_ms: NOW - 3_600_000,
+      end_ms: NOW + 3_600_000,
+      ended: false,
+      cost_sats: 1000,
+      worker: `mrr-${id}`,
+      purpose: { kind: "extra" },
+      ...(link ? { link } : {}),
+    });
+    call.mockResolvedValue(
+      arStatus({ rentals: [r("a", "counted"), r("b", "uncounted"), r("c")] })
+    );
+    const w = await mountIt(C.AutoRentCard, { mint });
+    const links = w.findAll('[data-testid="ar-link"]');
+    expect(links.map((l) => l.text())).toEqual([
+      "connected",
+      "wrong password, not counted",
+    ]);
+    expect(links[1].classes()).toContain("text-negative");
+    expect(links[0].classes()).not.toContain("text-negative");
+  });
+
   it("hides itself on a mine without automatic renting", async () => {
     call.mockRejectedValue(
       new ApiError(404, "automatic renting is not set up")
