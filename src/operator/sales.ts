@@ -18,6 +18,9 @@ export type SaleTotals = {
   tih: number;
   msat: number;
   usd_micro: Record<string, number>;
+  /** TiH of the sales `msat` / `usd_micro` count; older mines send none. */
+  msat_tih?: number;
+  usd_tih?: Record<string, number>;
 };
 
 export type Sales = {
@@ -75,4 +78,20 @@ export function totalTake(t: SaleTotals | undefined): string {
   for (const [c, m] of Object.entries(t.usd_micro || {}))
     parts.push(fmtCoin(m, c));
   return parts.join(" + ");
+}
+
+/** Average price per PiH of the sales with a known amount: "610 sats/PiH",
+ * "3.10 USDT/PiH", or null when there are none (or an older mine). */
+export function hashprice(t: SaleTotals | undefined): string | null {
+  if (!t) return null;
+  const parts: string[] = [];
+  if (t.msat_tih)
+    parts.push(
+      `${fmtSats(Math.round((t.msat * 1024) / t.msat_tih / 1000))}/PiH`
+    );
+  for (const [c, m] of Object.entries(t.usd_micro || {})) {
+    const n = t.usd_tih?.[c];
+    if (n) parts.push(`${fmtCoin((m * 1024) / n, c)}/PiH`);
+  }
+  return parts.length ? parts.join(", ") : null;
 }

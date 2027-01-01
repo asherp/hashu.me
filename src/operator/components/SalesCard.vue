@@ -8,6 +8,15 @@
           {{ data ? plural(data.day.count, "sale") : "" }}
         </div>
       </div>
+      <div class="op-tile op-card" data-testid="sales-hashprice">
+        <div class="op-tile-label">Hashprice</div>
+        <div class="op-tile-value">{{ hashprice(data?.day) || "–" }}</div>
+        <div class="op-tile-sub">
+          <template v-if="hashprice(data?.all)"
+            >{{ hashprice(data?.all) }} all time</template
+          ><template v-else>Last 24 h</template>
+        </div>
+      </div>
       <div class="op-tile op-card" data-testid="sales-rentals">
         <div class="op-tile-label">Rentals cost</div>
         <div class="op-tile-value">
@@ -67,6 +76,7 @@ import { defineComponent, type PropType } from "vue";
 import { ApiError, call, type OperatorMint } from "../api";
 import { fmtHashes, fmtSats, fmtThs, fmtTime } from "../format";
 import {
+  hashprice,
   pricePerPih,
   railLabel,
   tookIn,
@@ -102,6 +112,7 @@ export default defineComponent({
     fmtSats,
     fmtThs,
     fmtTime,
+    hashprice,
     pricePerPih,
     railLabel,
     tookIn,
