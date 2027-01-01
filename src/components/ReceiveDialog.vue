@@ -127,6 +127,7 @@ import { useWalletStore } from "src/stores/wallet";
 import { useCameraStore } from "src/stores/camera";
 import ReceiveEcashDrawer from "src/components/ReceiveEcashDrawer.vue";
 import { useMintsStore } from "src/stores/mints";
+import { gateBuy } from "src/stores/mineTerms";
 import { notifyWarning } from "src/js/notify.ts";
 import {
   X as XIcon,
@@ -266,8 +267,11 @@ export default defineComponent({
       console.log("##### showInvoiceCreateDialog");
       this.resetInvoiceData(mintResult.method);
       this.invoiceData.amount = "";
-      this.showCreateInvoiceDialog = true;
       this.showReceiveDialog = false;
+      // hashu.me: a first buy at a mine asks for its terms first.
+      await gateBuy(this.activeMintUrl, this.activeUnit, () => {
+        this.showCreateInvoiceDialog = true;
+      });
     },
     showOnchainCreateDialog: async function () {
       const mintResult = await ensurePaymentMintActive(
@@ -284,8 +288,10 @@ export default defineComponent({
         return;
       }
       this.resetInvoiceData(PaymentMethod.Onchain);
-      this.showCreateInvoiceDialog = true;
       this.showReceiveDialog = false;
+      await gateBuy(this.activeMintUrl, this.activeUnit, () => {
+        this.showCreateInvoiceDialog = true;
+      });
     },
     ...mapActions(useCameraStore, ["closeCamera", "showCamera"]),
   },

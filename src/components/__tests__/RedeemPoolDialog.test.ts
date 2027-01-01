@@ -21,6 +21,7 @@ import { useProofsStore } from "src/stores/proofs";
 import { cashuDb } from "src/stores/dexie";
 import { MINT_LOCKED } from "src/stores/walletMelt";
 import { useAutoMineStore } from "src/stores/autoMine";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { useRedemptionSharesStore } from "src/stores/redemptionShares";
 import { useEpochsStore } from "src/stores/epochs";
 
@@ -712,6 +713,24 @@ describe("a redemption", () => {
     await pending;
     expect(notify.success).toHaveBeenCalled();
     expect(w.vm.started).toBe(false);
+  });
+
+  it("asks for the mine's terms before a first redemption there", async () => {
+    const ws = startedRedemption();
+    usePriceStore().hashuSeller = {
+      [MINT]: { name: "S", termsUrl: `${MINT}/terms/` },
+    };
+    const w = await open();
+    w.vm.amountTih = 2048;
+    await w.vm.redeem();
+    expect(ws.redeemToPool).not.toHaveBeenCalled();
+    const terms = useMineTermsStore();
+    expect(terms.asking?.mintUrl).toBe(MINT);
+    await terms.confirm();
+    await settle();
+    expect(ws.redeemToPool).toHaveBeenCalledTimes(1);
+    w.vm.stopPolling();
+    usePriceStore().hashuSeller = {};
   });
 
   it("does nothing while the form isn't valid, and recovers from errors", async () => {

@@ -292,6 +292,7 @@
             :open="!settled"
             :eta-ms="replayEtaMs"
             :paused-left-ms="replayPausedLeftMs"
+            :amount-tih="progress.amount_tih"
           />
           <div
             v-if="!(progress.filled_tih > 0) && !rigWaitText"
@@ -563,6 +564,7 @@ import {
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
 import { useWalletStore } from "src/stores/wallet";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { usePriceStore } from "src/stores/price";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
@@ -1339,6 +1341,12 @@ export default defineComponent({
     },
     async redeem() {
       if (!this.canRedeem) return;
+      // hashu.me: a first redemption at a mine asks for its terms first.
+      const terms = useMineTermsStore();
+      if (!(await terms.cleared(this.activeMintUrl))) {
+        terms.ask(this.activeMintUrl, () => this.redeem());
+        return;
+      }
       this.busy = true;
       try {
         if (!(await this.poolCheckPasses())) return;

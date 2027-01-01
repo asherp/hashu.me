@@ -16,6 +16,7 @@ import { useSendTokensStore } from "src/stores/sendTokensStore";
 import { useReceiveTokensStore } from "src/stores/receiveTokensStore";
 import { useCameraStore } from "src/stores/camera";
 import { useBuyHashesStore } from "src/stores/buyHashes";
+import { usePriceStore } from "src/stores/price";
 import { useP2PKStore } from "src/stores/p2pk";
 import { usePRStore } from "src/stores/payment-request";
 import { useSettingsStore } from "src/stores/settings";
@@ -152,7 +153,11 @@ describe("SendDialog", () => {
     const open = vi
       .spyOn(useBuyHashesStore(), "open")
       .mockImplementation(() => undefined as any);
-    w.vm.showBuyHashes();
+    // The mine links no terms: nothing to agree to first.
+    usePriceStore().hashuSeller = {
+      [DEFAULT_MINT_URL]: { name: "S", termsUrl: null },
+    };
+    await w.vm.showBuyHashes();
     expect(open).toHaveBeenCalledWith(satMint.url, "sat", DEFAULT_MINT_URL);
   });
 

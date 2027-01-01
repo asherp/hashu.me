@@ -19,52 +19,45 @@
     </div>
 
     <div class="row q-col-gutter-sm items-end">
-      <div class="col-6 col-sm-3">
-        <q-input
-          v-model.number="form.base_ths"
-          outlined
-          dense
-          type="number"
-          min="0"
-          label="Base TH/s"
-          @update:model-value="dirty = true"
-          data-testid="ar-base"
-        />
-      </div>
-      <div class="col-6 col-sm-3">
-        <q-input
-          v-model.number="form.lanes"
-          outlined
-          dense
-          type="number"
-          min="1"
-          max="10"
-          label="Base rigs"
-          @update:model-value="dirty = true"
-        />
-      </div>
-      <div class="col-6 col-sm-3">
-        <q-input
-          v-model.number="form.max_sats_per_rental"
-          outlined
-          dense
-          type="number"
-          min="0"
-          label="Per rental (sats)"
-          @update:model-value="dirty = true"
-        />
-      </div>
-      <div class="col-6 col-sm-3">
+      <div class="col-12 col-sm-4">
         <q-input
           v-model.number="form.max_sats_per_day"
           outlined
           dense
           type="number"
           min="0"
-          label="Per day (sats)"
+          label="Budget, sats a day"
+          @update:model-value="dirty = true"
+          data-testid="ar-budget"
+        />
+      </div>
+      <div class="col-6 col-sm-4">
+        <q-input
+          v-model.number="form.lanes"
+          outlined
+          dense
+          type="number"
+          min="0"
+          max="10"
+          label="Base rigs"
           @update:model-value="dirty = true"
         />
       </div>
+      <div class="col-6 col-sm-4">
+        <q-input
+          v-model.number="form.max_sats_per_rental"
+          outlined
+          dense
+          type="number"
+          min="0"
+          label="Most per rental, sats"
+          @update:model-value="dirty = true"
+        />
+      </div>
+    </div>
+    <div class="text-caption op-muted q-mt-xs">
+      Half the budget keeps the base rigs running, each twice the size of the
+      one before. The other half rents for waiting redemptions.
     </div>
     <q-btn
       outline
@@ -103,13 +96,33 @@
           v-model="pool.pass"
           outlined
           dense
-          type="password"
+          :type="shownPass == null ? 'password' : 'text'"
           autocomplete="off"
           label="Password"
-          :placeholder="d?.pool?.pass_set ? 'saved' : ''"
+          stack-label
+          :placeholder="
+            d?.pool?.pass_auto
+              ? 'set by the mine'
+              : d?.pool?.pass_set
+              ? 'saved'
+              : ''
+          "
           @update:model-value="dirty = true"
-        />
+          data-testid="ar-pass"
+        >
+          <template #append>
+            <q-icon
+              :name="shownPass == null ? 'visibility' : 'visibility_off'"
+              class="cursor-pointer"
+              @click="togglePass"
+              data-testid="ar-show"
+            />
+          </template>
+        </q-input>
       </div>
+    </div>
+    <div class="text-caption op-muted q-mt-xs">
+      Filled in from the mine. Save only to change them.
     </div>
     <q-btn
       outline
@@ -249,7 +262,14 @@
 import { defineComponent, type PropType } from "vue";
 import { call, type OperatorMint } from "../api";
 import { fmtHashes, fmtSats, fmtThs, fmtTime } from "../format";
-import { arBase, arFor, arPill, arStop, type ArStatus } from "../autorent";
+import {
+  arBase,
+  arFor,
+  arPill,
+  arRunning,
+  arStop,
+  type ArStatus,
+} from "../autorent";
 
 /** How long a tapped Rent waits for the second tap. */
 const ARM_MS = 6000;
@@ -263,12 +283,13 @@ export default defineComponent({
     return {
       d: null as ArStatus | null,
       form: {
-        base_ths: 0,
         lanes: 1,
         max_sats_per_rental: 0,
         max_sats_per_day: 0,
       },
       pool: { url: "", user: "", pass: "" },
+      /** The password as the mine sent it for Show; null while hidden. */
+      shownPass: null as string | null,
       /** Typed but not saved: polls leave the fields alone. */
       dirty: false,
       /** Proposal whose Rent was tapped once. */
@@ -298,12 +319,7 @@ export default defineComponent({
       const c = d.last_check;
       const rows: [string, string, boolean?][] = [
         ["Base", arBase(d)],
-        [
-          "Running",
-          `${fmtThs(d.running_ths ?? 0)} on ${
-            (d.running || []).length
-          } rentals`,
-        ],
+        ["Running", arRunning(d)],
         [
           "Spent, 24 h",
           `${(d.spent_24h_sats ?? 0).toLocaleString()} of ${fmtSats(
@@ -320,9 +336,15 @@ export default defineComponent({
         ],
       ];
       if (d.next_check_ms) rows.push(["Next check", fmtTime(d.next_check_ms)]);
+      if (c?.budget_for_gap_sats)
+        rows.push([
+          "Redemptions",
+          `Need a budget of about ${fmtSats(c.budget_for_gap_sats)} a day`,
+          true,
+        ]);
       if (!d.has_key) rows.push(["MRR key", "Connect one first"]);
-      if (!d.pool?.saved)
-        rows.push(["Pool", "Save the pool rentals mine into"]);
+      if (!d.pool?.ready)
+        rows.push(["Pool", "Fill in the pool rentals mine into"]);
       if (d.paused_until_ms)
         rows.push([
           "Auto purchase",
@@ -352,7 +374,6 @@ export default defineComponent({
       if (this.dirty) return;
       const s = d.settings;
       this.form = {
-        base_ths: s.base_ths,
         lanes: s.lanes,
         max_sats_per_rental: s.max_sats_per_rental,
         max_sats_per_day: s.max_sats_per_day,
@@ -393,7 +414,6 @@ export default defineComponent({
       const f = this.form;
       return this.post(
         {
-          base_ths: Number(f.base_ths),
           lanes: Number(f.lanes),
           max_sats_per_rental: Number(f.max_sats_per_rental),
           max_sats_per_day: Number(f.max_sats_per_day),
@@ -402,10 +422,40 @@ export default defineComponent({
         "Saved"
       );
     },
-    savePool() {
-      const pool: any = { url: this.pool.url, user: this.pool.user };
-      if (this.pool.pass) pool.pass = this.pool.pass;
-      return this.post({ pool }, "pool", "Pool saved");
+    /** Show fetches the password from the mine; Hide clears it. */
+    async togglePass() {
+      if (this.shownPass != null) {
+        this.shownPass = null;
+        this.pool.pass = "";
+        return;
+      }
+      try {
+        const d = await call(this.mint, "/api/autorent?reveal=1");
+        this.shownPass = d?.pool?.pass || "";
+        this.pool.pass = this.shownPass as string;
+      } catch (e: any) {
+        this.$q.notify({
+          type: "negative",
+          message: e?.message || String(e),
+          position: "top",
+        });
+      }
+    },
+    /** A field left as the mine's value keeps following the mine. */
+    async savePool() {
+      const p = this.d?.pool || {};
+      const own = (v: string, d?: string | null) =>
+        v.trim() === (d || "") ? "" : v.trim();
+      const pool: any = {
+        url: own(this.pool.url, p.default_url),
+        user: own(this.pool.user, p.default_user),
+      };
+      const pass = this.pool.pass;
+      if (pass && !(p.pass_auto && pass === this.shownPass)) pool.pass = pass;
+      const ok = await this.post({ pool }, "pool", "Pool saved");
+      this.shownPass = null;
+      this.pool.pass = "";
+      return ok;
     },
     setAuto(on: boolean) {
       return this.post(

@@ -178,6 +178,7 @@ import {
   sellsTihOverLightning,
 } from "src/js/buy-hashes";
 import { DEFAULT_MINT_URL } from "src/js/hashu";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { useBuyHashesStore } from "src/stores/buyHashes";
 import { PaymentMethod } from "src/stores/walletTypes";
 import { notifyWarning } from "src/js/notify";
@@ -297,12 +298,15 @@ export default defineComponent({
   methods: {
     ...mapActions(useMintsStore, ["selectMintUrl"]),
     ...mapActions(useCameraStore, ["closeCamera", "showCamera"]),
-    showBuyHashes: function () {
+    showBuyHashes: async function () {
       this.showSendDialog = false;
-      useBuyHashesStore().open(
-        this.activeMintUrl as string,
-        this.activeUnit as string,
-        this.buyHashesTarget
+      // hashu.me: a first buy at a mine asks for its terms first.
+      await useMineTermsStore().gate(this.buyHashesTarget, () =>
+        useBuyHashesStore().open(
+          this.activeMintUrl as string,
+          this.activeUnit as string,
+          this.buyHashesTarget
+        )
       );
     },
     showRedeemPool: function () {
