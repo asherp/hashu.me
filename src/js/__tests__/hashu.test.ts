@@ -32,6 +32,9 @@ import {
   usableDisplayUnit,
   tihPerEhash,
   formatEhash,
+  parsePriceTiers,
+  tierMsatPerPih,
+  tierRange,
 } from "src/js/hashu";
 
 describe("hashu.me defaults", () => {
@@ -405,5 +408,29 @@ describe("ehash (Hashpool's share unit)", () => {
     // Flat epoch or scale not known yet: Hashpool's own figure.
     expect(formatEhash(163, "en-US", "TiH", null)).toBe("163 ehash");
     expect(formatEhash(163, "en-US")).toBe("163 ehash");
+  });
+});
+
+describe("price tiers", () => {
+  it("parses a mine's price_tiers and finds each amount's tier", () => {
+    const t = parsePriceTiers([
+      { up_to_tih: 1024, msat_per_pih: 1500 },
+      { up_to_tih: null, msat_per_pih: 720 },
+    ]);
+    expect(t).toEqual([
+      { upToTih: 1024, msatPerPih: 1500 },
+      { upToTih: null, msatPerPih: 720 },
+    ]);
+    expect(tierMsatPerPih(t, 1024, 1)).toBe(1500);
+    expect(tierMsatPerPih(t, 1025, 1)).toBe(720);
+    expect(tierMsatPerPih(undefined, 5, 600)).toBe(600);
+    expect(tierMsatPerPih([], 5, 600)).toBe(600);
+    expect(tierRange(t)).toEqual({ min: 720, max: 1500 });
+    expect(tierRange([t[1]])).toBeNull();
+    expect(tierRange(undefined)).toBeNull();
+    // Bad or missing: none.
+    expect(parsePriceTiers(undefined)).toEqual([]);
+    expect(parsePriceTiers([{ up_to_tih: 5, msat_per_pih: 0 }])).toEqual([]);
+    expect(parsePriceTiers([{ up_to_tih: -1, msat_per_pih: 5 }])).toEqual([]);
   });
 });

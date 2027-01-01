@@ -1624,6 +1624,9 @@ export default {
       "Dated to epoch {epoch}: held, and spendable from about {date}",
     price_tooltip:
       "The mine's hashprice: what vouchers cost here. THd is 1 TH/s for a day.",
+    price_from: "from {price}",
+    price_tiered_tooltip:
+      "The mine's cheapest hashprice. Small orders can cost more. THd is 1 TH/s for a day.",
     hashrate_tooltip:
       "Hashrate this mine's rigs are delivering right now, measured over the last few minutes. Redemptions share it.",
     efficiency_tooltip:
@@ -2517,6 +2520,8 @@ export default {
       price: {
         label: "Price",
         caption: "Hashprice · 1 PiH = { msat } msat",
+        up_to: "Up to {amount}",
+        above: "Above {amount}",
       },
       hashcost: {
         label: "Hashcost",

@@ -200,6 +200,35 @@ describe("MintDetailsPage", () => {
     expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
       "600"
     );
+    expect(w.find('[data-testid="mint-details-price-tiers"]').exists()).toBe(
+      false
+    );
+    // Priced by size: a row per tier.
+    price.hashuPrices = {
+      [MINT]: {
+        msatPerPih: 600,
+        tiers: [
+          { upToTih: 65_536, msatPerPih: 1_500 },
+          { upToTih: null, msatPerPih: 600 },
+        ],
+        updated: Date.now(),
+      },
+    } as any;
+    await settle();
+    const tiers = w.find('[data-testid="mint-details-price-tiers"]');
+    expect(tiers.findAll("div")).toHaveLength(2);
+    // Every row in the cheapest tier's unit.
+    const units = tiers.findAll("div").map((d) => d.text().split("/").pop());
+    expect(units[0]).toBe(units[1]);
+    expect(w.vm.tierLabel(0)).toMatch(/^Up to /);
+    expect(w.vm.tierLabel(1)).toMatch(/^Above /);
+    expect(w.vm.tierLabel(1)).toContain(
+      w.vm.tierLabel(0).replace("Up to ", "")
+    );
+    price.hashuPrices = {
+      [MINT]: { msatPerPih: 600, updated: Date.now() },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-record-work"]').exists()).toBe(true);
     expect(w.vm.reliabilityPageUrl).toBe(`${MINT}/reliability/`);
     expect(w.vm.messageTarget.pubkey).toBe(NPUB_HEX);

@@ -12,8 +12,11 @@ import {
   epochPrices,
   hashpriceUrl,
   hashuInfoUrl,
+  parsePriceTiers,
   parseSeller,
+  tierMsatPerPih,
   type HashuMintPrice,
+  type PriceTier,
   type MineSeller,
   type MintDelivery,
 } from "src/js/hashu";
@@ -38,6 +41,8 @@ export const usePriceStore = defineStore("price", {
         string,
         {
           msatPerPih: number;
+          /** Price by purchase size; one tier or none: msatPerPih. */
+          tiers?: PriceTier[];
           minRedeemTih?: number;
           usdtPerPih?: number;
           updated: number;
@@ -278,6 +283,7 @@ export const usePriceStore = defineStore("price", {
           ...this.hashuPrices,
           [mintUrl]: {
             msatPerPih,
+            tiers: parsePriceTiers(data?.price_tiers),
             minRedeemTih: Number(data?.min_redeem_tih) || undefined,
             usdtPerPih: Number(data?.usdt_per_pih) || undefined,
             updated: Date.now(),
@@ -332,6 +338,21 @@ export const usePriceStore = defineStore("price", {
         if (msat && msat > 0) return msat;
       }
       return this.msatPerPihForMint(mintUrl);
+    },
+    /**
+     * What a purchase of `tih` pays at `mintUrl`, msat per PiH: its size
+     * tier, or `epoch`'s own price where that differs from the mine's
+     * price now. 0 when unknown.
+     */
+    msatPerPihForAmount: function (
+      mintUrl: string,
+      tih: number,
+      epoch?: number | null
+    ): number {
+      const p = this.hashuPrices[mintUrl];
+      const byEpoch = this.msatPerPihFor(mintUrl, epoch);
+      if (!p || byEpoch !== p.msatPerPih) return byEpoch;
+      return tierMsatPerPih(p.tiers, tih, p.msatPerPih);
     },
     updateBitcoinPriceForCurrentCurrency: function () {
       const settingsStore = useSettingsStore();
