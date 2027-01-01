@@ -216,7 +216,8 @@
               ><span class="text-mono">{{ x.worker }}</span> ·
               {{ arFor(x.purpose) }}</template
             >
-            <template v-else>{{ x.rig_name || `rental ${x.id}` }}</template>
+            <template v-else>{{ x.rig_name || `rental ${x.id}` }}</template
+            >{{ arPlaced(x) }}
           </q-item-label>
           <q-item-label v-if="x.start_ms" caption
             >{{ fmtTime(x.start_ms) }} ·
@@ -268,6 +269,7 @@ import {
   arFor,
   arForSale,
   arPill,
+  arPlaced,
   arRunning,
   arStop,
   type ArStatus,
@@ -369,6 +371,7 @@ export default defineComponent({
   },
   methods: {
     arFor,
+    arPlaced,
     arStop,
     fmtSats,
     fmtThs,
