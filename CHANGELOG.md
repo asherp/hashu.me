@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+
+## 2027.01.01.8
+
 - #370 Buy from a mine's website in the wallet
   - New buyers skip setup until after buying
   - "Finish setup" backs up the seed and picks a pool
