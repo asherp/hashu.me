@@ -6,6 +6,7 @@ bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
 - #369 Mines show available hashrate; ETA counts rigs they'd rent
+- #368 Operator app: renting card counts rentals placed auto / manual
 
 ## 2027.01.01.7
 
