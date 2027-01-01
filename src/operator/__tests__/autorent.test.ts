@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { arBase, arFor, arPill, arStop } from "src/operator/autorent";
+import {
+  arBase,
+  arFor,
+  arPill,
+  arRunning,
+  arStop,
+} from "src/operator/autorent";
 
 const settings = {
   auto: false,
-  base_ths: 1,
   lanes: 1,
   lane_hours: 6,
   max_sats_per_rental: 0,
@@ -47,11 +52,29 @@ describe("autorent words", () => {
     ).toBe("auto paused");
   });
 
-  it("prices the base only when a lane price is known", () => {
+  it("lists the base rig sizes half the budget buys", () => {
     const d: any = { has_key: true, settings, pool: {} };
-    expect(arBase(d)).toBe("1 TH/s on 1 rig, 6 h each");
-    expect(
-      arBase({ ...d, proposals: [{ kind: "lane", sats_per_th_day: 99.6 }] })
-    ).toMatch(/about 100 sats\/day$/);
+    expect(arBase({ ...d, settings: { ...settings, lanes: 0 } })).toBe(
+      "No base"
+    );
+    expect(arBase(d)).toBe("Waiting for MRR prices");
+    expect(arBase({ ...d, lane_ths: [96] })).toBe("96 TH/s, 6 h each");
+    expect(arBase({ ...d, lane_ths: [8.857, 17.71, 35.43] })).toBe(
+      "8.9 + 18 + 35 TH/s, 6 h each"
+    );
+  });
+
+  it("counts every running rental, and the mine's own", () => {
+    const d: any = { has_key: true, settings, pool: {} };
+    expect(arRunning(d)).toMatch(/ on 0 rentals$/);
+    const live = {
+      ...d,
+      rentals: [{ ths: 76 }, { ths: 81 }, { ths: 50, ended: true }],
+      running: [],
+    };
+    expect(arRunning(live)).toBe("157 TH/s on 2 rentals, 0 by the mine");
+    expect(arRunning({ ...live, rentals: [{ ths: 76 }], running: [{}] })).toBe(
+      "76 TH/s on 1 rental, 1 by the mine"
+    );
   });
 });
