@@ -134,6 +134,16 @@
       @click="savePool"
       data-testid="ar-pool"
     />
+    <q-btn
+      v-if="d?.pool?.pass_set && d?.pool?.pass_auto === false"
+      flat
+      no-caps
+      class="q-mt-sm q-ml-sm"
+      label="Use the mine's password"
+      :loading="busy === 'reset'"
+      @click="resetPass"
+      data-testid="ar-reset-pass"
+    />
 
     <q-toggle
       class="q-mt-sm"
@@ -460,6 +470,17 @@ export default defineComponent({
       const pass = this.pool.pass;
       if (pass && !(p.pass_auto && pass === this.shownPass)) pool.pass = pass;
       const ok = await this.post({ pool }, "pool", "Pool saved");
+      this.shownPass = null;
+      this.pool.pass = "";
+      return ok;
+    },
+    /** Drop the typed password: rentals use the one the mine made. */
+    async resetPass() {
+      const ok = await this.post(
+        { pool: { pass: "" } },
+        "reset",
+        "Using the mine's password"
+      );
       this.shownPass = null;
       this.pool.pass = "";
       return ok;
