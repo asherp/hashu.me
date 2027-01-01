@@ -592,8 +592,10 @@ function arStatus(extra: any = {}) {
       lane_hours: 6,
       max_sats_per_rental: 3000,
       max_sats_per_day: 15000,
+      finish_within_hours: 6,
       fee_bps: 300,
     },
+    min_finish_within_hours: 0.3,
     pool: {
       url: "stratum+tcp://mine:3333",
       user: "op",
@@ -896,7 +898,12 @@ describe("AutoRentCard", () => {
   it("saves limits, pool and auto; rent asks twice", async () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.vm.form.finish_within_hours).toBe(6);
+    expect(w.find('[data-testid="ar-finish-note"]').text()).toContain(
+      "18 min at least"
+    );
     w.vm.form.max_sats_per_day = 12000;
+    w.vm.form.finish_within_hours = 3;
     w.vm.dirty = true;
     // A poll while typing leaves the field alone.
     await w.vm.load();
@@ -907,6 +914,7 @@ describe("AutoRentCard", () => {
         lanes: 3,
         max_sats_per_rental: 3000,
         max_sats_per_day: 12000,
+        finish_within_hours: 3,
       },
     });
     expect(w.vm.dirty).toBe(false);
@@ -953,7 +961,7 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     const inputs = w.findAllComponents({ name: "QInput" });
-    expect(inputs.length).toBe(6);
+    expect(inputs.length).toBe(7);
     for (const c of inputs) {
       w.vm.dirty = false;
       c.vm.$emit("update:modelValue", "1");
