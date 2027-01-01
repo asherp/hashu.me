@@ -5,6 +5,10 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #363 Operator app: running rentals say if they're connected
+
+## 2027.01.01.5
+
 - #361 Operator app: renting card can go back to the mine's password
 - #360 Operator app: rentals say who placed them, Auto or Manual
 - #359 Buy screen amounts follow Auto scale; unit button removed
