@@ -573,9 +573,10 @@ describe("StockTab", () => {
 function arStatus(extra: any = {}) {
   return {
     has_key: true,
+    base_ths: 30,
+    lane_ths: [30 / 7, 60 / 7, 120 / 7],
     settings: {
       auto: false,
-      base_ths: 30,
       lanes: 3,
       lane_hours: 6,
       max_sats_per_rental: 3000,
@@ -588,7 +589,12 @@ function arStatus(extra: any = {}) {
       pass_set: true,
       saved: true,
     },
-    last_check: { backlog_tih: 2048, need_ths: 12, have_ths: 10 },
+    last_check: {
+      backlog_tih: 2048,
+      need_ths: 12,
+      have_ths: 10,
+      budget_for_gap_sats: 21000,
+    },
     next_check_ms: NOW + 3_600_000,
     running: [{ kind: "lane", lane: 0, sats_per_th_day: 100 }],
     running_ths: 10,
@@ -688,7 +694,8 @@ describe("AutoRentCard", () => {
     const w = await mountIt(C.AutoRentCard, { mint });
     expect(w.find('[data-testid="ar-pill"]').text()).toBe("asks first");
     const text = w.text();
-    expect(text).toContain("about 3,090 sats/day");
+    expect(text).toContain("4.3 + 8.6 + 17 TH/s, 6 h each");
+    expect(text).toContain("Need a budget of about 21,000 sats a day");
     expect(text).toContain("1,200 of 15,000 sats");
     expect(text).toContain("op.accio-lumos");
     expect(text).toContain("above sale price");
@@ -698,7 +705,7 @@ describe("AutoRentCard", () => {
     expect(text).toContain("S19 by bob");
     expect(w.findAll('[data-testid="ar-refused"]').length).toBe(1);
     expect(text).toContain("balance too low");
-    expect(w.vm.form.base_ths).toBe(30);
+    expect(w.vm.form.max_sats_per_day).toBe(15000);
     expect(w.vm.pool.url).toBe("stratum+tcp://mine:3333");
   });
 
@@ -714,7 +721,7 @@ describe("AutoRentCard", () => {
         log: [],
         last_check: null,
         next_check_ms: null,
-        settings: { ...arStatus().settings, base_ths: 0, auto: true },
+        settings: { ...arStatus().settings, lanes: 0, auto: true },
       })
     );
     const w = await mountIt(C.AutoRentCard, { mint });
@@ -722,12 +729,53 @@ describe("AutoRentCard", () => {
     expect(rows["Base"]).toBe("No base");
     expect(rows["Last check"]).toBe("–");
     expect(rows["MRR key"]).toBe("Connect one first");
-    expect(rows["Pool"]).toBe("Save the pool rentals mine into");
+    expect(rows["Pool"]).toBe("Fill in the pool rentals mine into");
     expect(rows["Auto purchase"]).toMatch(/^Paused/);
     expect(rows["Error"]).toBe("MRR down");
     expect(w.text()).toContain("Nothing to rent.");
     expect(w.text()).toContain("Connect an MRR key to see rentals.");
     expect(w.find('[data-testid="ar-pill"]').text()).toBe("no MRR key");
+  });
+
+  it("fills the pool from the mine, shows the password, keeps defaults following", async () => {
+    const pool = {
+      url: "stratum+tcp://mine:3335",
+      user: "asherp",
+      default_url: "stratum+tcp://mine:3335",
+      default_user: "asherp",
+      pass_set: true,
+      pass_auto: true,
+      ready: true,
+      saved: false,
+    };
+    call.mockResolvedValue(arStatus({ pool }));
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.vm.pool.user).toBe("asherp");
+    expect(w.vm.rows.find((r: any) => r[0] === "Pool")).toBeUndefined();
+    expect(w.text()).toContain("Filled in from the mine");
+    // Show asks the mine for the password.
+    call.mockResolvedValueOnce(arStatus({ pool: { ...pool, pass: "pw=abc" } }));
+    await w.vm.togglePass();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent?reveal=1");
+    expect(w.vm.pool.pass).toBe("pw=abc");
+    // Saving untouched fields keeps them following the mine.
+    call.mockResolvedValue(arStatus({ pool }));
+    await w.vm.savePool();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { pool: { url: "", user: "" } },
+    });
+    expect(w.vm.shownPass).toBe(null);
+    // Hide clears it; an edited prefix is saved.
+    await w.vm.togglePass();
+    await w.vm.togglePass();
+    expect(w.vm.pool.pass).toBe("");
+    w.vm.pool.user = "op";
+    await w.vm.savePool();
+    expect(call.mock.calls.at(-1)[2].body.pool.user).toBe("op");
+    // Show failing says why.
+    call.mockRejectedValueOnce(new Error("nope"));
+    await w.vm.togglePass();
+    expect(w.vm.shownPass).toBe(null);
   });
 
   it("hides itself on a mine without automatic renting", async () => {
@@ -741,18 +789,17 @@ describe("AutoRentCard", () => {
   it("saves limits, pool and auto; rent asks twice", async () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
-    w.vm.form.base_ths = 12;
+    w.vm.form.max_sats_per_day = 12000;
     w.vm.dirty = true;
     // A poll while typing leaves the field alone.
     await w.vm.load();
-    expect(w.vm.form.base_ths).toBe(12);
+    expect(w.vm.form.max_sats_per_day).toBe(12000);
     await w.vm.saveLimits();
     expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
       body: {
-        base_ths: 12,
         lanes: 3,
         max_sats_per_rental: 3000,
-        max_sats_per_day: 15000,
+        max_sats_per_day: 12000,
       },
     });
     expect(w.vm.dirty).toBe(false);
@@ -799,7 +846,7 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     const inputs = w.findAllComponents({ name: "QInput" });
-    expect(inputs.length).toBe(7);
+    expect(inputs.length).toBe(6);
     for (const c of inputs) {
       w.vm.dirty = false;
       c.vm.$emit("update:modelValue", "1");
