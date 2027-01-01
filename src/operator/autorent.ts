@@ -2,7 +2,7 @@
 // Rentals tab shows for its proposals, rentals and refusals. Same rules as
 // the mine's own dashboard card.
 
-import { fmtThs } from "./format";
+import { fmtHashes, fmtThs } from "./format";
 
 export type ArSettings = {
   auto: boolean;
@@ -45,6 +45,10 @@ export type ArStatus = {
   running?: any[];
   running_ths?: number;
   spent_24h_sats?: number;
+  /** What the unspent budget would rent now. */
+  for_sale?: { rigs: number; cost_sats: number; tih: number } | null;
+  /** The part of it for sale now (0 with Auto purchase off). */
+  for_sale_tih?: number;
   error?: string | null;
   proposals?: any[];
   renting?: string[];
@@ -99,4 +103,16 @@ export function arRunning(d: ArStatus): string {
   const n = live.length;
   const head = `${fmtThs(ths)} on ${n} rental${n === 1 ? "" : "s"}`;
   return n ? `${head}, ${(d.running || []).length} by the mine` : head;
+}
+
+/** "For sale" row: hashes sold against the unspent budget, or what Auto
+ * purchase would add. Null when the budget rents nothing. */
+export function arForSale(d: ArStatus): string | null {
+  const f = d.for_sale;
+  if (!f || !(f.tih > 0)) return null;
+  if (!d.settings.auto) return `Auto purchase on: +${fmtHashes(f.tih)}`;
+  const n = f.rigs;
+  return `${fmtHashes(d.for_sale_tih ?? 0)} on ${n} rig${
+    n === 1 ? "" : "s"
+  } the budget rents`;
 }

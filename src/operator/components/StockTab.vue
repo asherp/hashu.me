@@ -13,7 +13,13 @@
       <div class="op-tile op-card">
         <div class="op-tile-label">Capacity</div>
         <div class="op-tile-value">{{ fmtHashes(cap.capacity_tih) }}</div>
-        <div class="op-tile-sub">Rentals left + live stock</div>
+        <div class="op-tile-sub">
+          {{
+            cap.budget_tih > 0
+              ? "Rentals left + live stock + rental budget"
+              : "Rentals left + live stock"
+          }}
+        </div>
       </div>
       <div class="op-tile op-card">
         <div class="op-tile-label">Owed</div>
