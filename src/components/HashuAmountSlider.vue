@@ -56,11 +56,12 @@ export function tihAtPosition(
   pos: number,
   min: number,
   max: number,
-  unitTih = 1
+  unitTih: number | ((tih: number) => number) = 1
 ): number {
   if (pos <= 0) return min;
   if (pos >= STEPS) return max;
   const t = min * (max / min) ** (pos / STEPS);
+  if (typeof unitTih === "function") unitTih = unitTih(t);
   const snapped = Math.round(Number((t / unitTih).toPrecision(3)) * unitTih);
   return Math.min(max, Math.max(min, snapped || Math.round(t)));
 }
@@ -104,6 +105,9 @@ export default defineComponent({
     fewProofs: { type: Boolean, default: false },
     /** The keyset's unit; amounts are in it (TiH, sat, cents...). */
     keysetUnit: { type: String, default: UNIT_TIH },
+    /** With auto scale, each amount (ends, stops) in the unit that fits
+     * it, not the wallet balance. */
+    fitEach: { type: Boolean, default: false },
   },
   emits: ["update:modelValue"],
   data() {
@@ -134,7 +138,11 @@ export default defineComponent({
           pos,
           this.min,
           this.max,
-          this.keysetUnit === UNIT_TIH ? tihPerDisplayUnit(this.unit) : 1
+          this.keysetUnit !== UNIT_TIH
+            ? 1
+            : this.fitEach
+            ? (t: number) => tihPerDisplayUnit(this.unitFor(t))
+            : tihPerDisplayUnit(this.unit)
         );
         this.$emit("update:modelValue", tih);
       },
@@ -151,9 +159,14 @@ export default defineComponent({
     },
   },
   methods: {
+    unitFor(tih: number): DisplayUnit {
+      if (!this.fitEach) return this.unit;
+      const u = useSettingsStore().hashuUnitFit(Math.round(tih));
+      return isDisplayUnit(u) ? u : "TiH";
+    },
     fmt(amount: number): string {
       if (this.keysetUnit === UNIT_TIH)
-        return formatTih(amount, navigator.language, this.unit);
+        return formatTih(amount, navigator.language, this.unitFor(amount));
       return useUiStore().formatCurrency(amount, this.keysetUnit, true);
     },
   },
