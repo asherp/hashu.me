@@ -810,6 +810,7 @@ import {
   formatHashcost,
   formatHashprice,
   unitName,
+  availableHashrate,
 } from "src/js/hashu";
 import { formatJPerTh } from "src/js/energy";
 
@@ -1030,14 +1031,23 @@ export default defineComponent({
       if (!this.mintDelivery) return "";
       const unit = this.settings.hashuRateUnit;
       const power = isPowerUnit(unit);
-      return atEfficiency(this.mintStatedJPerTh, () =>
-        formatHashrate(
-          this.mintDelivery.hashrate_hs,
-          power ? "TH/s" : unit,
-          this.$i18n.locale,
-          power || this.settings.hashuAutoScaleSpeed
-        )
-      );
+      const fmt = (hs: number) =>
+        atEfficiency(this.mintStatedJPerTh, () =>
+          formatHashrate(
+            hs,
+            power ? "TH/s" : unit,
+            this.$i18n.locale,
+            power || this.settings.hashuAutoScaleSpeed
+          )
+        );
+      const rate = fmt(this.mintDelivery.hashrate_hs);
+      const avail = availableHashrate(this.mintDelivery);
+      return avail == null
+        ? rate
+        : this.$t("MintSettings.hashrate_available", {
+            rate,
+            available: fmt(avail),
+          });
     },
     /** Power the rigs draw now, at the stated J/TH; "" with none stated. */
     mintPowerText(): string {

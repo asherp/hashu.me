@@ -294,6 +294,18 @@ describe("redeem form", () => {
     expect(w.vm.estimateText).toMatch(/Estimated time to redeem/);
     expect(w.vm.estimateText).toMatch(/still owed to open redemptions/);
     expect(w.vm.estimateText).not.toMatch(/rental/);
+    expect(w.vm.estimateText).not.toMatch(/would rent/);
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        available_hashrate_hs: 100 * 2 ** 40,
+      },
+    } as any;
+    expect(w.vm.estimateText).toMatch(/plus rigs it would rent/);
+    price.hashuDelivery = {
+      [MINT]: { hashrate_hs: 2 ** 40, queue_tih: 10, start_in_s: 600 } as any,
+    };
+    await settle();
     expect(document.querySelector('[data-testid="redeem-eta"]')).not.toBeNull();
 
     price.hashuDelivery = {

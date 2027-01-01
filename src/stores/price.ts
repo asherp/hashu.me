@@ -268,6 +268,10 @@ export const usePriceStore = defineStore("price", {
                   ? null
                   : Number(d.rigs_down_since_ms) || null,
               finish_curve: parseFinishCurve(d.finish_curve),
+              available_hashrate_hs:
+                Number(d.available_hashrate_hs) > 0
+                  ? Number(d.available_hashrate_hs)
+                  : null,
               updated: Date.now(),
             },
           };

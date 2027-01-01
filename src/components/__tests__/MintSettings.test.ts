@@ -293,6 +293,22 @@ describe("Mines, Pools and Mints tabs", () => {
     // No stated figure: hashes, never a guess.
     expect(tih).toBe("PiH");
     expect(w.vm.mintHashrateText(MINE)).toBe("7.2 TH/s");
+    // With what its rental budget would add (Auto purchase).
+    price.hashuDelivery = {
+      [MINE]: {
+        hashrate_hs: 7.2e12,
+        queue_tih: 0,
+        available_hashrate_hs: 107e12,
+      } as any,
+    };
+    await settle();
+    expect(w.vm.mintHashrateText(MINE)).toMatch(
+      /^7\.2 TH\/s \(107(\.0)? TH\/s available\)$/
+    );
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 7.2e12, queue_tih: 0 } as any,
+    };
+    await settle();
     expect(w.vm.mineJPerTh(MINE)).toBeNull();
     price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
     await settle();

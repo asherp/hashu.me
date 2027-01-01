@@ -230,6 +230,18 @@ describe("MintDetailsPage", () => {
     const w = await mountPage();
     // None stated: hashes only, no power or hashcost.
     expect(w.vm.mintHashrateText).toBe("7.2 TH/s");
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        available_hashrate_hs: 107e12,
+      },
+    } as any;
+    await settle();
+    expect(w.vm.mintHashrateText).toMatch(/^7\.2 TH\/s \(.* available\)$/);
+    price.hashuDelivery = {
+      [MINT]: { ...price.hashuDelivery[MINT], available_hashrate_hs: null },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-details-power"]').exists()).toBe(false);
     expect(w.find('[data-testid="mint-details-hashcost"]').exists()).toBe(
       false

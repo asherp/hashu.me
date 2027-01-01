@@ -726,7 +726,20 @@ export type MintDelivery = {
    * no other comes in). Amounts double from the floor; empty or absent on
    * older mines. See {@link curveSeconds}. */
   finish_curve?: [number, number][];
+  /** The hashrate now plus what the mine would rent with its unspent
+   * budget (Auto purchase on), H/s; null when it would rent nothing or
+   * on older mines. Its `finish_curve` then counts those rentals. */
+  available_hashrate_hs?: number | null;
 };
+
+/** A mine's available hashrate, H/s, when it is more than the hashrate
+ * now; else null. */
+export function availableHashrate(
+  d: MintDelivery | null | undefined
+): number | null {
+  const a = Number(d?.available_hashrate_hs);
+  return a > (Number(d?.hashrate_hs) || 0) ? a : null;
+}
 
 /** Seconds for `tih` off a mine's `finish_curve`, linear between its
  * points (below the first: the first); null past its end or without
