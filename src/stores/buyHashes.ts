@@ -5,7 +5,7 @@ import type { SerializedBlindedSignature } from "@cashu/cashu-ts";
 import { useWalletStore } from "./wallet";
 import { usePriceStore } from "./price";
 import { sumProofAmounts } from "src/js/proofs";
-import { UNIT_TIH } from "src/js/hashu";
+import { UNIT_TIH, type PriceTier } from "src/js/hashu";
 import {
   balanceSats,
   paysLightningFrom,
@@ -102,6 +102,10 @@ export const useBuyHashesStore = defineStore("buyHashes", {
     msatPerPih(): number {
       return usePriceStore().hashuPrices[this.toUrl]?.msatPerPih || 0;
     },
+    /** The mine's price by purchase size, if it prices by size. */
+    priceTiers(): PriceTier[] | undefined {
+      return usePriceStore().hashuPrices[this.toUrl]?.tiers;
+    },
     /**
      * Whether the Hashu mine takes the source mine's sats as ecash and
      * holds them (melting in batches), so no Lightning fee is paid.
@@ -165,7 +169,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           true
         );
         for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
-          const tih = tihForBudget(budget, this.msatPerPih);
+          const tih = tihForBudget(budget, this.msatPerPih, this.priceTiers);
           if (!tih) {
             this.error = "That's below the 1 PiH minimum after fees.";
             return false;
@@ -256,7 +260,7 @@ export const useBuyHashesStore = defineStore("buyHashes", {
           : this.sourceBalance;
       try {
         for (let attempt = 0; attempt < QUOTE_TRIES; attempt++) {
-          const tih = tihForBudget(budget, this.msatPerPih);
+          const tih = tihForBudget(budget, this.msatPerPih, this.priceTiers);
           if (!tih) {
             this.error = "That's below the 1 PiH minimum.";
             return false;

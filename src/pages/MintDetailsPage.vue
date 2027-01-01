@@ -437,7 +437,25 @@
                 {{ $t("MintDetailsDialog.details.price.label") }}
               </div>
             </div>
-            <div class="detail-value text-right">
+            <div
+              v-if="mintPriceTiers.length > 1"
+              class="detail-value text-right"
+              data-testid="mint-details-price-tiers"
+            >
+              <div v-for="(t, i) in mintPriceTiers" :key="i">
+                <span class="text-grey-6">{{ tierLabel(i) }}</span>
+                {{
+                  formatHashprice(
+                    t.msatPerPih,
+                    tierUnit,
+                    $i18n.locale,
+                    mintMoney,
+                    false
+                  )
+                }}
+              </div>
+            </div>
+            <div v-else class="detail-value text-right">
               {{
                 formatHashprice(
                   mintMsatPerPih,
@@ -809,7 +827,11 @@ import {
   ASSUMED_MARK,
   formatHashcost,
   formatHashprice,
+  formatTih,
+  hashpriceUnit,
   unitName,
+  type DisplayUnit,
+  type PriceTier,
 } from "src/js/hashu";
 import { formatJPerTh } from "src/js/energy";
 
@@ -996,6 +1018,16 @@ export default defineComponent({
     mintMoney() {
       return usePriceStore().money(this.mintData?.url);
     },
+    /** The mine's price by purchase size ([] or one tier: one price). */
+    mintPriceTiers(): PriceTier[] {
+      const url = this.mintData?.url;
+      return (url && this.hashuPrices[url]?.tiers) || [];
+    },
+    /** One unit for every tier row: the one the cheapest tier reads in. */
+    tierUnit(): DisplayUnit {
+      const min = Math.min(...this.mintPriceTiers.map((t) => t.msatPerPih));
+      return hashpriceUnit(min, this.settings.hashuUnit, this.mintMoney);
+    },
     mintMsatPerPih() {
       return this.mintData?.url
         ? this.hashuPrices[this.mintData.url]?.msatPerPih || 0
@@ -1083,6 +1115,20 @@ export default defineComponent({
     formatDuration,
     formatHashprice,
     unitName,
+    /** "Up to 64 PiH" / "Above 16,384 PiH" for price tier `i`. */
+    tierLabel(i: number): string {
+      const t = this.mintPriceTiers;
+      const fmt = (tih: number) =>
+        formatTih(tih, this.$i18n.locale, this.settings.hashuUnit);
+      const up = t[i].upToTih;
+      if (up != null)
+        return this.$t("MintDetailsDialog.details.price.up_to", {
+          amount: fmt(up),
+        });
+      return this.$t("MintDetailsDialog.details.price.above", {
+        amount: fmt(t[i - 1]?.upToTih ?? 0),
+      });
+    },
     ...mapActions(usePriceStore, ["fetchHashuInfo"]),
     /**
      * Load the mint's hourly reliability record (asherp/hashu#109). A 404
