@@ -459,11 +459,12 @@ export default defineComponent({
           const newCents = isNaN(parsed) ? 0 : parsed;
           buf = (newCents / 100).toFixed(2);
         } else {
-          // If buffer represents zero (0, 0.0, 0.00, etc.), reset completely
+          // If buffer represents zero (0, 00), reset completely
           const bufNum = allowDecimal
             ? Number(buf.replace(/,/g, "."))
             : Number(buf);
-          if (bufNum === 0 || isNaN(bufNum)) {
+          // ... unless a decimal point was typed ("0." + "5" is 0.5).
+          if ((bufNum === 0 && !buf.includes(".")) || isNaN(bufNum)) {
             buf = key;
           } else {
             buf = buf + key;
