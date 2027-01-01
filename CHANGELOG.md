@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #373 Checkout link opens the invoice in set-up wallets
+  - Shows the mine's terms first if they're due
 - #372 Operator app: set how soon rentals finish each redemption
 
 ## 2027.01.01.8
