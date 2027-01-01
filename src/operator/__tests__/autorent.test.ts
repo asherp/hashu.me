@@ -4,6 +4,7 @@ import {
   arFor,
   arForSale,
   arPill,
+  arPlaced,
   arRunning,
   arStop,
 } from "src/operator/autorent";
@@ -23,6 +24,13 @@ describe("autorent words", () => {
     expect(arFor({ kind: "lane" })).toBe("Base rig 1");
     expect(arFor({ kind: "backlog" })).toBe("Redemptions");
     expect(arFor(null)).toBe("Redemptions");
+  });
+
+  it("says who placed a rental, nothing when unknown", () => {
+    expect(arPlaced({ placed: "auto" })).toBe(" · Auto");
+    expect(arPlaced({ placed: "manual" })).toBe(" · Manual");
+    expect(arPlaced({})).toBe("");
+    expect(arPlaced(null)).toBe("");
   });
 
   it("says why nothing was proposed", () => {
