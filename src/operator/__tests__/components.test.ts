@@ -2819,8 +2819,17 @@ describe("SalesCard", () => {
       tih: 5120,
       msat: 1_220_000,
       usd_micro: { USDT: 3_100_000 },
+      msat_tih: 2048,
+      usd_tih: { USDT: 1024 },
     },
-    day: { count: 1, tih: 2048, msat: 1_220_000, usd_micro: {} },
+    day: {
+      count: 1,
+      tih: 2048,
+      msat: 1_220_000,
+      usd_micro: {},
+      msat_tih: 2048,
+      usd_tih: {},
+    },
     rentals: { sats_per_day: 41_800, ths_unknown_cost: 0 },
     sales: [
       sale(),
@@ -2857,9 +2866,23 @@ describe("SalesCard", () => {
     expect(w.find('[data-testid="sales-rentals"]').text()).toContain(
       "41,800 sats/day"
     );
+    // Hashprice: 24 h, then all time (ehash's TiH left out).
+    const hp = w.find('[data-testid="sales-hashprice"]').text();
+    expect(hp).toContain("610 sats/PiH");
+    expect(hp).toContain("610 sats/PiH, 3.10 USDT/PiH all time");
     expect(w.find('[data-testid="sales-note"]').text()).toContain(
       "1,220 sats + 3.10 USDT since"
     );
+  });
+
+  it("shows no hashprice without known amounts or from an older mine", async () => {
+    const old = { count: 1, tih: 1024, msat: 0, usd_micro: { USDT: 5 } };
+    call.mockResolvedValue(sales({ day: old, all: old }));
+    const w = await mountIt(C.SalesCard, { mint });
+    const hp = w.find('[data-testid="sales-hashprice"]').text();
+    expect(hp).toContain("–");
+    expect(hp).toContain("Last 24 h");
+    expect(hp).not.toContain("/PiH");
   });
 
   it("says when only the newest are listed and rentals' cost is unknown", async () => {
