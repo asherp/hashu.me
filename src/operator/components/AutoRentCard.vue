@@ -19,7 +19,7 @@
     </div>
 
     <div class="row q-col-gutter-sm items-end">
-      <div class="col-12 col-sm-4">
+      <div class="col-6 col-sm-3">
         <q-input
           v-model.number="form.max_sats_per_day"
           outlined
@@ -31,7 +31,7 @@
           data-testid="ar-budget"
         />
       </div>
-      <div class="col-6 col-sm-4">
+      <div class="col-6 col-sm-3">
         <q-input
           v-model.number="form.lanes"
           outlined
@@ -43,7 +43,7 @@
           @update:model-value="dirty = true"
         />
       </div>
-      <div class="col-6 col-sm-4">
+      <div class="col-6 col-sm-3">
         <q-input
           v-model.number="form.max_sats_per_rental"
           outlined
@@ -54,11 +54,26 @@
           @update:model-value="dirty = true"
         />
       </div>
+      <div class="col-6 col-sm-3">
+        <q-input
+          v-model.number="form.finish_within_hours"
+          outlined
+          dense
+          type="number"
+          step="any"
+          :min="minFinish"
+          max="24"
+          label="Finish within, hours"
+          @update:model-value="dirty = true"
+          data-testid="ar-finish"
+        />
+      </div>
     </div>
-    <div class="text-caption op-muted q-mt-xs">
+    <div class="text-caption op-muted q-mt-xs" data-testid="ar-finish-note">
       Base rigs (if any) take half the budget, each twice the size of the one
-      before. The rest rents the cheapest rigs that finish waiting redemptions
-      in time.
+      before. The rest rents the cheapest rigs that finish each redemption
+      within that time ({{ Math.round(minFinish * 60) }} min at least: rentals
+      get 15 min to connect).
     </div>
     <q-btn
       outline
@@ -316,6 +331,7 @@ export default defineComponent({
         lanes: 1,
         max_sats_per_rental: 0,
         max_sats_per_day: 0,
+        finish_within_hours: 6,
       },
       pool: { url: "", user: "", pass: "" },
       /** The password as the mine sent it for Show; null while hidden. */
@@ -330,6 +346,10 @@ export default defineComponent({
     };
   },
   computed: {
+    /** Shortest finish target the mine takes (older mines: 18 min). */
+    minFinish(): number {
+      return this.d?.min_finish_within_hours || 0.3;
+    },
     pill(): string {
       return this.d ? arPill(this.d) : "";
     },
@@ -414,6 +434,7 @@ export default defineComponent({
         lanes: s.lanes,
         max_sats_per_rental: s.max_sats_per_rental,
         max_sats_per_day: s.max_sats_per_day,
+        finish_within_hours: s.finish_within_hours,
       };
       this.pool = {
         url: d.pool?.url || "",
@@ -455,6 +476,7 @@ export default defineComponent({
           lanes: Number(f.lanes),
           max_sats_per_rental: Number(f.max_sats_per_rental),
           max_sats_per_day: Number(f.max_sats_per_day),
+          finish_within_hours: Number(f.finish_within_hours),
         },
         "limits",
         "Saved"
