@@ -141,3 +141,38 @@ describe("other units", () => {
     w.unmount();
   });
 });
+
+describe("fit each amount (auto scale)", () => {
+  it("labels each end in the unit that fits it and snaps in it", async () => {
+    const { mountApp } = await import("app/test/vitest/helpers/mountApp");
+    const { useSettingsStore } = await import("src/stores/settings");
+    const s = useSettingsStore();
+    s.hashuDisplayUnit = "TiH";
+    s.hashuAutoScaleUnit = true;
+    const Slider = (await import("src/components/HashuAmountSlider.vue"))
+      .default;
+    const w = await mountApp(Slider, {
+      props: {
+        modelValue: 1024,
+        min: 1024,
+        max: 9980768,
+        fitEach: true,
+        testid: "s",
+      },
+    });
+    expect(w.find('[data-testid="s-max"]').text()).toContain("EiH");
+    expect(w.text()).toMatch(/1 PiH/);
+    (w.vm as any).position = 300;
+    const t = w.emitted("update:modelValue")!.at(-1)![0] as number;
+    const pih = t / 1024;
+    expect(Math.abs(Number(pih.toPrecision(3)) * 1024 - t)).toBeLessThanOrEqual(
+      0.5
+    );
+    w.unmount();
+  });
+
+  it("takes a unit per amount", () => {
+    const t = tihAtPosition(500, 1024, 284781, () => 1024);
+    expect(t).toBe(tihAtPosition(500, 1024, 284781, 1024));
+  });
+});
