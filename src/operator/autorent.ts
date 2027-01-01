@@ -10,11 +10,15 @@ export type ArSettings = {
   lane_hours: number;
   max_sats_per_rental: number;
   max_sats_per_day: number;
+  /** Rent enough to finish each redemption within this, hours. */
+  finish_within_hours: number;
   fee_bps: number;
 };
 
 export type ArStatus = {
   has_key: boolean;
+  /** Shortest finish_within_hours the mine accepts. */
+  min_finish_within_hours?: number;
   settings: ArSettings;
   pool: {
     url?: string;

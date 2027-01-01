@@ -770,6 +770,14 @@ export default defineComponent({
       if (!this.isHashuBuy || !this.showAmountInput) return null;
       return useMineTermsStore().termsDue(this.activeMintUrl);
     },
+    /** hashu.me: a checkout link's invoice, as soon as it can be made. */
+    checkoutCreateNow(): boolean {
+      return (
+        useUiStore().checkoutAutoCreate &&
+        this.showCreateInvoiceDialog &&
+        this.canCreate
+      );
+    },
     canCreate(): boolean {
       if (this.activeMintErrored) return false;
       if (this.isHashuOnchain)
@@ -876,7 +884,13 @@ export default defineComponent({
       if (url && this.showCreateInvoiceDialog)
         useMineTermsStore().ask(this.activeMintUrl);
     },
+    checkoutCreateNow(now: boolean) {
+      if (!now) return;
+      useUiStore().checkoutAutoCreate = false;
+      this.requestMintButton();
+    },
     showCreateInvoiceDialog: function (val) {
+      if (!val) useUiStore().checkoutAutoCreate = false;
       if (val) {
         // hashu.me: a future epoch picked on the mine's card is bought.
         this.buyEpoch = this.pickedEpoch();

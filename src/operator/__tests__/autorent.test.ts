@@ -17,6 +17,7 @@ const settings = {
   lane_hours: 6,
   max_sats_per_rental: 0,
   max_sats_per_day: 0,
+  finish_within_hours: 6,
   fee_bps: 0,
 };
 

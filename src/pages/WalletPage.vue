@@ -863,10 +863,19 @@ export default {
         this.showCreateInvoiceDialog = true;
       });
     },
-    /** hashu.me: the buy screen a mine's checkout link asked for. */
+    /**
+     * hashu.me: a mine's checkout link: the mine's terms if due, then
+     * straight to the invoice for its amount (no amount: the buy screen).
+     */
     openCheckoutBuy: async function (amount: number | null) {
-      await this.showInvoiceCreateDialog();
-      if (amount) this.invoiceData.amount = amount;
+      this.invoiceData.amount = amount ?? "";
+      this.invoiceData.request = "";
+      this.invoiceData.hash = "";
+      this.invoiceData.memo = "";
+      await gateBuy(this.activeMintUrl, useMintsStore().activeUnit, () => {
+        useUiStore().checkoutAutoCreate = !!amount;
+        this.showCreateInvoiceDialog = true;
+      });
     },
     showSendTokensDialog: function () {
       console.log("##### showSendTokensDialog");
@@ -1196,7 +1205,8 @@ export default {
     if ("buy" in query && !useWelcomeStore().showWelcome) {
       const rest = { ...query };
       delete rest.buy;
-      this.$router.replace({ path: "/", query: rest });
+      // Wait for the URL change: a dialog opened before it would close.
+      await this.$router.replace({ path: "/", query: rest });
       this.openCheckoutBuy(buyAmountFromQuery(query));
     }
 
