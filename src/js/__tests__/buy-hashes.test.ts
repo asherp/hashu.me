@@ -81,6 +81,36 @@ describe("buy hashes with sats", () => {
 const PHOENIXD_INVOICE =
   "lnbc60n1p43ne47pp5cl8nzv892n062tk3grr3mfv092y0seud79ystkwpnjxwujc35w2qcqzyssp5y3way2zfxmrlvkqq7cc0dnpprxnexkfwa739adlu2zelk6h5d3wq9q7sqqqqqqqqqqqqqqqqqqqsqqqqqysgqdqcfpshx6r48gsrsdehxys9g62gmqz9gxqrrssrzjqwryaup9lh50kkranzgcdnn2fgvx390wgj5jd07rwr3vxeje0glcllu7udnja478wuqqqqlgqqqqqeqqjq09fvshc3fu6atju86x7ylayfjpehkgr7yyyr82gzvvzpxuz5elk3yan0eahag7uxfuu7ncqh60dsps4xn8p4545emgk6usjhelxuqdcp29n8vd";
 
+describe("buy hashes from a mine that prices by size", () => {
+  const tiers = [
+    { upToTih: 65_536, msatPerPih: 1_600 },
+    { upToTih: 262_144, msatPerPih: 900 },
+    { upToTih: null, msatPerPih: 760 },
+  ];
+  it("takes the most any tier's price buys, within that tier", () => {
+    // 50 sats: 32 PiH at 1,600 fits the small tier.
+    expect(tihForBudget(50, 760, tiers)).toBe(tihForBudget(50, 1_600));
+    // 100 sats at 1,600 would pass the first tier's cap: the middle
+    // tier's price buys more.
+    expect(tihForBudget(100, 760, tiers)).toBe(tihForBudget(100, 900));
+    // A dear middle tier: capped at the first tier's top.
+    const dear = [tiers[0], { upToTih: 262_144, msatPerPih: 5_000 }, tiers[2]];
+    expect(tihForBudget(110, 760, dear)).toBe(65_536);
+    // 200 sats at 760 buys ~263 PiH: past the middle tier, so the big
+    // tier's price applies.
+    expect(tihForBudget(200, 760, tiers)).toBe(tihForBudget(200, 760));
+    // Plenty: the big tier.
+    expect(tihForBudget(10_000, 760, tiers)).toBe(tihForBudget(10_000, 760));
+    expect(invoiceSats(tihForBudget(100, 760, tiers), 900)).toBeLessThanOrEqual(
+      100
+    );
+    // Below the floor at every tier: nothing.
+    expect(tihForBudget(1, 760, tiers)).toBe(0);
+    // One tier: as without tiers.
+    expect(tihForBudget(200, 760, [tiers[2]])).toBe(tihForBudget(200, 760));
+  });
+});
+
 describe("Lightning fee the invoice itself asks for", () => {
   it("reads the route hint's fee", () => {
     // 1,000 msat base + ceil(6,000 msat x 100 ppm) = 1,001 msat

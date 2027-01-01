@@ -197,9 +197,63 @@ describe("MintDetailsPage", () => {
     const w = await mountPage();
     expect(w.vm.isHashuMint).toBe(true);
     expect(w.find('[data-testid="mint-details-hashrate"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-details-hashrate"]').text()).toMatch(
+      /Shared by 2/
+    );
+    expect(w.find('[data-testid="mint-reliability"]').text()).toMatch(/Owed/i);
+    // Newer mines keep what's owed and how many are open private: no row
+    // or caption, rather than a wrong "idle".
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        open_redemptions: null,
+        queue_tih: null,
+      },
+    } as any;
+    await settle();
+    expect(w.find('[data-testid="mint-details-hashrate"]').text()).not.toMatch(
+      /Shared by|Available now/
+    );
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        open_redemptions: 2,
+        queue_tih: 5000,
+      },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-details-price"]').text()).toContain(
       "600"
     );
+    expect(w.find('[data-testid="mint-details-price-tiers"]').exists()).toBe(
+      false
+    );
+    // Priced by size: a row per tier.
+    price.hashuPrices = {
+      [MINT]: {
+        msatPerPih: 600,
+        tiers: [
+          { upToTih: 65_536, msatPerPih: 1_500 },
+          { upToTih: null, msatPerPih: 600 },
+        ],
+        updated: Date.now(),
+      },
+    } as any;
+    await settle();
+    const tiers = w.find('[data-testid="mint-details-price-tiers"]');
+    expect(tiers.findAll("div")).toHaveLength(2);
+    // Every row in the cheapest tier's unit.
+    const units = tiers.findAll("div").map((d) => d.text().split("/").pop());
+    expect(units[0]).toBe(units[1]);
+    expect(w.vm.tierLabel(0)).toMatch(/^Up to /);
+    expect(w.vm.tierLabel(1)).toMatch(/^Above /);
+    expect(w.vm.tierLabel(1)).toContain(
+      w.vm.tierLabel(0).replace("Up to ", "")
+    );
+    price.hashuPrices = {
+      [MINT]: { msatPerPih: 600, updated: Date.now() },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-record-work"]').exists()).toBe(true);
     expect(w.vm.reliabilityPageUrl).toBe(`${MINT}/reliability/`);
     expect(w.vm.messageTarget.pubkey).toBe(NPUB_HEX);
@@ -230,6 +284,18 @@ describe("MintDetailsPage", () => {
     const w = await mountPage();
     // None stated: hashes only, no power or hashcost.
     expect(w.vm.mintHashrateText).toBe("7.2 TH/s");
+    price.hashuDelivery = {
+      [MINT]: {
+        ...price.hashuDelivery[MINT],
+        available_hashrate_hs: 107e12,
+      },
+    } as any;
+    await settle();
+    expect(w.vm.mintHashrateText).toMatch(/^7\.2 TH\/s \(.* available\)$/);
+    price.hashuDelivery = {
+      [MINT]: { ...price.hashuDelivery[MINT], available_hashrate_hs: null },
+    } as any;
+    await settle();
     expect(w.find('[data-testid="mint-details-power"]').exists()).toBe(false);
     expect(w.find('[data-testid="mint-details-hashcost"]').exists()).toBe(
       false

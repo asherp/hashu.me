@@ -190,6 +190,11 @@
                         </span>
                         <q-tooltip>
                           {{ $t("MintSettings.hashrate_tooltip") }}
+                          <template
+                            v-if="availableHashrate(hashuDelivery[mint.url])"
+                          >
+                            {{ $t("MintSettings.hashrate_available_tooltip") }}
+                          </template>
                         </q-tooltip>
                       </div>
                       <!-- The efficiency the mine states for its rigs -->
@@ -241,7 +246,11 @@
                           }}
                         </span>
                         <q-tooltip>
-                          {{ $t("MintSettings.price_tooltip") }}
+                          {{
+                            mintPriceTiered(mint.url)
+                              ? $t("MintSettings.price_tiered_tooltip")
+                              : $t("MintSettings.price_tooltip")
+                          }}
                         </q-tooltip>
                       </div>
                       <!-- With energy units: hashprice ÷ efficiency, per kWh -->
@@ -821,6 +830,8 @@ import {
   formatHashcost,
   formatHashprice,
   isEnergyDisplayUnit,
+  availableHashrate,
+  tierRange,
 } from "src/js/hashu";
 import { isSatUnit as isSatOrMsat, toMsat } from "src/js/sat-units";
 import { knownMintLogo } from "src/js/pool-logos";
@@ -1065,16 +1076,26 @@ export default defineComponent({
         ) + (stated === null ? ASSUMED_MARK : "")
       );
     },
+    availableHashrate,
     /** A mine's hashrate in the speed unit (power at its own J/TH). */
     mintHashrateText(url: string): string {
-      return atEfficiency(this.mineJPerTh(url), () =>
-        formatHashrate(
-          this.mintHashrate(url) ?? 0,
-          this.hashuRateUnit,
-          this.$i18n.locale,
-          this.hashuAutoScaleSpeed
-        )
-      );
+      const fmt = (hs: number) =>
+        atEfficiency(this.mineJPerTh(url), () =>
+          formatHashrate(
+            hs,
+            this.hashuRateUnit,
+            this.$i18n.locale,
+            this.hashuAutoScaleSpeed
+          )
+        );
+      const rate = fmt(this.mintHashrate(url) ?? 0);
+      const avail = availableHashrate(this.hashuDelivery[url]);
+      return avail == null
+        ? rate
+        : this.$t("MintSettings.hashrate_available", {
+            rate,
+            available: fmt(avail),
+          });
     },
     balanceChipsHere(mint) {
       const mc = this.mintClass(mint);
@@ -1238,16 +1259,23 @@ export default defineComponent({
     },
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
     mintHashprice(url: string): string {
-      const msat = this.hashuPrices[url]?.msatPerPih;
-      if (!msat) return "";
-      return atEfficiency(this.mineJPerTh(url), () =>
+      const p = this.hashuPrices[url];
+      if (!p?.msatPerPih) return "";
+      // Priced by size: the cheapest tier, "from ...".
+      const range = tierRange(p.tiers);
+      const text = atEfficiency(this.mineJPerTh(url), () =>
         formatHashprice(
-          msat,
+          range ? range.min : p.msatPerPih,
           this.hashuUnit,
           navigator.language,
           usePriceStore().money(url)
         )
       );
+      return range ? this.$t("MintSettings.price_from", { price: text }) : text;
+    },
+    /** Whether a Hashu mint prices by purchase size. */
+    mintPriceTiered(url: string): boolean {
+      return !!tierRange(this.hashuPrices[url]?.tiers);
     },
     /** With an energy hash unit chosen: the mine's hashcost (hashprice ÷
      * its stated efficiency), "78 sats/kWh"; "" otherwise. */

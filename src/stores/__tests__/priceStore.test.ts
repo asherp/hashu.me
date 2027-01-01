@@ -79,6 +79,7 @@ describe("a Hashu mine's info", () => {
           start_in_s: -5,
           min_run_s: "300",
           rigs_down_since_ms: "7200000",
+          available_hashrate_hs: 107e12,
         },
       },
     });
@@ -124,6 +125,7 @@ describe("a Hashu mine's info", () => {
       start_in_s: 0,
       min_run_s: 300,
       rigs_down_since_ms: 7200000,
+      available_hashrate_hs: 107e12,
     });
     expect(price.money(MINT).usdtPerPih).toBe(0.42);
 
@@ -147,6 +149,38 @@ describe("a Hashu mine's info", () => {
     http.get.mockResolvedValueOnce({ data: {} });
     await price.fetchHashuInfo(MINT);
     expect(price.hashuSeller[MINT]).toBeNull();
+  });
+
+  it("reads the price by purchase size and charges each amount its tier", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({
+      data: {
+        msat_per_pih: 760,
+        price_tiers: [
+          { up_to_tih: 65_536, msat_per_pih: 1_600 },
+          { up_to_tih: 262_144, msat_per_pih: 900 },
+          { up_to_tih: null, msat_per_pih: 760 },
+        ],
+      },
+    });
+    http.get.mockResolvedValueOnce({
+      data: {
+        rates: [
+          { epoch: 486, current: true, msat_per_pih: 760 },
+          { epoch: 487, current: false, msat_per_pih: 700 },
+        ],
+      },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuPrices[MINT].tiers).toHaveLength(3);
+    expect(price.msatPerPihForAmount(MINT, 1_024)).toBe(1_600);
+    expect(price.msatPerPihForAmount(MINT, 65_536)).toBe(1_600);
+    expect(price.msatPerPihForAmount(MINT, 65_537)).toBe(900);
+    expect(price.msatPerPihForAmount(MINT, 10_000_000)).toBe(760);
+    // The current epoch is tiered; a future epoch keeps its own price.
+    expect(price.msatPerPihForAmount(MINT, 1_024, 486)).toBe(1_600);
+    expect(price.msatPerPihForAmount(MINT, 1_024, 487)).toBe(700);
+    expect(price.msatPerPihForAmount("https://unknown.example", 1)).toBe(0);
   });
 
   it("keeps the mine's one price when it has no price per epoch", async () => {
@@ -180,6 +214,9 @@ describe("a Hashu mine's info", () => {
       min_run_s: null,
       rigs_down_since_ms: null,
       hashrate_hs: 0,
+      available_hashrate_hs: null,
+      queue_tih: null,
+      open_redemptions: null,
     });
     expect(price.msatPerPihForMint(MINT)).toBe(0);
 

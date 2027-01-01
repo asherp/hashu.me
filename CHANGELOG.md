@@ -8,7 +8,11 @@ with no entry here shows its PR title instead.
 - #370 Buy from a mine's website in the wallet
   - New buyers skip setup until after buying
   - "Finish setup" backs up the seed and picks a pool
+- #369 Mines show available hashrate; ETA counts rigs they'd rent
 - #368 Operator app: renting card counts rentals placed auto / manual
+- #367 Operator app: price from what Automatic renting would rent
+  - Mines that price by order size show "from" the cheapest price, and a row per size on mine details
+  - Buying charges each amount its size's price
 
 ## 2027.01.01.7
 
