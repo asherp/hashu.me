@@ -32,7 +32,7 @@ test("restoring from the seed brings back redemptions", async ({
   const wallet = new WalletUi(page);
   await wallet.onboard(HASHU_URL);
   await wallet.openReceive("lightning");
-  await wallet.enterAmount(3072);
+  await wallet.enterAmount(3); // PiH: Auto scale fits the 1 PiH minimum
   await page.getByTestId("create-payment-request").click();
   await expect(wallet.balance).toHaveText(/3 PiH/);
   await wallet.closeFullscreenDialog();

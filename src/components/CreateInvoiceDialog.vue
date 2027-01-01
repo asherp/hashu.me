@@ -56,6 +56,7 @@
               :label="isBolt12 ? 'B12' : 'B11'"
             />
             <q-btn
+              v-if="!isHashuBuy"
               no-caps
               flat
               dense
@@ -261,7 +262,8 @@
                 :model-value="Number(invoiceData.amount) || 0"
                 :min="buySliderRange.min"
                 :max="buySliderRange.max"
-                @update:model-value="(v: number) => (invoiceData.amount = v)"
+                fit-each
+                @update:model-value="setBuyAmount"
               />
             </div>
           </div>
@@ -387,6 +389,8 @@ import {
   hashTypingBuffer,
   hashTypingUnit,
   minTihForSats,
+  formatTih,
+  type DisplayUnit,
 } from "src/js/hashu";
 
 /** "1 PiH (1,024 TiH)" for whole PiH, else "500 TiH". */
@@ -431,6 +435,9 @@ export default defineComponent({
       buyEpoch: null as number | null,
       /** Amount as typed in the display unit on a Hashu buy (e.g. "12.5"). */
       hashuBuffer: "" as string,
+      /** Unit the buy amount is typed in, fitted to the last amount the
+       * slider set; null = fit the purchase minimum (auto scale only). */
+      buyFitUnit: null as DisplayUnit | null,
     };
   },
   computed: {
@@ -665,10 +672,11 @@ export default defineComponent({
       }
       if (left == null || !Number.isFinite(Number(left))) return "";
       if (Number(left) <= 0) return "Sold out";
-      return `${(this as any).formatCurrency(
-        Math.floor(Number(left)),
-        UNIT_TIH,
-        true
+      const tih = Math.floor(Number(left));
+      return `${formatTih(
+        tih,
+        navigator.language,
+        useSettingsStore().hashuUnitFit(tih)
       )} for sale`;
     },
     /**
@@ -720,7 +728,15 @@ export default defineComponent({
      */
     hashuDisplay(): { factor: number; label: string } | null {
       if (!this.isHashuBuy) return null;
-      return hashTypingUnit(useSettingsStore().hashuUnit);
+      const settings = useSettingsStore();
+      if (!settings.hashuAutoScaleUnit)
+        return hashTypingUnit(settings.hashuUnit);
+      // Auto scale fits the amount being bought, not the wallet balance.
+      // The unit changes only when the slider moves, never mid-typing.
+      return hashTypingUnit(
+        this.buyFitUnit ??
+          settings.hashuUnitFit(this.buySliderRange?.min ?? this.buyLimits.min)
+      );
     },
     buyAmountError(): string {
       if (!this.isHashuBuy) return "";
@@ -864,6 +880,7 @@ export default defineComponent({
       if (val) {
         // hashu.me: a future epoch picked on the mine's card is bought.
         this.buyEpoch = this.pickedEpoch();
+        this.buyFitUnit = null;
         this.onchainAddAmount = false;
         this.npubCashAddAmount = false;
         this.npubCashAddressCopied = false;
@@ -878,6 +895,7 @@ export default defineComponent({
     },
     activeMintUrl: {
       handler: function (newMintUrl, oldMintUrl) {
+        this.buyFitUnit = null;
         if (
           this.showCreateInvoiceDialog &&
           !this.npubCashAddAmount &&
@@ -922,6 +940,11 @@ export default defineComponent({
      * Keep the display-unit buffer on the TiH amount when something else
      * set it (slider, reset): unless what was typed already rounds to it.
      */
+    /** Slider amount: with auto scale the typing unit follows it. */
+    setBuyAmount(tih: number) {
+      this.buyFitUnit = useSettingsStore().hashuUnitFit(tih);
+      this.invoiceData.amount = tih;
+    },
     syncHashuBuffer(amount: unknown) {
       const d = this.hashuDisplay;
       if (!d) return;

@@ -212,6 +212,18 @@ describe("AmountInputComponent", () => {
     expect(lastValue()).toBe(0);
   });
 
+  it("types a fraction under one display unit", async () => {
+    useMintsStore().activeUnit = "tih";
+    const w = await mountInput({
+      hashuBuffer: "",
+      hashuFactor: 1024,
+      hashuLabel: "PiH",
+    });
+    await type("0", ".", "5");
+    expect(w.vm.hashuBuffer).toBe("0.5");
+    expect(lastValue()).toBe(512);
+  });
+
   it("stops listening when disabled and shrinks long amounts", async () => {
     const w = await mountInput();
     await w.setProps({ enabled: false });
