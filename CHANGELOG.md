@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+## 2027.01.01.3
+
 - #355 Operator app: For sale counts the rental budget with Auto purchase on
 - #353 Back on Settings no longer returns to Units
 - #352 Operator app: renting card says base rigs are optional
