@@ -56,8 +56,9 @@
       </div>
     </div>
     <div class="text-caption op-muted q-mt-xs">
-      Half the budget keeps the base rigs running, each twice the size of the
-      one before. The other half rents for waiting redemptions.
+      Base rigs (if any) take half the budget, each twice the size of the one
+      before. The rest rents the cheapest rigs that finish waiting redemptions
+      in time.
     </div>
     <q-btn
       outline
