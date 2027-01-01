@@ -52,7 +52,7 @@
             :hint="
               source === 'fixed'
                 ? 'Every rail sells at this price, no markup'
-                : source === 'rental'
+                : source === 'rental' || source === 'planned'
                 ? 'Used while no rental cost or market price is known'
                 : 'Used while the market has no fresh price'
             "
@@ -70,7 +70,7 @@
             max="1000"
             suffix="%"
             :label="
-              source === 'rental'
+              source === 'rental' || source === 'planned'
                 ? 'Markup over rental cost'
                 : 'Markup over the market price'
             "
@@ -175,12 +175,13 @@ export default defineComponent({
     sourceOptions(): any[] {
       return [
         {
-          label: "Market + markup",
+          label: "Market",
           value: "market",
           disable: !this.controls.market,
         },
-        { label: "Rental + markup", value: "rental" },
-        { label: "Fixed price", value: "fixed" },
+        { label: "Rental", value: "rental" },
+        { label: "Planned", value: "planned" },
+        { label: "Fixed", value: "fixed" },
       ];
     },
     /** The typed fixed price in msat per PiH, or null if empty. */
@@ -205,13 +206,20 @@ export default defineComponent({
             })} ${this.fixedUnit.label}`
           : null;
       const m = fmt(c.market_msat_per_pih);
-      if (this.source === "rental") {
+      const rental = () => {
         const r = fmt(c.rental_msat_per_pih);
         return r
           ? `Your running MRR rentals cost ${r} with MRR's fee, before markup. Your own rigs don't count.`
           : `No running MRR rental with a known cost: following ${
               name ?? "the fallback price"
             }.`;
+      };
+      if (this.source === "rental") return rental();
+      if (this.source === "planned") {
+        const p = fmt(c.planned_msat_per_pih);
+        return `Each purchase is priced at what Automatic renting would pay, MRR's fee included, to finish it if redeemed at once${
+          p ? ` (${p} for 1,000 PiH now)` : ""
+        }, before markup. When it would rent nothing: ${rental()}`;
       }
       if (!name) return "This mine has no market source (HASHU_PRICE=fixed).";
       return this.source === "fixed"
