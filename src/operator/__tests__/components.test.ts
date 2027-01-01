@@ -802,6 +802,31 @@ describe("AutoRentCard", () => {
     expect(w.vm.shownPass).toBe(null);
   });
 
+  it("puts the mine's password back over a typed one", async () => {
+    const pool = {
+      url: "stratum+tcp://mine:3335",
+      user: "asherp",
+      default_url: "stratum+tcp://mine:3335",
+      default_user: "asherp",
+      pass_set: true,
+      pass_auto: false,
+      ready: true,
+      saved: true,
+    };
+    call.mockResolvedValue(arStatus({ pool }));
+    const w = await mountIt(C.AutoRentCard, { mint });
+    const btn = w.find('[data-testid="ar-reset-pass"]');
+    expect(btn.text()).toBe("Use the mine's password");
+    call.mockResolvedValue(arStatus({ pool: { ...pool, pass_auto: true } }));
+    await w.vm.resetPass();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent", {
+      body: { pool: { pass: "" } },
+    });
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="ar-reset-pass"]').exists()).toBe(false);
+    expect(w.vm.pool.pass).toBe("");
+  });
+
   it("hides itself on a mine without automatic renting", async () => {
     call.mockRejectedValue(
       new ApiError(404, "automatic renting is not set up")
