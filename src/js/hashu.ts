@@ -629,7 +629,6 @@ export type HashuMintPrice = {
   /** Pools the mine redeems to, as `host` or `host:port`; null or
    * missing: any pool. */
   redeem_pools?: string[] | null;
-  capacity_ends_ms?: number | null;
   delivery?: MintDelivery | null;
   /** Ehash pools whose ehash the mine swaps for TiH (hashu #227). */
   ehash_mints?: string[] | null;

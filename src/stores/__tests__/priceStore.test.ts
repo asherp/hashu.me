@@ -81,7 +81,6 @@ describe("a Hashu mine's info", () => {
           min_run_s: "300",
           rigs_down_since_ms: "7200000",
         },
-        capacity_ends_ms: 123,
       },
     });
     // Then its price per epoch.
@@ -127,7 +126,6 @@ describe("a Hashu mine's info", () => {
       start_in_s: 0,
       min_run_s: 300,
       rigs_down_since_ms: 7200000,
-      capacityEndsMs: 123,
     });
     expect(price.money(MINT).usdtPerPih).toBe(0.42);
 
