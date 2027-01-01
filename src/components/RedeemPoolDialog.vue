@@ -626,6 +626,7 @@ import {
   UNIT_TIH,
   hashTypingUnit,
   minersOffline,
+  availableHashrate,
 } from "src/js/hashu";
 import { deliveredJPerTh } from "src/js/energy";
 
@@ -1016,11 +1017,6 @@ export default defineComponent({
           time: formatStartIn(start),
         });
       }
-      if (d.queue_tih >= 1) {
-        return this.$t("RedeemPoolDialog.estimate.short.queue", {
-          queue: this.formatCurrency(Math.round(d.queue_tih), "tih"),
-        });
-      }
       return "";
     },
     /** A worker name, and for Rigly Block Party a payout address after
@@ -1082,7 +1078,10 @@ export default defineComponent({
       if (!d || !a || a <= 0 || this.amountError !== "") return "";
       const secs = estimateRedeemSeconds(a, d);
       if (secs == null) return "";
-      let t = this.$t("RedeemPoolDialog.estimate.time", {
+      const key = availableHashrate(d)
+        ? "RedeemPoolDialog.estimate.time_available"
+        : "RedeemPoolDialog.estimate.time";
+      let t = this.$t(key, {
         time: formatDuration(secs),
         rate: formatHashrate(
           d.hashrate_hs,

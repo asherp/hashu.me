@@ -273,6 +273,21 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.mintEta(cashu)).toEqual({ kind: "empty" });
     expect(w.find('[data-testid="mint-hashrate"]').exists()).toBe(true);
     expect(w.find('[data-testid="mint-hashprice"]').exists()).toBe(true);
+    expect(w.vm.mintPriceTiered(MINE)).toBe(false);
+    // Priced by size: the cheapest tier, "from".
+    const one = w.vm.mintHashprice(MINE);
+    price.hashuPrices = {
+      [MINE]: {
+        msatPerPih: 900,
+        tiers: [
+          { upToTih: 1024, msatPerPih: 1200 },
+          { upToTih: null, msatPerPih: 600 },
+        ],
+      } as any,
+    };
+    await w.vm.$nextTick();
+    expect(w.vm.mintPriceTiered(MINE)).toBe(true);
+    expect(w.vm.mintHashprice(MINE)).toBe(`from ${one}`);
     expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
   });
 
@@ -293,6 +308,22 @@ describe("Mines, Pools and Mints tabs", () => {
     // No stated figure: hashes, never a guess.
     expect(tih).toBe("PiH");
     expect(w.vm.mintHashrateText(MINE)).toBe("7.2 TH/s");
+    // With what its rental budget would add (Auto purchase).
+    price.hashuDelivery = {
+      [MINE]: {
+        hashrate_hs: 7.2e12,
+        queue_tih: 0,
+        available_hashrate_hs: 107e12,
+      } as any,
+    };
+    await settle();
+    expect(w.vm.mintHashrateText(MINE)).toMatch(
+      /^7\.2 TH\/s \(107(\.0)? TH\/s available\)$/
+    );
+    price.hashuDelivery = {
+      [MINE]: { hashrate_hs: 7.2e12, queue_tih: 0 } as any,
+    };
+    await settle();
     expect(w.vm.mineJPerTh(MINE)).toBeNull();
     price.hashuEfficiency = { [MINE]: { jPerTh: 20, watts: 144 } };
     await settle();

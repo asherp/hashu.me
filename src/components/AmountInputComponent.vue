@@ -144,12 +144,12 @@ export default defineComponent({
     tihSatsDisplay(): string {
       const mintUrl = useMintsStore().activeMintUrl;
       // The epoch being bought, when one is picked: its own price.
-      const msatPerPih = usePriceStore().msatPerPihFor(
-        mintUrl,
-        this.hashuEpoch
-      );
-      if (this.activeUnit !== UNIT_TIH) return "";
       const amount = this.modelValue || 0;
+      // Buying: the price for this size (mines price by size tier).
+      const msatPerPih = this.hashuBuy
+        ? usePriceStore().msatPerPihForAmount(mintUrl, amount, this.hashuEpoch)
+        : usePriceStore().msatPerPihFor(mintUrl, this.hashuEpoch);
+      if (this.activeUnit !== UNIT_TIH) return "";
       const parts: string[] = [];
       const unit = useSettingsStore().hashuUnit;
       // Typed in the display unit, the amount line already says how many:

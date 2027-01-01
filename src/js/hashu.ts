@@ -515,6 +515,44 @@ export function tihToSats(tih: number | bigint, msatPerPih: number): number {
  * as the mint (hashu-mint pricing.rs), so it matches the invoice while the
  * price holds.
  */
+/**
+ * A mine's Lightning price for purchases up to `upToTih` TiH (after the
+ * tier before; `null`: no cap), from its info `price_tiers`.
+ */
+export type PriceTier = { upToTih: number | null; msatPerPih: number };
+
+/** `price_tiers` from a mine's info, smallest first; [] if missing or bad. */
+export function parsePriceTiers(raw: unknown): PriceTier[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PriceTier[] = [];
+  for (const t of raw) {
+    const m = Number(t?.msat_per_pih);
+    const up = t?.up_to_tih == null ? null : Number(t.up_to_tih);
+    if (!(m > 0) || (up != null && !(up > 0))) return [];
+    out.push({ upToTih: up, msatPerPih: m });
+  }
+  return out;
+}
+
+/** The tier price for a purchase of `tih`, else `fallback`. */
+export function tierMsatPerPih(
+  tiers: PriceTier[] | undefined,
+  tih: number,
+  fallback: number
+): number {
+  const t = tiers?.find((x) => x.upToTih == null || tih <= x.upToTih);
+  return t ? t.msatPerPih : fallback;
+}
+
+/** Cheapest and dearest tier price; null with fewer than two tiers. */
+export function tierRange(
+  tiers: PriceTier[] | undefined
+): { min: number; max: number } | null {
+  if (!tiers || tiers.length < 2) return null;
+  const p = tiers.map((t) => t.msatPerPih);
+  return { min: Math.min(...p), max: Math.max(...p) };
+}
+
 export function invoiceSats(tih: number | bigint, msatPerPih: number): number {
   const msat = (Number(tih) * msatPerPih) / TIH_PER_PIH;
   return Math.max(1, Math.ceil(msat / 1000));
@@ -553,6 +591,46 @@ export function satsPerThd(msatPerPih: number): number {
  * scale), a price under 1 in the money unit moves up the unit's family
  * until it reaches 1: "617 sats/EiH", "$0.286/EiH".
  */
+/**
+ * The unit a hashprice is shown per: `unit`, or with auto scale the next
+ * larger unit of its family where the price reaches 1 in the money unit
+ * (617 sats/EiH, not 0.000588 sat/TiH), else the largest.
+ */
+export function hashpriceUnit(
+  msatPerPih: number,
+  unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
+  money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
+  autoScale = energyAutoScale
+): DisplayUnit {
+  unit = usableDisplayUnit(unit);
+  if (isEnergyDisplayUnit(unit)) unit = "TiH";
+  if (!autoScale || !(msatPerPih > 0)) return unit;
+  const family = DISPLAY_UNIT_FAMILIES.find((f) => f.includes(unit)) ?? [unit];
+  const from = family.slice(family.indexOf(unit));
+  return (
+    from.find((u) => {
+      const { msat, usd } = hashpricePer(msatPerPih, u, money);
+      return priceInMoneyUnit(msat, money, usd) >= 1;
+    }) ?? from[from.length - 1]
+  );
+}
+
+/** msat (and dollars, with a stablecoin price) per one `u` of hashes. */
+function hashpricePer(
+  msatPerPih: number,
+  u: DisplayUnit,
+  money: MoneyUnit | Money
+): { msat: number; usd?: number } {
+  const { usdtPerPih } = toMoney(money);
+  const perUnit = tihPerDisplayUnit(u);
+  const msat = tihToSats(perUnit, msatPerPih) * 1000;
+  const usd =
+    usdtPerPih && usdtPerPih > 0
+      ? (perUnit / TIH_PER_PIH) * usdtPerPih
+      : undefined;
+  return { msat, usd };
+}
+
 export function formatHashprice(
   msatPerPih: number,
   unit: DisplayUnit = DEFAULT_DISPLAY_UNIT,
@@ -560,32 +638,8 @@ export function formatHashprice(
   money: MoneyUnit | Money = DEFAULT_MONEY_UNIT,
   autoScale = energyAutoScale
 ): string {
-  unit = usableDisplayUnit(unit);
-  if (isEnergyDisplayUnit(unit)) unit = "TiH";
-  const { usdtPerPih } = toMoney(money);
-  const priced = (u: DisplayUnit) => {
-    const perUnit = tihPerDisplayUnit(u);
-    const msat = tihToSats(perUnit, msatPerPih) * 1000;
-    const usd =
-      usdtPerPih && usdtPerPih > 0
-        ? (perUnit / TIH_PER_PIH) * usdtPerPih
-        : undefined;
-    return { msat, usd };
-  };
-  if (autoScale && msatPerPih > 0) {
-    // Below 1 in the money unit, the next larger unit of the family that
-    // reaches 1 (617 sats/EiH, not 0.000588 sat/TiH), else the largest.
-    const family = DISPLAY_UNIT_FAMILIES.find((f) => f.includes(unit)) ?? [
-      unit,
-    ];
-    const from = family.slice(family.indexOf(unit));
-    unit =
-      from.find((u) => {
-        const { msat, usd } = priced(u);
-        return priceInMoneyUnit(msat, money, usd) >= 1;
-      }) ?? from[from.length - 1];
-  }
-  const { msat, usd } = priced(unit);
+  unit = hashpriceUnit(msatPerPih, unit, money, autoScale);
+  const { msat, usd } = hashpricePer(msatPerPih, unit, money);
   return formatPricePer(msat, displayUnitLabel(unit), money, locale, usd);
 }
 
@@ -708,8 +762,11 @@ export type MintDelivery = {
   /** null from the mint until it has seen shares; stored as 0. */
   hashrate_hs: number;
   window_s?: number;
-  queue_tih: number;
-  open_redemptions: number;
+  /** TiH still owed to open redemptions and how many are open; newer
+   * mines keep both private (null), their finish_curve already counts
+   * them. */
+  queue_tih?: number | null;
+  open_redemptions?: number | null;
   /** Rigs filling the mint's redemptions now (newer mints). */
   rigs?: number | null;
   /** Seconds until a redemption opened now gets its first rig: 0 when a
@@ -726,7 +783,20 @@ export type MintDelivery = {
    * no other comes in). Amounts double from the floor; empty or absent on
    * older mines. See {@link curveSeconds}. */
   finish_curve?: [number, number][];
+  /** The hashrate now plus what the mine would rent with its unspent
+   * budget (Auto purchase on), H/s; null when it would rent nothing or
+   * on older mines. Its `finish_curve` then counts those rentals. */
+  available_hashrate_hs?: number | null;
 };
+
+/** A mine's available hashrate, H/s, when it is more than the hashrate
+ * now; else null. */
+export function availableHashrate(
+  d: MintDelivery | null | undefined
+): number | null {
+  const a = Number(d?.available_hashrate_hs);
+  return a > (Number(d?.hashrate_hs) || 0) ? a : null;
+}
 
 /** Seconds for `tih` off a mine's `finish_curve`, linear between its
  * points (below the first: the first); null past its end or without

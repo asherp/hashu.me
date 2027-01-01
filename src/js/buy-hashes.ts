@@ -8,7 +8,7 @@
  * Lightning, so the other direction does not exist.
  */
 import { decode as decodeBolt11 } from "light-bolt11-decoder";
-import { TIH_PER_PIH, UNIT_TIH, invoiceSats } from "src/js/hashu";
+import { PriceTier, TIH_PER_PIH, UNIT_TIH, invoiceSats } from "src/js/hashu";
 
 /** Hashu's purchase floor: 1 PiH. */
 export const MIN_BUY_TIH = TIH_PER_PIH;
@@ -58,7 +58,23 @@ export function satsInUnit(sats: number, unit: string): number {
  * The most whole TiH whose Lightning price (`invoiceSats`) fits in
  * `budgetSats`; 0 when that is below the 1 PiH floor or there is no price.
  */
-export function tihForBudget(budgetSats: number, msatPerPih: number): number {
+export function tihForBudget(
+  budgetSats: number,
+  msatPerPih: number,
+  tiers?: PriceTier[]
+): number {
+  if (tiers && tiers.length > 1) {
+    // Priced by size: the most any tier's price fits, within that tier.
+    let best = 0;
+    let from = 0;
+    for (const t of tiers) {
+      let tih = tihForBudget(budgetSats, t.msatPerPih);
+      if (t.upToTih != null) tih = Math.min(tih, t.upToTih);
+      if (tih > from && tih > best) best = tih;
+      if (t.upToTih != null) from = t.upToTih;
+    }
+    return best >= MIN_BUY_TIH ? best : 0;
+  }
   if (!(budgetSats >= 1) || !(msatPerPih > 0)) return 0;
   let tih = Math.floor((budgetSats * 1000 * TIH_PER_PIH) / msatPerPih);
   // Float rounding: settle on the exact boundary.

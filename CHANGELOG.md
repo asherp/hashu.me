@@ -7,7 +7,11 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #369 Mines show available hashrate; ETA counts rigs they'd rent
 - #368 Operator app: renting card counts rentals placed auto / manual
+- #367 Operator app: price from what Automatic renting would rent
+  - Mines that price by order size show "from" the cheapest price, and a row per size on mine details
+  - Buying charges each amount its size's price
 
 ## 2027.01.01.7
 

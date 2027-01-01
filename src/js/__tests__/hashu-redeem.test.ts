@@ -249,6 +249,18 @@ describe("redemption time estimates", () => {
     );
   });
 
+  it("reads the table with no rigs now (rentals the mine would make)", async () => {
+    const { estimateRedeemSeconds } = await import("src/js/hashu-redeem");
+    const d = {
+      hashrate_hs: 0,
+      queue_tih: 0,
+      open_redemptions: 0,
+      finish_curve: [[1024, 1800]] as [number, number][],
+    };
+    expect(estimateRedeemSeconds(1024, d)).toBe(1800);
+    expect(estimateRedeemSeconds(4096, d)).toBeNull();
+  });
+
   it("takes the mine's finish estimate for a running one", async () => {
     const { secondsLeft } = await import("src/js/hashu-redeem");
     const p = { state: "active", amount_tih: 2048, filled_tih: 1024 };

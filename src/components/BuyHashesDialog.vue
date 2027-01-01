@@ -267,7 +267,11 @@ export default defineComponent({
     },
     /** Before quoting: TiH the budget buys, ignoring the Lightning fee. */
     estimateTih(): number {
-      return tihForBudget(this.store.budgetSats, this.store.msatPerPih);
+      return tihForBudget(
+        this.store.budgetSats,
+        this.store.msatPerPih,
+        this.store.priceTiers
+      );
     },
   },
   watch: {
