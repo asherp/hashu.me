@@ -568,6 +568,17 @@ describe("StockTab", () => {
     await w.setProps({ snap: snap2 });
     expect(w.vm.liveRows[4][1]).toBe("when the rigs report hashrate");
   });
+
+  it("names the rental budget in capacity when it counts", async () => {
+    const snap = opSnap();
+    const w = await mountIt(C.StockTab, { mint, snap });
+    expect(w.text()).toContain("Rentals left + live stock");
+    expect(w.text()).not.toContain("rental budget");
+    const snap2 = opSnap();
+    (snap2.op.capacity as any).budget_tih = 1024;
+    await w.setProps({ snap: snap2 });
+    expect(w.text()).toContain("Rentals left + live stock + rental budget");
+  });
 });
 
 function arStatus(extra: any = {}) {
@@ -689,6 +700,14 @@ describe("RentalsTab", () => {
 });
 
 describe("AutoRentCard", () => {
+  it("shows what Auto purchase would put up for sale", async () => {
+    call.mockResolvedValue(
+      arStatus({ for_sale: { rigs: 9, cost_sats: 14979, tih: 2048 } })
+    );
+    const w = await mountIt(C.AutoRentCard, { mint });
+    expect(w.text()).toMatch(/For sale\s*Auto purchase on: \+/);
+  });
+
   it("shows the plan, proposals, rentals and refusals", async () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
@@ -697,6 +716,7 @@ describe("AutoRentCard", () => {
     expect(text).toContain("4.3 + 8.6 + 17 TH/s, 6 h each");
     expect(text).toContain("Need a budget of about 21,000 sats a day");
     expect(text).toContain("1,200 of 15,000 sats");
+    expect(text).not.toContain("For sale");
     expect(text).toContain("op.accio-lumos");
     expect(text).toContain("above sale price");
     expect(text).toContain("Daily cap (needs 20,000 sats)");

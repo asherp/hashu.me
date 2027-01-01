@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arBase,
   arFor,
+  arForSale,
   arPill,
   arRunning,
   arStop,
@@ -75,6 +76,23 @@ describe("autorent words", () => {
     expect(arRunning(live)).toBe("157 TH/s on 2 rentals, 0 by the mine");
     expect(arRunning({ ...live, rentals: [{ ths: 76 }], running: [{}] })).toBe(
       "76 TH/s on 1 rental, 1 by the mine"
+    );
+  });
+
+  it("says what the budget puts up for sale", () => {
+    const d: any = { has_key: true, settings, pool: {} };
+    expect(arForSale(d)).toBeNull();
+    expect(
+      arForSale({ ...d, for_sale: { rigs: 0, cost_sats: 0, tih: 0 } })
+    ).toBeNull();
+    const f = { rigs: 9, cost_sats: 14979, tih: 17390 * 1024 };
+    expect(arForSale({ ...d, for_sale: f })).toMatch(/^Auto purchase on: \+/);
+    const on = { ...d, settings: { ...settings, auto: true }, for_sale: f };
+    expect(arForSale({ ...on, for_sale_tih: f.tih })).toMatch(
+      / on 9 rigs the budget rents$/
+    );
+    expect(arForSale({ ...on, for_sale: { ...f, rigs: 1 } })).toMatch(
+      / on 1 rig the budget rents$/
     );
   });
 });
