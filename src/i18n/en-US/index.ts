@@ -2072,7 +2072,6 @@ export default {
         "It shares the rigs with { queue } still owed to open redemptions.",
       short: {
         rigs_busy: "All rigs busy · starts in { time }",
-        queue: "Shares rigs with { queue }",
       },
     },
     actions: {

@@ -1016,11 +1016,6 @@ export default defineComponent({
           time: formatStartIn(start),
         });
       }
-      if (d.queue_tih >= 1) {
-        return this.$t("RedeemPoolDialog.estimate.short.queue", {
-          queue: this.formatCurrency(Math.round(d.queue_tih), "tih"),
-        });
-      }
       return "";
     },
     /** A worker name, and for Rigly Block Party a payout address after

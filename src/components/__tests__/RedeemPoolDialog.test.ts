@@ -311,10 +311,9 @@ describe("redeem form", () => {
     price.hashuDelivery = {
       [MINT]: { hashrate_hs: 2 ** 40, queue_tih: 5 } as any,
     };
-    expect(w.vm.etaNote).toMatch(/Shares rigs with/);
-    useSettingsStore().hashuDisplayUnit = "PiH" as any;
-    useSettingsStore().hashuAutoScaleUnit = false;
-    expect(w.vm.amountHint).toMatch(/PiH/);
+    // Just the ETA: no line about sharing rigs.
+    expect(w.vm.etaNote).toBe("");
+    expect(w.vm.amountHint).toBe("");
   });
 
   it("mentions vouchers the mine still holds and backups it can't take", async () => {
