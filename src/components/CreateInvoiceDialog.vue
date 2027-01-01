@@ -357,6 +357,7 @@ import AmountInputComponent from "src/components/AmountInputComponent.vue";
 import OnchainDepositLimits from "src/components/OnchainDepositLimits.vue";
 import EpochPicker from "src/components/EpochPicker.vue";
 import HashuAmountSlider from "src/components/HashuAmountSlider.vue";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { useEpochsStore } from "src/stores/epochs";
 import { canAutoMine, useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
@@ -745,6 +746,14 @@ export default defineComponent({
         !!this.onchainAmountError
       );
     },
+    /**
+     * hashu.me: terms link the user must agree to before this first buy at
+     * the mine; null once agreed or when the mine links no terms.
+     */
+    termsDue(): string | null {
+      if (!this.isHashuBuy || !this.showAmountInput) return null;
+      return useMineTermsStore().termsDue(this.activeMintUrl);
+    },
     canCreate(): boolean {
       if (this.activeMintErrored) return false;
       if (this.isHashuOnchain)
@@ -845,6 +854,12 @@ export default defineComponent({
     },
   },
   watch: {
+    /** hashu.me: a mine whose terms are due (picked here, or its terms
+     * just loaded): ask before anything is bought there. */
+    termsDue(url: string | null) {
+      if (url && this.showCreateInvoiceDialog)
+        useMineTermsStore().ask(this.activeMintUrl);
+    },
     showCreateInvoiceDialog: function (val) {
       if (val) {
         // hashu.me: a future epoch picked on the mine's card is bought.
@@ -984,6 +999,13 @@ export default defineComponent({
     },
     requestMintButton: async function () {
       if (!this.canCreate) {
+        return;
+      }
+      // hashu.me: first buy at a mine: agree to its terms, then go on.
+      if (this.termsDue) {
+        useMineTermsStore().ask(this.activeMintUrl, () =>
+          this.requestMintButton()
+        );
         return;
       }
       if (this.isHashuOnchain) {

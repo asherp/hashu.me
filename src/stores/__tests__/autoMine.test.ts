@@ -22,7 +22,9 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post: http.post } };
 });
 
+import { useMineTermsStore } from "src/stores/mineTerms";
 import {
+  askAutoMineTerms,
   AUTO_MINE_RETRY_MS,
   AUTO_MINE_TICK_MS,
   canAutoMine,
@@ -319,13 +321,49 @@ describe("useAutoMineStore", () => {
     expect(input.fallbackPools).toEqual([]);
     expect(input.stopKey).toBe(false);
 
-    // Known info isn't fetched again.
+    // Known info isn't fetched again (the mine names no seller).
+    price.hashuSeller = { [MINE]: null };
     price.hashuPrices = {
       [MINE]: { msatPerPih: 1, minRedeemTih: 2048 } as any,
     };
     (price.fetchHashuInfo as any).mockClear();
     expect(await s.check(MINE)).toBe(false);
     expect(price.fetchHashuInfo).not.toHaveBeenCalled();
+  });
+
+  it("asks for the mine's terms before switching on, and waits for them", async () => {
+    const price = usePriceStore();
+    price.hashuSeller = { [MINE]: { name: "S", termsUrl: `${MINE}/terms/` } };
+    hold([{ id: "k2", amount: 4096 }]);
+    const s = useAutoMineStore();
+    const terms = useMineTermsStore();
+    expect(await s.setOn(MINE, true)).toBe(false);
+    expect(s.isOn(MINE)).toBe(false);
+    expect(terms.asking?.mintUrl).toBe(MINE);
+    await terms.confirm();
+    expect(s.isOn(MINE)).toBe(true);
+    expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits at a mine switched on before its terms were agreed", async () => {
+    const price = usePriceStore();
+    price.hashuSeller = { [MINE]: { name: "S", termsUrl: `${MINE}/terms/` } };
+    hold([{ id: "k2", amount: 4096 }]);
+    const s = useAutoMineStore();
+    s.enabled = { [MINE]: true };
+    expect(await s.check(MINE)).toBe(false);
+    expect(wallet.redeemToPool).not.toHaveBeenCalled();
+
+    // Opening the wallet asks; agreeing lets it redeem.
+    await askAutoMineTerms();
+    const terms = useMineTermsStore();
+    expect(terms.asking?.mintUrl).toBe(MINE);
+    await terms.confirm();
+    expect(wallet.redeemToPool).toHaveBeenCalledTimes(1);
+
+    // Nothing left to ask.
+    await askAutoMineTerms();
+    expect(terms.asking).toBeNull();
   });
 
   it("backs off after a failed start", async () => {

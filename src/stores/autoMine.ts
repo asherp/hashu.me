@@ -14,6 +14,7 @@ import { watch } from "vue";
 import { MintClass, useMintsStore, type WalletProof } from "./mints";
 import { useProofsStore } from "./proofs";
 import { useEpochsStore } from "./epochs";
+import { useMineTermsStore } from "./mineTerms";
 import { usePriceStore } from "./price";
 import { useSettingsStore } from "./settings";
 import { useWalletStore } from "./wallet";
@@ -170,6 +171,13 @@ export const useAutoMineStore = defineStore("autoMine", {
         notifyWarning(t("AutoMine.no_pool"));
         return false;
       }
+      // hashu.me: turning it on at a mine whose terms aren't agreed yet
+      // asks first, so auto redemptions never wait on a hidden popup.
+      const terms = useMineTermsStore();
+      if (on && !(await terms.cleared(mintUrl))) {
+        terms.ask(mintUrl, () => this.setOn(mintUrl, true));
+        return false;
+      }
       const next = { ...this.enabled };
       if (on) next[mintUrl] = true;
       else delete next[mintUrl];
@@ -194,6 +202,9 @@ export const useAutoMineStore = defineStore("autoMine", {
       if (!pool) return false;
       // One at a time: wait for the open redemption to finish.
       if (redemptionOpen(mintUrl)) return false;
+      // Terms not agreed here (switched on before they were asked):
+      // wait; the wallet asks when it opens.
+      if (!(await useMineTermsStore().cleared(mintUrl))) return false;
 
       this.starting = { ...this.starting, [mintUrl]: true };
       try {
@@ -274,3 +285,17 @@ export const useAutoMineStore = defineStore("autoMine", {
     },
   },
 });
+
+/**
+ * When the wallet opens: ask for the terms of the first mine with Auto mine
+ * on whose terms aren't agreed yet, so its auto redemptions can go on.
+ */
+export async function askAutoMineTerms(): Promise<void> {
+  const autoMine = useAutoMineStore();
+  const terms = useMineTermsStore();
+  for (const url of Object.keys(autoMine.enabled)) {
+    if (!autoMine.isOn(url) || (await terms.cleared(url))) continue;
+    terms.ask(url, () => autoMine.check(url));
+    return;
+  }
+}

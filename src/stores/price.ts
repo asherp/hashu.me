@@ -12,7 +12,9 @@ import {
   epochPrices,
   hashpriceUrl,
   hashuInfoUrl,
+  parseSeller,
   type HashuMintPrice,
+  type MineSeller,
   type MintDelivery,
 } from "src/js/hashu";
 
@@ -92,6 +94,13 @@ export const usePriceStore = defineStore("price", {
     hashuEfficiency: useLocalStorage(
       "hashu.price.efficiency",
       {} as Record<string, MineEfficiency>
+    ),
+    // Seller each Hashu mine names, with its terms link (`seller` in
+    // /checkout/api/info); null when it names none. Kept between visits so
+    // a cached price can't skip the terms on a first buy.
+    hashuSeller: useLocalStorage(
+      "hashu.price.seller",
+      {} as Record<string, MineSeller | null>
     ),
     hashuStock: {} as Record<
       string,
@@ -210,6 +219,11 @@ export const usePriceStore = defineStore("price", {
         this.hashuSatsHeld = {
           ...this.hashuSatsHeld,
           [mintUrl]: (data as any)?.sats_held === true,
+        };
+        // null: the mine names no seller (known, unlike a missing entry).
+        this.hashuSeller = {
+          ...this.hashuSeller,
+          [mintUrl]: parseSeller(data?.seller, mintUrl),
         };
         const rawEff = (data as any)?.efficiency;
         const eff = parseMineEfficiency(rawEff);

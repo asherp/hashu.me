@@ -131,6 +131,7 @@
     <PayInvoiceDialog v-model="payInvoiceData.show" />
     <RedeemPoolDialog />
     <BuyHashesDialog />
+    <MineTermsDialog />
     <HashpoolMinerDialog />
     <PoolMineDialog />
     <PoolActionSheet
@@ -286,6 +287,8 @@ import SendTokenDialog from "components/SendTokenDialog.vue";
 import PayInvoiceDialog from "components/PayInvoiceDialog.vue";
 import RedeemPoolDialog from "components/RedeemPoolDialog.vue";
 import BuyHashesDialog from "components/BuyHashesDialog.vue";
+import MineTermsDialog from "components/MineTermsDialog.vue";
+import { gateBuy } from "src/stores/mineTerms";
 import HashpoolMinerDialog from "components/HashpoolMinerDialog.vue";
 import PoolMineDialog from "components/PoolMineDialog.vue";
 import PoolActionSheet, {
@@ -357,7 +360,7 @@ import {
   mintForTab,
 } from "src/js/account-kind";
 import { isListSheet, walletTab } from "src/stores/ui";
-import { useAutoMineStore } from "src/stores/autoMine";
+import { askAutoMineTerms, useAutoMineStore } from "src/stores/autoMine";
 import { useHashuOnchainStore } from "src/stores/hashuOnchain";
 
 declare const windowMixin: any;
@@ -380,6 +383,7 @@ export default {
     PayInvoiceDialog,
     RedeemPoolDialog,
     BuyHashesDialog,
+    MineTermsDialog,
     HashpoolMinerDialog,
     PoolMineDialog,
     PoolActionSheet,
@@ -850,7 +854,10 @@ export default {
       this.invoiceData.request = "";
       this.invoiceData.hash = "";
       this.invoiceData.memo = "";
-      this.showCreateInvoiceDialog = true;
+      // hashu.me: a first buy at a mine asks for its terms first.
+      await gateBuy(this.activeMintUrl, useMintsStore().activeUnit, () => {
+        this.showCreateInvoiceDialog = true;
+      });
     },
     showSendTokensDialog: function () {
       console.log("##### showSendTokensDialog");
@@ -1195,6 +1202,8 @@ export default {
 
     // hashu.me: mines with Auto mine on redeem new hashes by themselves.
     useAutoMineStore().start();
+    // Auto mine waits at a mine whose terms aren't agreed: ask for them.
+    askAutoMineTerms().catch((e) => console.warn("auto mine terms", e));
   },
 };
 </script>

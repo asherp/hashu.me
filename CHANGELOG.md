@@ -7,6 +7,7 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #345 First buy or redemption at a mine asks you to agree to its Terms of Service
 - #348 Operator app: automatic renting sets a daily budget
   - Half keeps base rigs running, each twice the one before
   - Says when waiting redemptions need a bigger budget

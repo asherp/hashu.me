@@ -136,6 +136,23 @@ describe("a Hashu mine's info", () => {
     expect(http.get).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the seller with its terms link resolved, and drops it when gone", async () => {
+    const price = usePriceStore();
+    http.get.mockResolvedValueOnce({
+      data: {
+        seller: { name: "Pembroke Creative, LLC", terms_url: "/terms/" },
+      },
+    });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuSeller[MINT]).toEqual({
+      name: "Pembroke Creative, LLC",
+      termsUrl: new URL("/terms/", MINT).href,
+    });
+    http.get.mockResolvedValueOnce({ data: {} });
+    await price.fetchHashuInfo(MINT);
+    expect(price.hashuSeller[MINT]).toBeNull();
+  });
+
   it("keeps the mine's one price when it has no price per epoch", async () => {
     const price = usePriceStore();
     http.get.mockResolvedValueOnce({ data: { msat_per_pih: 700 } });

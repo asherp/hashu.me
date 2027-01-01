@@ -564,6 +564,7 @@ import {
 import { useUiStore } from "src/stores/ui";
 import { useMintsStore } from "src/stores/mints";
 import { useWalletStore } from "src/stores/wallet";
+import { useMineTermsStore } from "src/stores/mineTerms";
 import { usePriceStore } from "src/stores/price";
 import { sweptAt } from "src/js/ehash-sweep";
 import { useSettingsStore } from "src/stores/settings";
@@ -1346,6 +1347,12 @@ export default defineComponent({
     },
     async redeem() {
       if (!this.canRedeem) return;
+      // hashu.me: a first redemption at a mine asks for its terms first.
+      const terms = useMineTermsStore();
+      if (!(await terms.cleared(this.activeMintUrl))) {
+        terms.ask(this.activeMintUrl, () => this.redeem());
+        return;
+      }
       this.busy = true;
       try {
         if (!(await this.poolCheckPasses())) return;
