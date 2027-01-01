@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM Operator app: price from what Automatic renting would rent
+- #367 Operator app: price from what Automatic renting would rent
 
 ## 2027.01.01.7
 
