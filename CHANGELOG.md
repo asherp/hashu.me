@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #374 Operator app: Energy card shows a rig's own `eff=` figure
   - Greyed in the box; a typed figure wins
+
+## 2027.01.01.9
+
 - #373 Checkout link opens the invoice in set-up wallets
   - Shows the mine's terms first if they're due
 - #372 Operator app: set how soon rentals finish each redemption
