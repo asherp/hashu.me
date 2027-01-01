@@ -113,6 +113,12 @@
         >
           <template #append>
             <q-icon
+              name="content_copy"
+              class="cursor-pointer q-mr-xs"
+              @click="copyPass"
+              data-testid="ar-copy"
+            />
+            <q-icon
               :name="shownPass == null ? 'visibility' : 'visibility_off'"
               class="cursor-pointer"
               @click="togglePass"
@@ -279,6 +285,7 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
+import { copyToClipboard } from "quasar";
 import { call, type OperatorMint } from "../api";
 import { fmtHashes, fmtSats, fmtThs, fmtTime } from "../format";
 import {
@@ -407,7 +414,8 @@ export default defineComponent({
       this.pool = {
         url: d.pool?.url || "",
         user: d.pool?.user || "",
-        pass: "",
+        // A shown password stays shown across polls.
+        pass: this.shownPass ?? "",
       };
     },
     async load() {
@@ -459,6 +467,20 @@ export default defineComponent({
         const d = await call(this.mint, "/api/autorent?reveal=1");
         this.shownPass = d?.pool?.pass || "";
         this.pool.pass = this.shownPass as string;
+      } catch (e: any) {
+        this.$q.notify({
+          type: "negative",
+          message: e?.message || String(e),
+          position: "top",
+        });
+      }
+    },
+    /** Copy the saved password (asks the mine for it). */
+    async copyPass() {
+      try {
+        const d = await call(this.mint, "/api/autorent?reveal=1");
+        await copyToClipboard(d?.pool?.pass || "");
+        this.$q.notify({ message: "Password copied", position: "top" });
       } catch (e: any) {
         this.$q.notify({
           type: "negative",

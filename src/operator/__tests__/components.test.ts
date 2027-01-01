@@ -827,6 +827,37 @@ describe("AutoRentCard", () => {
     expect(w.vm.pool.pass).toBe("");
   });
 
+  it("copies the password; a shown one survives a poll", async () => {
+    call.mockResolvedValue(arStatus());
+    const w = await mountIt(C.AutoRentCard, { mint });
+    const write = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    call.mockResolvedValueOnce(
+      arStatus({ pool: { ...arStatus().pool, pass: "pw=abc" } })
+    );
+    await w.find('[data-testid="ar-copy"]').trigger("click");
+    await settle();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/autorent?reveal=1");
+    expect(write).toHaveBeenCalledWith("pw=abc");
+    // Show, then a poll: still shown.
+    call.mockResolvedValueOnce(
+      arStatus({ pool: { ...arStatus().pool, pass: "pw=abc" } })
+    );
+    await w.vm.togglePass();
+    await w.vm.load();
+    expect(w.vm.pool.pass).toBe("pw=abc");
+    // A failed copy says why.
+    const notify = vi.spyOn(w.vm.$q, "notify");
+    call.mockRejectedValueOnce(new Error("nope"));
+    await w.vm.copyPass();
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "negative", message: "nope" })
+    );
+  });
+
   it("says whether each running rental is mining here", async () => {
     const r = (id: string, link?: string) => ({
       id,
