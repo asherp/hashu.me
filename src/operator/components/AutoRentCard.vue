@@ -266,6 +266,7 @@ import { fmtHashes, fmtSats, fmtThs, fmtTime } from "../format";
 import {
   arBase,
   arFor,
+  arForSale,
   arPill,
   arRunning,
   arStop,
@@ -336,6 +337,8 @@ export default defineComponent({
             : "–",
         ],
       ];
+      const forSale = arForSale(d);
+      if (forSale) rows.splice(3, 0, ["For sale", forSale]);
       if (d.next_check_ms) rows.push(["Next check", fmtTime(d.next_check_ms)]);
       if (c?.budget_for_gap_sats)
         rows.push([
