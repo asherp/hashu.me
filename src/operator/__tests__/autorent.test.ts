@@ -5,6 +5,7 @@ import {
   arForSale,
   arPill,
   arPlaced,
+  arLink,
   arRunning,
   arStop,
 } from "src/operator/autorent";
@@ -31,6 +32,23 @@ describe("autorent words", () => {
     expect(arPlaced({ placed: "manual" })).toBe(" · Manual");
     expect(arPlaced({})).toBe("");
     expect(arPlaced(null)).toBe("");
+  });
+
+  it("says whether a running rental is mining here", () => {
+    expect(arLink({ link: "counted" })).toEqual({
+      text: "connected",
+      bad: false,
+    });
+    expect(arLink({ link: "uncounted" })).toEqual({
+      text: "wrong password, not counted",
+      bad: true,
+    });
+    expect(arLink({ link: "offline" })).toEqual({
+      text: "not connected",
+      bad: true,
+    });
+    expect(arLink({})).toBe(null);
+    expect(arLink(null)).toBe(null);
   });
 
   it("says why nothing was proposed", () => {

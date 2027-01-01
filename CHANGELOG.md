@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #363 Operator app: running rentals say if they're connected
+
 ## 2027.01.01.5
 
 - #361 Operator app: renting card can go back to the mine's password
