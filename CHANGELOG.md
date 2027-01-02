@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM Operator app: price grid fits 12 columns on phones
+
 ## 2027.01.02.1
 
 - #376 Operator app: rental cost by order size and finish time

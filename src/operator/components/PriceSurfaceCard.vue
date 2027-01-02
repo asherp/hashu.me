@@ -161,6 +161,20 @@ export default defineComponent({
   color: var(--q-positive);
   background: color-mix(in srgb, var(--q-positive) 14%, transparent);
 }
+@media (max-width: 480px) {
+  .surf-grid {
+    border-spacing: 1px;
+  }
+  .surf-grid th {
+    padding: 2px 1px;
+    font-size: 10px;
+  }
+  .surf-grid td {
+    min-width: 0;
+    padding: 4px 1px;
+    font-size: 11px;
+  }
+}
 .surf-grid td.surf-best {
   font-weight: 700;
   box-shadow: inset 0 0 0 2px currentColor;
