@@ -3615,6 +3615,80 @@ describe("DefaultPoolCard", () => {
     expect(w.vm.pool.source).toBe("env");
   });
 
+  it("picks Hashpool under the mine's own key and shows what it earned", async () => {
+    const key = "02" + "ab".repeat(32);
+    call.mockResolvedValue(dp({ hashpool_available: true }));
+    const w = await mountIt(C.DefaultPoolCard, { mint });
+    expect(w.find('[data-testid="default-pool-kind"]').exists()).toBe(true);
+    expect(w.vm.earned).toBe("");
+    w.vm.kind = "hashpool";
+    w.vm.pick("hashpool");
+    await settle();
+    expect(w.vm.url).toBe("stratum+tcp://stratum.hashpool.dev:34256");
+    expect(w.vm.hashpoolMint).toBe("https://mint.hashpool.dev");
+    expect(w.find('[data-testid="default-pool-mint"]').exists()).toBe(true);
+    expect(w.vm.changed).toBe(true);
+    expect(w.vm.ready).toBe(true);
+    expect(w.vm.accountHint).toBe("Mines under the mine's own key");
+    const saved = dp({
+      hashpool_available: true,
+      hashpool: "https://mint.hashpool.dev",
+      url: "stratum+tcp://stratum.hashpool.dev:34256",
+      account: key,
+      source: "settings",
+      ehash: [
+        {
+          mint: "https://mint.hashpool.dev",
+          earned: {
+            held: { a: 40, b: 2 },
+            converted_msat: 1234000,
+            conversions: 1,
+          },
+        },
+        {
+          mint: "https://old.example",
+          earned: { held: {}, converted_msat: 0, conversions: 0 },
+        },
+      ],
+    });
+    call.mockResolvedValue(saved);
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {
+      body: {
+        hashpool: {
+          mint: "https://mint.hashpool.dev",
+          stratum: "stratum+tcp://stratum.hashpool.dev:34256",
+        },
+      },
+    });
+    await settle();
+    expect(w.vm.kind).toBe("hashpool");
+    expect(w.vm.account).toBe("");
+    expect(w.vm.changed).toBe(false);
+    expect(w.vm.accountHint).toBe("Your rigs mine as 02ababab…abab.<rig>");
+    expect(w.find('[data-testid="default-pool-earned"]').text()).toBe(
+      "Earned: 42 ehash unpaid · 1,234 sats converted"
+    );
+    // Back to a plain pool: nothing of Hashpool's carries over.
+    w.vm.kind = "pool";
+    w.vm.pick("pool");
+    expect(w.vm.url).toBe("");
+    expect(w.vm.ready).toBe(false);
+    w.vm.url = "stratum+ssl://stratum.braiins.com:3443";
+    expect(w.vm.changed).toBe(true);
+    call.mockResolvedValue(dp({ hashpool_available: true }));
+    await w.vm.save();
+    expect(call).toHaveBeenLastCalledWith(mint, "/api/default-pool", {
+      body: { url: "stratum+ssl://stratum.braiins.com:3443", account: null },
+    });
+    // From a plain pool, Hashpool starts from the saved one.
+    w.vm.show(saved);
+    w.vm.pick("hashpool");
+    expect(w.vm.hashpoolMint).toBe("https://mint.hashpool.dev");
+    w.vm.hashpoolMint = "";
+    expect(w.vm.ready).toBe(false);
+  });
+
   it("hides on a mine without a proxy or from before this setting", async () => {
     call.mockResolvedValue(dp({ available: false }));
     let w = await mountIt(C.DefaultPoolCard, { mint });

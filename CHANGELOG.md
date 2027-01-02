@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #383 Operator app: Hashpool as the default pool
+  - Shows ehash earned and sats converted
+
 ## 2027.01.02.2
 
 - #379 Mine card: no ETA
