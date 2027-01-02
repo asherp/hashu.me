@@ -104,7 +104,10 @@ describe("EpochPicker redeem window", () => {
   it("says when the current epoch's hashes must be redeemed by", async () => {
     seedIndex();
     const vm = await mountPicker(null);
-    expect(note()).toMatch(/^Redeem by about /);
+    expect(note()).toMatch(/^Redeem before \S/);
+    expect(
+      wrapper!.find('[data-testid="epoch-picker-note"]').classes()
+    ).toContain("text-center");
     expect(vm.fallbackEpoch).toBeNull();
     expect(wrapper!.emitted("update:modelValue")).toBeUndefined();
   });
