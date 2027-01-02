@@ -90,6 +90,8 @@ export type SurfaceShown = {
   kind: SurfaceCell["kind"];
   tint: number | null;
   title: string;
+  /** The row's cheapest price (ties: the soonest finish). */
+  best?: boolean;
 };
 
 /** "30m", "2h". */
@@ -120,6 +122,14 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
+  const best = p.cells.map((row) => {
+    const shown = row.map((c) => {
+      const v = val(c);
+      return v == null ? null : num(v);
+    });
+    const vs = row.map(val).filter((v): v is number => v != null);
+    return vs.length ? shown.indexOf(num(Math.min(...vs))) : -1;
+  });
   return p.cells.map((row, i) =>
     row.map((c, j) => {
       const at = `${p.sizes_pih[i].toLocaleString()} PiH in ${surfHours(
@@ -152,13 +162,16 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
         c.net_sats_per_pih != null
           ? ` · ${Math.round(c.leftover_pih).toLocaleString()} PiH left over`
           : "";
+      const isBest = j === best[i];
       return {
         text: num(v),
         kind: c.kind,
         tint,
+        best: isBest,
         title:
           `${at}: ${c.rigs} rig${c.rigs === 1 ? "" : "s"}, ${fmtThs(c.ths)}, ` +
-          `${c.cost_sats.toLocaleString()} sats${left}${when(c.finish_s)}`,
+          `${c.cost_sats.toLocaleString()} sats${left}${when(c.finish_s)}` +
+          (isBest ? " · cheapest for this size" : ""),
       };
     })
   );

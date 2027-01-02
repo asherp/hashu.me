@@ -725,6 +725,7 @@ describe("PriceSurfaceCard", () => {
     expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
     expect(w.vm.cellClass(w.vm.grid[6][1])).toBe("surf-dark");
     expect(w.vm.cellClass(w.vm.grid[8][7])).toBe("");
+    expect(w.vm.cellClass(w.vm.grid[0][1])).toBe("surf-dark surf-best");
     const gross = cells[1].text();
     w.vm.mode = "net";
     await w.vm.$nextTick();

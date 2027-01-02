@@ -169,7 +169,7 @@ describe("price surface", () => {
     expect(g[0][2 + 0].text).toBe("own");
     expect(g[1][2].text).toBe(p.cells[1][2].sats_per_pih!.toFixed(1));
     expect(g[0][1].title).toMatch(
-      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min$/
+      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min · cheapest for this size$/
     );
     expect(g[8][1]).toMatchObject({ text: "–", kind: "over", tint: null });
     // Dearest cell is darkest; all tints within 0..1.
@@ -179,6 +179,29 @@ describe("price surface", () => {
       .filter((t) => t != null) as number[];
     expect(Math.max(...tints)).toBeCloseTo(1);
     expect(Math.min(...tints)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("marks each row's cheapest price, the soonest of a tie", () => {
+    const g = surfaceGrid(p, false);
+    const bestAt = g.map((row) => row.findIndex((c) => c.best));
+    // 16 PiH: only 30 min needs rentals. 512 PiH: cheapest at 24 h.
+    expect(bestAt[0]).toBe(1);
+    expect(bestAt[5]).toBe(7);
+    // 2,048 PiH: 0.7 at 12 h and 24 h; the sooner one wins.
+    expect(g[7][6].text).toBe(g[7][7].text);
+    expect(bestAt[7]).toBe(6);
+    expect(g[7][6].title).toMatch(/cheapest for this size$/);
+    for (const row of g) expect(row.filter((c) => c.best).length).toBe(1);
+    // Net view has its own best.
+    expect(surfaceGrid(p, true).every((row) => row.some((c) => c.best))).toBe(
+      true
+    );
+    // A row with no price has none.
+    const own = {
+      ...p,
+      cells: [p.cells[0].map((c) => ({ ...c, kind: "own" as const }))],
+    };
+    expect(surfaceGrid(own, false)[0].some((c) => c.best)).toBe(false);
   });
 
   it("nets leftover time at the hashprice when asked", () => {
@@ -207,7 +230,7 @@ describe("price surface", () => {
     const g = surfaceGrid(one, false);
     expect(g[0][0].text).toBe((1234).toLocaleString());
     expect(g[0][0].tint).toBe(0);
-    expect(g[0][0].title).toMatch(/done in 2\.0 h$/);
+    expect(g[0][0].title).toMatch(/done in 2\.0 h · cheapest for this size$/);
     expect(g[0][0].title).not.toMatch(/left over/);
     const none = {
       ...one,

@@ -69,6 +69,7 @@
     </div>
     <div v-if="p" class="text-caption op-muted q-mt-sm">
       Sats per PiH ordered, before markup, to finish one more order in time.
+      Outlined = cheapest for that size.
       <span class="text-positive">own</span> = your rigs are enough · – = over
       your limits · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
       connect.
@@ -115,7 +116,9 @@ export default defineComponent({
     cellClass(c: SurfaceShown) {
       if (c.kind === "own") return "surf-own";
       if (c.tint == null) return "surf-na";
-      return c.tint > 0.55 ? "surf-dark" : "";
+      return [c.tint > 0.55 ? "surf-dark" : "", c.best ? "surf-best" : ""]
+        .filter(Boolean)
+        .join(" ");
     },
     cellStyle(c: SurfaceShown) {
       if (c.tint == null) return {};
@@ -157,6 +160,10 @@ export default defineComponent({
 .surf-grid td.surf-own {
   color: var(--q-positive);
   background: color-mix(in srgb, var(--q-positive) 14%, transparent);
+}
+.surf-grid td.surf-best {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 .surf-grid td.surf-na {
   opacity: 0.5;
