@@ -210,6 +210,20 @@ describe("price surface", () => {
     expect(surfaceGrid(none, false)[0].some((c) => c.best)).toBe(false);
   });
 
+  it("names the own rigs' share of a rented cell", () => {
+    const c = {
+      ...p.cells[0][1],
+      own_pih: 40.4,
+      leftover_pih: 0,
+      net_sats_per_pih: 1,
+    };
+    const g = surfaceGrid({ ...p, cells: [[c]] }, false);
+    expect(g[0][0].title).toMatch(
+      / sats \+ 40 PiH from your rigs at hashprice · done in/
+    );
+    expect(g[0][0].title).not.toMatch(/left over/);
+  });
+
   it("nets leftover time at the hashprice when asked", () => {
     const gross = surfaceGrid(p, false);
     const net = surfaceGrid(p, true);

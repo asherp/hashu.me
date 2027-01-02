@@ -5,7 +5,7 @@
     data-testid="price-surface"
   >
     <div class="row items-center no-wrap q-mb-sm q-gutter-x-sm">
-      <div class="text-subtitle2 col">Rental cost by finish time</div>
+      <div class="text-subtitle2 col">Cost by finish time</div>
       <q-btn-toggle
         v-if="canNet"
         v-model="mode"
@@ -68,8 +68,9 @@
       </table>
     </div>
     <div v-if="p" class="text-caption op-muted q-mt-sm">
-      Sats per PiH ordered, before markup, to finish one more order in time.
-      Outlined = cheapest for that size.
+      Sats per PiH ordered, before markup, to finish one more order in time:
+      rent plus your rigs' hashes at hashprice. Outlined = cheapest for that
+      size.
       <span class="text-positive">Green</span> = your rigs, at hashprice · – =
       over your limits · × = rentals need {{ Math.round(p.connect_s / 60) }} min
       to connect.

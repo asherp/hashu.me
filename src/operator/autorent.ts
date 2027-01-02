@@ -69,6 +69,7 @@ export type SurfaceCell = {
   ths: number;
   cost_sats: number;
   leftover_pih: number;
+  own_pih?: number;
   sats_per_pih: number | null;
   net_sats_per_pih: number | null;
   finish_s: number | null;
@@ -168,8 +169,13 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
           title: `${at}: over your limits`,
         };
       const tint = v > 0 && hi > lo ? (Math.log(v) - lo) / (hi - lo) : 0;
+      const mine = c.own_pih
+        ? ` + ${Math.round(
+            c.own_pih
+          ).toLocaleString()} PiH from your rigs at hashprice`
+        : "";
       const left =
-        c.net_sats_per_pih != null
+        c.net_sats_per_pih != null && c.leftover_pih > 0
           ? ` · ${Math.round(c.leftover_pih).toLocaleString()} PiH left over`
           : "";
       const isBest = j === best[i];
@@ -180,7 +186,9 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
         best: isBest,
         title:
           `${at}: ${c.rigs} rig${c.rigs === 1 ? "" : "s"}, ${fmtThs(c.ths)}, ` +
-          `${c.cost_sats.toLocaleString()} sats${left}${when(c.finish_s)}` +
+          `${c.cost_sats.toLocaleString()} sats${mine}${left}${when(
+            c.finish_s
+          )}` +
           (isBest ? " · cheapest for this size" : ""),
       };
     })
