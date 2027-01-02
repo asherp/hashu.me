@@ -177,7 +177,8 @@ export default defineComponent({
 }
 .surf-grid td.surf-best {
   font-weight: 700;
-  box-shadow: inset 0 0 0 2px currentColor;
+  /* white then black ring: shows on light and dark cells alike */
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #000;
 }
 .surf-grid td.surf-na {
   opacity: 0.5;
