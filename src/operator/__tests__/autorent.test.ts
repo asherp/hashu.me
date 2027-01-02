@@ -10,6 +10,10 @@ import {
   arPlacedCounts,
   arStop,
   surfaceGrid,
+  finishAt,
+  finishPosOf,
+  fmtFinish,
+  FINISH_STEPS,
   surfHours,
   type PriceSurface,
 } from "src/operator/autorent";
@@ -153,6 +157,26 @@ describe("price surface", () => {
   // Real: MRR's 2026-12-31 listing, own 7 TH/s, hashprice 650 msat/PiH.
   const p = surface as PriceSurface;
 
+  it("maps the Finish within slider on a log scale", () => {
+    expect(finishAt(0)).toBeCloseTo(1 / 60);
+    expect(finishAt(FINISH_STEPS)).toBe(24);
+    expect(finishPosOf(1 / 60)).toBe(0);
+    expect(finishPosOf(24)).toBe(FINISH_STEPS);
+    expect(finishPosOf(100)).toBe(FINISH_STEPS);
+    expect(finishPosOf(0)).toBe(0);
+    for (const h of [1 / 60, 0.25, 0.5, 3, 6, 24])
+      expect(Math.abs(finishAt(finishPosOf(h)) - h) / h).toBeLessThan(0.1);
+    // Whole minutes under an hour, quarter hours above.
+    const xs = Array.from({ length: FINISH_STEPS + 1 }, (_, x) => finishAt(x));
+    for (const h of xs)
+      expect(
+        h < 1 ? Math.round(h * 60) - h * 60 : h * 4 - Math.round(h * 4)
+      ).toBeCloseTo(0);
+    expect(fmtFinish(0.5)).toBe("30 min");
+    expect(fmtFinish(6)).toBe("6 h");
+    expect(fmtFinish(1.25)).toBe("1.25 h");
+  });
+
   it("names finish targets", () => {
     expect(surfHours(0.25)).toBe("15m");
     expect(surfHours(0.5)).toBe("30m");
@@ -164,12 +188,17 @@ describe("price surface", () => {
     expect(g.length).toBe(9);
     expect(g[0][0]).toMatchObject({ text: "×", kind: "too_soon", tint: null });
     expect(g[0][0].title).toBe("16 PiH in 15m: rentals need 15 min to connect");
-    expect(g[0][2]).toMatchObject({ text: "own", kind: "own" });
+    expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own" });
+    expect(g[0][2].title).toMatch(
+      /your rigs are enough.* · at your rigs' price/
+    );
     expect(g[0][1].text).toBe(String(Math.round(p.cells[0][1].sats_per_pih!)));
-    expect(g[0][2 + 0].text).toBe("own");
+    // No hashprice: just "own", never a best.
+    const noHp = surfaceGrid({ ...p, hashprice_msat_per_pih: null }, false);
+    expect(noHp[0][2]).toMatchObject({ text: "own", best: false });
     expect(g[1][2].text).toBe(p.cells[1][2].sats_per_pih!.toFixed(1));
     expect(g[0][1].title).toMatch(
-      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min · cheapest for this size$/
+      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min$/
     );
     expect(g[8][1]).toMatchObject({ text: "–", kind: "over", tint: null });
     // Dearest cell is darkest; all tints within 0..1.
@@ -184,8 +213,9 @@ describe("price surface", () => {
   it("marks each row's cheapest price, the soonest of a tie", () => {
     const g = surfaceGrid(p, false);
     const bestAt = g.map((row) => row.findIndex((c) => c.best));
-    // 16 PiH: only 30 min needs rentals. 512 PiH: cheapest at 24 h.
-    expect(bestAt[0]).toBe(1);
+    // 16 PiH: own rigs at hashprice (0.65) beat renting for 30 min.
+    expect(bestAt[0]).toBe(2);
+    expect(g[0][2].title).toMatch(/cheapest for this size$/);
     expect(bestAt[5]).toBe(7);
     // 2,048 PiH: 0.7 at 12 h and 24 h; the sooner one wins.
     expect(g[7][6].text).toBe(g[7][7].text);
@@ -197,11 +227,59 @@ describe("price surface", () => {
       true
     );
     // A row with no price has none.
-    const own = {
+    const none = {
       ...p,
-      cells: [p.cells[0].map((c) => ({ ...c, kind: "own" as const }))],
+      cells: [p.cells[0].map((c) => ({ ...c, kind: "too_soon" as const }))],
     };
-    expect(surfaceGrid(own, false)[0].some((c) => c.best)).toBe(false);
+    expect(surfaceGrid(none, false)[0].some((c) => c.best)).toBe(false);
+  });
+
+  it("names the own rigs' share of a rented cell", () => {
+    const c = {
+      ...p.cells[0][1],
+      own_pih: 40.4,
+      leftover_pih: 0,
+      net_sats_per_pih: 1,
+    };
+    const g = surfaceGrid({ ...p, cells: [[c]] }, false);
+    expect(g[0][0].title).toMatch(
+      / sats \+ 40 PiH from your rigs at their price · done in/
+    );
+    expect(g[0][0].title).not.toMatch(/left over/);
+  });
+
+  it("prices own rigs at hashprice plus markup, and fades past Finish within", () => {
+    const rows = p.sizes_pih.map((_, i) => (i === 8 ? null : 0.81));
+    const q = { ...p, row_sats_per_pih: rows, finish_within_hours: 6 };
+    const g = surfaceGrid(q, false, 1);
+    // Prices: 16 PiH own at 1 h is the hashprice, and the cheapest, even
+    // where the size's own row would sell dearer.
+    expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own", best: true });
+    expect(g[0][2].title).toMatch(/your rigs' price plus markup · cheapest/);
+    // With markup: every price scales; own rigs too (650 x 1.5).
+    const mk = surfaceGrid(q, true, 1.5);
+    expect(mk[0][2].text).toBe("1.0");
+    expect(mk[0][1].text).toBe(
+      Math.round(p.cells[0][1].sats_per_pih! * 1.5).toLocaleString()
+    );
+    // Costs: own rigs at hashprice.
+    expect(surfaceGrid(q, false)[0][2].title).toMatch(/ · at your rigs' price/);
+    // Rigs here priced at running rentals, above hashprice: 0.8 x 1.5.
+    expect(
+      surfaceGrid({ ...q, own_msat_per_pih: 800 }, false, 1.5)[0][2].text
+    ).toBe("1.2");
+    // No hashprice: own rigs say "own".
+    expect(
+      surfaceGrid({ ...q, hashprice_msat_per_pih: null }, false, 1.5)[0][2].text
+    ).toBe("own");
+    // Past 6 h: faded, never the cheapest.
+    const late = p.hours.findIndex((h) => h > 6);
+    expect(g[5][late].past).toBe(true);
+    expect(g[5][2].past).toBeUndefined();
+    for (const row of g)
+      expect(row.findIndex((c) => c.best)).toBeLessThan(
+        p.hours.findIndex((h) => h > 6)
+      );
   });
 
   it("nets leftover time at the hashprice when asked", () => {

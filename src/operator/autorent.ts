@@ -69,6 +69,7 @@ export type SurfaceCell = {
   ths: number;
   cost_sats: number;
   leftover_pih: number;
+  own_pih?: number;
   sats_per_pih: number | null;
   net_sats_per_pih: number | null;
   finish_s: number | null;
@@ -82,6 +83,15 @@ export type PriceSurface = {
   cells: SurfaceCell[][];
   hashprice_msat_per_pih: number | null;
   connect_s: number;
+  /** The operator's Finish within: later targets don't set a price. */
+  finish_within_hours?: number | null;
+  /** What each size sells for, sats per PiH: the hashprice if the own
+   * rigs finish it within Finish within, else its cheapest rental. */
+  row_sats_per_pih?: (number | null)[];
+  /** Price of a hash from rigs already here, msat per PiH: what the running
+   * rentals cost (none running: the listing's best value), never under
+   * the hashprice. Older mines: absent, the hashprice. */
+  own_msat_per_pih?: number | null;
 };
 
 /** What a grid cell shows: text, tint 0..1 (dearer = more), tooltip. */
@@ -90,9 +100,36 @@ export type SurfaceShown = {
   kind: SurfaceCell["kind"];
   tint: number | null;
   title: string;
-  /** The row's cheapest price (ties: the soonest finish). */
+  /** The row's cheapest price within Finish within (ties: soonest). */
   best?: boolean;
+  /** Past Finish within. */
+  past?: boolean;
 };
+
+/** Slider positions for Finish within, 1 min to 24 h on a log scale. */
+export const FINISH_STEPS = 60;
+const FIN_MIN = 1 / 60;
+const FIN_MAX = 24;
+
+/** Finish within at slider position `x`: whole minutes under an hour,
+ * quarter hours above. */
+export function finishAt(x: number): number {
+  const h = FIN_MIN * (FIN_MAX / FIN_MIN) ** (x / FINISH_STEPS);
+  return h < 1 ? Math.max(1, Math.round(h * 60)) / 60 : Math.round(h * 4) / 4;
+}
+
+/** The slider position nearest `h` hours. */
+export function finishPosOf(h: number): number {
+  const c = Math.min(FIN_MAX, Math.max(FIN_MIN, h || FIN_MIN));
+  return Math.round(
+    (FINISH_STEPS * Math.log(c / FIN_MIN)) / Math.log(FIN_MAX / FIN_MIN)
+  );
+}
+
+/** "45 min", "6 h", "1.25 h". */
+export function fmtFinish(h: number): string {
+  return h < 1 ? `${Math.round(h * 60)} min` : `${+h.toFixed(2)} h`;
+}
 
 /** "30m", "2h". */
 export function surfHours(h: number): string {
@@ -104,9 +141,23 @@ export function surfHours(h: number): string {
  * hashprice. Tint runs on a log scale between the cheapest and dearest
  * cell shown.
  */
-export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
-  const val = (c: SurfaceCell) =>
-    c.kind === "rent" ? (net ? c.net_sats_per_pih : c.sats_per_pih) : null;
+/**
+ * The grid's cells. Cost (Rentals tab): what the mine pays, own rigs at
+ * their price (`own_msat_per_pih`). With `markup` (Prices tab, a multiplier
+ * such as 1.14): what a customer would pay, markup included.
+ */
+export function surfaceGrid(
+  p: PriceSurface,
+  net: boolean,
+  markup?: number
+): SurfaceShown[][] {
+  const customer = markup != null;
+  const mk = markup ?? 1;
+  const val = (c: SurfaceCell) => {
+    if (c.kind !== "rent") return null;
+    const v = net && !customer ? c.net_sats_per_pih : c.sats_per_pih;
+    return v == null ? null : v * mk;
+  };
   const vals = p.cells
     .flat()
     .map(val)
@@ -122,33 +173,53 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
-  const best = p.cells.map((row) => {
-    const shown = row.map((c) => {
-      const v = val(c);
-      return v == null ? null : num(v);
-    });
-    const vs = row.map(val).filter((v): v is number => v != null);
-    return vs.length ? shown.indexOf(num(Math.min(...vs))) : -1;
+  // Rigs already here at their price; plus markup for customer prices.
+  const ownM = p.own_msat_per_pih ?? p.hashprice_msat_per_pih;
+  const hp = ownM != null ? ownM / 1000 : null;
+  const ownAt = () => (hp == null ? null : hp * mk);
+  const cap = p.finish_within_hours ?? Infinity;
+  const past = (j: number) => p.hours[j] > cap + 1e-9;
+  const price = (c: SurfaceCell, i: number) =>
+    c.kind === "own" ? ownAt(i) : val(c);
+  const best = p.cells.map((row, i) => {
+    const vs = row.map((c, j) => (past(j) ? null : price(c, i)));
+    const shown = vs.map((v) => (v == null ? null : num(v)));
+    const ok = vs.filter((v): v is number => v != null);
+    return ok.length ? shown.indexOf(num(Math.min(...ok))) : -1;
   });
   return p.cells.map((row, i) =>
     row.map((c, j) => {
       const at = `${p.sizes_pih[i].toLocaleString()} PiH in ${surfHours(
         p.hours[j]
       )}`;
+      const gone = past(j) ? { past: true } : {};
       if (c.kind === "too_soon")
         return {
           text: "×",
           kind: c.kind,
           tint: null,
           title: `${at}: rentals need ${connect} min to connect`,
+          ...gone,
         };
-      if (c.kind === "own")
+      if (c.kind === "own") {
+        const v = ownAt(i);
+        const isBest = v != null && j === best[i];
         return {
-          text: "own",
+          text: v != null ? num(v) : "own",
           kind: c.kind,
           tint: null,
-          title: `${at}: your rigs are enough${when(c.finish_s)}`,
+          best: isBest,
+          title:
+            `${at}: your rigs are enough${when(c.finish_s)}` +
+            (hp != null
+              ? customer
+                ? " · your rigs' price plus markup"
+                : " · at your rigs' price"
+              : "") +
+            (isBest ? " · cheapest for this size" : ""),
+          ...gone,
         };
+      }
       const v = val(c);
       if (c.kind === "over" || v == null)
         return {
@@ -156,21 +227,30 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
           kind: "over",
           tint: null,
           title: `${at}: over your limits`,
+          ...gone,
         };
       const tint = v > 0 && hi > lo ? (Math.log(v) - lo) / (hi - lo) : 0;
+      const mine = c.own_pih
+        ? ` + ${Math.round(
+            c.own_pih
+          ).toLocaleString()} PiH from your rigs at their price`
+        : "";
       const left =
-        c.net_sats_per_pih != null
+        c.net_sats_per_pih != null && c.leftover_pih > 0
           ? ` · ${Math.round(c.leftover_pih).toLocaleString()} PiH left over`
           : "";
       const isBest = j === best[i];
       return {
+        ...gone,
         text: num(v),
         kind: c.kind,
         tint,
         best: isBest,
         title:
           `${at}: ${c.rigs} rig${c.rigs === 1 ? "" : "s"}, ${fmtThs(c.ths)}, ` +
-          `${c.cost_sats.toLocaleString()} sats${left}${when(c.finish_s)}` +
+          `${c.cost_sats.toLocaleString()} sats${mine}${left}${when(
+            c.finish_s
+          )}` +
           (isBest ? " · cheapest for this size" : ""),
       };
     })
