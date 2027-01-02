@@ -58,7 +58,124 @@ export type ArStatus = {
   renting?: string[];
   rentals?: any[];
   log?: any[];
+  /** Rental cost by size and finish target; null when stale. */
+  price_surface?: PriceSurface | null;
 };
+
+/** One order size and finish target of the price surface. */
+export type SurfaceCell = {
+  kind: "too_soon" | "own" | "rent" | "over";
+  rigs: number;
+  ths: number;
+  cost_sats: number;
+  leftover_pih: number;
+  sats_per_pih: number | null;
+  net_sats_per_pih: number | null;
+  finish_s: number | null;
+};
+
+/** Rental cost by order size (rows) and finish target (columns). */
+export type PriceSurface = {
+  at_ms: number;
+  sizes_pih: number[];
+  hours: number[];
+  cells: SurfaceCell[][];
+  hashprice_msat_per_pih: number | null;
+  connect_s: number;
+};
+
+/** What a grid cell shows: text, tint 0..1 (dearer = more), tooltip. */
+export type SurfaceShown = {
+  text: string;
+  kind: SurfaceCell["kind"];
+  tint: number | null;
+  title: string;
+  /** The row's cheapest price (ties: the soonest finish). */
+  best?: boolean;
+};
+
+/** "30m", "2h". */
+export function surfHours(h: number): string {
+  return h < 1 ? `${Math.round(h * 60)}m` : `${h}h`;
+}
+
+/**
+ * Every cell as shown, `net` for the cost less leftover time at the
+ * hashprice. Tint runs on a log scale between the cheapest and dearest
+ * cell shown.
+ */
+export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
+  const val = (c: SurfaceCell) =>
+    c.kind === "rent" ? (net ? c.net_sats_per_pih : c.sats_per_pih) : null;
+  const vals = p.cells
+    .flat()
+    .map(val)
+    .filter((v): v is number => v != null && v > 0);
+  const lo = vals.length ? Math.log(Math.min(...vals)) : 0;
+  const hi = vals.length ? Math.log(Math.max(...vals)) : 0;
+  const num = (v: number) =>
+    Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v).toLocaleString();
+  const when = (s: number | null) =>
+    s == null
+      ? ""
+      : s < 3600
+      ? ` · done in ${Math.round(s / 60)} min`
+      : ` · done in ${(s / 3600).toFixed(1)} h`;
+  const connect = Math.round(p.connect_s / 60);
+  const best = p.cells.map((row) => {
+    const shown = row.map((c) => {
+      const v = val(c);
+      return v == null ? null : num(v);
+    });
+    const vs = row.map(val).filter((v): v is number => v != null);
+    return vs.length ? shown.indexOf(num(Math.min(...vs))) : -1;
+  });
+  return p.cells.map((row, i) =>
+    row.map((c, j) => {
+      const at = `${p.sizes_pih[i].toLocaleString()} PiH in ${surfHours(
+        p.hours[j]
+      )}`;
+      if (c.kind === "too_soon")
+        return {
+          text: "×",
+          kind: c.kind,
+          tint: null,
+          title: `${at}: rentals need ${connect} min to connect`,
+        };
+      if (c.kind === "own")
+        return {
+          text: "own",
+          kind: c.kind,
+          tint: null,
+          title: `${at}: your rigs are enough${when(c.finish_s)}`,
+        };
+      const v = val(c);
+      if (c.kind === "over" || v == null)
+        return {
+          text: "–",
+          kind: "over",
+          tint: null,
+          title: `${at}: over your limits`,
+        };
+      const tint = v > 0 && hi > lo ? (Math.log(v) - lo) / (hi - lo) : 0;
+      const left =
+        c.net_sats_per_pih != null
+          ? ` · ${Math.round(c.leftover_pih).toLocaleString()} PiH left over`
+          : "";
+      const isBest = j === best[i];
+      return {
+        text: num(v),
+        kind: c.kind,
+        tint,
+        best: isBest,
+        title:
+          `${at}: ${c.rigs} rig${c.rigs === 1 ? "" : "s"}, ${fmtThs(c.ths)}, ` +
+          `${c.cost_sats.toLocaleString()} sats${left}${when(c.finish_s)}` +
+          (isBest ? " · cheapest for this size" : ""),
+      };
+    })
+  );
+}
 
 /** What a proposal or rental is for: "Base rig 2" or "Redemptions". */
 export function arFor(x: { kind?: string; lane?: number } | null | undefined) {
