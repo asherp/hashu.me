@@ -1,1 +1,747 @@
-{"at_ms": 1767312000000, "sizes_pih": [16.0, 32.0, 64.0, 128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0], "hours": [0.25, 0.5, 1.0, 2.0, 3.0, 6.0, 12.0, 24.0], "cells": [[{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 1, "ths": 12.7, "cost_sats": 172, "leftover_pih": 101.74149655252586, "sats_per_pih": 10.75, "net_sats_per_pih": 6.616751702553637, "finish_s": 1507.7650845016865}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2573.4855013545694}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 1, "ths": 48.0, "cost_sats": 423, "leftover_pih": 428.4316927725449, "sats_per_pih": 13.21875, "net_sats_per_pih": 4.516231240557682, "finish_s": 1440.5235821629813}, {"kind": "rent", "rigs": 1, "ths": 8.2, "cost_sats": 127, "leftover_pih": 72.87610779819077, "sats_per_pih": 3.96875, "net_sats_per_pih": 2.48845406034925, "finish_s": 2855.8419091423666}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 5146.971002709139}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 5146.971002709139}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 5146.971002709139}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 5146.971002709139}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 5146.971002709139}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 1, "ths": 110.0, "cost_sats": 745, "leftover_pih": 958.3406121667722, "sats_per_pih": 11.640625, "net_sats_per_pih": 1.9074781576812203, "finish_s": 1478.9590860804192}, {"kind": "rent", "rigs": 1, "ths": 25.5, "cost_sats": 211, "leftover_pih": 180.6043367854145, "sats_per_pih": 3.296875, "net_sats_per_pih": 1.462612204523134, "finish_s": 2923.310585782398}, {"kind": "rent", "rigs": 1, "ths": 8.2, "cost_sats": 127, "leftover_pih": 40.87610779819077, "sats_per_pih": 1.984375, "net_sats_per_pih": 1.569227030174625, "finish_s": 5226.157502495259}, {"kind": "rent", "rigs": 1, "ths": 2.15, "cost_sats": 108, "leftover_pih": 7.494810072181281, "sats_per_pih": 1.6875, "net_sats_per_pih": 1.6113808352044088, "finish_s": 8441.008490588065}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 10293.942005418277}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 10293.942005418277}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 10293.942005418277}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 1, "ths": 270.0, "cost_sats": 1866, "leftover_pih": 2461.928271845565, "sats_per_pih": 14.578125, "net_sats_per_pih": 2.0761454945342397, "finish_s": 1397.5277547864832}, {"kind": "rent", "rigs": 1, "ths": 67.0, "cost_sats": 454, "leftover_pih": 500.7396203674688, "sats_per_pih": 3.546875, "net_sats_per_pih": 1.0040566153214479, "finish_s": 2799.691204294316}, {"kind": "rent", "rigs": 1, "ths": 25.5, "cost_sats": 211, "leftover_pih": 116.60433678541449, "sats_per_pih": 1.6484375, "net_sats_per_pih": 1.056306102261567, "finish_s": 5140.46732541095}, {"kind": "rent", "rigs": 1, "ths": 10.0, "cost_sats": 142, "leftover_pih": 0.0, "sats_per_pih": 1.109375, "net_sats_per_pih": 1.109375, "finish_s": 9006.775769167993}, {"kind": "rent", "rigs": 1, "ths": 2.15, "cost_sats": 108, "leftover_pih": 0.0, "sats_per_pih": 0.84375, "net_sats_per_pih": 0.84375, "finish_s": 16704.494045396314}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 20587.884010836555}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 20587.884010836555}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 2, "ths": 445.0, "cost_sats": 3081, "leftover_pih": 3998.149033044996, "sats_per_pih": 12.03515625, "net_sats_per_pih": 1.8836059707841901, "finish_s": 1525.8235411085843}, {"kind": "rent", "rigs": 1, "ths": 141.0, "cost_sats": 993, "leftover_pih": 1096.5180975193507, "sats_per_pih": 3.87890625, "net_sats_per_pih": 1.0947782680172735, "finish_s": 2804.9349739980526}, {"kind": "rent", "rigs": 1, "ths": 48.0, "cost_sats": 423, "leftover_pih": 204.43169277254492, "sats_per_pih": 1.65234375, "net_sats_per_pih": 1.13327890506971, "finish_s": 6026.006839122032}, {"kind": "rent", "rigs": 1, "ths": 48.0, "cost_sats": 423, "leftover_pih": 204.43169277254492, "sats_per_pih": 1.65234375, "net_sats_per_pih": 1.13327890506971, "finish_s": 6026.006839122032}, {"kind": "rent", "rigs": 1, "ths": 25.5, "cost_sats": 211, "leftover_pih": 0.0, "sats_per_pih": 0.82421875, "net_sats_per_pih": 0.82421875, "finish_s": 9574.780804668053}, {"kind": "rent", "rigs": 1, "ths": 2.15, "cost_sats": 108, "leftover_pih": 0.0, "sats_per_pih": 0.421875, "net_sats_per_pih": 0.421875, "finish_s": 33231.46515501282}, {"kind": "own", "rigs": 0, "ths": -0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 41175.76802167311}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 5, "ths": 910.5, "cost_sats": 6294, "leftover_pih": 8207.86738815167, "sats_per_pih": 12.29296875, "net_sats_per_pih": 1.872824604885576, "finish_s": 1522.4149115458529}, {"kind": "rent", "rigs": 1, "ths": 270.0, "cost_sats": 1866, "leftover_pih": 2077.928271845565, "sats_per_pih": 3.64453125, "net_sats_per_pih": 1.0065363736335597, "finish_s": 2958.3420660773413}, {"kind": "rent", "rigs": 1, "ths": 110.0, "cost_sats": 745, "leftover_pih": 510.3406121667722, "sats_per_pih": 1.455078125, "net_sats_per_pih": 0.8071847697101525, "finish_s": 5919.948690369025}, {"kind": "rent", "rigs": 1, "ths": 67.0, "cost_sats": 454, "leftover_pih": 116.73962036746877, "sats_per_pih": 0.88671875, "net_sats_per_pih": 0.7385141538303619, "finish_s": 8759.288815021393}, {"kind": "rent", "rigs": 1, "ths": 48.0, "cost_sats": 423, "leftover_pih": 0.0, "sats_per_pih": 0.826171875, "net_sats_per_pih": 0.826171875, "finish_s": 14465.821757631926}, {"kind": "rent", "rigs": 1, "ths": 48.0, "cost_sats": 423, "leftover_pih": 0.0, "sats_per_pih": 0.826171875, "net_sats_per_pih": 0.826171875, "finish_s": 14465.821757631926}, {"kind": "rent", "rigs": 1, "ths": 2.15, "cost_sats": 108, "leftover_pih": 0.0, "sats_per_pih": 0.2109375, "net_sats_per_pih": 0.2109375, "finish_s": 71073.2503290605}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "rent", "rigs": 10, "ths": 1677.585, "cost_sats": 13552, "leftover_pih": 17632.871567657163, "sats_per_pih": 13.234375, "net_sats_per_pih": 2.0416342588113707, "finish_s": 1585.276954696636}, {"kind": "rent", "rigs": 2, "ths": 544.0, "cost_sats": 3733, "leftover_pih": 4194.225851422176, "sats_per_pih": 3.6455078125, "net_sats_per_pih": 0.9831574185308454, "finish_s": 2980.9827669815736}, {"kind": "rent", "rigs": 1, "ths": 270.0, "cost_sats": 1866, "leftover_pih": 1565.9282718455652, "sats_per_pih": 1.822265625, "net_sats_per_pih": 0.8282681868167799, "finish_s": 5039.427814465152}, {"kind": "rent", "rigs": 1, "ths": 141.0, "cost_sats": 993, "leftover_pih": 328.5180975193507, "sats_per_pih": 0.9697265625, "net_sats_per_pih": 0.7611945670043184, "finish_s": 8647.442598694912}, {"kind": "rent", "rigs": 1, "ths": 110.0, "cost_sats": 745, "leftover_pih": 0.0, "sats_per_pih": 0.7275390625, "net_sats_per_pih": 0.7275390625, "finish_s": 13969.914943835283}, {"kind": "rent", "rigs": 1, "ths": 110.0, "cost_sats": 745, "leftover_pih": 0.0, "sats_per_pih": 0.7275390625, "net_sats_per_pih": 0.7275390625, "finish_s": 13969.914943835283}, {"kind": "rent", "rigs": 1, "ths": 67.0, "cost_sats": 454, "leftover_pih": 0.0, "sats_per_pih": 0.443359375, "net_sats_per_pih": 0.443359375, "finish_s": 72002.15922954956}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "over", "rigs": 10, "ths": 1677.585, "cost_sats": 13552, "leftover_pih": 16608.871567657163, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 2274.319096769615}, {"kind": "rent", "rigs": 6, "ths": 1071.0, "cost_sats": 7345, "leftover_pih": 8160.395089250644, "sats_per_pih": 3.58642578125, "net_sats_per_pih": 0.9964566367124421, "finish_s": 3046.6478046618718}, {"kind": "rent", "rigs": 2, "ths": 445.0, "cost_sats": 3081, "leftover_pih": 2206.149033044996, "sats_per_pih": 1.50439453125, "net_sats_per_pih": 0.8042007463480237, "finish_s": 6004.480647318381}, {"kind": "rent", "rigs": 1, "ths": 274.0, "cost_sats": 1867, "leftover_pih": 580.2975795766106, "sats_per_pih": 0.91162109375, "net_sats_per_pih": 0.7274446158570328, "finish_s": 9083.427079052291}, {"kind": "rent", "rigs": 1, "ths": 270.0, "cost_sats": 1866, "leftover_pih": 541.9282718455652, "sats_per_pih": 0.9111328125, "net_sats_per_pih": 0.73913409340839, "finish_s": 9201.599311240772}, {"kind": "rent", "rigs": 1, "ths": 110.0, "cost_sats": 1534, "leftover_pih": 0.0, "sats_per_pih": 0.7490234375, "net_sats_per_pih": 0.7490234375, "finish_s": 25556.758459099172}, {"kind": "rent", "rigs": 1, "ths": 98.059, "cost_sats": 1368, "leftover_pih": 0.0, "sats_per_pih": 0.66796875, "net_sats_per_pih": 0.66796875, "finish_s": 72952.72164195628}], [{"kind": "too_soon", "rigs": 0, "ths": 0.0, "cost_sats": 0, "leftover_pih": 0.0, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": null}, {"kind": "over", "rigs": 10, "ths": 1677.585, "cost_sats": 13552, "leftover_pih": 14560.871567657163, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 3652.4033809155726}, {"kind": "over", "rigs": 10, "ths": 1677.585, "cost_sats": 13552, "leftover_pih": 14560.871567657163, "sats_per_pih": null, "net_sats_per_pih": null, "finish_s": 3652.4033809155726}, {"kind": "rent", "rigs": 4, "ths": 885.0, "cost_sats": 6083, "leftover_pih": 4379.263051366255, "sats_per_pih": 1.485107421875, "net_sats_per_pih": 0.790156009915023, "finish_s": 6071.417873176232}, {"kind": "rent", "rigs": 3, "ths": 552.2, "cost_sats": 3860, "leftover_pih": 1227.1019592203666, "sats_per_pih": 0.9423828125, "net_sats_per_pih": 0.7476522769791899, "finish_s": 9135.66884554254}, {"kind": "rent", "rigs": 2, "ths": 464.58500000000004, "cost_sats": 3239, "leftover_pih": 360.45120805693296, "sats_per_pih": 0.790771484375, "net_sats_per_pih": 0.733570975283934, "finish_s": 10665.76018835923}, {"kind": "rent", "rigs": 2, "ths": 445.0, "cost_sats": 3081, "leftover_pih": 158.14903304499603, "sats_per_pih": 0.752197265625, "net_sats_per_pih": 0.7271003731740119, "finish_s": 31583.645489626844}, {"kind": "rent", "rigs": 2, "ths": 445.0, "cost_sats": 3081, "leftover_pih": 158.14903304499603, "sats_per_pih": 0.752197265625, "net_sats_per_pih": 0.7271003731740119, "finish_s": 31583.645489626844}]], "hashprice_msat_per_pih": 650.0, "connect_s": 900.0}
+{
+  "at_ms": 1767312000000,
+  "sizes_pih": [16.0, 32.0, 64.0, 128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0],
+  "hours": [0.25, 0.5, 1.0, 2.0, 3.0, 6.0, 12.0, 24.0],
+  "cells": [
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 12.7,
+        "cost_sats": 172,
+        "leftover_pih": 101.74149655252586,
+        "sats_per_pih": 10.75,
+        "net_sats_per_pih": 6.616751702553637,
+        "finish_s": 1507.7650845016865
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2573.4855013545694
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 48.0,
+        "cost_sats": 423,
+        "leftover_pih": 428.4316927725449,
+        "sats_per_pih": 13.21875,
+        "net_sats_per_pih": 4.516231240557682,
+        "finish_s": 1440.5235821629813
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 8.2,
+        "cost_sats": 127,
+        "leftover_pih": 72.87610779819077,
+        "sats_per_pih": 3.96875,
+        "net_sats_per_pih": 2.48845406034925,
+        "finish_s": 2855.8419091423666
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 5146.971002709139
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 5146.971002709139
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 5146.971002709139
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 5146.971002709139
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 5146.971002709139
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 110.0,
+        "cost_sats": 745,
+        "leftover_pih": 958.3406121667722,
+        "sats_per_pih": 11.640625,
+        "net_sats_per_pih": 1.9074781576812203,
+        "finish_s": 1478.9590860804192
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 25.5,
+        "cost_sats": 211,
+        "leftover_pih": 180.6043367854145,
+        "sats_per_pih": 3.296875,
+        "net_sats_per_pih": 1.462612204523134,
+        "finish_s": 2923.310585782398
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 8.2,
+        "cost_sats": 127,
+        "leftover_pih": 40.87610779819077,
+        "sats_per_pih": 1.984375,
+        "net_sats_per_pih": 1.569227030174625,
+        "finish_s": 5226.157502495259
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 2.15,
+        "cost_sats": 108,
+        "leftover_pih": 7.494810072181281,
+        "sats_per_pih": 1.6875,
+        "net_sats_per_pih": 1.6113808352044088,
+        "finish_s": 8441.008490588065
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 10293.942005418277
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 10293.942005418277
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 10293.942005418277
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 270.0,
+        "cost_sats": 1866,
+        "leftover_pih": 2461.928271845565,
+        "sats_per_pih": 14.578125,
+        "net_sats_per_pih": 2.0761454945342397,
+        "finish_s": 1397.5277547864832
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 67.0,
+        "cost_sats": 454,
+        "leftover_pih": 500.7396203674688,
+        "sats_per_pih": 3.546875,
+        "net_sats_per_pih": 1.0040566153214479,
+        "finish_s": 2799.691204294316
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 25.5,
+        "cost_sats": 211,
+        "leftover_pih": 116.60433678541449,
+        "sats_per_pih": 1.6484375,
+        "net_sats_per_pih": 1.056306102261567,
+        "finish_s": 5140.46732541095
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 10.0,
+        "cost_sats": 142,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 1.109375,
+        "net_sats_per_pih": 1.109375,
+        "finish_s": 9006.775769167993
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 2.15,
+        "cost_sats": 108,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.84375,
+        "net_sats_per_pih": 0.84375,
+        "finish_s": 16704.494045396314
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 20587.884010836555
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 20587.884010836555
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 445.0,
+        "cost_sats": 3081,
+        "leftover_pih": 3998.149033044996,
+        "sats_per_pih": 12.03515625,
+        "net_sats_per_pih": 1.8836059707841901,
+        "finish_s": 1525.8235411085843
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 141.0,
+        "cost_sats": 993,
+        "leftover_pih": 1096.5180975193507,
+        "sats_per_pih": 3.87890625,
+        "net_sats_per_pih": 1.0947782680172735,
+        "finish_s": 2804.9349739980526
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 48.0,
+        "cost_sats": 423,
+        "leftover_pih": 204.43169277254492,
+        "sats_per_pih": 1.65234375,
+        "net_sats_per_pih": 1.13327890506971,
+        "finish_s": 6026.006839122032
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 48.0,
+        "cost_sats": 423,
+        "leftover_pih": 204.43169277254492,
+        "sats_per_pih": 1.65234375,
+        "net_sats_per_pih": 1.13327890506971,
+        "finish_s": 6026.006839122032
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 25.5,
+        "cost_sats": 211,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.82421875,
+        "net_sats_per_pih": 0.82421875,
+        "finish_s": 9574.780804668053
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 2.15,
+        "cost_sats": 108,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.421875,
+        "net_sats_per_pih": 0.421875,
+        "finish_s": 33231.46515501282
+      },
+      {
+        "kind": "own",
+        "rigs": 0,
+        "ths": -0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 41175.76802167311
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 5,
+        "ths": 910.5,
+        "cost_sats": 6294,
+        "leftover_pih": 8207.86738815167,
+        "sats_per_pih": 12.29296875,
+        "net_sats_per_pih": 1.872824604885576,
+        "finish_s": 1522.4149115458529
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 270.0,
+        "cost_sats": 1866,
+        "leftover_pih": 2077.928271845565,
+        "sats_per_pih": 3.64453125,
+        "net_sats_per_pih": 1.0065363736335597,
+        "finish_s": 2958.3420660773413
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 110.0,
+        "cost_sats": 745,
+        "leftover_pih": 510.3406121667722,
+        "sats_per_pih": 1.455078125,
+        "net_sats_per_pih": 0.8071847697101525,
+        "finish_s": 5919.948690369025
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 67.0,
+        "cost_sats": 454,
+        "leftover_pih": 116.73962036746877,
+        "sats_per_pih": 0.88671875,
+        "net_sats_per_pih": 0.7385141538303619,
+        "finish_s": 8759.288815021393
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 48.0,
+        "cost_sats": 423,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.826171875,
+        "net_sats_per_pih": 0.826171875,
+        "finish_s": 14465.821757631926
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 48.0,
+        "cost_sats": 423,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.826171875,
+        "net_sats_per_pih": 0.826171875,
+        "finish_s": 14465.821757631926
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 2.15,
+        "cost_sats": 108,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.2109375,
+        "net_sats_per_pih": 0.2109375,
+        "finish_s": 71073.2503290605
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "rent",
+        "rigs": 10,
+        "ths": 1677.585,
+        "cost_sats": 13552,
+        "leftover_pih": 17632.871567657163,
+        "sats_per_pih": 13.234375,
+        "net_sats_per_pih": 2.0416342588113707,
+        "finish_s": 1585.276954696636
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 544.0,
+        "cost_sats": 3733,
+        "leftover_pih": 4194.225851422176,
+        "sats_per_pih": 3.6455078125,
+        "net_sats_per_pih": 0.9831574185308454,
+        "finish_s": 2980.9827669815736
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 270.0,
+        "cost_sats": 1866,
+        "leftover_pih": 1565.9282718455652,
+        "sats_per_pih": 1.822265625,
+        "net_sats_per_pih": 0.8282681868167799,
+        "finish_s": 5039.427814465152
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 141.0,
+        "cost_sats": 993,
+        "leftover_pih": 328.5180975193507,
+        "sats_per_pih": 0.9697265625,
+        "net_sats_per_pih": 0.7611945670043184,
+        "finish_s": 8647.442598694912
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 110.0,
+        "cost_sats": 745,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.7275390625,
+        "net_sats_per_pih": 0.7275390625,
+        "finish_s": 13969.914943835283
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 110.0,
+        "cost_sats": 745,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.7275390625,
+        "net_sats_per_pih": 0.7275390625,
+        "finish_s": 13969.914943835283
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 67.0,
+        "cost_sats": 454,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.443359375,
+        "net_sats_per_pih": 0.443359375,
+        "finish_s": 72002.15922954956
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "over",
+        "rigs": 10,
+        "ths": 1677.585,
+        "cost_sats": 13552,
+        "leftover_pih": 16608.871567657163,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 2274.319096769615
+      },
+      {
+        "kind": "rent",
+        "rigs": 6,
+        "ths": 1071.0,
+        "cost_sats": 7345,
+        "leftover_pih": 8160.395089250644,
+        "sats_per_pih": 3.58642578125,
+        "net_sats_per_pih": 0.9964566367124421,
+        "finish_s": 3046.6478046618718
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 445.0,
+        "cost_sats": 3081,
+        "leftover_pih": 2206.149033044996,
+        "sats_per_pih": 1.50439453125,
+        "net_sats_per_pih": 0.8042007463480237,
+        "finish_s": 6004.480647318381
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 274.0,
+        "cost_sats": 1867,
+        "leftover_pih": 580.2975795766106,
+        "sats_per_pih": 0.91162109375,
+        "net_sats_per_pih": 0.7274446158570328,
+        "finish_s": 9083.427079052291
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 270.0,
+        "cost_sats": 1866,
+        "leftover_pih": 541.9282718455652,
+        "sats_per_pih": 0.9111328125,
+        "net_sats_per_pih": 0.73913409340839,
+        "finish_s": 9201.599311240772
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 110.0,
+        "cost_sats": 1534,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.7490234375,
+        "net_sats_per_pih": 0.7490234375,
+        "finish_s": 25556.758459099172
+      },
+      {
+        "kind": "rent",
+        "rigs": 1,
+        "ths": 98.059,
+        "cost_sats": 1368,
+        "leftover_pih": 0.0,
+        "sats_per_pih": 0.66796875,
+        "net_sats_per_pih": 0.66796875,
+        "finish_s": 72952.72164195628
+      }
+    ],
+    [
+      {
+        "kind": "too_soon",
+        "rigs": 0,
+        "ths": 0.0,
+        "cost_sats": 0,
+        "leftover_pih": 0.0,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": null
+      },
+      {
+        "kind": "over",
+        "rigs": 10,
+        "ths": 1677.585,
+        "cost_sats": 13552,
+        "leftover_pih": 14560.871567657163,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 3652.4033809155726
+      },
+      {
+        "kind": "over",
+        "rigs": 10,
+        "ths": 1677.585,
+        "cost_sats": 13552,
+        "leftover_pih": 14560.871567657163,
+        "sats_per_pih": null,
+        "net_sats_per_pih": null,
+        "finish_s": 3652.4033809155726
+      },
+      {
+        "kind": "rent",
+        "rigs": 4,
+        "ths": 885.0,
+        "cost_sats": 6083,
+        "leftover_pih": 4379.263051366255,
+        "sats_per_pih": 1.485107421875,
+        "net_sats_per_pih": 0.790156009915023,
+        "finish_s": 6071.417873176232
+      },
+      {
+        "kind": "rent",
+        "rigs": 3,
+        "ths": 552.2,
+        "cost_sats": 3860,
+        "leftover_pih": 1227.1019592203666,
+        "sats_per_pih": 0.9423828125,
+        "net_sats_per_pih": 0.7476522769791899,
+        "finish_s": 9135.66884554254
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 464.58500000000004,
+        "cost_sats": 3239,
+        "leftover_pih": 360.45120805693296,
+        "sats_per_pih": 0.790771484375,
+        "net_sats_per_pih": 0.733570975283934,
+        "finish_s": 10665.76018835923
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 445.0,
+        "cost_sats": 3081,
+        "leftover_pih": 158.14903304499603,
+        "sats_per_pih": 0.752197265625,
+        "net_sats_per_pih": 0.7271003731740119,
+        "finish_s": 31583.645489626844
+      },
+      {
+        "kind": "rent",
+        "rigs": 2,
+        "ths": 445.0,
+        "cost_sats": 3081,
+        "leftover_pih": 158.14903304499603,
+        "sats_per_pih": 0.752197265625,
+        "net_sats_per_pih": 0.7271003731740119,
+        "finish_s": 31583.645489626844
+      }
+    ]
+  ],
+  "hashprice_msat_per_pih": 650.0,
+  "connect_s": 900.0
+}
