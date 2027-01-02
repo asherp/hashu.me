@@ -73,9 +73,9 @@
       </div>
     </div>
     <div class="text-caption op-muted q-mt-xs" data-testid="ar-finish-note">
-      Base rigs (if any) take half the budget, best value first, so small
-      orders sell at hashprice. The rest rents the cheapest rigs that finish each redemption
-      within that time. Plans count a rental as mining once rented.
+      Base rigs (if any) take half the budget, best value first, so small orders
+      sell at hashprice. The rest rents the cheapest rigs that finish each
+      redemption within that time. Plans count a rental as mining once rented.
     </div>
     <q-btn
       outline
