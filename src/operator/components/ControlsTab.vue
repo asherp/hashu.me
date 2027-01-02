@@ -92,6 +92,8 @@
       />
     </div>
 
+    <PriceSurfaceCard :status="arStatus" customer :controls="controls" />
+
     <SatMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <EhashMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
     <ExpiredPoolCard v-if="mint.kind === 'operator'" :mint="mint" />
@@ -110,6 +112,8 @@ import EhashMintsCard from "./EhashMintsCard.vue";
 import ExpiredPoolCard from "./ExpiredPoolCard.vue";
 import ReserveCard from "./ReserveCard.vue";
 import TermsCard from "./TermsCard.vue";
+import PriceSurfaceCard from "./PriceSurfaceCard.vue";
+import type { ArStatus } from "../autorent";
 import { TIH_PER_PIH, displayUnitLabel, tihPerDisplayUnit } from "src/js/hashu";
 
 /** The unit the fixed price is typed in: the chosen hash unit (PiH for
@@ -140,6 +144,7 @@ export default defineComponent({
     ExpiredPoolCard,
     ReserveCard,
     TermsCard,
+    PriceSurfaceCard,
   },
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
@@ -157,7 +162,16 @@ export default defineComponent({
           : (null as number | null),
       markup: (c.markup_bps ?? 0) / 100,
       busy: "",
+      arStatus: null as ArStatus | null,
+      arTimer: 0,
     };
+  },
+  mounted() {
+    this.loadAr();
+    this.arTimer = window.setInterval(this.loadAr, 30_000);
+  },
+  unmounted() {
+    window.clearInterval(this.arTimer);
   },
   computed: {
     controls(): any {
@@ -247,6 +261,14 @@ export default defineComponent({
     },
   },
   methods: {
+    async loadAr() {
+      try {
+        this.arStatus = await call(this.mint, "/api/autorent");
+      } catch {
+        // An older mine, or renting not set up: no price grid.
+        this.arStatus = null;
+      }
+    },
     fmtSats,
     async send(body: any, what: string, done: string) {
       this.busy = what;

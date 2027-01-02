@@ -7,8 +7,10 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+- #379 Mine card: no ETA
 - #374 Operator app: Energy card shows a rig's own `jth=` / `w=` figure
   - Greyed in the box; a typed figure wins
+- #378 Operator app: price grid fits 12 columns on phones; every cell rent plus own rigs' hashes at hashprice; Sells column (each size's price), targets past Finish within faded; Finish within slider (1 min to 24 h); base rigs note says best value; Prices tab grid shows what customers pay, Rentals grid what it costs; own rigs at the mine's rig price
 
 ## 2027.01.02.1
 

@@ -718,14 +718,15 @@ describe("PriceSurfaceCard", () => {
     const cells = w.findAll('[data-testid="surf-grid"] td');
     expect(cells.length).toBe(72);
     expect(cells[0].text()).toBe("×");
-    expect(cells[2].text()).toBe("own");
+    expect(cells[2].text()).toBe("0.7");
     expect(cells[2].classes()).toContain("surf-own");
     expect(w.vm.cellStyle(w.vm.grid[0][1]).background).toContain("color-mix");
     expect(w.vm.cellStyle(w.vm.grid[0][0])).toEqual({});
     expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
     expect(w.vm.cellClass(w.vm.grid[6][1])).toBe("surf-dark");
     expect(w.vm.cellClass(w.vm.grid[8][7])).toBe("");
-    expect(w.vm.cellClass(w.vm.grid[0][1])).toBe("surf-dark surf-best");
+    expect(w.vm.cellClass(w.vm.grid[0][1])).toBe("surf-dark");
+    expect(w.vm.cellClass(w.vm.grid[0][2])).toBe("surf-own surf-best");
     const gross = cells[1].text();
     w.vm.mode = "net";
     await w.vm.$nextTick();
@@ -733,6 +734,49 @@ describe("PriceSurfaceCard", () => {
       "Less what leftover"
     );
     expect(w.findAll('[data-testid="surf-grid"] td')[1].text()).not.toBe(gross);
+  });
+
+  it("shows customer prices with markup on the Prices tab, costs on Rentals", async () => {
+    const status = arStatus({
+      price_surface: {
+        ...p,
+        finish_within_hours: 6,
+        row_sats_per_pih: p.sizes_pih.map(() => 0.81),
+      },
+    });
+    const w = await mountIt(C.PriceSurfaceCard, {
+      status,
+      customer: true,
+      controls: { markup_bps: 5000, price_source: "planned" },
+    });
+    expect(w.text()).toContain("Price by finish time");
+    expect(w.text()).toContain("markup 50%");
+    expect(w.find('[data-testid="surf-mode"]').exists()).toBe(false);
+    expect(w.vm.grid[0][2].text).toBe("1.0");
+    expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
+      "outlined price today"
+    );
+    await w.setProps({ controls: { price_source: "market" } });
+    expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
+      "not this grid"
+    );
+    expect(w.vm.grid[0][2].text).toBe("0.7");
+    expect(w.text()).not.toContain("your rigs 800");
+    await w.setProps({
+      status: arStatus({
+        price_surface: { ...status.price_surface, own_msat_per_pih: 800 },
+      }),
+    });
+    expect(w.text()).toContain("your rigs 800 msat/PiH");
+    const cost = await mountIt(C.PriceSurfaceCard, { status });
+    expect(cost.text()).toContain("Cost by finish time");
+    expect(cost.vm.grid[0][2].text).toBe("0.7");
+    expect(cost.find('[data-testid="price-grid-today"]').exists()).toBe(false);
+    expect(w.text()).toContain("Faded = past Finish within (6h).");
+    const late = p.hours.findIndex((h: number) => h > 6);
+    expect(w.vm.cellClass(w.vm.grid[0][late])).toBe("surf-own surf-past");
+    expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
+    expect(w.vm.cellClass(w.vm.grid[8][late])).toContain("surf-past");
   });
 
   it("says why there is no grid, hides net without a hashprice, hides on older mines", async () => {
@@ -963,11 +1007,13 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     expect(w.vm.form.finish_within_hours).toBe(6);
-    expect(w.find('[data-testid="ar-finish-note"]').text()).toContain(
-      "18 min at least"
-    );
+    expect(w.text()).toContain("Finish within 6 h");
+    // Older mine: the slider stops at 18 min.
+    expect(w.text()).toContain("18 min");
+    w.vm.finishPos = 0;
+    expect(w.vm.form.finish_within_hours).toBe(0.3);
     w.vm.form.max_sats_per_day = 12000;
-    w.vm.form.finish_within_hours = 3;
+    w.vm.finishPos = w.vm.finishPosOf(3);
     w.vm.dirty = true;
     // A poll while typing leaves the field alone.
     await w.vm.load();
@@ -1025,12 +1071,17 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     const inputs = w.findAllComponents({ name: "QInput" });
-    expect(inputs.length).toBe(7);
+    expect(inputs.length).toBe(6);
     for (const c of inputs) {
       w.vm.dirty = false;
       c.vm.$emit("update:modelValue", "1");
       expect(w.vm.dirty).toBe(true);
     }
+    // The Finish within slider too.
+    w.vm.dirty = false;
+    w.findComponent({ name: "QSlider" }).vm.$emit("update:modelValue", 30);
+    expect(w.vm.dirty).toBe(true);
+    expect(w.vm.finishPos).toBe(30);
   });
 
   it("shows renting… while a rental is under way", async () => {
@@ -1151,7 +1202,8 @@ describe("ControlsTab", () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     // The sat mints, ehash pools, expired epochs, reserve and terms cards
     // load theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledTimes(6);
+    expect(call).toHaveBeenCalledWith(mint, "/api/autorent");
     expect(call).toHaveBeenCalledWith(mint, "/api/reserve");
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
