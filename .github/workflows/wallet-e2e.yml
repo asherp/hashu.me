@@ -81,10 +81,9 @@ jobs:
         run: npm run build
 
       - name: Run the future-epoch browser tests
-        env:
-          E2E_BUILT: "1"
         run: npm run test:e2e -- test/e2e/specs/hashu-epochs.spec.ts
         env:
+          E2E_BUILT: "1"
           E2E_HASHU_EPOCHS: "true"
 
       - name: Upload Playwright diagnostics
