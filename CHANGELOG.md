@@ -5,6 +5,13 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #379 Mine card: no ETA
+- #374 Operator app: Energy card shows a rig's own `jth=` / `w=` figure
+  - Greyed in the box; a typed figure wins
+- #378 Operator app: price grid fits 12 columns on phones; every cell rent plus own rigs' hashes at hashprice; Sells column (each size's price), targets past Finish within faded; Finish within slider (1 min to 24 h); base rigs note says best value; Prices tab grid shows what customers pay, Rentals grid what it costs; own rigs at the mine's rig price
+
+## 2027.01.02.1
+
 - #376 Operator app: rental cost by order size and finish time
   - On Rentals, from the mine's live listing
 

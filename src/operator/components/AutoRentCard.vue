@@ -54,26 +54,28 @@
           @update:model-value="dirty = true"
         />
       </div>
-      <div class="col-6 col-sm-3">
-        <q-input
-          v-model.number="form.finish_within_hours"
-          outlined
-          dense
-          type="number"
-          step="any"
-          :min="minFinish"
-          max="24"
-          label="Finish within, hours"
-          @update:model-value="dirty = true"
-          data-testid="ar-finish"
-        />
+    </div>
+    <div class="q-mt-sm">
+      <div class="text-caption">
+        Finish within <b>{{ fmtFinish(form.finish_within_hours) }}</b>
+      </div>
+      <q-slider
+        v-model="finishPos"
+        :min="finishPosOf(minFinish)"
+        :max="FINISH_STEPS"
+        :step="1"
+        aria-label="Finish within"
+        data-testid="ar-finish"
+      />
+      <div class="row justify-between text-caption op-muted">
+        <span>{{ fmtFinish(minFinish) }}</span
+        ><span>24 h</span>
       </div>
     </div>
     <div class="text-caption op-muted q-mt-xs" data-testid="ar-finish-note">
-      Base rigs (if any) take half the budget, each twice the size of the one
-      before. The rest rents the cheapest rigs that finish each redemption
-      within that time ({{ Math.round(minFinish * 60) }} min at least: rentals
-      get 15 min to connect).
+      Base rigs (if any) take half the budget, best value first, so small orders
+      sell at hashprice. The rest rents the cheapest rigs that finish each
+      redemption within that time. Plans count a rental as mining once rented.
     </div>
     <q-btn
       outline
@@ -313,6 +315,10 @@ import {
   arRunning,
   arPlacedCounts,
   arStop,
+  finishAt,
+  finishPosOf,
+  fmtFinish,
+  FINISH_STEPS,
   type ArStatus,
 } from "../autorent";
 
@@ -327,6 +333,7 @@ export default defineComponent({
   },
   data() {
     return {
+      FINISH_STEPS,
       d: null as ArStatus | null,
       form: {
         lanes: 1,
@@ -350,6 +357,16 @@ export default defineComponent({
     /** Shortest finish target the mine takes (older mines: 18 min). */
     minFinish(): number {
       return this.d?.min_finish_within_hours || 0.3;
+    },
+    /** Finish within as a slider position (log scale, 1 min to 24 h). */
+    finishPos: {
+      get(): number {
+        return finishPosOf(Number(this.form.finish_within_hours));
+      },
+      set(x: number) {
+        this.form.finish_within_hours = Math.max(this.minFinish, finishAt(x));
+        this.dirty = true;
+      },
     },
     pill(): string {
       return this.d ? arPill(this.d) : "";
@@ -420,6 +437,8 @@ export default defineComponent({
     window.clearTimeout(this.armTimer);
   },
   methods: {
+    finishPosOf,
+    fmtFinish,
     arFor,
     arPlaced,
     arLink,
