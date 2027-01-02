@@ -7,7 +7,7 @@ with no entry here shows its PR title instead.
 
 - #374 Operator app: Energy card shows a rig's own `jth=` / `w=` figure
   - Greyed in the box; a typed figure wins
-- #378 Operator app: price grid fits 12 columns on phones; every cell rent plus own rigs' hashes at hashprice; Sells column (each size's price), targets past Finish within faded; Finish within slider (1 min to 24 h)
+- #378 Operator app: price grid fits 12 columns on phones; every cell rent plus own rigs' hashes at hashprice; Sells column (each size's price), targets past Finish within faded; Finish within slider (1 min to 24 h); base rigs note says best value
 
 ## 2027.01.02.1
 
