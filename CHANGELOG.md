@@ -7,6 +7,9 @@ with no entry here shows its PR title instead.
 
 - #341 Hashpool redemptions skip the new-key wait
   - The mine mines to its own Hashpool key and passes the ehash on
+
+## 2027.01.02.1
+
 - #376 Operator app: rental cost by order size and finish time
   - On Rentals, from the mine's live listing
 
