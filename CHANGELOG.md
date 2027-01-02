@@ -5,7 +5,7 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
-- #PRNUM Operator app: Prices tab shows the next epoch's hashprice (estimate)
+- #382 Operator app: Prices tab shows the next epoch's hashprice (estimate)
 
 ## 2027.01.02.2
 
