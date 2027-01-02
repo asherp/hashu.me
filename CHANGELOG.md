@@ -5,6 +5,9 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #PRNUM Operator app: rental cost by order size and finish time
+  - On Rentals, from the mine's live listing
+
 ## 2027.01.01.9
 
 - #373 Checkout link opens the invoice in set-up wallets

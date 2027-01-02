@@ -26,6 +26,7 @@ vi.mock("src/operator/api", async (orig) => ({
 const { ApiError } = await import("src/operator/api");
 
 const NOW = Date.now();
+import surfaceFixture from "./fixtures/price-surface.json";
 const mint = {
   id: "m1",
   kind: "operator" as const,
@@ -186,6 +187,7 @@ beforeAll(async () => {
     "StockTab",
     "RentalsTab",
     "AutoRentCard",
+    "PriceSurfaceCard",
     "ControlsTab",
     "SatMintsCard",
     "NiceHashCard",
@@ -700,6 +702,67 @@ describe("RentalsTab", () => {
     expect(call).toHaveBeenCalledWith(mint, "/api/nicehash");
     await w.setProps({ snap: opSnap() });
     expect(w.find('[data-testid="mrr-pill"]').text()).toBe("not connected");
+  });
+});
+
+describe("PriceSurfaceCard", () => {
+  const p = { ...surfaceFixture, at_ms: NOW - 120_000 };
+
+  it("draws the grid with the listing's time and switches to net", async () => {
+    const w = await mountIt(C.PriceSurfaceCard, {
+      status: arStatus({ price_surface: p }),
+    });
+    expect(w.find('[data-testid="surf-cap"]').text()).toContain(
+      "hashprice 650 msat/PiH"
+    );
+    const cells = w.findAll('[data-testid="surf-grid"] td');
+    expect(cells.length).toBe(72);
+    expect(cells[0].text()).toBe("×");
+    expect(cells[2].text()).toBe("own");
+    expect(cells[2].classes()).toContain("surf-own");
+    expect(w.vm.cellStyle(w.vm.grid[0][1]).background).toContain("color-mix");
+    expect(w.vm.cellStyle(w.vm.grid[0][0])).toEqual({});
+    expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
+    expect(w.vm.cellClass(w.vm.grid[6][1])).toBe("surf-dark");
+    expect(w.vm.cellClass(w.vm.grid[8][7])).toBe("");
+    const gross = cells[1].text();
+    w.vm.mode = "net";
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="surf-cap"]').text()).toContain(
+      "Less what leftover"
+    );
+    expect(w.findAll('[data-testid="surf-grid"] td')[1].text()).not.toBe(gross);
+  });
+
+  it("says why there is no grid, hides net without a hashprice, hides on older mines", async () => {
+    let w = await mountIt(C.PriceSurfaceCard, {
+      status: arStatus({ price_surface: null }),
+    });
+    expect(w.text()).toContain("No fresh MRR listing.");
+    expect(w.find('[data-testid="surf-grid"]').exists()).toBe(false);
+    w = await mountIt(C.PriceSurfaceCard, {
+      status: arStatus({ has_key: false, price_surface: null }),
+    });
+    expect(w.text()).toContain("Connect an MRR key to see it.");
+    w = await mountIt(C.PriceSurfaceCard, {
+      status: arStatus({
+        price_surface: { ...p, hashprice_msat_per_pih: null },
+      }),
+    });
+    expect(w.find('[data-testid="surf-mode"]').exists()).toBe(false);
+    expect(w.text()).toContain("no live hashprice");
+    w = await mountIt(C.PriceSurfaceCard, { status: arStatus() });
+    expect(w.find('[data-testid="price-surface"]').exists()).toBe(false);
+    w = await mountIt(C.PriceSurfaceCard, { status: null });
+    expect(w.find('[data-testid="price-surface"]').exists()).toBe(false);
+  });
+
+  it("gets the renting card's status on the Rentals tab", async () => {
+    call.mockImplementation(async (_m: any, path: string) =>
+      path === "/api/autorent" ? arStatus({ price_surface: p }) : {}
+    );
+    const w = await mountIt(C.RentalsTab, { mint, snap: opSnap() });
+    expect(w.find('[data-testid="surf-grid"]').exists()).toBe(true);
   });
 });
 

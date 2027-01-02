@@ -9,7 +9,11 @@ import {
   arRunning,
   arPlacedCounts,
   arStop,
+  surfaceGrid,
+  surfHours,
+  type PriceSurface,
 } from "src/operator/autorent";
+import surface from "./fixtures/price-surface.json";
 
 const settings = {
   auto: false,
@@ -142,5 +146,85 @@ describe("autorent words", () => {
     expect(arForSale({ ...on, for_sale: { ...f, rigs: 1 } })).toMatch(
       / on 1 rig the budget rents$/
     );
+  });
+});
+
+describe("price surface", () => {
+  // Real: MRR's 2026-12-31 listing, own 7 TH/s, hashprice 650 msat/PiH.
+  const p = surface as PriceSurface;
+
+  it("names finish targets", () => {
+    expect(surfHours(0.25)).toBe("15m");
+    expect(surfHours(0.5)).toBe("30m");
+    expect(surfHours(6)).toBe("6h");
+  });
+
+  it("shows each cell: too soon, own, a price, over the limits", () => {
+    const g = surfaceGrid(p, false);
+    expect(g.length).toBe(9);
+    expect(g[0][0]).toMatchObject({ text: "×", kind: "too_soon", tint: null });
+    expect(g[0][0].title).toBe("16 PiH in 15m: rentals need 15 min to connect");
+    expect(g[0][2]).toMatchObject({ text: "own", kind: "own" });
+    expect(g[0][1].text).toBe(String(Math.round(p.cells[0][1].sats_per_pih!)));
+    expect(g[0][2 + 0].text).toBe("own");
+    expect(g[1][2].text).toBe(p.cells[1][2].sats_per_pih!.toFixed(1));
+    expect(g[0][1].title).toMatch(
+      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min$/
+    );
+    expect(g[8][1]).toMatchObject({ text: "–", kind: "over", tint: null });
+    // Dearest cell is darkest; all tints within 0..1.
+    const tints = g
+      .flat()
+      .map((c) => c.tint)
+      .filter((t) => t != null) as number[];
+    expect(Math.max(...tints)).toBeCloseTo(1);
+    expect(Math.min(...tints)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("nets leftover time at the hashprice when asked", () => {
+    const gross = surfaceGrid(p, false);
+    const net = surfaceGrid(p, true);
+    expect(net[0][1].text).toBe(p.cells[0][1].net_sats_per_pih!.toFixed(1));
+    expect(Number(net[0][1].text)).toBeLessThan(Number(gross[0][1].text));
+  });
+
+  it("rounds big prices, and copes with a grid of no prices", () => {
+    const one = {
+      ...p,
+      sizes_pih: [16],
+      hours: [1],
+      cells: [
+        [
+          {
+            ...p.cells[0][1],
+            sats_per_pih: 1234.4,
+            finish_s: 7200,
+            net_sats_per_pih: null,
+          },
+        ],
+      ],
+    };
+    const g = surfaceGrid(one, false);
+    expect(g[0][0].text).toBe((1234).toLocaleString());
+    expect(g[0][0].tint).toBe(0);
+    expect(g[0][0].title).toMatch(/done in 2\.0 h$/);
+    expect(g[0][0].title).not.toMatch(/left over/);
+    const none = {
+      ...one,
+      cells: [
+        [
+          {
+            ...one.cells[0][0],
+            kind: "rent" as const,
+            sats_per_pih: null,
+            finish_s: null,
+          },
+        ],
+      ],
+    };
+    expect(surfaceGrid(none, false)[0][0]).toMatchObject({
+      text: "–",
+      kind: "over",
+    });
   });
 });
