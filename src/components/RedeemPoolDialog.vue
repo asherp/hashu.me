@@ -565,6 +565,7 @@ import { useMintsStore } from "src/stores/mints";
 import { useWalletStore } from "src/stores/wallet";
 import { useMineTermsStore } from "src/stores/mineTerms";
 import { usePriceStore } from "src/stores/price";
+import { sweptAt } from "src/js/ehash-sweep";
 import { useSettingsStore } from "src/stores/settings";
 import { usePoolAccountsStore } from "src/stores/poolAccounts";
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
@@ -1036,10 +1037,15 @@ export default defineComponent({
       );
     },
     /** Hashpool pays a new key nothing for its first minutes: say so
-     * when the key has never earned (once its earnings are read). */
+     * when the key has never earned (once its earnings are read), unless
+     * this mine mines it to its own key and passes the ehash on. */
     newKeyWarning(): string {
       const k = this.hashpoolKey;
       if (!k || this.started) return "";
+      if (
+        sweptAt(usePriceStore().hashuEhashSweep[this.activeMintUrl], k.mintUrl)
+      )
+        return "";
       const miner = useHashpoolMinerStore();
       if (!miner.keyRead(k.mintUrl, k.pub)) return "";
       if (miner.keyEhash(k.mintUrl, k.pub, false).length) return "";

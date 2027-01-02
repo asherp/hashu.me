@@ -186,6 +186,8 @@ export type HashrateRequest = {
   nonce?: string;
   fallback_pools?: FallbackPoolRequest[];
   stop_hash?: string;
+  /** Mined to the mine's key at this ehash pool and passed on. */
+  ehash_sweep?: { mint: string; secret: string };
 };
 
 /** Most backup pools a Hashu mint takes after the main one. */
@@ -317,7 +319,8 @@ export function hashrateRequest(
   workerPassword?: string,
   nonce: string = randomNonce(),
   fallbackPools: FallbackPoolRequest[] = [],
-  stopHash?: string
+  stopHash?: string,
+  ehashSweep?: { mint: string; secret: string }
 ): string {
   const req: HashrateRequest = {
     pool_url: poolUrl.trim(),
@@ -330,6 +333,7 @@ export function hashrateRequest(
   // Only when there are some: older mints refuse unknown fields.
   if (fallbackPools.length) req.fallback_pools = fallbackPools;
   if (stopHash) req.stop_hash = stopHash;
+  if (ehashSweep) req.ehash_sweep = ehashSweep;
   return JSON.stringify(req);
 }
 

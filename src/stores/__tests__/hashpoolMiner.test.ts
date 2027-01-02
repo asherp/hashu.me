@@ -18,6 +18,12 @@ const msatWallet = {
   },
 };
 const shareWallet = {
+  checkProofsStates: vi.fn(async (ps: any[]) =>
+    ps.map((p) => ({ state: p.secret === "spent" ? "SPENT" : "UNSPENT" }))
+  ),
+  receive: vi.fn(async (ps: any[], _c: any) =>
+    ps.map((p) => ({ ...p, secret: `mine-${p.secret}` }))
+  ),
   mintProofs: vi.fn(async (_m: string, amount: number, q: any) => {
     const p = { id: "ks-open", amount, secret: `s-${q.quote}`, C: "c" };
     minted.push(p);
@@ -25,7 +31,13 @@ const shareWallet = {
   }),
 };
 const wallet = {
-  mnemonic: WORDS,
+  words: WORDS,
+  get mnemonic() {
+    return this.words;
+  },
+  set mnemonic(w: string) {
+    this.words = w;
+  },
   send: vi.fn(async (_p: any[], _w: any, amount: number) => ({
     keepProofs: [],
     sendProofs: [{ unit: OPEN, id: "ks-open", amount, secret: "s", C: "c" }],
@@ -123,7 +135,14 @@ vi.mock("src/stores/epochs", () => ({
   }),
 }));
 
+const restore = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("src/js/ehash-sweep", async (orig) => ({
+  ...(await orig<any>()),
+  restoreSwept: (...a: any[]) => restore.fn(...a),
+}));
+
 import { useHashpoolMinerStore } from "src/stores/hashpoolMiner";
+import { usePaymentHistoryStore } from "src/stores/paymentHistory";
 import { useSettingsStore } from "src/stores/settings";
 import { useTokensStore } from "src/stores/tokens";
 import {
@@ -215,6 +234,121 @@ describe("hashpool miner store", () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(sync).not.toHaveBeenCalled();
     settings.hashpoolAutoCollect = true;
+  });
+
+  describe("ehash a mine passed on", () => {
+    const MINE = "https://mine.hashu.test";
+    const key = () => deriveMinerKey(WORDS, MINT, 0);
+    const row = (sweep: any, worker = `${key().pubHex}.rig`) => ({
+      direction: "melt",
+      mint: MINE,
+      quote: "q",
+      request: JSON.stringify({
+        pool_url: "stratum+tcp://stratum.hashpool.dev:34256",
+        worker_name: worker,
+        amount_tih: 2048,
+        nonce: "n1",
+        ...(sweep ? { ehash_sweep: sweep } : {}),
+      }),
+    });
+    let progress: any;
+    beforeEach(() => {
+      localStorage.clear();
+      progress = { outputs: 3, state: "open" };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({
+          ok: true,
+          json: async () => ({ ehash_sweep: progress }),
+        }))
+      );
+      restore.fn.mockReset();
+      restore.fn.mockImplementation(
+        async (_m: string, _s: string, _h: string, from: number, to: number) =>
+          Array.from({ length: to - from }, (_, i) => ({
+            unit: OPEN,
+            proof: {
+              id: "ks-open",
+              amount: 2,
+              secret: i === 0 && from === 0 ? "spent" : `p${from + i}`,
+              C: "c",
+            },
+          }))
+      );
+    });
+
+    it("fetches what the mine reports, takes it in once, until it's done", async () => {
+      const s = useHashpoolMinerStore();
+      usePaymentHistoryStore().paymentHistory = [
+        row({ mint: MINT + "/", secret: "ab".repeat(32) }),
+        row(null),
+      ] as any;
+      // The first output was taken in before: only the other two.
+      expect(await s.claimSwept()).toBe(4);
+      expect(restore.fn).toHaveBeenCalledWith(
+        MINT,
+        "ab".repeat(32),
+        key().pubHex,
+        0,
+        3
+      );
+      expect(shareWallet.receive.mock.calls[0][1].privkey).toBe(key().privHex);
+      expect(proofs.addProofs).toHaveBeenCalledTimes(1);
+      // Nothing new: nothing fetched.
+      restore.fn.mockClear();
+      expect(await s.claimSwept()).toBe(0);
+      expect(restore.fn).not.toHaveBeenCalled();
+      // Two more, and the mine is done: fetched, then never asked again.
+      progress = { outputs: 5, state: "done" };
+      expect(await s.claimSwept()).toBe(4);
+      expect(restore.fn).toHaveBeenLastCalledWith(
+        MINT,
+        "ab".repeat(32),
+        key().pubHex,
+        3,
+        5
+      );
+      (fetch as any).mockClear();
+      await s.claimSwept();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("leaves the wallet alone with no sweep to fetch", async () => {
+      const s = useHashpoolMinerStore();
+      usePaymentHistoryStore().paymentHistory = [row(null)] as any;
+      const read = vi.spyOn(wallet, "mnemonic", "get");
+      expect(await s.claimSwept()).toBe(0);
+      expect(read).not.toHaveBeenCalled();
+      read.mockRestore();
+    });
+
+    it("skips sweeps to a key or pool this wallet doesn't have", async () => {
+      const s = useHashpoolMinerStore();
+      usePaymentHistoryStore().paymentHistory = [
+        row(
+          { mint: MINT, secret: "ab".repeat(32) },
+          "02" + "cd".repeat(32) + ".x"
+        ),
+        row({ mint: "https://other.pool", secret: "ab".repeat(32) }),
+      ] as any;
+      expect(await s.claimSwept()).toBe(0);
+      expect(restore.fn).not.toHaveBeenCalled();
+      expect(s.poolMintOf("not a url")).toBeUndefined();
+    });
+
+    it("keeps a sweep to fetch again when the mine can't be read", async () => {
+      const s = useHashpoolMinerStore();
+      usePaymentHistoryStore().paymentHistory = [
+        row({ mint: MINT, secret: "ab".repeat(32) }),
+      ] as any;
+      (fetch as any).mockImplementation(async () => ({ ok: false }));
+      expect(await s.claimSwept()).toBe(0);
+      (fetch as any).mockImplementation(async () => {
+        throw new Error("offline");
+      });
+      expect(await s.claimSwept()).toBe(0);
+      expect(s.swept).toEqual({});
+    });
   });
 
   it("collects every credited quote with the wallet's key", async () => {
