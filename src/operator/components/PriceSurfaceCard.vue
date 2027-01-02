@@ -32,7 +32,11 @@
                 p.hashprice_msat_per_pih
               ).toLocaleString()} msat/PiH`
             : "no live hashprice"
-        }}<template v-if="customer"> · markup {{ markupPct }}%</template>
+        }}<template v-if="ownDiffers">
+          · your rigs
+          {{ Math.round(p.own_msat_per_pih as number).toLocaleString() }}
+          msat/PiH</template
+        ><template v-if="customer"> · markup {{ markupPct }}%</template>
         <div v-if="net">
           Less what leftover rental time mines at that hashprice.
         </div>
@@ -77,13 +81,15 @@
       </template>
       <template v-else>
         What an order costs the mine per PiH, no markup: rent plus your rigs'
-        hashes at hashprice. Outlined = cheapest for that size.
+        hashes at their price (what your running rentals cost per hash, or the
+        best-value rental with none running; never under hashprice). Outlined =
+        cheapest for that size.
       </template>
       <template v-if="p.finish_within_hours">
         Faded = past Finish within ({{ surfHours(p.finish_within_hours) }}).
       </template>
       <span class="text-positive">Green</span> = your rigs, at
-      {{ customer ? "hashprice plus markup" : "hashprice" }} · – = over your
+      {{ customer ? "their price plus markup" : "their price" }} · – = over your
       limits<template v-if="p.connect_s > 0">
         · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
         connect</template
@@ -138,6 +144,13 @@ export default defineComponent({
     },
     canNet(): boolean {
       return !this.customer && !!this.p?.hashprice_msat_per_pih;
+    },
+    ownDiffers(): boolean {
+      const o = this.p?.own_msat_per_pih;
+      return (
+        o != null &&
+        Math.round(o) !== Math.round(this.p?.hashprice_msat_per_pih ?? 0)
+      );
     },
     markupPct(): string {
       return ((this.controls?.markup_bps ?? 0) / 100).toLocaleString();

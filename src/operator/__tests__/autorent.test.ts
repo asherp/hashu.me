@@ -189,7 +189,9 @@ describe("price surface", () => {
     expect(g[0][0]).toMatchObject({ text: "×", kind: "too_soon", tint: null });
     expect(g[0][0].title).toBe("16 PiH in 15m: rentals need 15 min to connect");
     expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own" });
-    expect(g[0][2].title).toMatch(/your rigs are enough.* · at hashprice/);
+    expect(g[0][2].title).toMatch(
+      /your rigs are enough.* · at your rigs' price/
+    );
     expect(g[0][1].text).toBe(String(Math.round(p.cells[0][1].sats_per_pih!)));
     // No hashprice: just "own", never a best.
     const noHp = surfaceGrid({ ...p, hashprice_msat_per_pih: null }, false);
@@ -241,7 +243,7 @@ describe("price surface", () => {
     };
     const g = surfaceGrid({ ...p, cells: [[c]] }, false);
     expect(g[0][0].title).toMatch(
-      / sats \+ 40 PiH from your rigs at hashprice · done in/
+      / sats \+ 40 PiH from your rigs at their price · done in/
     );
     expect(g[0][0].title).not.toMatch(/left over/);
   });
@@ -253,7 +255,7 @@ describe("price surface", () => {
     // Prices: 16 PiH own at 1 h is the hashprice, and the cheapest, even
     // where the size's own row would sell dearer.
     expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own", best: true });
-    expect(g[0][2].title).toMatch(/hashprice plus markup · cheapest/);
+    expect(g[0][2].title).toMatch(/your rigs' price plus markup · cheapest/);
     // With markup: every price scales; own rigs too (650 x 1.5).
     const mk = surfaceGrid(q, true, 1.5);
     expect(mk[0][2].text).toBe("1.0");
@@ -261,7 +263,11 @@ describe("price surface", () => {
       Math.round(p.cells[0][1].sats_per_pih! * 1.5).toLocaleString()
     );
     // Costs: own rigs at hashprice.
-    expect(surfaceGrid(q, false)[0][2].title).toMatch(/ · at hashprice/);
+    expect(surfaceGrid(q, false)[0][2].title).toMatch(/ · at your rigs' price/);
+    // Rigs here priced at running rentals, above hashprice: 0.8 x 1.5.
+    expect(
+      surfaceGrid({ ...q, own_msat_per_pih: 800 }, false, 1.5)[0][2].text
+    ).toBe("1.2");
     // No hashprice: own rigs say "own".
     expect(
       surfaceGrid({ ...q, hashprice_msat_per_pih: null }, false, 1.5)[0][2].text

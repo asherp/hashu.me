@@ -88,6 +88,10 @@ export type PriceSurface = {
   /** What each size sells for, sats per PiH: the hashprice if the own
    * rigs finish it within Finish within, else its cheapest rental. */
   row_sats_per_pih?: (number | null)[];
+  /** Price of a hash from rigs already here, msat per PiH: what the running
+   * rentals cost (none running: the listing's best value), never under
+   * the hashprice. Older mines: absent, the hashprice. */
+  own_msat_per_pih?: number | null;
 };
 
 /** What a grid cell shows: text, tint 0..1 (dearer = more), tooltip. */
@@ -139,8 +143,8 @@ export function surfHours(h: number): string {
  */
 /**
  * The grid's cells. Cost (Rentals tab): what the mine pays, own rigs at
- * hashprice. With `markup` (Prices tab, a multiplier such as 1.14): what a
- * customer would pay, own rigs at hashprice plus markup.
+ * their price (`own_msat_per_pih`). With `markup` (Prices tab, a multiplier
+ * such as 1.14): what a customer would pay, markup included.
  */
 export function surfaceGrid(
   p: PriceSurface,
@@ -169,9 +173,9 @@ export function surfaceGrid(
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
-  // Own rigs at hashprice; plus markup for customer prices.
-  const hp =
-    p.hashprice_msat_per_pih != null ? p.hashprice_msat_per_pih / 1000 : null;
+  // Rigs already here at their price; plus markup for customer prices.
+  const ownM = p.own_msat_per_pih ?? p.hashprice_msat_per_pih;
+  const hp = ownM != null ? ownM / 1000 : null;
   const ownAt = () => (hp == null ? null : hp * mk);
   const cap = p.finish_within_hours ?? Infinity;
   const past = (j: number) => p.hours[j] > cap + 1e-9;
@@ -209,8 +213,8 @@ export function surfaceGrid(
             `${at}: your rigs are enough${when(c.finish_s)}` +
             (hp != null
               ? customer
-                ? " · hashprice plus markup"
-                : " · at hashprice"
+                ? " · your rigs' price plus markup"
+                : " · at your rigs' price"
               : "") +
             (isBest ? " · cheapest for this size" : ""),
           ...gone,
@@ -229,7 +233,7 @@ export function surfaceGrid(
       const mine = c.own_pih
         ? ` + ${Math.round(
             c.own_pih
-          ).toLocaleString()} PiH from your rigs at hashprice`
+          ).toLocaleString()} PiH from your rigs at their price`
         : "";
       const left =
         c.net_sats_per_pih != null && c.leftover_pih > 0

@@ -761,6 +761,13 @@ describe("PriceSurfaceCard", () => {
       "not this grid"
     );
     expect(w.vm.grid[0][2].text).toBe("0.7");
+    expect(w.text()).not.toContain("your rigs 800");
+    await w.setProps({
+      status: arStatus({
+        price_surface: { ...status.price_surface, own_msat_per_pih: 800 },
+      }),
+    });
+    expect(w.text()).toContain("your rigs 800 msat/PiH");
     const cost = await mountIt(C.PriceSurfaceCard, { status });
     expect(cost.text()).toContain("Cost by finish time");
     expect(cost.vm.grid[0][2].text).toBe("0.7");
