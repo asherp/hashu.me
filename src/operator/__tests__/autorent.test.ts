@@ -246,24 +246,26 @@ describe("price surface", () => {
     expect(g[0][0].title).not.toMatch(/left over/);
   });
 
-  it("prices own rigs as the size sells, and fades past Finish within", () => {
+  it("prices own rigs at hashprice plus markup, and fades past Finish within", () => {
     const rows = p.sizes_pih.map((_, i) => (i === 8 ? null : 0.81));
     const q = { ...p, row_sats_per_pih: rows, finish_within_hours: 6 };
     const g = surfaceGrid(q, false, 1);
-    // Prices: 16 PiH own at 1 h is the size's price, and the cheapest.
-    expect(g[0][2]).toMatchObject({ text: "0.8", kind: "own", best: true });
-    expect(g[0][2].title).toMatch(/priced as this size sells · cheapest/);
-    // With markup: every price scales; own rigs too.
-    const mk = surfaceGrid(q, true, 1.1);
-    expect(mk[0][2].text).toBe("0.9");
+    // Prices: 16 PiH own at 1 h is the hashprice, and the cheapest, even
+    // where the size's own row would sell dearer.
+    expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own", best: true });
+    expect(g[0][2].title).toMatch(/hashprice plus markup · cheapest/);
+    // With markup: every price scales; own rigs too (650 x 1.5).
+    const mk = surfaceGrid(q, true, 1.5);
+    expect(mk[0][2].text).toBe("1.0");
     expect(mk[0][1].text).toBe(
-      Math.round(p.cells[0][1].sats_per_pih! * 1.1).toLocaleString()
+      Math.round(p.cells[0][1].sats_per_pih! * 1.5).toLocaleString()
     );
-    // A size with no price: own rigs at hashprice plus markup.
-    const own8 = mk[8].find((c) => c.kind === "own");
-    if (own8) expect(own8.title).toMatch(/hashprice plus markup/);
-    // Costs: own rigs at hashprice, whatever the size sells for.
-    expect(surfaceGrid(q, false)[0][2].text).toBe("0.7");
+    // Costs: own rigs at hashprice.
+    expect(surfaceGrid(q, false)[0][2].title).toMatch(/ · at hashprice/);
+    // No hashprice: own rigs say "own".
+    expect(
+      surfaceGrid({ ...q, hashprice_msat_per_pih: null }, false, 1.5)[0][2].text
+    ).toBe("own");
     // Past 6 h: faded, never the cheapest.
     const late = p.hours.findIndex((h) => h > 6);
     expect(g[5][late].past).toBe(true);

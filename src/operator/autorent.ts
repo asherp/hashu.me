@@ -140,7 +140,7 @@ export function surfHours(h: number): string {
 /**
  * The grid's cells. Cost (Rentals tab): what the mine pays, own rigs at
  * hashprice. With `markup` (Prices tab, a multiplier such as 1.14): what a
- * customer would pay, own rigs at the size's price, markup included.
+ * customer would pay, own rigs at hashprice plus markup.
  */
 export function surfaceGrid(
   p: PriceSurface,
@@ -169,16 +169,10 @@ export function surfaceGrid(
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
-  // Cost: own rigs at hashprice. Price: at the size's price, as the mine
-  // sells it (the hashprice if it sent none), markup included.
+  // Own rigs at hashprice; plus markup for customer prices.
   const hp =
     p.hashprice_msat_per_pih != null ? p.hashprice_msat_per_pih / 1000 : null;
-  const sells = (i: number) =>
-    customer ? p.row_sats_per_pih?.[i] ?? null : null;
-  const ownAt = (i: number) => {
-    const v = sells(i) ?? hp;
-    return v == null ? null : v * mk;
-  };
+  const ownAt = () => (hp == null ? null : hp * mk);
   const cap = p.finish_within_hours ?? Infinity;
   const past = (j: number) => p.hours[j] > cap + 1e-9;
   const price = (c: SurfaceCell, i: number) =>
@@ -213,9 +207,7 @@ export function surfaceGrid(
           best: isBest,
           title:
             `${at}: your rigs are enough${when(c.finish_s)}` +
-            (sells(i) != null
-              ? " · priced as this size sells"
-              : hp != null
+            (hp != null
               ? customer
                 ? " · hashprice plus markup"
                 : " · at hashprice"

@@ -747,12 +747,12 @@ describe("PriceSurfaceCard", () => {
     const w = await mountIt(C.PriceSurfaceCard, {
       status,
       customer: true,
-      controls: { markup_bps: 1000, price_source: "planned" },
+      controls: { markup_bps: 5000, price_source: "planned" },
     });
     expect(w.text()).toContain("Price by finish time");
-    expect(w.text()).toContain("markup 10%");
+    expect(w.text()).toContain("markup 50%");
     expect(w.find('[data-testid="surf-mode"]').exists()).toBe(false);
-    expect(w.vm.grid[0][2].text).toBe("0.9");
+    expect(w.vm.grid[0][2].text).toBe("1.0");
     expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
       "outlined price today"
     );
@@ -760,7 +760,7 @@ describe("PriceSurfaceCard", () => {
     expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
       "not this grid"
     );
-    expect(w.vm.grid[0][2].text).toBe("0.8");
+    expect(w.vm.grid[0][2].text).toBe("0.7");
     const cost = await mountIt(C.PriceSurfaceCard, { status });
     expect(cost.text()).toContain("Cost by finish time");
     expect(cost.vm.grid[0][2].text).toBe("0.7");

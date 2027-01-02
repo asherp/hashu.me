@@ -83,7 +83,7 @@
         Faded = past Finish within ({{ surfHours(p.finish_within_hours) }}).
       </template>
       <span class="text-positive">Green</span> = your rigs, at
-      {{ customer ? "that price" : "hashprice" }} · – = over your
+      {{ customer ? "hashprice plus markup" : "hashprice" }} · – = over your
       limits<template v-if="p.connect_s > 0">
         · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
         connect</template
