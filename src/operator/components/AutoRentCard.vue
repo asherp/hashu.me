@@ -321,6 +321,7 @@ const ARM_MS = 6000;
 
 export default defineComponent({
   name: "AutoRentCard",
+  emits: ["status"],
   props: {
     mint: { type: Object as PropType<OperatorMint>, required: true },
   },
@@ -428,6 +429,7 @@ export default defineComponent({
     fmtTime,
     show(d: ArStatus) {
       this.d = d;
+      this.$emit("status", d);
       if (this.dirty) return;
       const s = d.settings;
       this.form = {
@@ -449,6 +451,7 @@ export default defineComponent({
       } catch {
         // An older mine, or renting not set up: the card has nothing to show.
         this.d = null;
+        this.$emit("status", null);
       }
     },
     async post(body: any, busy: string, done: string): Promise<boolean> {
