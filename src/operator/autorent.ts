@@ -85,8 +85,8 @@ export type PriceSurface = {
   connect_s: number;
   /** The operator's Finish within: later targets don't set a price. */
   finish_within_hours?: number | null;
-  /** What each size sells for, sats per PiH: its cheapest rental within
-   * Finish within, else the hashprice. */
+  /** What each size sells for, sats per PiH: the hashprice if the own
+   * rigs finish it within Finish within, else its cheapest rental. */
   row_sats_per_pih?: (number | null)[];
 };
 
@@ -113,6 +113,31 @@ export function surfaceSells(p: PriceSurface): string[] | null {
       ? v.toFixed(1)
       : Math.round(v).toLocaleString()
   );
+}
+
+/** Slider positions for Finish within, 1 min to 24 h on a log scale. */
+export const FINISH_STEPS = 60;
+const FIN_MIN = 1 / 60;
+const FIN_MAX = 24;
+
+/** Finish within at slider position `x`: whole minutes under an hour,
+ * quarter hours above. */
+export function finishAt(x: number): number {
+  const h = FIN_MIN * (FIN_MAX / FIN_MIN) ** (x / FINISH_STEPS);
+  return h < 1 ? Math.max(1, Math.round(h * 60)) / 60 : Math.round(h * 4) / 4;
+}
+
+/** The slider position nearest `h` hours. */
+export function finishPosOf(h: number): number {
+  const c = Math.min(FIN_MAX, Math.max(FIN_MIN, h || FIN_MIN));
+  return Math.round(
+    (FINISH_STEPS * Math.log(c / FIN_MIN)) / Math.log(FIN_MAX / FIN_MIN)
+  );
+}
+
+/** "45 min", "6 h", "1.25 h". */
+export function fmtFinish(h: number): string {
+  return h < 1 ? `${Math.round(h * 60)} min` : `${+h.toFixed(2)} h`;
 }
 
 /** "30m", "2h". */

@@ -985,11 +985,13 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     expect(w.vm.form.finish_within_hours).toBe(6);
-    expect(w.find('[data-testid="ar-finish-note"]').text()).toContain(
-      "18 min at least"
-    );
+    expect(w.text()).toContain("Finish within 6 h");
+    // Older mine: the slider stops at 18 min.
+    expect(w.text()).toContain("18 min");
+    w.vm.finishPos = 0;
+    expect(w.vm.form.finish_within_hours).toBe(0.3);
     w.vm.form.max_sats_per_day = 12000;
-    w.vm.form.finish_within_hours = 3;
+    w.vm.finishPos = w.vm.finishPosOf(3);
     w.vm.dirty = true;
     // A poll while typing leaves the field alone.
     await w.vm.load();
@@ -1047,12 +1049,17 @@ describe("AutoRentCard", () => {
     call.mockResolvedValue(arStatus());
     const w = await mountIt(C.AutoRentCard, { mint });
     const inputs = w.findAllComponents({ name: "QInput" });
-    expect(inputs.length).toBe(7);
+    expect(inputs.length).toBe(6);
     for (const c of inputs) {
       w.vm.dirty = false;
       c.vm.$emit("update:modelValue", "1");
       expect(w.vm.dirty).toBe(true);
     }
+    // The Finish within slider too.
+    w.vm.dirty = false;
+    w.findComponent({ name: "QSlider" }).vm.$emit("update:modelValue", 30);
+    expect(w.vm.dirty).toBe(true);
+    expect(w.vm.finishPos).toBe(30);
   });
 
   it("shows renting… while a rental is under way", async () => {

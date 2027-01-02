@@ -10,6 +10,10 @@ import {
   arPlacedCounts,
   arStop,
   surfaceGrid,
+  finishAt,
+  finishPosOf,
+  fmtFinish,
+  FINISH_STEPS,
   surfaceSells,
   surfHours,
   type PriceSurface,
@@ -153,6 +157,26 @@ describe("autorent words", () => {
 describe("price surface", () => {
   // Real: MRR's 2026-12-31 listing, own 7 TH/s, hashprice 650 msat/PiH.
   const p = surface as PriceSurface;
+
+  it("maps the Finish within slider on a log scale", () => {
+    expect(finishAt(0)).toBeCloseTo(1 / 60);
+    expect(finishAt(FINISH_STEPS)).toBe(24);
+    expect(finishPosOf(1 / 60)).toBe(0);
+    expect(finishPosOf(24)).toBe(FINISH_STEPS);
+    expect(finishPosOf(100)).toBe(FINISH_STEPS);
+    expect(finishPosOf(0)).toBe(0);
+    for (const h of [1 / 60, 0.25, 0.5, 3, 6, 24])
+      expect(Math.abs(finishAt(finishPosOf(h)) - h) / h).toBeLessThan(0.1);
+    // Whole minutes under an hour, quarter hours above.
+    const xs = Array.from({ length: FINISH_STEPS + 1 }, (_, x) => finishAt(x));
+    for (const h of xs)
+      expect(
+        h < 1 ? Math.round(h * 60) - h * 60 : h * 4 - Math.round(h * 4)
+      ).toBeCloseTo(0);
+    expect(fmtFinish(0.5)).toBe("30 min");
+    expect(fmtFinish(6)).toBe("6 h");
+    expect(fmtFinish(1.25)).toBe("1.25 h");
+  });
 
   it("names finish targets", () => {
     expect(surfHours(0.25)).toBe("15m");

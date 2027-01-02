@@ -74,14 +74,19 @@
       rent plus your rigs' hashes at hashprice. Outlined = cheapest for that
       size.
       <template v-if="sells">
-        Sells = what that size sells for: its cheapest rental, else hashprice.
+        Sells = what that size sells for: hashprice if your rigs finish it in
+        time, else its cheapest rental.
       </template>
       <template v-if="p.finish_within_hours">
         Faded = past Finish within ({{ surfHours(p.finish_within_hours) }}).
       </template>
       <span class="text-positive">Green</span> = your rigs, at
-      {{ sells ? "that price" : "hashprice" }} · – = over your limits · × =
-      rentals need {{ Math.round(p.connect_s / 60) }} min to connect.
+      {{ sells ? "that price" : "hashprice" }} · – = over your limits<template
+        v-if="p.connect_s > 0"
+      >
+        · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
+        connect</template
+      >.
     </div>
   </div>
 </template>
