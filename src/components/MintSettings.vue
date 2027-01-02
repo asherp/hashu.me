@@ -284,26 +284,6 @@
                           {{ $t("MintSettings.onion_tooltip") }}
                         </q-tooltip>
                       </div>
-                      <div
-                        v-if="mintEta(mint).kind === 'eta'"
-                        class="currency-unit-badge"
-                        data-testid="mint-redeem-eta"
-                      >
-                        <span class="currency-unit-text">
-                          <TimerIcon
-                            :size="14"
-                            class="q-mr-xs hashrate-icon"
-                          />{{ $t("MintSettings.eta_label") }}
-                          {{
-                            hideBalance
-                              ? "****"
-                              : formatDuration(mintEta(mint).seconds)
-                          }}
-                        </span>
-                        <q-tooltip>
-                          {{ $t("MintSettings.eta_tooltip") }}
-                        </q-tooltip>
-                      </div>
                     </div>
                   </div>
                   <!-- hashu.me: below the chips on a phone, beside them wider -->
@@ -813,8 +793,6 @@ import { useMintMessagesStore } from "src/stores/mintMessages";
 import { mintMessageTarget } from "src/js/mint-nostr";
 import { usePriceStore } from "src/stores/price";
 import {
-  balanceRedeemEta,
-  formatDuration,
   formatHashrate,
   redemptionEntries,
   type RedemptionEntry,
@@ -843,7 +821,6 @@ import {
   Pickaxe as PickaxeIcon,
   Tag as TagIcon,
   Route as RouteIcon,
-  Timer as TimerIcon,
   Gauge as GaugeIcon,
   Receipt as ReceiptIcon,
 } from "lucide-vue-next";
@@ -867,7 +844,6 @@ export default defineComponent({
     ReceiptIcon,
     TagIcon,
     RouteIcon,
-    TimerIcon,
   },
   props: {
     /** hashu.me: one kind of account (its wallet tab); empty shows all. */
@@ -1145,7 +1121,6 @@ export default defineComponent({
       }
       return chips;
     },
-    formatDuration,
     /** A Hashu mint (redeems TiH as hashrate, NUT-05 method "hashrate")
      * where the wallet holds TiH it can spend now. unitBalance leaves out
      * reserved and future-epoch vouchers. */
@@ -1246,16 +1221,6 @@ export default defineComponent({
       this.messageMint = mint;
       this.showMessages = false;
       this.$nextTick(() => (this.showMessages = true));
-    },
-    /** How long redeeming the wallet's whole TiH balance here would take now. */
-    mintEta(mint) {
-      const d = this.hashuDelivery[mint.url];
-      if (!d) return { kind: "empty" };
-      return balanceRedeemEta(
-        this.mintClass(mint).unitBalance(UNIT_TIH),
-        d,
-        this.hashuPrices[mint.url]?.minRedeemTih
-      );
     },
     /** A Hashu mint's hashprice in the display unit, e.g. "46 sats/THd"; "" if none. */
     mintHashprice(url: string): string {

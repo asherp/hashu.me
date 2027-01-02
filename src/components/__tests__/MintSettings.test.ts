@@ -256,7 +256,7 @@ describe("Mines, Pools and Mints tabs", () => {
     );
   });
 
-  it("shows a mine's hashrate, price and time to redeem", async () => {
+  it("shows a mine's hashrate and price, no time to redeem", async () => {
     const price = usePriceStore();
     price.hashuDelivery = {
       [MINE]: { hashrate_hs: 2 ** 40, queue_tih: 0 } as any,
@@ -269,8 +269,6 @@ describe("Mines, Pools and Mints tabs", () => {
     expect(w.vm.mintHashrate(CASHU)).toBeNull();
     expect(w.vm.mintHashprice(MINE)).not.toBe("");
     expect(w.vm.mintHashprice(CASHU)).toBe("");
-    expect(w.vm.mintEta(mine)).toEqual({ kind: "eta", seconds: 4096 });
-    expect(w.vm.mintEta(cashu)).toEqual({ kind: "empty" });
     expect(w.find('[data-testid="mint-hashrate"]').exists()).toBe(true);
     expect(w.find('[data-testid="mint-hashprice"]').exists()).toBe(true);
     expect(w.vm.mintPriceTiered(MINE)).toBe(false);
@@ -288,7 +286,7 @@ describe("Mines, Pools and Mints tabs", () => {
     await w.vm.$nextTick();
     expect(w.vm.mintPriceTiered(MINE)).toBe(true);
     expect(w.vm.mintHashprice(MINE)).toBe(`from ${one}`);
-    expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(true);
+    expect(w.find('[data-testid="mint-redeem-eta"]').exists()).toBe(false);
   });
 
   it("shows each mine in energy at its own stated J/TH, else in hashes", async () => {

@@ -1631,9 +1631,6 @@ export default {
       label: "Message",
       tooltip: "Send this mine a private message over Nostr",
     },
-    eta_label: "ETA",
-    eta_tooltip:
-      "About how long redeeming your whole balance here would take at this hashrate, after redemptions already queued.",
     future_epoch_tooltip:
       "Dated to epoch {epoch}: held, and spendable from about {date}",
     price_tooltip:
