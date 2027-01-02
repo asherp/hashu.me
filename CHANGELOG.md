@@ -5,6 +5,8 @@ newest first: `- #<PR> <headline>`, then up to three indented `  - <detail>`
 bullets. Keep it short and user-facing. Versions come from git; a merge
 with no entry here shows its PR title instead.
 
+- #384 Buy screen: "Redeem before" date, centered
+
 ## 2027.01.02.2
 
 - #379 Mine card: no ETA

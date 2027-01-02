@@ -51,7 +51,7 @@
     </q-select>
     <div
       v-if="note"
-      class="text-caption text-grey-6 q-mt-xs"
+      class="text-caption text-grey-6 text-center q-mt-xs"
       data-testid="epoch-picker-note"
     >
       {{ note }}
