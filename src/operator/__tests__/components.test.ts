@@ -736,6 +736,27 @@ describe("PriceSurfaceCard", () => {
     expect(w.findAll('[data-testid="surf-grid"] td')[1].text()).not.toBe(gross);
   });
 
+  it("shows what each size sells for and fades targets past Finish within", async () => {
+    const w = await mountIt(C.PriceSurfaceCard, {
+      status: arStatus({
+        price_surface: {
+          ...p,
+          finish_within_hours: 6,
+          row_sats_per_pih: p.sizes_pih.map(() => 0.81),
+        },
+      }),
+    });
+    expect(w.find('[data-testid="surf-grid"] thead').text()).toContain("Sells");
+    const sells = w.findAll(".surf-sells");
+    expect(sells.length).toBe(9);
+    expect(sells[0].text()).toBe("0.8");
+    expect(w.text()).toContain("Faded = past Finish within (6h).");
+    const late = p.hours.findIndex((h: number) => h > 6);
+    expect(w.vm.cellClass(w.vm.grid[0][late])).toBe("surf-own surf-past");
+    expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
+    expect(w.vm.cellClass(w.vm.grid[8][late])).toContain("surf-past");
+  });
+
   it("says why there is no grid, hides net without a hashprice, hides on older mines", async () => {
     let w = await mountIt(C.PriceSurfaceCard, {
       status: arStatus({ price_surface: null }),

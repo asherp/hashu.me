@@ -49,6 +49,7 @@
           <tr>
             <th>PiH</th>
             <th v-for="h in p.hours" :key="h">{{ surfHours(h) }}</th>
+            <th v-if="sells">Sells</th>
           </tr>
         </thead>
         <tbody>
@@ -63,6 +64,7 @@
             >
               {{ c.text }}
             </td>
+            <td v-if="sells" class="surf-sells">{{ sells[i] }}</td>
           </tr>
         </tbody>
       </table>
@@ -71,9 +73,15 @@
       Sats per PiH ordered, before markup, to finish one more order in time:
       rent plus your rigs' hashes at hashprice. Outlined = cheapest for that
       size.
-      <span class="text-positive">Green</span> = your rigs, at hashprice · – =
-      over your limits · × = rentals need {{ Math.round(p.connect_s / 60) }} min
-      to connect.
+      <template v-if="sells">
+        Sells = what that size sells for: its cheapest rental, else hashprice.
+      </template>
+      <template v-if="p.finish_within_hours">
+        Faded = past Finish within ({{ surfHours(p.finish_within_hours) }}).
+      </template>
+      <span class="text-positive">Green</span> = your rigs, at
+      {{ sells ? "that price" : "hashprice" }} · – = over your limits · × =
+      rentals need {{ Math.round(p.connect_s / 60) }} min to connect.
     </div>
   </div>
 </template>
@@ -83,6 +91,7 @@ import { defineComponent, type PropType } from "vue";
 import { fmtTime } from "../format";
 import {
   surfaceGrid,
+  surfaceSells,
   surfHours,
   type ArStatus,
   type SurfaceShown,
@@ -110,16 +119,23 @@ export default defineComponent({
     grid(): SurfaceShown[][] {
       return this.p ? surfaceGrid(this.p, this.net) : [];
     },
+    sells(): string[] | null {
+      return this.p ? surfaceSells(this.p) : null;
+    },
   },
   methods: {
     fmtTime,
     surfHours,
     cellClass(c: SurfaceShown) {
-      if (c.kind === "own") return c.best ? "surf-own surf-best" : "surf-own";
-      if (c.tint == null) return "surf-na";
-      return [c.tint > 0.55 ? "surf-dark" : "", c.best ? "surf-best" : ""]
-        .filter(Boolean)
-        .join(" ");
+      const past = c.past ? " surf-past" : "";
+      if (c.kind === "own")
+        return (c.best ? "surf-own surf-best" : "surf-own") + past;
+      if (c.tint == null) return "surf-na" + past;
+      return (
+        [c.tint > 0.55 ? "surf-dark" : "", c.best ? "surf-best" : ""]
+          .filter(Boolean)
+          .join(" ") + past
+      );
     },
     cellStyle(c: SurfaceShown) {
       if (c.tint == null) return {};
@@ -175,6 +191,12 @@ export default defineComponent({
     padding: 4px 1px;
     font-size: 11px;
   }
+}
+.surf-grid td.surf-past {
+  opacity: 0.4;
+}
+.surf-grid td.surf-sells {
+  font-weight: 700;
 }
 .surf-grid td.surf-best {
   font-weight: 700;
