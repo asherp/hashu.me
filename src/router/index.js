@@ -11,6 +11,7 @@ import {
   isStaleChunkError,
   reloadForStaleChunk,
 } from "src/js/stale-chunk";
+import { BLANK_CHECK_MS, checkBlankPage } from "src/js/blank-page";
 
 /*
  * If not building with SSR mode, you can
@@ -46,7 +47,16 @@ export default route(function (/* { store, ssrContext } */) {
         reloadForStaleChunk(Router.resolve(to).href);
       }
     });
-    Router.afterEach(() => clearStaleChunkReload());
+    Router.afterEach((to, from, failure) => {
+      clearStaleChunkReload();
+      if (failure) return;
+      // A page that came up empty (only the header showing) loads fresh.
+      setTimeout(() => {
+        const now = Router.currentRoute.value;
+        if (now.fullPath !== to.fullPath) return;
+        checkBlankPage(Router.resolve(now).href, now.matched);
+      }, BLANK_CHECK_MS);
+    });
   }
 
   return Router;

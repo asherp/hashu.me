@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("src/router/routes", () => ({
   default: [
     { path: "/", component: { template: "<div />" } },
+    { path: "/empty", component: { template: "<div />" } },
     {
       path: "/gone",
       component: () =>
@@ -48,5 +49,38 @@ describe("router", () => {
     await r.push("/broken").catch(() => {});
     expect(assign).toHaveBeenCalledTimes(1);
     assign.mockRestore();
+  });
+
+  it("loads a page that came up blank fresh", async () => {
+    vi.useFakeTimers();
+    const assign = vi
+      .spyOn(window.location, "assign")
+      .mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    sessionStorage.clear();
+    const make = (await import("src/router/index.js")).default as any;
+    const r = make({});
+    await r.push("/");
+    // Rendered: no reload.
+    r.currentRoute.value.matched[0].instances.default = {
+      $el: document.createElement("div"),
+    };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(assign).not.toHaveBeenCalled();
+    // Left before the check: nothing to do for that page.
+    await r.push("/empty");
+    await r.push("/");
+    // Never mounted (no instance): reload at it.
+    r.currentRoute.value.matched[0].instances.default = undefined;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls[0][0]).toContain("/");
+    // A failed navigation doesn't check.
+    await r.push("/broken").catch(() => {});
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(assign).toHaveBeenCalledTimes(1);
+    assign.mockRestore();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 });
