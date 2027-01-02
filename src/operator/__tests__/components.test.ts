@@ -1124,6 +1124,48 @@ describe("ControlsTab", () => {
     expect(call.mock.calls.at(-1)[2].body.fixed_msat_per_pih).toBe(800);
   });
 
+  it("shows the next epoch's hashprice", async () => {
+    // An older mine sends no next_epoch: no card.
+    let w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
+    expect(w.find('[data-testid="next-epoch"]').exists()).toBe(false);
+    const snap = opSnap();
+    (snap.op.mint.controls as any).next_epoch = null;
+    w = await mountIt(C.ControlsTab, { mint, snap });
+    expect(w.vm.nextEpochRows).toEqual([["Next epoch", "Waiting for blocks"]]);
+    expect(w.find('[data-testid="next-epoch"]').text()).toContain(
+      "No price uses it"
+    );
+    const s2 = opSnap();
+    (s2.op.mint.controls as any).next_epoch = {
+      epoch: 488,
+      starts_at: Date.now() / 1000 + 6.4 * 86400,
+      difficulty_change: 0.0848,
+      hashprice_now_msat_per_pih: 702,
+      hashprice_msat_per_pih: 647,
+    };
+    await w.setProps({ snap: s2 });
+    expect(w.vm.nextEpochRows).toEqual([
+      ["Now", "702 msat/PiH"],
+      ["Epoch 488 (in 6.4 d)", "647 msat/PiH"],
+      ["Difficulty", "+8.5%"],
+    ]);
+    // Under a day away, no hashprice, difficulty falling.
+    const s3 = opSnap();
+    (s3.op.mint.controls as any).next_epoch = {
+      epoch: 489,
+      starts_at: Date.now() / 1000 + 5 * 3600,
+      difficulty_change: -0.031,
+      hashprice_now_msat_per_pih: null,
+      hashprice_msat_per_pih: null,
+    };
+    await w.setProps({ snap: s3 });
+    expect(w.vm.nextEpochRows).toEqual([
+      ["Now", "–"],
+      ["Epoch 489 (in 5 h)", "–"],
+      ["Difficulty", "-3.1%"],
+    ]);
+  });
+
   it("prices from rental cost", async () => {
     const snap = opSnap();
     snap.op.mint.controls.price_source = "rental";

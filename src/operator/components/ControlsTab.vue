@@ -92,6 +92,30 @@
       />
     </div>
 
+    <template v-if="'next_epoch' in controls">
+      <div class="op-section-title">Hashprice</div>
+      <div class="op-card q-pa-md" data-testid="next-epoch">
+        <q-list>
+          <q-item
+            v-for="row in nextEpochRows"
+            :key="row[0]"
+            dense
+            class="q-px-none"
+            data-testid="next-epoch-row"
+          >
+            <q-item-section class="op-muted">{{ row[0] }}</q-item-section>
+            <q-item-section side class="text-right">
+              <q-item-label>{{ row[1] }}</q-item-label>
+            </q-item-section>
+          </q-item>
+        </q-list>
+        <div class="text-caption op-muted q-mt-sm">
+          Next epoch: estimate from this epoch's block pace, fees unchanged. No
+          price uses it.
+        </div>
+      </div>
+    </template>
+
     <PriceSurfaceCard :status="arStatus" customer :controls="controls" />
 
     <SatMintsCard v-if="mint.kind === 'operator'" :mint="mint" />
@@ -243,6 +267,27 @@ export default defineComponent({
         : `Following ${name}${
             m ? ` at ${m} before markup` : ", which has no fresh price now"
           }. Quotes already issued keep their price.`;
+    },
+    /** Hashprice now and the next difficulty epoch's estimate. */
+    nextEpochRows(): [string, string][] {
+      const n = this.controls.next_epoch;
+      if (!n) return [["Next epoch", "Waiting for blocks"]];
+      const u = this.fixedUnit;
+      const price = (m: number | null | undefined) =>
+        m != null
+          ? `${(m / u.msatPerPih).toLocaleString(undefined, {
+              maximumSignificantDigits: 4,
+            })} ${u.label}`
+          : "–";
+      const d = Math.max(0, n.starts_at - Date.now() / 1000) / 86400;
+      const when =
+        d >= 1 ? `in ${d.toFixed(1)} d` : `in ${Math.round(d * 24)} h`;
+      const pct = n.difficulty_change * 100;
+      return [
+        ["Now", price(n.hashprice_now_msat_per_pih)],
+        [`Epoch ${n.epoch} (${when})`, price(n.hashprice_msat_per_pih)],
+        ["Difficulty", `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`],
+      ];
     },
     dirty(): boolean {
       const c = this.controls;
