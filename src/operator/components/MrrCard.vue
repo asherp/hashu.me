@@ -307,7 +307,7 @@ export default defineComponent({
         .dialog({
           title: "Name workers by rental?",
           message:
-            "On MRR, each rental sharing a worker here gets its own name (hashu.mrr → hashu.mrr-accio-lumos), so the chart shows each one. Passwords and other pools stay. MRR may reconnect those rigs.",
+            "On MRR, each rental sharing a worker here gets its own name (hashu.mrr → hashu.accio-lumos), so the chart shows each one. Passwords and other pools stay. MRR may reconnect those rigs.",
           cancel: { flat: true, noCaps: true },
           ok: { label: "Name them", flat: true, noCaps: true },
         })
