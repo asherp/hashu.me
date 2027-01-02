@@ -2,10 +2,12 @@
   <div
     v-if="status && 'price_surface' in status"
     class="op-card q-pa-md q-mt-md"
-    data-testid="price-surface"
+    :data-testid="customer ? 'price-grid' : 'price-surface'"
   >
     <div class="row items-center no-wrap q-mb-sm q-gutter-x-sm">
-      <div class="text-subtitle2 col">Cost by finish time</div>
+      <div class="text-subtitle2 col">
+        {{ customer ? "Price by finish time" : "Cost by finish time" }}
+      </div>
       <q-btn-toggle
         v-if="canNet"
         v-model="mode"
@@ -25,12 +27,12 @@
       <template v-if="p">
         From the listing at {{ fmtTime(p.at_ms) }} ·
         {{
-          canNet
+          p.hashprice_msat_per_pih
             ? `hashprice ${Math.round(
-                p.hashprice_msat_per_pih as number
+                p.hashprice_msat_per_pih
               ).toLocaleString()} msat/PiH`
             : "no live hashprice"
-        }}
+        }}<template v-if="customer"> · markup {{ markupPct }}%</template>
         <div v-if="net">
           Less what leftover rental time mines at that hashprice.
         </div>
@@ -49,7 +51,6 @@
           <tr>
             <th>PiH</th>
             <th v-for="h in p.hours" :key="h">{{ surfHours(h) }}</th>
-            <th v-if="sells">Sells</th>
           </tr>
         </thead>
         <tbody>
@@ -64,29 +65,40 @@
             >
               {{ c.text }}
             </td>
-            <td v-if="sells" class="surf-sells">{{ sells[i] }}</td>
           </tr>
         </tbody>
       </table>
     </div>
     <div v-if="p" class="text-caption op-muted q-mt-sm">
-      Sats per PiH ordered, before markup, to finish one more order in time:
-      rent plus your rigs' hashes at hashprice. Outlined = cheapest for that
-      size.
-      <template v-if="sells">
-        Sells = what that size sells for: hashprice if your rigs finish it in
-        time, else its cheapest rental.
+      <template v-if="customer">
+        What a customer would pay per PiH for that size done within that time,
+        markup included. Outlined = that size's price; faster cells are not sold
+        yet.
+      </template>
+      <template v-else>
+        What an order costs the mine per PiH, no markup: rent plus your rigs'
+        hashes at hashprice. Outlined = cheapest for that size.
       </template>
       <template v-if="p.finish_within_hours">
         Faded = past Finish within ({{ surfHours(p.finish_within_hours) }}).
       </template>
       <span class="text-positive">Green</span> = your rigs, at
-      {{ sells ? "that price" : "hashprice" }} · – = over your limits<template
-        v-if="p.connect_s > 0"
-      >
+      {{ customer ? "that price" : "hashprice" }} · – = over your
+      limits<template v-if="p.connect_s > 0">
         · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
         connect</template
       >.
+    </div>
+    <div
+      v-if="p && customer"
+      class="text-caption op-muted q-mt-xs"
+      data-testid="price-grid-today"
+    >
+      {{
+        controls?.price_source === "planned"
+          ? "Customers pay the outlined price today (Planned + markup). Sizes past 4,096 PiH use the price curve."
+          : "Customers pay your current price source today, not this grid. Pick Planned + markup to charge the outlined price."
+      }}
     </div>
   </div>
 </template>
@@ -96,7 +108,6 @@ import { defineComponent, type PropType } from "vue";
 import { fmtTime } from "../format";
 import {
   surfaceGrid,
-  surfaceSells,
   surfHours,
   type ArStatus,
   type SurfaceShown,
@@ -107,6 +118,16 @@ export default defineComponent({
   props: {
     /** The mine's /api/autorent status, as the renting card last read it. */
     status: { type: Object as PropType<ArStatus | null>, default: null },
+    /** Prices tab: what customers would pay, markup included. */
+    customer: { type: Boolean, default: false },
+    /** The mine's price controls (markup_bps, price_source). */
+    controls: {
+      type: Object as PropType<{
+        markup_bps?: number;
+        price_source?: string;
+      } | null>,
+      default: null,
+    },
   },
   data() {
     return { mode: "gross" as "gross" | "net" };
@@ -116,16 +137,20 @@ export default defineComponent({
       return this.status?.price_surface || null;
     },
     canNet(): boolean {
-      return !!this.p?.hashprice_msat_per_pih;
+      return !this.customer && !!this.p?.hashprice_msat_per_pih;
+    },
+    markupPct(): string {
+      return ((this.controls?.markup_bps ?? 0) / 100).toLocaleString();
     },
     net(): boolean {
       return this.canNet && this.mode === "net";
     },
     grid(): SurfaceShown[][] {
-      return this.p ? surfaceGrid(this.p, this.net) : [];
-    },
-    sells(): string[] | null {
-      return this.p ? surfaceSells(this.p) : null;
+      if (!this.p) return [];
+      const mk = this.customer
+        ? 1 + (this.controls?.markup_bps ?? 0) / 10000
+        : undefined;
+      return surfaceGrid(this.p, this.net, mk);
     },
   },
   methods: {

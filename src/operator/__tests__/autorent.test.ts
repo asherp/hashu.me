@@ -14,7 +14,6 @@ import {
   finishPosOf,
   fmtFinish,
   FINISH_STEPS,
-  surfaceSells,
   surfHours,
   type PriceSurface,
 } from "src/operator/autorent";
@@ -190,9 +189,7 @@ describe("price surface", () => {
     expect(g[0][0]).toMatchObject({ text: "×", kind: "too_soon", tint: null });
     expect(g[0][0].title).toBe("16 PiH in 15m: rentals need 15 min to connect");
     expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own" });
-    expect(g[0][2].title).toMatch(
-      /your rigs are enough.* · priced at hashprice/
-    );
+    expect(g[0][2].title).toMatch(/your rigs are enough.* · at hashprice/);
     expect(g[0][1].text).toBe(String(Math.round(p.cells[0][1].sats_per_pih!)));
     // No hashprice: just "own", never a best.
     const noHp = surfaceGrid({ ...p, hashprice_msat_per_pih: null }, false);
@@ -252,10 +249,21 @@ describe("price surface", () => {
   it("prices own rigs as the size sells, and fades past Finish within", () => {
     const rows = p.sizes_pih.map((_, i) => (i === 8 ? null : 0.81));
     const q = { ...p, row_sats_per_pih: rows, finish_within_hours: 6 };
-    const g = surfaceGrid(q, false);
-    // 16 PiH own at 1 h: the size's price, and the cheapest.
+    const g = surfaceGrid(q, false, 1);
+    // Prices: 16 PiH own at 1 h is the size's price, and the cheapest.
     expect(g[0][2]).toMatchObject({ text: "0.8", kind: "own", best: true });
     expect(g[0][2].title).toMatch(/priced as this size sells · cheapest/);
+    // With markup: every price scales; own rigs too.
+    const mk = surfaceGrid(q, true, 1.1);
+    expect(mk[0][2].text).toBe("0.9");
+    expect(mk[0][1].text).toBe(
+      Math.round(p.cells[0][1].sats_per_pih! * 1.1).toLocaleString()
+    );
+    // A size with no price: own rigs at hashprice plus markup.
+    const own8 = mk[8].find((c) => c.kind === "own");
+    if (own8) expect(own8.title).toMatch(/hashprice plus markup/);
+    // Costs: own rigs at hashprice, whatever the size sells for.
+    expect(surfaceGrid(q, false)[0][2].text).toBe("0.7");
     // Past 6 h: faded, never the cheapest.
     const late = p.hours.findIndex((h) => h > 6);
     expect(g[5][late].past).toBe(true);
@@ -264,12 +272,6 @@ describe("price surface", () => {
       expect(row.findIndex((c) => c.best)).toBeLessThan(
         p.hours.findIndex((h) => h > 6)
       );
-    expect(surfaceSells(q)).toEqual(rows.map((v) => (v == null ? "–" : "0.8")));
-    expect(surfaceSells({ ...q, row_sats_per_pih: [12.34] })).toBeNull();
-    expect(
-      surfaceSells({ ...q, row_sats_per_pih: rows.map(() => 12.34) })![0]
-    ).toBe("12");
-    expect(surfaceSells(p)).toBeNull();
   });
 
   it("nets leftover time at the hashprice when asked", () => {

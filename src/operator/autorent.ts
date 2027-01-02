@@ -102,19 +102,6 @@ export type SurfaceShown = {
   past?: boolean;
 };
 
-/** What each size sells for, as shown; null without the mine's prices. */
-export function surfaceSells(p: PriceSurface): string[] | null {
-  const r = p.row_sats_per_pih;
-  if (!r || r.length !== p.cells.length) return null;
-  return r.map((v) =>
-    v == null
-      ? "–"
-      : Math.abs(v) < 10
-      ? v.toFixed(1)
-      : Math.round(v).toLocaleString()
-  );
-}
-
 /** Slider positions for Finish within, 1 min to 24 h on a log scale. */
 export const FINISH_STEPS = 60;
 const FIN_MIN = 1 / 60;
@@ -150,9 +137,23 @@ export function surfHours(h: number): string {
  * hashprice. Tint runs on a log scale between the cheapest and dearest
  * cell shown.
  */
-export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
-  const val = (c: SurfaceCell) =>
-    c.kind === "rent" ? (net ? c.net_sats_per_pih : c.sats_per_pih) : null;
+/**
+ * The grid's cells. Cost (Rentals tab): what the mine pays, own rigs at
+ * hashprice. With `markup` (Prices tab, a multiplier such as 1.14): what a
+ * customer would pay, own rigs at the size's price, markup included.
+ */
+export function surfaceGrid(
+  p: PriceSurface,
+  net: boolean,
+  markup?: number
+): SurfaceShown[][] {
+  const customer = markup != null;
+  const mk = markup ?? 1;
+  const val = (c: SurfaceCell) => {
+    if (c.kind !== "rent") return null;
+    const v = net && !customer ? c.net_sats_per_pih : c.sats_per_pih;
+    return v == null ? null : v * mk;
+  };
   const vals = p.cells
     .flat()
     .map(val)
@@ -168,12 +169,16 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
-  // Own rigs are priced as the mine sells that size; the live hashprice
-  // if it sent no price.
+  // Cost: own rigs at hashprice. Price: at the size's price, as the mine
+  // sells it (the hashprice if it sent none), markup included.
   const hp =
     p.hashprice_msat_per_pih != null ? p.hashprice_msat_per_pih / 1000 : null;
-  const sells = (i: number) => p.row_sats_per_pih?.[i] ?? null;
-  const ownAt = (i: number) => sells(i) ?? hp;
+  const sells = (i: number) =>
+    customer ? p.row_sats_per_pih?.[i] ?? null : null;
+  const ownAt = (i: number) => {
+    const v = sells(i) ?? hp;
+    return v == null ? null : v * mk;
+  };
   const cap = p.finish_within_hours ?? Infinity;
   const past = (j: number) => p.hours[j] > cap + 1e-9;
   const price = (c: SurfaceCell, i: number) =>
@@ -211,7 +216,9 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
             (sells(i) != null
               ? " · priced as this size sells"
               : hp != null
-              ? " · priced at hashprice"
+              ? customer
+                ? " · hashprice plus markup"
+                : " · at hashprice"
               : "") +
             (isBest ? " · cheapest for this size" : ""),
           ...gone,

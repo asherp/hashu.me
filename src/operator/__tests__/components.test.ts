@@ -736,20 +736,35 @@ describe("PriceSurfaceCard", () => {
     expect(w.findAll('[data-testid="surf-grid"] td')[1].text()).not.toBe(gross);
   });
 
-  it("shows what each size sells for and fades targets past Finish within", async () => {
-    const w = await mountIt(C.PriceSurfaceCard, {
-      status: arStatus({
-        price_surface: {
-          ...p,
-          finish_within_hours: 6,
-          row_sats_per_pih: p.sizes_pih.map(() => 0.81),
-        },
-      }),
+  it("shows customer prices with markup on the Prices tab, costs on Rentals", async () => {
+    const status = arStatus({
+      price_surface: {
+        ...p,
+        finish_within_hours: 6,
+        row_sats_per_pih: p.sizes_pih.map(() => 0.81),
+      },
     });
-    expect(w.find('[data-testid="surf-grid"] thead').text()).toContain("Sells");
-    const sells = w.findAll(".surf-sells");
-    expect(sells.length).toBe(9);
-    expect(sells[0].text()).toBe("0.8");
+    const w = await mountIt(C.PriceSurfaceCard, {
+      status,
+      customer: true,
+      controls: { markup_bps: 1000, price_source: "planned" },
+    });
+    expect(w.text()).toContain("Price by finish time");
+    expect(w.text()).toContain("markup 10%");
+    expect(w.find('[data-testid="surf-mode"]').exists()).toBe(false);
+    expect(w.vm.grid[0][2].text).toBe("0.9");
+    expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
+      "outlined price today"
+    );
+    await w.setProps({ controls: { price_source: "market" } });
+    expect(w.find('[data-testid="price-grid-today"]').text()).toContain(
+      "not this grid"
+    );
+    expect(w.vm.grid[0][2].text).toBe("0.8");
+    const cost = await mountIt(C.PriceSurfaceCard, { status });
+    expect(cost.text()).toContain("Cost by finish time");
+    expect(cost.vm.grid[0][2].text).toBe("0.7");
+    expect(cost.find('[data-testid="price-grid-today"]').exists()).toBe(false);
     expect(w.text()).toContain("Faded = past Finish within (6h).");
     const late = p.hours.findIndex((h: number) => h > 6);
     expect(w.vm.cellClass(w.vm.grid[0][late])).toBe("surf-own surf-past");
@@ -1180,7 +1195,8 @@ describe("ControlsTab", () => {
     const w = await mountIt(C.ControlsTab, { mint, snap: opSnap() });
     // The sat mints, ehash pools, expired epochs, reserve and terms cards
     // load theirs; nothing else.
-    expect(call).toHaveBeenCalledTimes(5);
+    expect(call).toHaveBeenCalledTimes(6);
+    expect(call).toHaveBeenCalledWith(mint, "/api/autorent");
     expect(call).toHaveBeenCalledWith(mint, "/api/reserve");
     expect(call).toHaveBeenCalledWith(mint, "/api/sat-mints");
     expect(call).toHaveBeenCalledWith(mint, "/api/ehash-mints");
