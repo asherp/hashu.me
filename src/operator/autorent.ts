@@ -122,12 +122,16 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
       ? ` · done in ${Math.round(s / 60)} min`
       : ` · done in ${(s / 3600).toFixed(1)} h`;
   const connect = Math.round(p.connect_s / 60);
+  // Own rigs' hashes are worth the live hashprice, in both views.
+  const hp =
+    p.hashprice_msat_per_pih != null ? p.hashprice_msat_per_pih / 1000 : null;
+  const price = (c: SurfaceCell) => (c.kind === "own" ? hp : val(c));
   const best = p.cells.map((row) => {
     const shown = row.map((c) => {
-      const v = val(c);
+      const v = price(c);
       return v == null ? null : num(v);
     });
-    const vs = row.map(val).filter((v): v is number => v != null);
+    const vs = row.map(price).filter((v): v is number => v != null);
     return vs.length ? shown.indexOf(num(Math.min(...vs))) : -1;
   });
   return p.cells.map((row, i) =>
@@ -142,13 +146,19 @@ export function surfaceGrid(p: PriceSurface, net: boolean): SurfaceShown[][] {
           tint: null,
           title: `${at}: rentals need ${connect} min to connect`,
         };
-      if (c.kind === "own")
+      if (c.kind === "own") {
+        const isBest = hp != null && j === best[i];
         return {
-          text: "own",
+          text: hp != null ? num(hp) : "own",
           kind: c.kind,
           tint: null,
-          title: `${at}: your rigs are enough${when(c.finish_s)}`,
+          best: isBest,
+          title:
+            `${at}: your rigs are enough${when(c.finish_s)}` +
+            (hp != null ? " · priced at hashprice" : "") +
+            (isBest ? " · cheapest for this size" : ""),
         };
+      }
       const v = val(c);
       if (c.kind === "over" || v == null)
         return {

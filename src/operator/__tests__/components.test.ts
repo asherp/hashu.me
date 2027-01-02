@@ -718,14 +718,15 @@ describe("PriceSurfaceCard", () => {
     const cells = w.findAll('[data-testid="surf-grid"] td');
     expect(cells.length).toBe(72);
     expect(cells[0].text()).toBe("×");
-    expect(cells[2].text()).toBe("own");
+    expect(cells[2].text()).toBe("0.7");
     expect(cells[2].classes()).toContain("surf-own");
     expect(w.vm.cellStyle(w.vm.grid[0][1]).background).toContain("color-mix");
     expect(w.vm.cellStyle(w.vm.grid[0][0])).toEqual({});
     expect(w.vm.cellClass(w.vm.grid[0][0])).toBe("surf-na");
     expect(w.vm.cellClass(w.vm.grid[6][1])).toBe("surf-dark");
     expect(w.vm.cellClass(w.vm.grid[8][7])).toBe("");
-    expect(w.vm.cellClass(w.vm.grid[0][1])).toBe("surf-dark surf-best");
+    expect(w.vm.cellClass(w.vm.grid[0][1])).toBe("surf-dark");
+    expect(w.vm.cellClass(w.vm.grid[0][2])).toBe("surf-own surf-best");
     const gross = cells[1].text();
     w.vm.mode = "net";
     await w.vm.$nextTick();

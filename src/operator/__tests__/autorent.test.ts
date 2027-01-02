@@ -164,12 +164,17 @@ describe("price surface", () => {
     expect(g.length).toBe(9);
     expect(g[0][0]).toMatchObject({ text: "×", kind: "too_soon", tint: null });
     expect(g[0][0].title).toBe("16 PiH in 15m: rentals need 15 min to connect");
-    expect(g[0][2]).toMatchObject({ text: "own", kind: "own" });
+    expect(g[0][2]).toMatchObject({ text: "0.7", kind: "own" });
+    expect(g[0][2].title).toMatch(
+      /your rigs are enough.* · priced at hashprice/
+    );
     expect(g[0][1].text).toBe(String(Math.round(p.cells[0][1].sats_per_pih!)));
-    expect(g[0][2 + 0].text).toBe("own");
+    // No hashprice: just "own", never a best.
+    const noHp = surfaceGrid({ ...p, hashprice_msat_per_pih: null }, false);
+    expect(noHp[0][2]).toMatchObject({ text: "own", best: false });
     expect(g[1][2].text).toBe(p.cells[1][2].sats_per_pih!.toFixed(1));
     expect(g[0][1].title).toMatch(
-      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min · cheapest for this size$/
+      /^16 PiH in 30m: 1 rig, .* sats · 102 PiH left over · done in \d+ min$/
     );
     expect(g[8][1]).toMatchObject({ text: "–", kind: "over", tint: null });
     // Dearest cell is darkest; all tints within 0..1.
@@ -184,8 +189,9 @@ describe("price surface", () => {
   it("marks each row's cheapest price, the soonest of a tie", () => {
     const g = surfaceGrid(p, false);
     const bestAt = g.map((row) => row.findIndex((c) => c.best));
-    // 16 PiH: only 30 min needs rentals. 512 PiH: cheapest at 24 h.
-    expect(bestAt[0]).toBe(1);
+    // 16 PiH: own rigs at hashprice (0.65) beat renting for 30 min.
+    expect(bestAt[0]).toBe(2);
+    expect(g[0][2].title).toMatch(/cheapest for this size$/);
     expect(bestAt[5]).toBe(7);
     // 2,048 PiH: 0.7 at 12 h and 24 h; the sooner one wins.
     expect(g[7][6].text).toBe(g[7][7].text);
@@ -197,11 +203,11 @@ describe("price surface", () => {
       true
     );
     // A row with no price has none.
-    const own = {
+    const none = {
       ...p,
-      cells: [p.cells[0].map((c) => ({ ...c, kind: "own" as const }))],
+      cells: [p.cells[0].map((c) => ({ ...c, kind: "too_soon" as const }))],
     };
-    expect(surfaceGrid(own, false)[0].some((c) => c.best)).toBe(false);
+    expect(surfaceGrid(none, false)[0].some((c) => c.best)).toBe(false);
   });
 
   it("nets leftover time at the hashprice when asked", () => {

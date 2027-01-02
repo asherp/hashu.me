@@ -70,9 +70,9 @@
     <div v-if="p" class="text-caption op-muted q-mt-sm">
       Sats per PiH ordered, before markup, to finish one more order in time.
       Outlined = cheapest for that size.
-      <span class="text-positive">own</span> = your rigs are enough · – = over
-      your limits · × = rentals need {{ Math.round(p.connect_s / 60) }} min to
-      connect.
+      <span class="text-positive">Green</span> = your rigs, at hashprice · – =
+      over your limits · × = rentals need {{ Math.round(p.connect_s / 60) }} min
+      to connect.
     </div>
   </div>
 </template>
@@ -114,7 +114,7 @@ export default defineComponent({
     fmtTime,
     surfHours,
     cellClass(c: SurfaceShown) {
-      if (c.kind === "own") return "surf-own";
+      if (c.kind === "own") return c.best ? "surf-own surf-best" : "surf-own";
       if (c.tint == null) return "surf-na";
       return [c.tint > 0.55 ? "surf-dark" : "", c.best ? "surf-best" : ""]
         .filter(Boolean)
